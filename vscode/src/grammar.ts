@@ -49,6 +49,7 @@ export function findCommand(commands: Command[], name: string): Command | undefi
 /** Whether a prepared command changes something (and needs a confirmation). */
 export function isMutating(command: Command, args: string[]): boolean {
   const name = label(command);
+  if (args.includes('--dry-run')) return false;  // 1.5.0: init --dry-run and --undo --dry-run write nothing
   if (DESTRUCTIVE.has(name)) return true;
   if (name === 'completion') return args.includes('--install');
   return !READ_ONLY.has(command.path[0]);
@@ -75,7 +76,9 @@ const lines = (text: string): string[] => text.split(/\r?\n/).map((s) => s.trim(
 export function withPluginParameters(commands: Command[], forms: Record<string, unknown> | null): Command[] {
   const extra = forms && typeof forms.extra_parameters === 'object' && forms.extra_parameters
     ? forms.extra_parameters as Record<string, { name: string; after?: string; hint?: string[]; markdown?: boolean }[]> : {};
-  return commands.map((command) => {
+  // 1.5.0: commands no person runs (merge-vow: Git's merge driver) are not offered
+  const hidden = new Set(forms && Array.isArray(forms.hidden_commands) ? (forms.hidden_commands as string[]) : []);
+  return commands.filter((command) => !hidden.has(label(command))).map((command) => {
     const added = extra[label(command)];
     if (!Array.isArray(added) || !added.length) return command;
     const parameters = [...command.parameters];
@@ -117,6 +120,9 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
     return { kind: 'error', message: tr(fr, 'Add the rule text on a second line after the component id.',
       "Ajoute le texte de la règle sur la deuxième ligne après l'identifiant du composant.") };
   }
+  if (name === 'init' && value('undo') === 'true') return undoInit(value('dir'), value('dry_run') === 'true');
+  // the package is optional to archvow only for --undo (3.5.0): an init form needs it
+  if (name === 'init' && !value('package')) return { kind: 'error', message: tr(fr, 'Required field: ', 'Champ obligatoire : ') + 'package' };
   const args = [...command.path];
   // Edit spec opens with what the component has: only what the person changed is sent, so archvow
   // records no change (and nothing to review) for a field left as it was
@@ -179,6 +185,16 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
   const mutating = isMutating(command, args);
   if (DESTRUCTIVE.has(name) && !args.includes('--yes')) args.push('--yes');
   return { kind: 'run', args, mutating, stdinFromEditor: name === 'check' && args.includes('--stdin') };
+}
+
+/** The init form's buttons (1.5.0): Preview runs init --dry-run; Undo archvow init lists (--undo --dry-run), then
+ *  after the confirmation runs --undo --yes. Fields of the form other than the folder do not matter to --undo. */
+export const INIT_BUTTON_FIELDS = ['dry_run', 'undo', 'yes'];
+
+function undoInit(dir: string, dryRun: boolean): FormPlan {
+  const args = ['init', '--undo', dryRun ? '--dry-run' : '--yes'];
+  if (dir) args.splice(2, 0, '--dir', dir);
+  return { kind: 'run', args, mutating: !dryRun, stdinFromEditor: false };
 }
 
 // ------------------------------------------------------------------ prefill

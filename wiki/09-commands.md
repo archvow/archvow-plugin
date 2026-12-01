@@ -193,6 +193,16 @@ catalogue, ou le dossier d'un template d'entreprise (`-t <dossier>` : ses questi
 catalogue) ; sans rien, le template qu'archvow marque `default` (`python-app`) ; dans un projet, son propre
 modèle d'abord, avec une ligne qui dit qu'`init` y demande `--force`.
 
+**Aperçu et Annuler l'init d'archvow (1.5.0, archvow 3.5).** `dry_run`, `undo` et `yes` d'init ne sont pas des
+champs (`INIT_BUTTON_FIELDS`) : **Aperçu** envoie le même formulaire avec `dry_run` - `init ... --dry-run`, qu'
+`isMutating` compte comme n'écrivant rien : il s'exécute aussitôt et la liste d'archvow s'affiche dans le résultat.
+**Annuler l'init d'archvow…** (seulement dans un projet) lance `init --undo --dry-run` - ce qui partirait, ce qui
+reste - puis affiche la confirmation pour `init --undo --yes` (`undoInit` dans `grammar.ts` et `ArchvowPanel` ;
+`runForm` de VS Code). La carte de résultat montre les deux listes telles qu'archvow les écrit (les formateurs
+sautent leur résumé d'init). Le paquet reste obligatoire dans le formulaire : archvow 3.5 ne le rend optionnel que
+pour `--undo`. `merge-vow`, le pilote de fusion de Git, n'est jamais proposé (`hidden_commands` de forms.json, lu
+par `withPluginParameters` et `ArchvowGrammar.load`).
+
 ## Les templates (1.0.0, archvow 3.0)
 
 Un template apporte couches, questions, règles, agents, régimes et fichiers. Le groupe **Templates** des

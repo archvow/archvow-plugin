@@ -57,6 +57,9 @@ final class ArchvowPanel extends JPanel {
     private static final Set<String> LONG_TEXT = Set.of("description", "answer", "rationale", "statement", "question", "text", "words");
     private static final Set<String> DESTRUCTIVE = Set.of("component remove", "question remove", "rule remove", "hazard remove", "invariant remove",
             "example remove");
+    /** The init form's buttons (1.5.0), as VS Code's INIT_BUTTON_FIELDS: Preview (--dry-run) and Undo archvow init. */
+    static final List<String> INIT_BUTTON_FIELDS = List.of("dry_run", "undo", "yes");
+    private JButton initPreviewButton, initUndoButton;
     private static final Set<String> READ_ONLY = Set.of("show", "catalog", "next", "check", "audit", "doctor", "changes", "diff", "prompt", "doc", "try");  // try: a scratch folder only (2.1)
     private static final Pattern QUOTED_COMPONENT = Pattern.compile("'([^']+)'");
 
@@ -229,7 +232,7 @@ final class ArchvowPanel extends JPanel {
     private String installReason = "";
     /** The installed archvow against the plugin's range (1.0.0): the header, the sentence, the version Install puts. */
     private ArchvowCompat.Compatibility compat = new ArchvowCompat.Compatibility("ok", "", "");
-    /** "archvow 3.4.1 ✓ · this plugin works with archvow >=3.4,<4": atop the Overview and the welcome page. */
+    /** "archvow 3.5.0 ✓ · this plugin works with archvow >=3.5,<4": atop the Overview and the welcome page. */
     private final JLabel compatHeader = new JLabel("");
     private boolean installing;
     private ArchvowProjectReadiness.Status projectStatus;
@@ -2951,10 +2954,18 @@ final class ArchvowPanel extends JPanel {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
         // The form scrollbar must not run through the bottom action buttons.
         actions.setBorder(BorderFactory.createEmptyBorder(4, 8, 12, 18));
+        initPreviewButton = button(ArchvowI18n.text(project, "Preview", "Aperçu"), () -> submitForm("preview"));
+        initUndoButton = button(ArchvowI18n.text(project, "Undo archvow init…", "Annuler l'init d'archvow…"), this::undoInit);
+        initPreviewButton.setToolTipText(ArchvowI18n.text(project, "What init would add, change and leave - nothing written (init --dry-run)",
+            "Ce qu'init ajouterait, modifierait et laisserait - rien n'est écrit (init --dry-run)"));
+        initUndoButton.setToolTipText(ArchvowI18n.text(project, "Take archvow out: its list first, then your confirmation (init --undo)",
+            "Retirer archvow : sa liste d'abord, puis ta confirmation (init --undo)"));
+        actions.add(initPreviewButton);
+        actions.add(initUndoButton);
         actions.add(formBack);
         actions.add(formNext);
         actions.add(button(ArchvowI18n.text(project, "Cancel", "Annuler"), () -> { formAlerts.removeAll(); formAlerts.setVisible(false); renderForm(Map.of()); }));
-        formRunButton = button(ArchvowI18n.text(project, "Run command", "Exécuter la commande"), this::submitForm);
+        formRunButton = button(ArchvowI18n.text(project, "Run command", "Exécuter la commande"), () -> submitForm(""));
         actions.add(formRunButton);
         JPanel fieldFooter = new JPanel(new BorderLayout(0, 3));
         fieldFooter.add(formAlerts, BorderLayout.NORTH);
@@ -3459,6 +3470,8 @@ final class ArchvowPanel extends JPanel {
         formDoes.setText(ArchvowForms.does(name, french));
         String verb = ArchvowForms.verb(name, french);
         if (formRunButton != null) formRunButton.setText(verb.isEmpty() ? ArchvowI18n.text(project, "Run command", "Exécuter la commande") : verb);
+        if (initPreviewButton != null) initPreviewButton.setVisible("init".equals(name));
+        if (initUndoButton != null) initUndoButton.setVisible("init".equals(name) && ArchvowProjectReadiness.inspect(project.getBasePath()).ready());
         JToggleButton moreToggle = null;
         java.util.List<JComponent> moreParts = new ArrayList<>();
         Map<String, ArchvowChoices.Field> offered = choiceBook().getOrDefault(name, Map.of());
@@ -3473,6 +3486,8 @@ final class ArchvowPanel extends JPanel {
             // init: the template is chosen once, in "Template and its questions" (under the package); pack template:
             // its answers and layer folders are in "Settings of <base>", under --extends
             if ("init".equals(name) && "answer".equals(param.name)) continue;
+            // init's dry_run / undo / yes are its Preview and Undo buttons (1.5.0), not fields
+            if ("init".equals(name) && INIT_BUTTON_FIELDS.contains(param.name)) continue;
             if ("init".equals(name) && "template".equals(param.name)) {
                 fields.put("template", new JTextField(values.getOrDefault("template", "")));  // not shown: the wizard sets it
                 continue;
@@ -4212,21 +4227,42 @@ final class ArchvowPanel extends JPanel {
         return "";
     }
 
-    private void submitForm() {
+    /** Undo archvow init (1.5.0): what --undo would remove and keep (its --dry-run), then the confirmation for --yes. */
+    private void undoInit() {
+        if (olderArchvow()) return;
+        List<String> undo = new ArrayList<>(List.of("init", "--undo"));
+        String dir = value("dir").trim();
+        if (!dir.isEmpty()) { undo.add("--dir"); undo.add(dir); }
+        List<String> list = new ArrayList<>(undo); list.add("--dry-run");
+        List<String> really = new ArrayList<>(undo); really.add("--yes");
+        executeDirect("init", List.copyOf(list), null, false);
+        requestConfirmation("init", ArchvowConfirmPanel.preview(List.copyOf(really)),
+            () -> executeDirect("init", List.copyOf(really), null, true), false);
+    }
+
+    /** 1.4.3: the forms are built from the archvow this plugin is tested with; an older one lacks options (init --adopt
+     *  failed with "unrecognized arguments"): say so before running, with Install archvow. */
+    private boolean olderArchvow() {
+        ArchvowCompat.Compatibility known = knownCompat();
+        if (!"older".equals(known.state())) return false;
+        message(known.text());
+        var note = com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Archvow")
+            .createNotification(known.text(), com.intellij.notification.NotificationType.WARNING);
+        if (!known.install().isEmpty()) note.addAction(com.intellij.notification.NotificationAction.createSimpleExpiring(
+            ArchvowI18n.text(project, "Install archvow " + known.install(), "Installer archvow " + known.install()),
+            () -> (role == Role.DETAIL && navigation() != null ? navigation() : this).askInstall()));
+        note.notify(project);
+        return true;
+    }
+
+    /** `mode` "preview": the init form's Preview button (init --dry-run, 1.5.0); "" the form's own button. */
+    private void submitForm(String mode) {
         ArchvowGrammar.Command command = commandList.getSelectedValue();
         if (command == null) return;
-        // 1.4.3: the forms are built from the archvow this plugin is tested with; an older one lacks options (init
-        // --adopt failed with "unrecognized arguments"): say so before running, with Install archvow
-        ArchvowCompat.Compatibility known = knownCompat();
-        if ("older".equals(known.state())) {
-            message(known.text());
-            var note = com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Archvow")
-                .createNotification(known.text(), com.intellij.notification.NotificationType.WARNING);
-            if (!known.install().isEmpty()) note.addAction(com.intellij.notification.NotificationAction.createSimpleExpiring(
-                ArchvowI18n.text(project, "Install archvow " + known.install(), "Installer archvow " + known.install()),
-                () -> (role == Role.DETAIL && navigation() != null ? navigation() : this).askInstall()));
-            note.notify(project);
-            return;
+        if (olderArchvow()) return;
+        // the package is optional to archvow only for --undo (3.5.0): an init form needs it
+        if ("init".equals(command.label) && value("package").isBlank()) {
+            message(ArchvowI18n.text(project, "Required field: package", "Champ obligatoire : package")); return;
         }
         if ("specify".equals(command.label)) {
             String id = value("component");
@@ -4315,6 +4351,7 @@ final class ArchvowPanel extends JPanel {
             }
         }
         if ("init".equals(command.label) && !args.contains("--no-input")) args.add("--no-input");
+        if ("init".equals(command.label) && "preview".equals(mode)) args.add("--dry-run");  // writes nothing: no confirmation
         if (!output.isEmpty()) {
             // changes / diff with Save to a file: the report as archvow prints it for a person, written to the file
             if (ArchvowForms.markdownOutput(command) && !args.contains("--markdown")) args.add("--markdown");
@@ -4323,7 +4360,8 @@ final class ArchvowPanel extends JPanel {
         }
         if (command.json && !args.contains("--json")) args.add("--json");
         boolean destructive = DESTRUCTIVE.contains(command.label);
-        boolean mutating = destructive || ("completion".equals(command.label) ? args.contains("--install") : !READ_ONLY.contains(command.path.get(0)));
+        boolean mutating = !args.contains("--dry-run") && (destructive
+            || ("completion".equals(command.label) ? args.contains("--install") : !READ_ONLY.contains(command.path.get(0))));
         // The confirmation is displayed inline after all arguments have been prepared.
         if (destructive && !args.contains("--yes")) args.add("--yes");
         String stdin = null;
@@ -4575,7 +4613,19 @@ final class ArchvowPanel extends JPanel {
                     if (manifest != null) updateOverview();
                 }
             }
-            if (initialization && result.ok()) {
+            if (initialization && result.ok() && args.contains("--undo") && !args.contains("--dry-run")) {
+                com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Archvow")
+                    .createNotification(ArchvowI18n.text(project, "archvow is out of this project: review with git status, then commit.",
+                        "archvow est retiré de ce projet : relis avec git status, puis commite."), com.intellij.notification.NotificationType.INFORMATION)
+                    .notify(project);
+                String root = project.getBasePath();
+                if (root != null) com.intellij.openapi.vfs.VfsUtil.markDirtyAndRefresh(true, true, true, new File(root));
+                reload(false);
+            }
+            else if (initialization && result.ok() && (args.contains("--dry-run") || args.contains("--undo"))) {
+                // a list only (init --dry-run, init --undo --dry-run): nothing written, nothing to open or reload
+            }
+            else if (initialization && result.ok()) {
                 com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Archvow")
                     .createNotification(opens != null
                         ? ArchvowI18n.text(project, "Archvow initialized " + opens + ". It opens as the IDE's project.",

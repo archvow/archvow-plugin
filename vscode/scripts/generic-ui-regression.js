@@ -7,7 +7,8 @@ const root = path.resolve(__dirname, '../..');
 const forms = JSON.parse(fs.readFileSync(path.join(root, 'contract/forms/forms.json'), 'utf8'));
 const commands = JSON.parse(fs.readFileSync(path.join(root, 'contract/cli/commands.json'), 'utf8')).commands;
 const source = fs.readFileSync(path.join(root, 'vscode/media/workspace.js'), 'utf8');
-const names = commands.map(c => c.path.join(' '));
+// the commands offered (1.5.0: hidden_commands - merge-vow, Git's merge driver - are not)
+const names = commands.map(c => c.path.join(' ')).filter(name => !(forms.hidden_commands || []).includes(name));
 assert.equal(forms.command_groups.length > 3, true);
 const all = names.map(name => ({ name, groups: forms.command_groups.filter(g => g.prefixes.includes(name.split(' ')[0])) }));
 assert.ok(all.every(item => item.groups.length === 1), 'each CLI command belongs to exactly one shared group');

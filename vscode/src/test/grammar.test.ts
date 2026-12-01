@@ -4,7 +4,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { alerts, Command, inline, itemId, prefill, withPluginParameters } from '../grammar';
+import { alerts, Command, findCommand, inline, itemId, planForm, prefill, withPluginParameters } from '../grammar';
 import * as oniguruma from 'vscode-oniguruma';
 import * as textmate from 'vscode-textmate';
 import { tokenize, TokenKind } from '../vow/scanner';
@@ -142,4 +142,24 @@ test('design A (0.14.0): forms.json names what exists, refusals and doubts show 
     assert.ok(page.includes(piece), piece);
   }
   assert.ok(!page.includes("'Full vow'"));
+});
+
+test('1.5.0: the init form previews (init --dry-run) and undoes (--undo), merge-vow is never offered', () => {
+  const root = path.join(__dirname, '..', '..', '..');
+  const forms = JSON.parse(fs.readFileSync(path.join(root, 'contract', 'forms', 'forms.json'), 'utf8'));
+  const commands = withPluginParameters(JSON.parse(fs.readFileSync(path.join(root, 'contract', 'cli', 'commands.json'), 'utf8')).commands as Command[], forms);
+  assert.equal(commands.some((c) => c.path[0] === 'merge-vow'), false, "Git's merge driver: not a person's command");
+  assert.ok(commands.some((c) => c.path[0] === 'renumber'));
+  const init = findCommand(commands, 'init')!;
+  const values = { package: 'shop', template: 'pyspark-pipeline', adopt: 'true' };
+  const dry = planForm(init, { ...values, dry_run: 'true' }, false, { initAnswers: ['architects=@acme/arch'] });
+  assert.deepEqual(dry.kind === 'run' && [dry.args, dry.mutating], [['init', 'shop', '--template', 'pyspark-pipeline', '--adopt', '--dry-run',
+    '--answer', 'architects=@acme/arch', '--no-input'], false], 'Preview: the same init, writing nothing - no confirmation');
+  const run = planForm(init, values, false, { initAnswers: [] });
+  assert.ok(run.kind === 'run' && run.mutating && !run.args.includes('--dry-run'));
+  assert.deepEqual(planForm(init, { undo: 'true' }, false), { kind: 'run', args: ['init', '--undo', '--yes'], mutating: true, stdinFromEditor: false });
+  assert.deepEqual(planForm(init, { undo: 'true', dry_run: 'true', dir: 'shop' }, false),
+    { kind: 'run', args: ['init', '--undo', '--dir', 'shop', '--dry-run'], mutating: false, stdinFromEditor: false });
+  const missing = planForm(init, { template: 'pyspark-pipeline' }, false);
+  assert.deepEqual(missing, { kind: 'error', message: 'Required field: package' }, 'archvow 3.5 makes it optional for --undo only');
 });

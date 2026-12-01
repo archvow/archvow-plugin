@@ -1239,7 +1239,10 @@ export class ArchvowProject {
       }
     }
     const ok = result.exitCode === 0 && result.startError === undefined && !result.timedOut;
-    if (ok && args[0] === 'init') {
+    if (ok && args[0] === 'init' && args.includes('--undo') && !args.includes('--dry-run')) {
+      void vscode.window.showInformationMessage(tr(this.state.fr, 'archvow is out of this project: review with git status, then commit.',
+        "archvow est retiré de ce projet : relis avec git status, puis commite."));
+    } else if (ok && args[0] === 'init' && !args.includes('--dry-run') && !args.includes('--undo')) {
       const other = folderToOpen(args, this.root);
       if (other === null) void vscode.window.showInformationMessage(tr(this.state.fr, 'Archvow initialized successfully.', 'Archvow initialisé avec succès.'));
       else await this.openInitialized(other);
@@ -1398,6 +1401,12 @@ export class ArchvowProject {
     }
     if (plan.output) {
       await this.writeReport(name, args, plan.output);
+      return;
+    }
+    if (name === 'init' && args.includes('--undo') && args.includes('--yes')) {
+      // 1.5.0: what --undo would remove and keep first (its --dry-run), then the confirmation for the real one
+      await this.execute(name, args.map((a) => (a === '--yes' ? '--dry-run' : a)), 'command', undefined, false);
+      this.confirm(name, args, 'command', preview(args));
       return;
     }
     if (plan.mutating) this.confirm(name, args, 'command', preview(args), stdin);

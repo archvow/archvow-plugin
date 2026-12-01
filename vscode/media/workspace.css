@@ -1097,3 +1097,4 @@ button.file-open:hover code { text-decoration: underline; }
   line-height: 1.45; border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,.3)); }
 /* 1.4.2: what can still be done at a step (+ Feature, + Component, Build the N specified): a quiet link */
 .first-step > .step-also { flex: none; align-self: center; white-space: nowrap; }
+.init-buttons { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-right: auto; }

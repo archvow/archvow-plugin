@@ -117,7 +117,8 @@ export function renderResult(label: string, exitCode: number, stdout: string, st
       reported = true;
     }
   }
-  if (!reported && key === 'init' && parsed === null && exitCode === 0 && !cancelled) {
+  // init --dry-run and --undo print their own lists (1.5.0): shown as archvow writes them
+  if (!reported && key === 'init' && parsed === null && exitCode === 0 && !cancelled && !/archvow init --(dry-run|undo)/.test(raw)) {
     initResult(out, initReport(raw), fr);
     reported = true;
   }

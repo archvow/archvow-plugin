@@ -2,6 +2,23 @@
 
 The plugin joins two former plugins in 0.5.0; their own histories follow.
 
+## 1.5.0 - 2026-12-01
+
+Works with archvow >=3.5,<4. Built on archvow 3.5.0.
+
+- **archvow 3.5.0:** the plugins are tested with it and need it (an older archvow gets "older than this plugin works
+  with" and Install archvow, as before). Its contract is regenerated: the init form knows `--dry-run` and `--undo`,
+  the command list gains `renumber` (a vow's numbers back in order after a conflict solved by hand), and
+  `merge-vow` - Git's merge driver for .vow files, not a person's command - is never offered. The IDE reload is
+  faster with it (archvow indexes the spec once: 7 s to 3 s at ~900 components).
+- **Init form: Preview.** Beside the form's own button, Preview runs the same init with `--dry-run`: what it would
+  add, change (README's archvow part, `.gitignore` lines) and leave as it is, and with Existing code the folders it
+  would map. Nothing is written, so there is nothing to confirm.
+- **Init form: Undo archvow init…** (in a project): archvow's list of what `--undo` would remove and keep first, then
+  the confirmation; Confirm runs `init --undo --yes` (no terminal in the IDE). The files the team changed since init
+  stay; archvow says which.
+- The package stays required on the init form (archvow 3.5 makes it optional for `--undo` only).
+
 ## 1.4.5 - 2026-11-27
 
 Works with archvow >=3.4,<4. Built on archvow 3.4.1.

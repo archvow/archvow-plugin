@@ -83,14 +83,19 @@ final class ArchvowGrammar {
         try (InputStream source = Objects.requireNonNull(ArchvowGrammar.class.getResourceAsStream("/archvow/commands.json"), "Missing commands.json")) {
             JsonObject root = JsonParser.parseReader(new InputStreamReader(source, StandardCharsets.UTF_8)).getAsJsonObject();
             JsonObject extra = null;
+            List<String> hidden = List.of();
             try (InputStream forms = ArchvowGrammar.class.getResourceAsStream("/archvow/forms.json")) {
                 if (forms != null) {
                     JsonObject f = JsonParser.parseReader(new InputStreamReader(forms, StandardCharsets.UTF_8)).getAsJsonObject();
                     if (f.has("extra_parameters") && f.get("extra_parameters").isJsonObject()) extra = f.getAsJsonObject("extra_parameters");
+                    hidden = strings(f, "hidden_commands");  // 1.5.0: merge-vow, Git's merge driver - never offered
                 }
             }
             List<Command> result = new ArrayList<>();
-            for (JsonObject obj : objects(root, "commands")) result.add(new Command(obj, extra));
+            for (JsonObject obj : objects(root, "commands")) {
+                Command command = new Command(obj, extra);
+                if (!hidden.contains(command.label)) result.add(command);
+            }
             return Collections.unmodifiableList(result);
         } catch (Exception e) {
             throw new IllegalStateException("Unable to load Archvow command grammar", e);

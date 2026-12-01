@@ -58,7 +58,7 @@ audit.ui.commandFilter = '';
 let total = 0;
 for (const cmd of commands) {
   const name = cmd.path.join(' ');
-  const omissions = name === 'init' ? new Set(['template', 'answer'])
+  const omissions = name === 'init' ? new Set(['template', 'answer', 'dry_run', 'undo', 'yes'])  // 1.5.0: Preview and Undo buttons
     : name === 'template new' ? new Set(['answer', 'layer']) : new Set();
   const steps = audit.commandStages(cmd, cmd.parameters);
   const listed = steps.flatMap(s => s.names);

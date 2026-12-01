@@ -717,14 +717,14 @@
     ],
     "templates": {
       "pyspark-pipeline": {
-        "version": "3.4.1",
+        "version": "3.5.0",
         "source": "archvow",
-        "digest": "8e433af5b377"
+        "digest": "b55b16148db5"
       },
       "python-base": {
-        "version": "3.4.1",
+        "version": "3.5.0",
         "source": "archvow",
-        "digest": "d55071fac333"
+        "digest": "9fe801c2918e"
       }
     },
     "features": [
@@ -4279,7 +4279,7 @@
     "templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.4.1",
+        "version": "3.5.0",
         "default": false,
         "chain": [
           "python-base",
@@ -4857,7 +4857,7 @@
       },
       {
         "name": "fastapi-service",
-        "version": "3.4.1",
+        "version": "3.5.0",
         "default": false,
         "chain": [
           "python-base",
@@ -5414,7 +5414,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.4.1",
+        "version": "3.5.0",
         "default": false,
         "chain": [
           "python-base",
@@ -6081,7 +6081,7 @@
       },
       {
         "name": "python-app",
-        "version": "3.4.1",
+        "version": "3.5.0",
         "default": true,
         "chain": [
           "python-base",
@@ -6595,9 +6595,9 @@
     "project_templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.4.1",
+        "version": "3.5.0",
         "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
-        "archvow": ">=3.4,<4",
+        "archvow": ">=3.5,<4",
         "languages": [
           "en",
           "fr"
@@ -6610,13 +6610,13 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "8e433af5b377"
+        "digest": "b55b16148db5"
       },
       {
         "name": "python-base",
-        "version": "3.4.1",
+        "version": "3.5.0",
         "description": "Shared answers, guards and CI of the Python templates.",
-        "archvow": ">=3.4,<4",
+        "archvow": ">=3.5,<4",
         "languages": [
           "en",
           "fr"
@@ -6632,7 +6632,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "d55071fac333"
+        "digest": "9fe801c2918e"
       }
     ],
     "agents": [
@@ -7199,9 +7199,9 @@
   "templates": [
     {
       "name": "pyspark-pipeline",
-      "version": "3.4.1",
+      "version": "3.5.0",
       "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
-      "archvow": ">=3.4,<4",
+      "archvow": ">=3.5,<4",
       "languages": [
         "en",
         "fr"
@@ -7219,9 +7219,9 @@
     },
     {
       "name": "python-base",
-      "version": "3.4.1",
+      "version": "3.5.0",
       "description": "Shared answers, guards and CI of the Python templates.",
-      "archvow": ">=3.4,<4",
+      "archvow": ">=3.5,<4",
       "languages": [
         "en",
         "fr"

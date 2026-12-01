@@ -2580,6 +2580,14 @@
     if (name === 'template new') post({ type: 'catalog', template: '' });
   }
 
+  /** The init form's own buttons (1.5.0): Preview (init --dry-run: what it would add, change and leave), and in a
+   *  project, Undo archvow init (its list, then the confirmation). */
+  function initButtons() {
+    const preview = btn(t('Preview', 'Aperçu'), 'previewInit', '', false, 'secondary');
+    const undo = S.readiness !== 'NOT_INITIALIZED' ? btn(t('Undo archvow init…', "Annuler l'init d'archvow…"), 'undoInit', '', false, 'secondary') : '';
+    return `<span class="init-buttons">${preview}${undo}</span>`;
+  }
+
   /** Edit spec's baseline: the fields the component already has, as choosing the component fills them. */
   function whatTheComponentHas(id) {
     const picked = choicesNow(fieldOf('component edit', 'component')).find((c) => c.value === id);
@@ -2780,7 +2788,8 @@
   function commandStages(command, params) {
     const name = command.path.join(' ');
     const seen = new Set();
-    const possible = params.filter((p) => !((name === 'init' && ['template', 'answer'].includes(p.name))
+    // init's dry_run / undo / yes are its Preview and Undo buttons (1.5.0), not fields
+    const possible = params.filter((p) => !((name === 'init' && ['template', 'answer', 'dry_run', 'undo', 'yes'].includes(p.name))
       || (name === 'template new' && ['answer', 'layer'].includes(p.name))));
     const stage = (en, fr, names, extra = '') => {
       const own = names.filter((key) => possible.some((p) => p.name === key) && !seen.has(key));
@@ -2950,7 +2959,7 @@
     // affect only the visible form fields, never the command submitted.
     return `<div class="form-head"><h3>${esc(title)}</h3><div class="muted small"><code>archvow ${esc(name)}</code> - ${esc(command.description)}${extra ? ' ' + esc(extra) : ''}</div>${ui.formHelp ? `<pre class="help">${esc(ui.formHelp)}</pre>` : ''}</div>
   <div class="form-grid guided-command-layout${ui.confirm && ui.confirm.target === 'command' ? ' has-confirm' : ''}"><div class="form guided-command-column">${nav}<div class="guided-command-fields" data-scroll="command-fields"><section class="guided-panel">${counter}${fields}</section></div>${formAlerts()}
-  <div class="row end guided-actions">${previous}${next}${btn(t('Cancel', 'Annuler'), 'cancelForm', '', false, 'secondary')}${btn(verb, 'runForm')}</div></div>${pane}${confirmation('command')}</div>${resultCard('command')}${tryFollowUp('command', false)}`;
+  <div class="row end guided-actions">${name === 'init' ? initButtons() : ''}${previous}${next}${btn(t('Cancel', 'Annuler'), 'cancelForm', '', false, 'secondary')}${btn(verb, 'runForm')}</div></div>${pane}${confirmation('command')}</div>${resultCard('command')}${tryFollowUp('command', false)}`;
   }
 
   /** The files the command writes (filePlan.ts): a small tree per folder, then the code it plans. */
@@ -4086,6 +4095,12 @@
         values.layer = settings.layer.join('\n');
       }
       post({ type: 'form', command: ui.command, values, initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline });
+    },
+    previewInit: () => {
+      post({ type: 'form', command: 'init', values: Object.assign({}, ui.form, { dry_run: 'true' }), initAnswers: initAnswers(), selected: ui.component, baseline: {} });
+    },
+    undoInit: () => {
+      post({ type: 'form', command: 'init', values: { undo: 'true', dir: (ui.form.dir || '').trim() }, initAnswers: [], selected: '', baseline: {} });
     },
     expandResult: (e) => {
       const target = e.dataset.target;

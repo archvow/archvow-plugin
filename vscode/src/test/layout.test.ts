@@ -309,3 +309,12 @@ test('1.4.5: the command in a terminal can be selected; ending a selection there
   const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
   assert.match(page, /closest\('\.terminal-content'\) && String\(window\.getSelection/);
 });
+
+test('1.5.0: the init form has Preview, and in a project Undo archvow init (its list, then the confirmation)', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /\$\{name === 'init' \? initButtons\(\) : ''\}/);
+  assert.match(page, /const undo = S\.readiness !== 'NOT_INITIALIZED' \?/, 'Undo only where there is something to undo');
+  assert.match(page, /previewInit: \(\) => \{\s*post\(\{ type: 'form', command: 'init', values: Object\.assign\(\{\}, ui\.form, \{ dry_run: 'true' \}\)/);
+  const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
+  assert.match(host, /await this\.execute\(name, args\.map\(\(a\) => \(a === '--yes' \? '--dry-run' : a\)\), 'command', undefined, false\);\s*this\.confirm\(name, args, 'command', preview\(args\)\);/);
+});

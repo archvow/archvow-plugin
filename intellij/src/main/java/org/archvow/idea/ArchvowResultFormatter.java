@@ -62,7 +62,9 @@ final class ArchvowResultFormatter {
                 reported = true;
             }
         }
-        if (!reported && key.equals("init") && parsed == null && exitCode == 0 && !cancelled) {
+        // init --dry-run and --undo print their own lists (1.5.0): shown as archvow writes them
+        if (!reported && key.equals("init") && parsed == null && exitCode == 0 && !cancelled
+            && !java.util.regex.Pattern.compile("archvow init --(dry-run|undo)").matcher(raw).find()) {
             init(out, raw, p, french);
             reported = true;
         }

@@ -113,7 +113,8 @@ test('the command lists of both IDEs name only archvow commands, and are the sam
 test('a command that asks "are you sure?" in a terminal gets --yes from both IDEs (no terminal there)', () => {
   // archvow refuses a removal without --yes when it has no terminal - which is always the case in an IDE
   const asking = COMMANDS.filter((c) => c.parameters.some((p) => p.flags.includes('--yes'))).map(label).sort();
-  assert.deepEqual([...DESTRUCTIVE].sort(), asking);
+  // init's --yes is for --undo (archvow 3.5): its Undo button adds it after the confirmation (planForm's undoInit)
+  assert.deepEqual([...DESTRUCTIVE, 'init'].sort(), asking);
 });
 
 test('a read-only command is one archvow cannot ask to change anything with', () => {

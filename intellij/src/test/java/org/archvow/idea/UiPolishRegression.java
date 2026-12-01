@@ -58,8 +58,10 @@ public final class UiPolishRegression {
         java.awt.Color solid = ArchvowMenu.solid(seeThrough, java.awt.Color.WHITE);
         require(solid.getAlpha() == 255 && solid.getRed() > 230, "a see-through hover becomes opaque over the menu: " + solid);
         // 1.4.3: a form does not run on an archvow older than the range (init --adopt: "unrecognized arguments")
-        require(panel.contains("if (\"older\".equals(known.state())) {") && panel.indexOf("ArchvowCompat.Compatibility known = knownCompat();")
-            < panel.indexOf("if (\"specify\".equals(command.label)) {"), "an older archvow: forms stop before running, with Install archvow");
+        // (1.5.0: the check is olderArchvow(), shared by the form's button, Preview and Undo archvow init)
+        require(panel.contains("if (!\"older\".equals(known.state())) return false;")
+            && panel.indexOf("        if (olderArchvow()) return;\n        // the package") < panel.indexOf("if (\"specify\".equals(command.label)) {")
+            && panel.contains("private void undoInit() {\n        if (olderArchvow()) return;"), "an older archvow: forms stop before running, with Install archvow");
         require(Files.readString(Path.of("src/main/java/org/archvow/idea/ArchvowInitQuestions.java"))
             .contains("\"fastapi_version\", \"langgraph_version\", \"scheduler\""), "langgraph_version in Runtime");
         // 1.4.1: ← Back to the page the editor showed - a component, Briefs, Find, Checks or a result
@@ -98,6 +100,16 @@ public final class UiPolishRegression {
             String text = Files.readString(Path.of("src/main/java/org/archvow/idea/" + host));
             require(!text.matches("(?s).*JLabel[^;]*ArchvowTerminal\\.html.*"), host + ": a terminal in a JLabel cannot be selected");
         }
-        System.out.println("OK: 13");
+        // 1.5.0: the init form's Preview (init --dry-run, never confirmed) and Undo archvow init (list, then confirm);
+        // merge-vow (Git's merge driver) is not offered, as in VS Code (grammar.test.ts)
+        require(ArchvowGrammar.COMMANDS.stream().noneMatch(c -> c.label.equals("merge-vow")), "merge-vow is never offered");
+        require(ArchvowGrammar.COMMANDS.stream().anyMatch(c -> c.label.equals("renumber")), "renumber is offered");
+        require(ArchvowPanel.INIT_BUTTON_FIELDS.equals(java.util.List.of("dry_run", "undo", "yes")), "the fields the buttons set");
+        require(panel.contains("if (\"init\".equals(command.label) && \"preview\".equals(mode)) args.add(\"--dry-run\");")
+            && panel.contains("boolean mutating = !args.contains(\"--dry-run\") && (destructive"), "Preview: init --dry-run, no confirmation");
+        require(panel.contains("executeDirect(\"init\", List.copyOf(list), null, false);")
+            && panel.contains("() -> executeDirect(\"init\", List.copyOf(really), null, true), false);"), "Undo: the list, then the confirmation");
+        require(panel.contains("value(\"package\").isBlank()"), "the package stays required on the init form");
+        System.out.println("OK: 14");
     }
 }

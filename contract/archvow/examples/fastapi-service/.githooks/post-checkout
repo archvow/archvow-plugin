@@ -2,6 +2,8 @@
 # archvow: runs after `git switch` / `git checkout`. It only warns, never blocks (the pre-commit hook
 # and CI refuse a commit on a badly named branch). Create branches with plain Git:
 #   git switch -c feature/<ticket>-<short-name> develop
+# a .vow both branches changed is merged item by item (archvow merge-vow): set once in this clone
+git config merge.archvow.driver >/dev/null 2>&1 || git config merge.archvow.driver 'archvow merge-vow %O %A %B %P; s=$?; if [ $s -gt 1 ]; then git merge-file -L ours -L base -L theirs %A %O %B; exit $?; fi; exit $s'
 [ "$3" = 1 ] || exit 0   # a branch was checked out (not a single file)
 [ "${ARCHVOW_BRANCH_NAMING-gitflow}" != none ] || exit 0
 branch=$(git symbolic-ref --short -q HEAD || true)

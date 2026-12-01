@@ -715,14 +715,14 @@
   ],
   "templates": {
     "pyspark-pipeline": {
-      "version": "3.4.1",
+      "version": "3.5.0",
       "source": "archvow",
-      "digest": "8e433af5b377"
+      "digest": "b55b16148db5"
     },
     "python-base": {
-      "version": "3.4.1",
+      "version": "3.5.0",
       "source": "archvow",
-      "digest": "d55071fac333"
+      "digest": "9fe801c2918e"
     }
   },
   "features": [
