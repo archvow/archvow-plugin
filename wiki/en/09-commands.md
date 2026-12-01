@@ -181,13 +181,14 @@ The template is chosen **once**, in "Template and its questions", right under th
 template's folder (`-t <folder>`: its questions are not in the catalog); without one, the template archvow marks
 `default` (`python-app`); in a project, its own template first, with a line saying `init` needs `--force` there.
 
-**Preview and Undo archvow init (1.5.0, archvow 3.5).** The init form's `dry_run`, `undo` and `yes` are not fields
-(`INIT_BUTTON_FIELDS`): **Preview** sends the same form with `dry_run` - `init ... --dry-run`, which `isMutating`
-counts as writing nothing, so it runs at once and archvow's list shows in the result. **Undo archvow init…**
+**Undo archvow init (1.5.0, archvow 3.5).** The init form's `dry_run`, `undo` and `yes` are not fields
+(`INIT_BUTTON_FIELDS`). `init --dry-run` alone stays in the terminal (1.5.1): the form's "What archvow will do" is
+its one preview, and there a file already in the folder is `kept`, README.md/.gitignore/.gitattributes `updated`
+(`initChange`, `exists` in the plan context). **Undo archvow init…**
 (only in a project) runs `init --undo --dry-run` - what would go, what stays - then shows the confirmation for
 `init --undo --yes` (`undoInit` in `grammar.ts` and `ArchvowPanel`; VS Code's `runForm`). The result card shows
-both lists as archvow prints them (the formatters skip their init summary). The package stays required on the
-form: archvow 3.5 makes it optional for `--undo` only. `merge-vow`, Git's merge driver, is never offered
+the list as archvow prints it (the formatters skip their init summary). The package stays required on the form,
+and its step orange until filled: archvow 3.5 makes it optional for `--undo` only (forms.json `required_parameters`). `merge-vow`, Git's merge driver, is never offered
 (forms.json `hidden_commands`, read by `withPluginParameters` and `ArchvowGrammar.load`).
 
 ## Templates (1.0.0, archvow 3.0)

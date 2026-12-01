@@ -78,11 +78,15 @@ export function withPluginParameters(commands: Command[], forms: Record<string, 
     ? forms.extra_parameters as Record<string, { name: string; after?: string; hint?: string[]; markdown?: boolean }[]> : {};
   // 1.5.0: commands no person runs (merge-vow: Git's merge driver) are not offered
   const hidden = new Set(forms && Array.isArray(forms.hidden_commands) ? (forms.hidden_commands as string[]) : []);
+  // required on the form though archvow's parser lets them out (init's package: only --undo goes without)
+  const needed = forms && typeof forms.required_parameters === 'object' && forms.required_parameters
+    ? forms.required_parameters as Record<string, string[]> : {};
   return commands.filter((command) => !hidden.has(label(command))).map((command) => {
     const added = extra[label(command)];
-    if (!Array.isArray(added) || !added.length) return command;
-    const parameters = [...command.parameters];
-    for (const e of added) {
+    const required = needed[label(command)] ?? [];
+    if ((!Array.isArray(added) || !added.length) && !required.length) return command;
+    const parameters = command.parameters.map((p) => (required.includes(p.name) ? { ...p, required: true } : p));
+    for (const e of added ?? []) {
       if (parameters.some((p) => p.name === e.name)) continue;
       const param: Param = { name: e.name, flags: [], required: false, boolean: false, append: false, multiToken: false,
         optionalValue: false, choices: [], help: Array.isArray(e.hint) ? String(e.hint[0] ?? '') : '', metavar: e.name.toUpperCase(),
@@ -187,8 +191,8 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
   return { kind: 'run', args, mutating, stdinFromEditor: name === 'check' && args.includes('--stdin') };
 }
 
-/** The init form's buttons (1.5.0): Preview runs init --dry-run; Undo archvow init lists (--undo --dry-run), then
- *  after the confirmation runs --undo --yes. Fields of the form other than the folder do not matter to --undo. */
+/** Not fields of the init form (1.5.0): Undo archvow init lists (--undo --dry-run), then after the confirmation runs
+ *  --undo --yes; --dry-run alone stays in the terminal. Fields other than the folder do not matter to --undo. */
 export const INIT_BUTTON_FIELDS = ['dry_run', 'undo', 'yes'];
 
 function undoInit(dir: string, dryRun: boolean): FormPlan {

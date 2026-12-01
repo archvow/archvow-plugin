@@ -85,6 +85,10 @@ final class ArchvowResultFormatter {
                 if (parsed != null && (parsed.isJsonArray() || parsed.isJsonObject())) {
                     // Other JSON-returning commands still use a compact tree of human-readable values.
                     generic(out, parsed, p, french);
+                } else if (raw.contains("\n")) {
+                    // lines keep their lines (1.5.0: init --undo's list ran into one paragraph), as VS Code's Output
+                    out.append("<pre style='white-space:pre-wrap;font-family:monospace;margin:8px 0;color:")
+                        .append(p.foreground).append("'>").append(esc(cut(raw, 16000))).append("</pre>");
                 } else paragraph(out, cut(raw, 16000), p.foreground);
             }
         }

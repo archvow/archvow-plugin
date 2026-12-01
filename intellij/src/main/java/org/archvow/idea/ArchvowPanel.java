@@ -57,9 +57,10 @@ final class ArchvowPanel extends JPanel {
     private static final Set<String> LONG_TEXT = Set.of("description", "answer", "rationale", "statement", "question", "text", "words");
     private static final Set<String> DESTRUCTIVE = Set.of("component remove", "question remove", "rule remove", "hazard remove", "invariant remove",
             "example remove");
-    /** The init form's buttons (1.5.0), as VS Code's INIT_BUTTON_FIELDS: Preview (--dry-run) and Undo archvow init. */
+    /** Not fields of the init form (1.5.0), as VS Code's INIT_BUTTON_FIELDS: Undo archvow init sets them; --dry-run alone
+     *  stays in the terminal (the form's "What archvow will do" shows the files). */
     static final List<String> INIT_BUTTON_FIELDS = List.of("dry_run", "undo", "yes");
-    private JButton initPreviewButton, initUndoButton;
+    private JButton initUndoButton;
     private static final Set<String> READ_ONLY = Set.of("show", "catalog", "next", "check", "audit", "doctor", "changes", "diff", "prompt", "doc", "try");  // try: a scratch folder only (2.1)
     private static final Pattern QUOTED_COMPONENT = Pattern.compile("'([^']+)'");
 
@@ -2954,18 +2955,14 @@ final class ArchvowPanel extends JPanel {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
         // The form scrollbar must not run through the bottom action buttons.
         actions.setBorder(BorderFactory.createEmptyBorder(4, 8, 12, 18));
-        initPreviewButton = button(ArchvowI18n.text(project, "Preview", "Aperçu"), () -> submitForm("preview"));
         initUndoButton = button(ArchvowI18n.text(project, "Undo archvow init…", "Annuler l'init d'archvow…"), this::undoInit);
-        initPreviewButton.setToolTipText(ArchvowI18n.text(project, "What init would add, change and leave - nothing written (init --dry-run)",
-            "Ce qu'init ajouterait, modifierait et laisserait - rien n'est écrit (init --dry-run)"));
         initUndoButton.setToolTipText(ArchvowI18n.text(project, "Take archvow out: its list first, then your confirmation (init --undo)",
             "Retirer archvow : sa liste d'abord, puis ta confirmation (init --undo)"));
-        actions.add(initPreviewButton);
         actions.add(initUndoButton);
         actions.add(formBack);
         actions.add(formNext);
         actions.add(button(ArchvowI18n.text(project, "Cancel", "Annuler"), () -> { formAlerts.removeAll(); formAlerts.setVisible(false); renderForm(Map.of()); }));
-        formRunButton = button(ArchvowI18n.text(project, "Run command", "Exécuter la commande"), () -> submitForm(""));
+        formRunButton = button(ArchvowI18n.text(project, "Run command", "Exécuter la commande"), this::submitForm);
         actions.add(formRunButton);
         JPanel fieldFooter = new JPanel(new BorderLayout(0, 3));
         fieldFooter.add(formAlerts, BorderLayout.NORTH);
@@ -3304,7 +3301,11 @@ final class ArchvowPanel extends JPanel {
         String output = ArchvowForms.output(command, values);
         boolean exists = !output.isEmpty() && project.getBasePath() != null && new File(project.getBasePath(), output).exists();
         JsonObject catalog = projectCatalog != null ? projectCatalog : ArchvowInitCatalog.bundled();
-        formFiles.showRows(ArchvowFilePlan.plan(command.label, values, manifest, catalog, ArchvowForms.DATA, fr, exists), fr);
+        String base = project.getBasePath();
+        String dir = values.getOrDefault("dir", "").trim();
+        File initDir = base == null ? null : (dir.isEmpty() ? new File(base) : new File(dir).isAbsolute() ? new File(dir) : new File(base, dir));
+        formFiles.showRows(ArchvowFilePlan.plan(command.label, values, manifest, catalog, ArchvowForms.DATA, fr, exists,
+            "init".equals(command.label) && initDir != null ? file -> new File(initDir, file).exists() : null), fr);
         // changes / diff with Save to a file: the button says what it does
         if (formRunButton != null) {
             String verb = ArchvowForms.verb(command.label, fr);
@@ -3470,7 +3471,6 @@ final class ArchvowPanel extends JPanel {
         formDoes.setText(ArchvowForms.does(name, french));
         String verb = ArchvowForms.verb(name, french);
         if (formRunButton != null) formRunButton.setText(verb.isEmpty() ? ArchvowI18n.text(project, "Run command", "Exécuter la commande") : verb);
-        if (initPreviewButton != null) initPreviewButton.setVisible("init".equals(name));
         if (initUndoButton != null) initUndoButton.setVisible("init".equals(name) && ArchvowProjectReadiness.inspect(project.getBasePath()).ready());
         JToggleButton moreToggle = null;
         java.util.List<JComponent> moreParts = new ArrayList<>();
@@ -3486,7 +3486,7 @@ final class ArchvowPanel extends JPanel {
             // init: the template is chosen once, in "Template and its questions" (under the package); pack template:
             // its answers and layer folders are in "Settings of <base>", under --extends
             if ("init".equals(name) && "answer".equals(param.name)) continue;
-            // init's dry_run / undo / yes are its Preview and Undo buttons (1.5.0), not fields
+            // init's dry_run / undo / yes are not fields (1.5.0): the Undo button sets them
             if ("init".equals(name) && INIT_BUTTON_FIELDS.contains(param.name)) continue;
             if ("init".equals(name) && "template".equals(param.name)) {
                 fields.put("template", new JTextField(values.getOrDefault("template", "")));  // not shown: the wizard sets it
@@ -3758,7 +3758,8 @@ final class ArchvowPanel extends JPanel {
     private boolean formStageReady(String stage, Map<String, String> values) {
         if (initQuestions != null) {
             int page = initQuestions.pageNames().indexOf(stage);
-            if (page >= 0) return initQuestions.pageReady(page);
+            // 1.5.0: a page's questions, and the form's own required fields on it (Project: the package)
+            if (page >= 0 && !initQuestions.pageReady(page)) return false;
         }
         ArchvowGrammar.Command command = commandList.getSelectedValue();
         if (command == null) return false;
@@ -4255,8 +4256,7 @@ final class ArchvowPanel extends JPanel {
         return true;
     }
 
-    /** `mode` "preview": the init form's Preview button (init --dry-run, 1.5.0); "" the form's own button. */
-    private void submitForm(String mode) {
+    private void submitForm() {
         ArchvowGrammar.Command command = commandList.getSelectedValue();
         if (command == null) return;
         if (olderArchvow()) return;
@@ -4351,7 +4351,6 @@ final class ArchvowPanel extends JPanel {
             }
         }
         if ("init".equals(command.label) && !args.contains("--no-input")) args.add("--no-input");
-        if ("init".equals(command.label) && "preview".equals(mode)) args.add("--dry-run");  // writes nothing: no confirmation
         if (!output.isEmpty()) {
             // changes / diff with Save to a file: the report as archvow prints it for a person, written to the file
             if (ArchvowForms.markdownOutput(command) && !args.contains("--markdown")) args.add("--markdown");

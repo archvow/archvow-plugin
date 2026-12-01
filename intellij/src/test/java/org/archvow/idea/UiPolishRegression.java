@@ -100,16 +100,23 @@ public final class UiPolishRegression {
             String text = Files.readString(Path.of("src/main/java/org/archvow/idea/" + host));
             require(!text.matches("(?s).*JLabel[^;]*ArchvowTerminal\\.html.*"), host + ": a terminal in a JLabel cannot be selected");
         }
-        // 1.5.0: the init form's Preview (init --dry-run, never confirmed) and Undo archvow init (list, then confirm);
-        // merge-vow (Git's merge driver) is not offered, as in VS Code (grammar.test.ts)
+        // 1.5.0: the init form's Undo archvow init (list, then confirm); --dry-run stays in the terminal (one preview: "What
+        // archvow will do", where a file already there is kept); merge-vow is not offered; init's package stays required
         require(ArchvowGrammar.COMMANDS.stream().noneMatch(c -> c.label.equals("merge-vow")), "merge-vow is never offered");
         require(ArchvowGrammar.COMMANDS.stream().anyMatch(c -> c.label.equals("renumber")), "renumber is offered");
-        require(ArchvowPanel.INIT_BUTTON_FIELDS.equals(java.util.List.of("dry_run", "undo", "yes")), "the fields the buttons set");
-        require(panel.contains("if (\"init\".equals(command.label) && \"preview\".equals(mode)) args.add(\"--dry-run\");")
-            && panel.contains("boolean mutating = !args.contains(\"--dry-run\") && (destructive"), "Preview: init --dry-run, no confirmation");
+        ArchvowGrammar.Command init = ArchvowGrammar.COMMANDS.stream().filter(c -> c.label.equals("init")).findFirst().orElseThrow();
+        require(init.parameters.stream().anyMatch(q -> q.name.equals("package") && q.required), "package required: step 1 orange until filled");
+        require(ArchvowPanel.INIT_BUTTON_FIELDS.equals(java.util.List.of("dry_run", "undo", "yes")), "the fields the button sets");
+        require(!panel.contains("initPreviewButton") && !panel.contains("\"preview\".equals(mode)"), "no Preview button");
         require(panel.contains("executeDirect(\"init\", List.copyOf(list), null, false);")
             && panel.contains("() -> executeDirect(\"init\", List.copyOf(really), null, true), false);"), "Undo: the list, then the confirmation");
-        require(panel.contains("value(\"package\").isBlank()"), "the package stays required on the init form");
+        java.util.Set<String> there = java.util.Set.of("Makefile", "README.md");
+        var rows = ArchvowFilePlan.plan("init", java.util.Map.of("package", "shop"), null, null, ArchvowForms.DATA, false, false, there::contains);
+        java.util.function.Function<String, String> change = f -> rows.stream().filter(r -> r.path().equals(f)).map(r -> r.change()).findFirst().orElse("");
+        require(change.apply("Makefile").equals("kept") && change.apply("README.md").equals("updated") && change.apply("AGENTS.md").equals("new"),
+            "init's files: kept when already there, README updated (its part), the others new");
+        String listed = ArchvowResultFormatter.render("init", 0, "archvow init --undo --dry-run: archvow out of /p\n✔ Would remove (2):\n  AGENTS.md\n  ruff.toml", false, "init --undo --dry-run", false, false);
+        require(listed.contains("<pre") && listed.contains("  AGENTS.md\n  ruff.toml"), "the undo list keeps its lines");
         System.out.println("OK: 14");
     }
 }

@@ -258,6 +258,23 @@ final class ArchvowFilePlan {
     /** The rows of the Files block for a command and what its form holds now. */
     static List<Row> plan(String name, Map<String, String> values, JsonObject spec, JsonObject catalog, JsonObject forms,
                           boolean fr, boolean outputExists) {
+        return plan(name, values, spec, catalog, forms, fr, outputExists, null);
+    }
+
+    /** The files init adds its part to rather than leaving them alone (archvow's merged files), as VS Code's. */
+    static final List<String> INIT_MERGED = List.of("README.md", ".gitignore", ".gitattributes");
+
+    /** What init does to one file (1.5.0, as VS Code's initChange and archvow init --dry-run): --force rewrites; else a
+     *  file already there is kept, or merged (README.md, .gitignore, .gitattributes). */
+    static String initChange(String change, String file, boolean force, java.util.function.Predicate<String> exists) {
+        if (force) return "updated";
+        if (exists != null && exists.test(file)) return INIT_MERGED.contains(file) ? "updated" : "kept";
+        return change;
+    }
+
+    /** `exists`: for init, whether a file is already in the folder init runs in (null: not known). */
+    static List<Row> plan(String name, Map<String, String> values, JsonObject spec, JsonObject catalog, JsonObject forms,
+                          boolean fr, boolean outputExists, java.util.function.Predicate<String> exists) {
         List<Row> rows = new ArrayList<>();
         JsonElement files = forms == null ? null : forms.get("files");
         JsonElement table = files != null && files.isJsonObject() ? files.getAsJsonObject().get(name) : null;
@@ -328,8 +345,7 @@ final class ArchvowFilePlan {
                 }
             }
             for (String p : paths) {
-                String action = "init".equals(name) && "true".equals(values.get("force"))
-                    ? "updated" : change;
+                String action = "init".equals(name) ? initChange(change, p, "true".equals(values.get("force")), exists) : change;
                 rows.add(new Row(action, p, note));
                 note = "";  // said once, on the first file of the entry
             }

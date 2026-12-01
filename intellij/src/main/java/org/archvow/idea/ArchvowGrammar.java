@@ -55,10 +55,20 @@ final class ArchvowGrammar {
         Command(JsonObject obj) { this(obj, null); }
         /** With the plugins' own fields of forms.json `extra_parameters` (output on changes and diff). */
         Command(JsonObject obj, JsonObject extra) {
+            this(obj, extra, List.of());
+        }
+
+        /** `required`: parameters the form requires though archvow's parser lets them out (forms.json
+         *  required_parameters, 1.5.0: init's package). */
+        Command(JsonObject obj, JsonObject extra, List<String> required) {
             path = strings(obj, "path"); label = String.join(" ", path);
             description = str(obj, "description"); json = flag(obj, "json");
             List<Param> ps = new ArrayList<>();
-            for (JsonObject p : objects(obj, "parameters")) ps.add(new Param(p));
+            for (JsonObject p : objects(obj, "parameters")) {
+                JsonObject param = p;
+                if (required.contains(str(p, "name"))) { param = p.deepCopy(); param.addProperty("required", true); }
+                ps.add(new Param(param));
+            }
             if (extra != null && extra.has(label) && extra.get(label).isJsonArray()) {
                 for (JsonElement e : extra.getAsJsonArray(label)) {
                     if (!e.isJsonObject()) continue;
@@ -83,17 +93,19 @@ final class ArchvowGrammar {
         try (InputStream source = Objects.requireNonNull(ArchvowGrammar.class.getResourceAsStream("/archvow/commands.json"), "Missing commands.json")) {
             JsonObject root = JsonParser.parseReader(new InputStreamReader(source, StandardCharsets.UTF_8)).getAsJsonObject();
             JsonObject extra = null;
+            JsonObject required = null;
             List<String> hidden = List.of();
             try (InputStream forms = ArchvowGrammar.class.getResourceAsStream("/archvow/forms.json")) {
                 if (forms != null) {
                     JsonObject f = JsonParser.parseReader(new InputStreamReader(forms, StandardCharsets.UTF_8)).getAsJsonObject();
                     if (f.has("extra_parameters") && f.get("extra_parameters").isJsonObject()) extra = f.getAsJsonObject("extra_parameters");
                     hidden = strings(f, "hidden_commands");  // 1.5.0: merge-vow, Git's merge driver - never offered
+                    if (f.has("required_parameters") && f.get("required_parameters").isJsonObject()) required = f.getAsJsonObject("required_parameters");
                 }
             }
             List<Command> result = new ArrayList<>();
             for (JsonObject obj : objects(root, "commands")) {
-                Command command = new Command(obj, extra);
+                Command command = new Command(obj, extra, required == null ? List.of() : strings(required, String.join(" ", strings(obj, "path"))));
                 if (!hidden.contains(command.label)) result.add(command);
             }
             return Collections.unmodifiableList(result);

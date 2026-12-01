@@ -2580,12 +2580,11 @@
     if (name === 'template new') post({ type: 'catalog', template: '' });
   }
 
-  /** The init form's own buttons (1.5.0): Preview (init --dry-run: what it would add, change and leave), and in a
-   *  project, Undo archvow init (its list, then the confirmation). */
+  /** The init form's own button (1.5.0): in a project, Undo archvow init (archvow's list, then the confirmation).
+   *  init --dry-run stays in the terminal: the form's "What archvow will do" already shows the files. */
   function initButtons() {
-    const preview = btn(t('Preview', 'Aperçu'), 'previewInit', '', false, 'secondary');
     const undo = S.readiness !== 'NOT_INITIALIZED' ? btn(t('Undo archvow init…', "Annuler l'init d'archvow…"), 'undoInit', '', false, 'secondary') : '';
-    return `<span class="init-buttons">${preview}${undo}</span>`;
+    return undo ? `<span class="init-buttons">${undo}</span>` : '';
   }
 
   /** Edit spec's baseline: the fields the component already has, as choosing the component fills them. */
@@ -2788,7 +2787,7 @@
   function commandStages(command, params) {
     const name = command.path.join(' ');
     const seen = new Set();
-    // init's dry_run / undo / yes are its Preview and Undo buttons (1.5.0), not fields
+    // init's dry_run / undo / yes are not fields (1.5.0): the Undo button sets them; --dry-run alone stays in the terminal
     const possible = params.filter((p) => !((name === 'init' && ['template', 'answer', 'dry_run', 'undo', 'yes'].includes(p.name))
       || (name === 'template new' && ['answer', 'layer'].includes(p.name))));
     const stage = (en, fr, names, extra = '') => {
@@ -4095,9 +4094,6 @@
         values.layer = settings.layer.join('\n');
       }
       post({ type: 'form', command: ui.command, values, initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline });
-    },
-    previewInit: () => {
-      post({ type: 'form', command: 'init', values: Object.assign({}, ui.form, { dry_run: 'true' }), initAnswers: initAnswers(), selected: ui.component, baseline: {} });
     },
     undoInit: () => {
       post({ type: 'form', command: 'init', values: { undo: 'true', dir: (ui.form.dir || '').trim() }, initAnswers: [], selected: '', baseline: {} });

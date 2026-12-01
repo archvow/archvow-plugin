@@ -1346,8 +1346,10 @@ export class ArchvowProject {
     const text = plan.kind === 'run' ? (name === 'init' ? preview(plan.args) : previewWithOutput(plan.args, plan.output)) : '';
     // the files it writes: what is new, updated, removed, and the code a new component plans (0.15.0)
     const output = (values.output ?? '').trim();
+    const initDir = path.resolve(this.root, (values.dir ?? '').trim() || '.');
     const files = filePlan(name, values, { spec: this.state.spec, catalog: this.projectCatalog ?? this.bundledCatalog, forms: this.forms,
-      fr: this.state.fr, outputExists: output !== '' && fs.existsSync(path.resolve(this.root, output)) });
+      fr: this.state.fr, outputExists: output !== '' && fs.existsSync(path.resolve(this.root, output)),
+      exists: name === 'init' ? (file: string) => fs.existsSync(path.join(initDir, file)) : undefined });
     this.toOpenEditor({ type: 'formPreview', command: name, text, missing: plan.kind === 'error' ? plan.message : '', files });
   }
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.1 - 2026-12-01
+
+Works with archvow >=3.5,<4. Built on archvow 3.5.0.
+
+- **One preview on the init form:** the Preview button (init --dry-run) is gone - the form's "What archvow will do"
+  already shows the files, and `archvow init --dry-run` stays in the terminal. That list now says what init really
+  does in a folder that has files: one already there is **kept** (Makefile, requirements.txt...), README.md,
+  .gitignore and .gitattributes are **updated** (archvow adds its part); it said "new" for all of them.
+- **Step 1 Project stays orange until the package is filled**, with its `*`: archvow 3.5 lets the package out of its
+  parser (for `--undo`), the form still needs it (forms.json `required_parameters`).
+- IntelliJ: a result of several lines keeps its lines (Undo archvow init's list ran into one paragraph).
+
 ## 1.5.0 - 2026-12-01
 
 Works with archvow >=3.5,<4. Built on archvow 3.5.0.

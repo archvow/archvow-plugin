@@ -16,6 +16,19 @@ export interface PlanContext {
   fr: boolean;
   /** The output file exists already (changes and diff write it). */
   outputExists?: boolean;
+  /** init (1.5.0): whether a file is already in the folder init runs in - init leaves it as it is (kept), or adds
+   *  its part to README.md, .gitignore and .gitattributes (updated). As archvow init --dry-run says. */
+  exists?: (path: string) => boolean;
+}
+
+/** The files init adds its part to rather than leaving them alone (archvow's merged files). */
+export const INIT_MERGED = ['README.md', '.gitignore', '.gitattributes'];
+
+/** What init does to one file of its list: --force rewrites; else a file already there is kept or merged. */
+export function initChange(change: Change, file: string, force: boolean, exists?: (path: string) => boolean): Change {
+  if (force) return 'updated';
+  if (exists && exists(file)) return INIT_MERGED.includes(file) ? 'updated' : 'kept';
+  return change;
 }
 
 /**
@@ -187,8 +200,7 @@ export function filePlan(name: string, values: Record<string, string>, ctx: Plan
       }
     }
     for (const p of paths) {
-      const initForce = name === 'init' && values.force === 'true';
-      const action = initForce ? 'updated' : change;
+      const action = name === 'init' ? initChange(change, p, values.force === 'true', ctx.exists) : change;
       rows.push({ change: action, path: p, note });
       note = '';  // said once, on the first file of the entry
     }

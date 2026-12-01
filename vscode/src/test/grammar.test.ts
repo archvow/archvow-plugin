@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { alerts, Command, findCommand, inline, itemId, planForm, prefill, withPluginParameters } from '../grammar';
+import { filePlan, initChange } from '../filePlan';
 import * as oniguruma from 'vscode-oniguruma';
 import * as textmate from 'vscode-textmate';
 import { tokenize, TokenKind } from '../vow/scanner';
@@ -144,7 +145,7 @@ test('design A (0.14.0): forms.json names what exists, refusals and doubts show 
   assert.ok(!page.includes("'Full vow'"));
 });
 
-test('1.5.0: the init form previews (init --dry-run) and undoes (--undo), merge-vow is never offered', () => {
+test('1.5.0: the init form undoes (--undo), needs its package, and merge-vow is never offered', () => {
   const root = path.join(__dirname, '..', '..', '..');
   const forms = JSON.parse(fs.readFileSync(path.join(root, 'contract', 'forms', 'forms.json'), 'utf8'));
   const commands = withPluginParameters(JSON.parse(fs.readFileSync(path.join(root, 'contract', 'cli', 'commands.json'), 'utf8')).commands as Command[], forms);
@@ -154,7 +155,8 @@ test('1.5.0: the init form previews (init --dry-run) and undoes (--undo), merge-
   const values = { package: 'shop', template: 'pyspark-pipeline', adopt: 'true' };
   const dry = planForm(init, { ...values, dry_run: 'true' }, false, { initAnswers: ['architects=@acme/arch'] });
   assert.deepEqual(dry.kind === 'run' && [dry.args, dry.mutating], [['init', 'shop', '--template', 'pyspark-pipeline', '--adopt', '--dry-run',
-    '--answer', 'architects=@acme/arch', '--no-input'], false], 'Preview: the same init, writing nothing - no confirmation');
+    '--answer', 'architects=@acme/arch', '--no-input'], false], 'a dry_run value: the same init, writing nothing - no confirmation');
+  assert.equal(init.parameters.find((p) => p.name === 'package')!.required, true, 'required on the form (forms.json required_parameters)');
   const run = planForm(init, values, false, { initAnswers: [] });
   assert.ok(run.kind === 'run' && run.mutating && !run.args.includes('--dry-run'));
   assert.deepEqual(planForm(init, { undo: 'true' }, false), { kind: 'run', args: ['init', '--undo', '--yes'], mutating: true, stdinFromEditor: false });
@@ -162,4 +164,17 @@ test('1.5.0: the init form previews (init --dry-run) and undoes (--undo), merge-
     { kind: 'run', args: ['init', '--undo', '--dir', 'shop', '--dry-run'], mutating: false, stdinFromEditor: false });
   const missing = planForm(init, { template: 'pyspark-pipeline' }, false);
   assert.deepEqual(missing, { kind: 'error', message: 'Required field: package' }, 'archvow 3.5 makes it optional for --undo only');
+});
+
+test('1.5.0: init\'s files: one already in the folder is kept, or updated for README.md/.gitignore/.gitattributes', () => {
+  const root = path.join(__dirname, '..', '..', '..');
+  const forms = JSON.parse(fs.readFileSync(path.join(root, 'contract', 'forms', 'forms.json'), 'utf8'));
+  const there = new Set(['Makefile', 'requirements.txt', 'README.md']);
+  const rows = filePlan('init', { package: 'shop' }, { spec: null, catalog: null, forms, fr: false, exists: (f) => there.has(f) });
+  const change = (p: string): string => rows.find((r) => r.path === p)?.change ?? '';
+  assert.equal(change('Makefile'), 'kept', 'init leaves the team\'s Makefile alone - as init --dry-run says');
+  assert.equal(change('requirements.txt'), 'kept');
+  assert.equal(change('README.md'), 'updated', 'init adds its part between markers');
+  assert.equal(change('AGENTS.md'), 'new');
+  assert.equal(initChange('new', 'Makefile', true, () => true), 'updated', '--force rewrites');
 });

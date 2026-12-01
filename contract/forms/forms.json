@@ -137,6 +137,8 @@
     "diff": [{"name": "output", "after": "markdown", "hint": ["e.g. SPEC-CHANGES.md for the merge request: written to this file (replaced), then opened; empty: shown here", "par ex. SPEC-CHANGES.md pour la merge request : écrit dans ce fichier (remplacé), puis ouvert ; vide : affiché ici"], "markdown": true}]
   },
   "hidden_commands": ["merge-vow"],
+  "required_parameters": {"init": ["package"]},
+  "required_parameters_about": "Required on the form although archvow's parser lets them out (1.5.0: init's package is optional to archvow only for --undo, which the form's Undo button runs).",
   "hidden_commands_about": "Commands no person runs, never offered (1.5.0): merge-vow is Git's merge driver for .vow files.",
   "files_about": "What each command writes, shown under the command in the form (Files). [change, path, note]: change is new, updated, removed, kept (stays as it is) or planned (written later by the AI or a developer - archvow never writes code). {component} is the form's component, {home} the feature it is in; {feature} the feature the form names (component add without one: the project's one feature, or the system's name for the first); {member} each component of that feature, {each_feature} each feature of the project; a 4th item is a condition: with:<field>, without:<field>, new-feature (component add makes the feature); {new} the id component add gives; {code} and {test} its code and test files; {output} the file the plugin writes; {dir} template new's folder.",
   "files": {
