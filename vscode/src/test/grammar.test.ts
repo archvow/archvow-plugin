@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { alerts, Command, findCommand, inline, itemId, planForm, prefill, withPluginParameters } from '../grammar';
-import { filePlan, initChange } from '../filePlan';
+import { filePlan, initChange, undoRows } from '../filePlan';
 import * as oniguruma from 'vscode-oniguruma';
 import * as textmate from 'vscode-textmate';
 import { tokenize, TokenKind } from '../vow/scanner';
@@ -177,4 +177,14 @@ test('1.5.0: init\'s files: one already in the folder is kept, or updated for RE
   assert.equal(change('README.md'), 'updated', 'init adds its part between markers');
   assert.equal(change('AGENTS.md'), 'new');
   assert.equal(initChange('new', 'Makefile', true, () => true), 'updated', '--force rewrites');
+});
+
+test('1.5.2: Undo archvow init is drawn as files, from archvow\'s init --undo --dry-run --json', () => {
+  const plan = { undo: true, dry_run: true, removed: ['ruff.toml', '.githooks/pre-commit'], trimmed: ['README.md'], kept: ['Makefile'], hooks: true };
+  const rows = undoRows(plan, false);
+  assert.deepEqual(rows.map((r) => [r.change, r.path]), [['removed', '.archvow'], ['removed', 'ruff.toml'], ['removed', '.githooks/pre-commit'],
+    ['updated', 'README.md'], ['kept', 'Makefile']]);
+  assert.match(rows[3].note, /archvow's part taken out/);
+  assert.match(rows[4].note, /changed since init: it stays/);
+  assert.equal(undoRows(plan, true)[4].note, 'modifié depuis init : il reste');
 });

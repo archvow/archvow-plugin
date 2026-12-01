@@ -360,7 +360,10 @@
       case 'formPreview': {
         // the command line as it is typed: written in place, no redraw (the cursor stays where it is)
         if (m.command !== ui.command) return;
-        ui.preview = { text: m.text || '', missing: m.missing || '', files: Array.isArray(m.files) ? m.files : [] };
+        const wasUndo = ui.preview && ui.preview.mode === 'undo';
+        ui.preview = { text: m.text || '', missing: m.missing || '', files: Array.isArray(m.files) ? m.files : [], mode: m.mode || '', does: m.does || '' };
+        // 1.5.2: Undo archvow init's files take the pane (and give it back): its text changes, so drawn again
+        if (wasUndo || ui.preview.mode === 'undo') { render(); return; }
         const pre = document.getElementById('form-preview');
         if (pre) {
           pre.textContent = ui.preview.text || ui.preview.missing;
@@ -2945,12 +2948,13 @@
     const title = pair(entry.title) || command.description;
     const verb = (ui.form.output || '').trim() && command.parameters.some((p) => p.plugin && p.name === 'output')
       ? t('Save the report', 'Enregistrer le rapport') : pair(entry.verb) || t('Run command', 'Exécuter la commande');
-    const does = pair(entry.does);
+    const undo = name === 'init' && ui.preview.mode === 'undo';
+    const does = undo ? ui.preview.does : pair(entry.does);
     const shown = ui.preview.text || ui.preview.missing;
     const pane = `<aside class="form-pane"><h4>${esc(t('What archvow will do', 'Ce que va faire archvow'))}</h4>
   ${does ? `<p>${esc(does)}</p>` : ''}<div class="muted small">${esc(t('The command', 'La commande'))}</div>
   ${terminalCommand(shown || 'archvow ' + name, { id: 'form-preview', missing: !ui.preview.text })}
-  ${name === 'init' ? `<p class="muted small">${esc(t('Main files preview; the chosen template and answers may generate additional guard files. No source code folders are created.', 'Aperçu des principaux fichiers ; le modèle et les réponses peuvent générer d’autres fichiers de garde. Aucun dossier de code source n’est créé.'))}</p>` : ''}
+  ${name === 'init' && !undo ? `<p class="muted small">${esc(t('Main files preview; the chosen template and answers may generate additional guard files. No source code folders are created.', 'Aperçu des principaux fichiers ; le modèle et les réponses peuvent générer d’autres fichiers de garde. Aucun dossier de code source n’est créé.'))}</p>` : ''}
   <div id="form-files">${filesBlock(ui.preview.files)}</div>
   <p class="muted small">${esc(t('If archvow refuses (a name already taken, words that protect nothing...), its message shows in red under the form, before anything is written.',
     "Si archvow refuse (un nom déjà pris, des mots qui ne protègent rien...), son message s'affiche en rouge sous le formulaire, avant que rien ne soit écrit."))}</p></aside>`;
@@ -4105,8 +4109,16 @@
     loadQuestion: () => post({ type: 'loadQuestion', component: (ui.form.component || '').trim() }),
     browse: (e) => post({ type: 'browse', field: e.dataset.field }),
     reloadCatalog: () => post({ type: 'catalog', template: ui.form.template || '', force: true }),
-    confirm: () => { if (ui.confirm) post({ type: 'confirmed', token: ui.confirm.token }); ui.confirm = null; },
-    cancelConfirm: () => { if (ui.confirm) post({ type: 'cancelled', token: ui.confirm.token }); ui.confirm = null; },
+    confirm: () => {
+      if (ui.confirm) post({ type: 'confirmed', token: ui.confirm.token });
+      ui.confirm = null;
+      if (ui.preview && ui.preview.mode === 'undo') askPreview(0);  // done or not, the pane shows init's files again
+    },
+    cancelConfirm: () => {
+      if (ui.confirm) post({ type: 'cancelled', token: ui.confirm.token });
+      ui.confirm = null;
+      if (ui.preview && ui.preview.mode === 'undo') askPreview(0);  // the pane shows init's files again
+    },
     raw: (e) => { ui.raw[e.dataset.target] = !ui.raw[e.dataset.target]; },
     copyResult: (e) => { const r = ui.results[e.dataset.target]; if (r && r.raw) post({ type: 'copy', text: r.raw }); },
     closeResult: (e) => {

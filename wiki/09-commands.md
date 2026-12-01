@@ -196,10 +196,12 @@ modèle d'abord, avec une ligne qui dit qu'`init` y demande `--force`.
 **Annuler l'init d'archvow (1.5.0, archvow 3.5).** `dry_run`, `undo` et `yes` d'init ne sont pas des champs
 (`INIT_BUTTON_FIELDS`). `init --dry-run` seul reste dans le terminal (1.5.1) : « Ce que fera archvow » du formulaire
 est son seul aperçu, et un fichier déjà présent y est `gardé`, README.md/.gitignore/.gitattributes `modifiés`
-(`initChange`, `exists` du contexte du plan). **Annuler l'init d'archvow…** (seulement dans un projet) lance `init --undo --dry-run` - ce qui partirait, ce qui
-reste - puis affiche la confirmation pour `init --undo --yes` (`undoInit` dans `grammar.ts` et `ArchvowPanel` ;
-`runForm` de VS Code). La carte de résultat montre les deux listes telles qu'archvow les écrit (les formateurs
-sautent leur résumé d'init). Le paquet reste obligatoire dans le formulaire, son étape orange tant qu'il est vide :
+(`initChange`, `exists` du contexte du plan). **Annuler l'init d'archvow…** (seulement dans un projet, 1.5.2) lance `init --undo --dry-run --json` (archvow 3.5.1)
+et le dessine dans « Ce que va faire archvow » comme des fichiers (`undoRows` : `.archvow` et les fichiers retirés,
+ceux dont la partie d'archvow est retirée `modifiés`, ceux changés depuis `gardés`), sous `init --undo --yes`, avec
+la confirmation ; Annuler rend le panneau aux fichiers d'init (`askPreview` / `updatePreview`), et rien n'arrive
+dans la carte de résultat avant Confirmer (`undoInit` dans `grammar.ts` et `ArchvowPanel` ; `runForm` de VS Code).
+Un vrai init ne reçoit jamais `--json` (archvow le refuse là). Le paquet reste obligatoire dans le formulaire, son étape orange tant qu'il est vide :
 archvow 3.5 ne le rend optionnel que pour `--undo` (`required_parameters` de forms.json). `merge-vow`, le pilote de fusion de Git, n'est jamais proposé (`hidden_commands` de forms.json, lu
 par `withPluginParameters` et `ArchvowGrammar.load`).
 

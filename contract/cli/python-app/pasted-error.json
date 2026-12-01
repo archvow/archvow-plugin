@@ -1,5 +1,5 @@
 {
-  "contract": "3.0",
+  "contract": "3.1",
   "error": {
     "error": "ValueError: invoice F-1 is a draft: send it before it is paid",
     "known": [],

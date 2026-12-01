@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.2 - 2026-12-01
+
+Works with archvow >=3.5.1,<4. Built on archvow 3.5.1.
+
+- **Undo archvow init… is drawn like init's preview:** its list fills "What archvow will do" as files - removed,
+  updated (README/.gitignore/.gitattributes lose archvow's part), kept (changed since init), `.archvow` - under the
+  command it will run, with the confirmation; nothing goes to the result card until Confirm (it said "Completed ·
+  init" for a list). Cancel gives the pane back to init's files. It reads archvow 3.5.1's `init --undo --dry-run
+  --json`, so the plugins need archvow 3.5.1.
+
 ## 1.5.1 - 2026-12-01
 
 Works with archvow >=3.5,<4. Built on archvow 3.5.0.

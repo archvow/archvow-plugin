@@ -316,5 +316,9 @@ test('1.5.0: in a project the init form has Undo archvow init (its list, then th
   assert.match(page, /const undo = S\.readiness !== 'NOT_INITIALIZED' \?/, 'Undo only where there is something to undo');
   assert.doesNotMatch(page, /previewInit/, 'one preview: the form\'s "What archvow will do"');
   const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
-  assert.match(host, /await this\.execute\(name, args\.map\(\(a\) => \(a === '--yes' \? '--dry-run' : a\)\), 'command', undefined, false\);\s*this\.confirm\(name, args, 'command', preview\(args\)\);/);
+  // 1.5.2: the list is drawn as files in the pane (--json), then the confirmation; nothing in the result card before
+  assert.match(host, /const list = await this\.cli\.run\(\[\.\.\.args\.map\(\(a\) => \(a === '--yes' \? '--dry-run' : a\)\), '--json'\]\);/);
+  assert.match(host, /files: undoRows\(plan, fr\), mode: 'undo', does \}\);\s*this\.confirm\(name, args, 'command', preview\(args\)\);/);
+  assert.match(page, /const does = undo \? ui\.preview\.does : pair\(entry\.does\);/);
+  assert.match(page, /if \(ui\.preview && ui\.preview\.mode === 'undo'\) askPreview\(0\);  \/\/ the pane shows init's files again/);
 });

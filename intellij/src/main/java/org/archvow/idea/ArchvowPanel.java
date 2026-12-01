@@ -233,7 +233,7 @@ final class ArchvowPanel extends JPanel {
     private String installReason = "";
     /** The installed archvow against the plugin's range (1.0.0): the header, the sentence, the version Install puts. */
     private ArchvowCompat.Compatibility compat = new ArchvowCompat.Compatibility("ok", "", "");
-    /** "archvow 3.5.0 ✓ · this plugin works with archvow >=3.5,<4": atop the Overview and the welcome page. */
+    /** "archvow 3.5.1 ✓ · this plugin works with archvow >=3.5.1,<4": atop the Overview and the welcome page. */
     private final JLabel compatHeader = new JLabel("");
     private boolean installing;
     private ArchvowProjectReadiness.Status projectStatus;
@@ -698,6 +698,10 @@ final class ArchvowPanel extends JPanel {
     }
 
     private void requestConfirmation(String title, String summary, Runnable onConfirm, boolean componentContext) {
+        requestConfirmation(title, summary, onConfirm, componentContext, null);
+    }
+
+    private void requestConfirmation(String title, String summary, Runnable onConfirm, boolean componentContext, Runnable onCancel) {
         ArchvowConfirmPanel target = componentContext ? componentConfirmation : commandConfirmation;
         if (target == null) return;
         if (componentContext) {
@@ -715,7 +719,7 @@ final class ArchvowPanel extends JPanel {
             }
             slot.revalidate();
         }
-        target.showConfirmation(title, summary, ArchvowI18n.isFrench(project), onConfirm);
+        target.showConfirmation(title, summary, ArchvowI18n.isFrench(project), onConfirm, onCancel);
         target.revalidate();
         revalidate(); repaint();
         if (componentContext) SwingUtilities.invokeLater(() ->
@@ -4228,18 +4232,32 @@ final class ArchvowPanel extends JPanel {
         return "";
     }
 
-    /** Undo archvow init (1.5.0): what --undo would remove and keep (its --dry-run), then the confirmation for --yes. */
+    /** Undo archvow init (1.5.2): what --undo would do drawn as files in "What archvow will do" (init --undo --dry-run
+     *  --json, archvow 3.5.1), then the confirmation for --yes - nothing in the result card until it runs. */
     private void undoInit() {
         if (olderArchvow()) return;
         List<String> undo = new ArrayList<>(List.of("init", "--undo"));
         String dir = value("dir").trim();
         if (!dir.isEmpty()) { undo.add("--dir"); undo.add(dir); }
-        List<String> list = new ArrayList<>(undo); list.add("--dry-run");
+        List<String> list = new ArrayList<>(undo); list.add("--dry-run"); list.add("--json");
         List<String> really = new ArrayList<>(undo); really.add("--yes");
-        executeDirect("init", List.copyOf(list), null, false);
-        requestConfirmation("init", ArchvowConfirmPanel.preview(List.copyOf(really)),
-            () -> executeDirect("init", List.copyOf(really), null, true), false);
+        boolean fr = ArchvowI18n.isFrench(project);
+        cli.execute("init", List.copyOf(list), null, result -> {
+            JsonObject plan = ArchvowGrammar.parseObject(result.stdout);
+            if (!result.ok() || plan == null || plan.has("error")) { storeCommandResult(commandResult, "init", result); return; }
+            formDoes.setText(ArchvowI18n.text(project,
+                "Takes archvow out of the project. Your code, your commits, the repository and the branch rules stay; review with git status, then commit."
+                    + (ArchvowGrammar.flag(plan, "hooks") ? " The Git hooks setting (core.hooksPath) is unset." : ""),
+                "Retire archvow du projet. Ton code, tes commits, le dépôt et les règles de branches restent ; relis avec git status, puis commite."
+                    + (ArchvowGrammar.flag(plan, "hooks") ? " Le réglage des hooks Git (core.hooksPath) est retiré." : "")));
+            formPreview.setText(ArchvowConfirmPanel.preview(List.copyOf(really)));
+            formFiles.showRows(ArchvowFilePlan.undoRows(plan, fr), fr);
+            Runnable back = () -> { formDoes.setText(ArchvowForms.does("init", fr)); updatePreview(); };  // init's files again
+            requestConfirmation("init", ArchvowConfirmPanel.preview(List.copyOf(really)),
+                () -> { back.run(); executeDirect("init", List.copyOf(really), null, true); }, false, back);
+        });
     }
+
 
     /** 1.4.3: the forms are built from the archvow this plugin is tested with; an older one lacks options (init --adopt
      *  failed with "unrecognized arguments"): say so before running, with Install archvow. */
@@ -4357,7 +4375,8 @@ final class ArchvowPanel extends JPanel {
             writeReport(command.label, List.copyOf(args), output);
             return;
         }
-        if (command.json && !args.contains("--json")) args.add("--json");
+        // init's --json is for its lists (archvow 3.5.1: --dry-run, --undo): init itself prints what it did
+        if (command.json && !"init".equals(command.label) && !args.contains("--json")) args.add("--json");
         boolean destructive = DESTRUCTIVE.contains(command.label);
         boolean mutating = !args.contains("--dry-run") && (destructive
             || ("completion".equals(command.label) ? args.contains("--install") : !READ_ONLY.contains(command.path.get(0))));

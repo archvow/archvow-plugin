@@ -185,7 +185,8 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
     if (command.parameters.some((p) => p.plugin && p.name === 'output' && p.markdown) && !args.includes('--markdown')) args.push('--markdown');
     return { kind: 'run', args, mutating: false, stdinFromEditor: false, output };
   }
-  if (command.json && !args.includes('--json')) args.push('--json');
+  // init's --json is for its lists (archvow 3.5.1: --dry-run, --undo): init itself prints what it did
+  if (command.json && name !== 'init' && !args.includes('--json')) args.push('--json');
   const mutating = isMutating(command, args);
   if (DESTRUCTIVE.has(name) && !args.includes('--yes')) args.push('--yes');
   return { kind: 'run', args, mutating, stdinFromEditor: name === 'check' && args.includes('--stdin') };

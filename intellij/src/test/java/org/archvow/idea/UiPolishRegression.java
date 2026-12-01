@@ -108,8 +108,14 @@ public final class UiPolishRegression {
         require(init.parameters.stream().anyMatch(q -> q.name.equals("package") && q.required), "package required: step 1 orange until filled");
         require(ArchvowPanel.INIT_BUTTON_FIELDS.equals(java.util.List.of("dry_run", "undo", "yes")), "the fields the button sets");
         require(!panel.contains("initPreviewButton") && !panel.contains("\"preview\".equals(mode)"), "no Preview button");
-        require(panel.contains("executeDirect(\"init\", List.copyOf(list), null, false);")
-            && panel.contains("() -> executeDirect(\"init\", List.copyOf(really), null, true), false);"), "Undo: the list, then the confirmation");
+        // 1.5.2: Undo's list drawn as files in "What archvow will do" (--json), then the confirmation; Cancel gives it back
+        require(panel.contains("list.add(\"--dry-run\"); list.add(\"--json\");") && panel.contains("formFiles.showRows(ArchvowFilePlan.undoRows(plan, fr), fr);")
+            && panel.contains("executeDirect(\"init\", List.copyOf(really), null, true); }, false, back);")
+            && !panel.contains("executeDirect(\"init\", List.copyOf(list)"), "Undo: files in the pane, then the confirmation, no result before");
+        var plan = com.google.gson.JsonParser.parseString("{\"removed\":[\"ruff.toml\"],\"trimmed\":[\"README.md\"],\"kept\":[\"Makefile\"],\"hooks\":true}").getAsJsonObject();
+        var undo = ArchvowFilePlan.undoRows(plan, false);
+        require(undo.size() == 4 && undo.get(0).path().equals(".archvow") && undo.get(1).change().equals("removed")
+            && undo.get(2).change().equals("updated") && undo.get(3).change().equals("kept"), "the undo as files, as VS Code's undoRows");
         java.util.Set<String> there = java.util.Set.of("Makefile", "README.md");
         var rows = ArchvowFilePlan.plan("init", java.util.Map.of("package", "shop"), null, null, ArchvowForms.DATA, false, false, there::contains);
         java.util.function.Function<String, String> change = f -> rows.stream().filter(r -> r.path().equals(f)).map(r -> r.change()).findFirst().orElse("");

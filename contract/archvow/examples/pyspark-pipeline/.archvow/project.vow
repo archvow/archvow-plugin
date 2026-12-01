@@ -59,10 +59,10 @@ rule R2
 
 templates
   pyspark-pipeline
-    version 3.5.0
+    version 3.5.1
     source archvow
-    digest b55b16148db5
+    digest 407a854b4481
   python-base
-    version 3.5.0
+    version 3.5.1
     source archvow
-    digest 9fe801c2918e
+    digest ecad1c0da57c

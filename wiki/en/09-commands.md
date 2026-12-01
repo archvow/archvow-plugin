@@ -185,9 +185,11 @@ template's folder (`-t <folder>`: its questions are not in the catalog); without
 (`INIT_BUTTON_FIELDS`). `init --dry-run` alone stays in the terminal (1.5.1): the form's "What archvow will do" is
 its one preview, and there a file already in the folder is `kept`, README.md/.gitignore/.gitattributes `updated`
 (`initChange`, `exists` in the plan context). **Undo archvow init…**
-(only in a project) runs `init --undo --dry-run` - what would go, what stays - then shows the confirmation for
-`init --undo --yes` (`undoInit` in `grammar.ts` and `ArchvowPanel`; VS Code's `runForm`). The result card shows
-the list as archvow prints it (the formatters skip their init summary). The package stays required on the form,
+(only in a project, 1.5.2) runs `init --undo --dry-run --json` (archvow 3.5.1) and draws it in "What archvow will
+do" as files (`undoRows`: `.archvow` and the removed files, the trimmed ones `updated`, the changed ones `kept`),
+under `init --undo --yes`, with the confirmation; Cancel gives the pane back to init's files (`askPreview` /
+`updatePreview`), and nothing reaches the result card until Confirm (`undoInit` in `grammar.ts` and
+`ArchvowPanel`; VS Code's `runForm`). A real init never gets `--json` (archvow refuses it there). The package stays required on the form,
 and its step orange until filled: archvow 3.5 makes it optional for `--undo` only (forms.json `required_parameters`). `merge-vow`, Git's merge driver, is never offered
 (forms.json `hidden_commands`, read by `withPluginParameters` and `ArchvowGrammar.load`).
 

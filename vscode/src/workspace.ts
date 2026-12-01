@@ -19,7 +19,7 @@ import { bestBase, Book, choiceBook, missingRef, refKinds, refNames } from './ch
 import { renderResult } from './formatter';
 import { alerts, Command, featurePromptCommand, findCommand, inline, isMutating, itemId, needsFullCard, planForm, prefill, preview, previewWithOutput, promptCommand,
   withPluginParameters } from './grammar';
-import { addableByLayer, filePlan } from './filePlan';
+import { addableByLayer, filePlan, undoRows } from './filePlan';
 import { componentVow, docPage, PROJECT_VOW } from './layout';
 import { isFrench, tr } from './i18n';
 import { installCommand, installPython, installSource, InstallOffer, InstallReason, offer } from './install';
@@ -1406,8 +1406,18 @@ export class ArchvowProject {
       return;
     }
     if (name === 'init' && args.includes('--undo') && args.includes('--yes')) {
-      // 1.5.0: what --undo would remove and keep first (its --dry-run), then the confirmation for the real one
-      await this.execute(name, args.map((a) => (a === '--yes' ? '--dry-run' : a)), 'command', undefined, false);
+      // 1.5.2: what --undo would do, drawn as files in "What archvow will do" (archvow 3.5.1's --json), then the
+      // confirmation: nothing in the result card until it runs
+      const list = await this.cli.run([...args.map((a) => (a === '--yes' ? '--dry-run' : a)), '--json']);
+      const plan = parse(list.stdout);
+      if (list.exitCode !== 0 || !plan || plan.error) {
+        this.sendResult('command', name, list);
+        return;
+      }
+      const does = tr(fr, 'Takes archvow out of the project. Your code, your commits, the repository and the branch rules stay; review with git status, then commit.',
+        "Retire archvow du projet. Ton code, tes commits, le dépôt et les règles de branches restent ; relis avec git status, puis commite.")
+        + (plan.hooks === true ? tr(fr, ' The Git hooks setting (core.hooksPath) is unset.', ' Le réglage des hooks Git (core.hooksPath) est retiré.') : '');
+      this.toOpenEditor({ type: 'formPreview', command: name, text: preview(args), missing: '', files: undoRows(plan, fr), mode: 'undo', does });
       this.confirm(name, args, 'command', preview(args));
       return;
     }

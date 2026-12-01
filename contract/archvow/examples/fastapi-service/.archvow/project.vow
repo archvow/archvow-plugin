@@ -42,10 +42,10 @@ mode strict
 families [all]
 templates
   fastapi-service
-    version 3.5.0
+    version 3.5.1
     source archvow
-    digest e8705ad5a53b
+    digest 9f48841f1ed1
   python-base
-    version 3.5.0
+    version 3.5.1
     source archvow
-    digest 9fe801c2918e
+    digest ecad1c0da57c

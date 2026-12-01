@@ -5,7 +5,7 @@
         "init"
       ],
       "description": "Add archvow specs and guards to a repository (no source folders).",
-      "json": false,
+      "json": true,
       "parameters": [
         {
           "name": "package",

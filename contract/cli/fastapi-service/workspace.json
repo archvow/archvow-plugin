@@ -1,5 +1,5 @@
 {
-  "contract": "3.0",
+  "contract": "3.1",
   "digest": "<digest>",
   "project": {
     "schema_version": 2,
@@ -609,14 +609,14 @@
     ],
     "templates": {
       "fastapi-service": {
-        "version": "3.5.0",
+        "version": "3.5.1",
         "source": "archvow",
-        "digest": "e8705ad5a53b"
+        "digest": "9f48841f1ed1"
       },
       "python-base": {
-        "version": "3.5.0",
+        "version": "3.5.1",
         "source": "archvow",
-        "digest": "9fe801c2918e"
+        "digest": "ecad1c0da57c"
       }
     },
     "features": [
@@ -3426,7 +3426,7 @@
     "templates": [
       {
         "name": "fastapi-service",
-        "version": "3.5.0",
+        "version": "3.5.1",
         "default": false,
         "chain": [
           "python-base",
@@ -3983,7 +3983,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.5.0",
+        "version": "3.5.1",
         "default": false,
         "chain": [
           "python-base",
@@ -4650,7 +4650,7 @@
       },
       {
         "name": "pyspark-pipeline",
-        "version": "3.5.0",
+        "version": "3.5.1",
         "default": false,
         "chain": [
           "python-base",
@@ -5228,7 +5228,7 @@
       },
       {
         "name": "python-app",
-        "version": "3.5.0",
+        "version": "3.5.1",
         "default": true,
         "chain": [
           "python-base",
@@ -5742,7 +5742,7 @@
     "project_templates": [
       {
         "name": "fastapi-service",
-        "version": "3.5.0",
+        "version": "3.5.1",
         "description": "FastAPI web service. Business rules live in a pure domain, the database and other services behind repositories and clients, each operation in a service, and HTTP only in the API layer.",
         "archvow": ">=3.5,<4",
         "languages": [
@@ -5757,11 +5757,11 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "e8705ad5a53b"
+        "digest": "9f48841f1ed1"
       },
       {
         "name": "python-base",
-        "version": "3.5.0",
+        "version": "3.5.1",
         "description": "Shared answers, guards and CI of the Python templates.",
         "archvow": ">=3.5,<4",
         "languages": [
@@ -5779,7 +5779,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "9fe801c2918e"
+        "digest": "ecad1c0da57c"
       }
     ],
     "agents": [
@@ -6346,7 +6346,7 @@
   "templates": [
     {
       "name": "fastapi-service",
-      "version": "3.5.0",
+      "version": "3.5.1",
       "description": "FastAPI web service. Business rules live in a pure domain, the database and other services behind repositories and clients, each operation in a service, and HTTP only in the API layer.",
       "archvow": ">=3.5,<4",
       "languages": [
@@ -6366,7 +6366,7 @@
     },
     {
       "name": "python-base",
-      "version": "3.5.0",
+      "version": "3.5.1",
       "description": "Shared answers, guards and CI of the Python templates.",
       "archvow": ">=3.5,<4",
       "languages": [
