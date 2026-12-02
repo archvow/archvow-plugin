@@ -33,6 +33,8 @@ final class ArchvowFeatureView extends JPanel {
         void nextSteps(String feature);
         /** 1.1.0: the Specify walk over the feature's components with something open. */
         default void specify(String feature) { }
+        /** 1.7.0: whether the person's role is offered the command (ArchvowRole: feature edit is an architect's). */
+        default boolean offered(String command) { return true; }
     }
 
     private final Actions actions;
@@ -49,9 +51,12 @@ final class ArchvowFeatureView extends JPanel {
     private final JButton check = new JButton("Check before coding");
     private final JButton next = new JButton("Next steps");
     private final JButton accept = new JButton("Accept…");
+    /** 1.7.0 (archvow 3.6): feature edit --owners, prefilled with its owners now - an architect's command. */
+    private final JButton owners = new JButton("Owners…");
     private final JButton rename = new JButton("Rename…");
     private final JButton remove = new JButton("Remove…");
     private String feature = "";
+    private String ownersNow = "";
 
     ArchvowFeatureView(Actions actions) {
         super(new BorderLayout(0, 8));
@@ -86,10 +91,12 @@ final class ArchvowFeatureView extends JPanel {
         check.addActionListener(e -> actions.copyPrompt(feature, true));
         next.addActionListener(e -> actions.nextSteps(feature));
         accept.addActionListener(e -> actions.openCommand("feature accept", Map.of("feature", feature)));
+        owners.setName("archvow.feature.owners");
+        owners.addActionListener(e -> actions.openCommand("feature edit", Map.of("feature", feature, "owners", ownersNow)));
         rename.addActionListener(e -> actions.openCommand("feature rename", Map.of("feature", feature)));
         remove.addActionListener(e -> actions.openCommand("feature remove", Map.of("feature", feature)));
         JPanel buttons = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 6, 2));
-        for (JButton b : List.of(primary, specify, add, doc, prompt, check, next, accept, rename, remove)) buttons.add(b);
+        for (JButton b : List.of(primary, specify, add, doc, prompt, check, next, accept, owners, rename, remove)) buttons.add(b);
         stateNote.setName("archvow.feature.state");
         stateNote.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
         JPanel top = new JPanel(new BorderLayout(0, 4));
@@ -128,6 +135,11 @@ final class ArchvowFeatureView extends JPanel {
         accept.setToolTipText(french ? "archvow feature accept " + feature + " : une personne la prend comme celle de l'équipe"
             : "archvow feature accept " + feature + ": a person takes it as the team's");
         accept.setVisible(addedByAi(view));
+        ownersNow = String.join(" ", owners(view));
+        owners.setText(french ? "Propriétaires…" : "Owners…");
+        owners.setToolTipText(french ? "archvow feature edit " + feature + " --owners : qui approuve sa spec à la place des architectes (un architecte)"
+            : "archvow feature edit " + feature + " --owners: who approves its spec instead of the architects (an architect)");
+        owners.setVisible(view != null && actions.offered("feature edit"));
         rename.setText(french ? "Renommer…" : "Rename…");
         remove.setText(french ? "Retirer…" : "Remove…");
         boolean shared = "shared".equals(feature);
@@ -206,6 +218,17 @@ final class ArchvowFeatureView extends JPanel {
         return view != null && "ai".equals(ArchvowGrammar.str(view, "origin"));
     }
 
+    /** 1.7.0 (contract 3.3): who approves the feature's spec - its owners in CODEOWNERS; empty: the architects. */
+    static List<String> owners(JsonObject view) {
+        List<String> out = new ArrayList<>();
+        if (view != null && view.get("owners") instanceof JsonArray list)
+            for (JsonElement who : list) if (who.isJsonPrimitive()) out.add(who.getAsString());
+        return out;
+    }
+
+    /** Whether the Owners… button is shown, for the tests. */
+    boolean ownersShown() { return owners.isVisible(); }
+
     private static List<JsonObject> components(JsonObject view) {
         return ArchvowGrammar.objects(view, "components");
     }
@@ -262,6 +285,8 @@ final class ArchvowFeatureView extends JPanel {
         }
         if (!brief.isEmpty()) meta.add("brief " + link("file", brief, brief));
         if (!tickets.isEmpty()) meta.add("tickets " + esc(String.join(", ", tickets)));
+        List<String> who = owners(view);  // 1.7.0: who approves its spec (CODEOWNERS)
+        meta.add(esc((fr ? "approuvée par " : "approved by ") + (who.isEmpty() ? (fr ? "les architectes" : "the architects") : String.join(" ", who))));
         out.append("<p style='color:#8c8c8c'>").append(String.join(" · ", meta)).append("</p>");
         String description = ArchvowGrammar.str(view, "description");
         if (!description.isEmpty()) out.append("<p>").append(esc(description)).append("</p>");

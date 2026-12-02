@@ -29,7 +29,7 @@ says how its form reads:
 | In forms.json | In the form | Code |
 |---|---|---|
 | `labels` (by parameter), `commands.<c>.labels` | the field in plain words ("What it must do", "Always true"), archvow's option small beside it | `fieldLabel()`, `ArchvowForms.label` |
-| `commands.<c>.essential` | those fields first, in this order (and every required one); the others under **More options**, opened when one holds a value; the expert checks inside it | `isEssential()`, `ArchvowForms.essential` / `ordered` |
+| `commands.<c>.essential` | those fields first, in this order (and every required one); the others on an "Other options" step (1.6.7: in both IDEs a form has steps when it has more than one, five fields per step); the expert checks on their own step | `isEssential()`, `ArchvowForms.essential` / `ordered` |
 | `commands.<c>.title`, `verb`, `does` | the form's title; the button ("Add invariant", next to Cancel); "What archvow will do" on the right | `commandForm()`, `buildForm` |
 | `commands.<c>.hints` | the line under a field, instead of archvow's help | |
 
@@ -170,7 +170,8 @@ question and its state ("Load question") before you answer.
 ## The init wizard
 
 In a folder without `.archvow/project.vow`, **Initialize Archvow** opens the `init` form with a wizard:
-the template, then its questions (the essential ones; the others under "advanced settings"). The
+the template on the Project step (from the catalog, or the folder of a company template, typed or with Browse…, 1.6.3),
+then its questions, one step per group (each step shows them all; the essential answers and those you change are passed as `-a`). The
 questions come from `archvow catalog --json` run in the project's folder (archvow 3.0: archvow's templates and
 those of the installed packages that declare some, by name; in a project, its own first, as it uses them), otherwise from
 the bundled copy of the catalog
@@ -180,6 +181,18 @@ The template is chosen **once**, in "Template and its questions", right under th
 (0.13.0: the form's `--template` field made it a second place): a template of the catalog, or a company
 template's folder (`-t <folder>`: its questions are not in the catalog); without one, the template archvow marks
 `default` (`python-app`); in a project, its own template first, with a line saying `init` needs `--force` there.
+
+**Undo archvow init (1.5.0, archvow 3.5).** The init form's `dry_run`, `undo` and `yes` are not fields
+(`INIT_BUTTON_FIELDS`). `init --dry-run` alone stays in the terminal (1.5.1): the form's "What archvow will do" is
+its one preview, and there a file already in the folder is `kept`, README.md/.gitignore/.gitattributes `updated`
+(`initChange`, `exists` in the plan context). **Undo archvow init…**
+(only in a project, 1.5.2) runs `init --undo --dry-run --json` (archvow 3.5.1) and draws it in "What archvow will
+do" as files (`undoRows`: `.archvow` and the removed files, the trimmed ones `updated`, the changed ones `kept`),
+under `init --undo --yes`, with the confirmation; Cancel gives the pane back to init's files (`askPreview` /
+`updatePreview`), and nothing reaches the result card until Confirm (`undoInit` in `grammar.ts` and
+`ArchvowPanel`; VS Code's `runForm`). A real init never gets `--json` (archvow refuses it there). The package stays required on the form,
+and its step orange until filled: archvow 3.5 makes it optional for `--undo` only (forms.json `required_parameters`). From 1.6.2 the form fills it with the folder's name in snake_case (in an initialized project, its own package), and follows Folder until the architect types one (`followFolder` in `workspace.js`, `ArchvowInitTarget.suggestedPackage`; not in PyCharm's welcome project, where the package names the folder). `merge-vow`, Git's merge driver, is never offered
+(forms.json `hidden_commands`, read by `withPluginParameters` and `ArchvowGrammar.load`).
 
 ## Templates (1.0.0, archvow 3.0)
 
@@ -199,6 +212,8 @@ may set - the defaults of the init answers, the folder of each layer - can be ch
 allows: its choices only (a list, nothing to type), its formats (the field turns red, running is refused
 with the expected format). What the base imposes - what it extends, its version, its layers, its choices -
 is shown, not editable. Only what differs from the base becomes `-a KEY=VALUE` and `--layer OLD=NEW`.
+In both IDEs (1.6.5): what the base imposes is on "Template basics", the layer folders on "Other options", and
+the answers five per "Template answers" step of the form.
 
 ## Readable results
 

@@ -5,18 +5,18 @@
         "init"
       ],
       "description": "Add archvow specs and guards to a repository (no source folders).",
-      "json": false,
+      "json": true,
       "parameters": [
         {
           "name": "package",
           "flags": [],
-          "required": true,
+          "required": false,
           "boolean": false,
           "append": false,
           "multiToken": false,
-          "optionalValue": false,
+          "optionalValue": true,
           "choices": [],
-          "help": "snake_case Python package the code will live in (also the project name)",
+          "help": "snake_case Python package the code will live in (also the project name); not with --undo",
           "hidden": false,
           "metavar": "package"
         },
@@ -157,6 +157,51 @@
           "help": "existing code: propose `layer_paths` from folder and file names (core, models, crud, services, api...) so the files stay where they are; written into .archvow/project.vow and printed for the architects to review (with --force in a project: adds the files not mapped yet)",
           "hidden": false,
           "metavar": "adopt"
+        },
+        {
+          "name": "dry_run",
+          "flags": [
+            "--dry-run"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "write nothing: list the files init would add, change (README's archvow part, .gitignore lines) and leave as they are, and with --adopt the layer_paths it would propose",
+          "hidden": false,
+          "metavar": "dry_run"
+        },
+        {
+          "name": "undo",
+          "flags": [
+            "--undo"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "take archvow out of the project: the files init generated that are still as it wrote them, its part of README, .gitignore and .gitattributes, .archvow/ (the spec) and the Git hooks setting; files changed since stay and are listed. Shows the list and asks first (--dry-run: only the list)",
+          "hidden": false,
+          "metavar": "undo"
+        },
+        {
+          "name": "yes",
+          "flags": [
+            "--yes"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "with --undo: do not ask (scripts), even when the spec has work not committed",
+          "hidden": false,
+          "metavar": "yes"
         }
       ]
     },
@@ -271,6 +316,44 @@
           "help": "the feature (archvow show lists them)",
           "hidden": false,
           "metavar": "feature"
+        }
+      ]
+    },
+    {
+      "path": [
+        "feature",
+        "edit"
+      ],
+      "description": "Who approves a feature's spec: its owners in CODEOWNERS (an architect).",
+      "json": true,
+      "parameters": [
+        {
+          "name": "feature",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the feature (archvow show lists them)",
+          "hidden": false,
+          "metavar": "feature"
+        },
+        {
+          "name": "owners",
+          "flags": [
+            "--owners"
+          ],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "who approves changes to the feature's spec instead of the architects: @user, @group/team or an e-mail (several with spaces or commas; '' for the architects). The architects keep the project's vow, the templates and the guard files",
+          "hidden": false,
+          "metavar": "WHO"
         }
       ]
     },
@@ -656,21 +739,6 @@
           "help": "for a router: the complete new list of routes, one -r each",
           "hidden": false,
           "metavar": "ROUTE"
-        },
-        {
-          "name": "owners",
-          "flags": [
-            "--owners"
-          ],
-          "required": false,
-          "boolean": false,
-          "append": false,
-          "multiToken": false,
-          "optionalValue": false,
-          "choices": [],
-          "help": "who approves changes to its vow besides the architects: @user, @group (several with spaces or commas; '' for the architects only). Written in CODEOWNERS; a weakened guard still needs the architects (ARCH020)",
-          "hidden": false,
-          "metavar": "WHO"
         },
         {
           "name": "source",
@@ -2817,6 +2885,89 @@
       "description": "Accept today's violations; only new ones fail from now on.",
       "json": true,
       "parameters": []
+    },
+    {
+      "path": [
+        "merge-vow"
+      ],
+      "description": "Git's merge driver for .vow files (both branches' items kept, numbers in order) and CODEOWNERS (each feature's owners merged on their own); set up by init, Git calls it.",
+      "json": false,
+      "parameters": [
+        {
+          "name": "base",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "%%O: the common ancestor's version",
+          "hidden": false,
+          "metavar": "base"
+        },
+        {
+          "name": "ours",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "%%A: this branch's version; the result is written here",
+          "hidden": false,
+          "metavar": "ours"
+        },
+        {
+          "name": "theirs",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "%%B: the other branch's version",
+          "hidden": false,
+          "metavar": "theirs"
+        },
+        {
+          "name": "path",
+          "flags": [],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": true,
+          "choices": [],
+          "help": "%%P: the vow's path, for the messages",
+          "hidden": false,
+          "metavar": "path"
+        }
+      ]
+    },
+    {
+      "path": [
+        "renumber"
+      ],
+      "description": "Put a vow's numbers back in order after a conflict solved by hand (decisions, assumptions; a doubled H/INV/R id gets the next free one), and the features' owners in CODEOWNERS.",
+      "json": false,
+      "parameters": [
+        {
+          "name": "files",
+          "flags": [],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": true,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the vows (default: every vow of the project)",
+          "hidden": false,
+          "metavar": "files"
+        }
+      ]
     },
     {
       "path": [

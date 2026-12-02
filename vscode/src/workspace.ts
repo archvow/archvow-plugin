@@ -19,7 +19,7 @@ import { bestBase, Book, choiceBook, missingRef, refKinds, refNames } from './ch
 import { renderResult } from './formatter';
 import { alerts, Command, featurePromptCommand, findCommand, inline, isMutating, itemId, needsFullCard, planForm, prefill, preview, previewWithOutput, promptCommand,
   withPluginParameters } from './grammar';
-import { addableByLayer, filePlan } from './filePlan';
+import { addableByLayer, filePlan, undoRows } from './filePlan';
 import { componentVow, docPage, PROJECT_VOW } from './layout';
 import { isFrench, tr } from './i18n';
 import { installCommand, installPython, installSource, InstallOffer, InstallReason, offer } from './install';
@@ -39,6 +39,7 @@ const QUIET_MS = 800;
 export interface State {
   fr: boolean;
   languageMode: string;
+  role: string;  // 1.6.0: '' (asked once), 'architect' or 'developer'; 1.6.1: for this project (workspaceState)
   project: { name: string; root: string };
   readiness: Readiness;
   welcomeError: string;
@@ -234,13 +235,20 @@ export class ArchvowProject {
     return vscode.workspace.getConfiguration('archvow').get<string>('language', 'en')  /* English by default (0.25.1), as archvow */;
   }
 
+  /** 1.6.1: the role is chosen per project - kept in this workspace's state, never in a file of the project. */
+  private role(): string {
+    const role = this.context.workspaceState.get<string>(`archvow.role:${this.root}`, '');
+    void vscode.commands.executeCommand('setContext', 'archvow.developer', role === 'developer');
+    return role === 'architect' || role === 'developer' ? role : '';
+  }
+
   private french(): boolean {
     return isFrench(this.languageMode(), vscode.env.language);
   }
 
   private emptyState(): State {
     return {
-      fr: this.french(), languageMode: this.languageMode(), project: { name: path.basename(this.root), root: this.root },
+      fr: this.french(), languageMode: this.languageMode(), role: this.role(), project: { name: path.basename(this.root), root: this.root },
       readiness: readiness(this.root), welcomeError: '', branch: '', loading: '', spec: null, check: null, checkFailure: '',
       next: null, snapshots: {}, work: buildWork(null, null, '', {}, false), rows: [], vows: {}, knownVersion: this.known, derived: {},
       install: { reason: '', version: this.known, python: '', command: '', source: '' }, briefs: { folders: [], files: [] },
@@ -419,11 +427,23 @@ export class ArchvowProject {
     }));
   }
 
+  /** archvow older than the plugin's range: the reason and Install archvow, and true (nothing is run). */
+  private olderArchvow(): boolean {
+    const compat = this.state.compat;
+    if (compat.state !== 'older') return false;
+    const fr = this.state.fr;
+    const install = this.state.install.reason ? tr(fr, 'Install archvow', 'Installer archvow') : '';
+    void (install ? vscode.window.showWarningMessage(compat.text, install) : vscode.window.showWarningMessage(compat.text))
+      .then((pick) => { if (pick && pick === install) this.askInstall('nav'); });
+    return true;
+  }
+
   /** The installed archvow (null: none answered) against the plugin's range and the project's pin: the header,
    *  the sentence, and the install card when Install may put an archvow (never over a pin outside the range). */
   private judge(installed: { version: string; contract: string } | null): Compatibility {
     const judged = compatibility(installed, this.range, this.contract, this.known, this.pin(), this.french());
-    this.state.compat = { state: judged.state, text: judged.text, header: headerLine(installed?.version ?? '', judged.state, this.range, this.french()) };
+    this.state.compat = { state: judged.state, text: judged.text, header: headerLine(installed?.version ?? '', judged.state, this.range, this.french(),
+      String(this.context.extension.packageJSON.version ?? '')) };
     this.offerInstall(judged.install === '' ? '' : judged.state === 'missing' ? 'missing' : 'version', judged.install || this.known);
     return judged;
   }
@@ -847,8 +867,10 @@ export class ArchvowProject {
       case 'initCommand':
         return this.openCommand('init', {}, '');
       case 'browse': {
+        const template = m.field === 'template';  // 1.6.3: the folder of a company template
         const picked = await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
-          title: tr(fr, 'Choose destination folder', 'Choisir le dossier de destination') });
+          title: template ? tr(fr, 'Choose the folder of a company template', "Choisir le dossier d'un modèle d'entreprise")
+            : tr(fr, 'Choose destination folder', 'Choisir le dossier de destination') });
         if (picked && picked[0]) this.reply(from, { type: 'browsed', field: String(m.field ?? 'dir'), path: picked[0].fsPath });
         return;
       }
@@ -883,6 +905,9 @@ export class ArchvowProject {
         return;
       case 'commandDocs':
         this.toEditor({ type: 'commandDocs' });
+        return;
+      case 'openTemplates':  // 1.6.1: the Templates list in the shared editor tab, as IntelliJ
+        this.toEditor({ type: 'templates' });
         return;
       case 'openBriefs':
         // Briefs are browsed in the shared editor tab, not inside the sidebar.
@@ -955,6 +980,14 @@ export class ArchvowProject {
         return;
       case 'language':
         await vscode.workspace.getConfiguration('archvow').update('language', String(m.mode), vscode.ConfigurationTarget.Global);
+        return;
+      case 'role':  // 1.6.1: for this project only
+        await this.context.workspaceState.update(`archvow.role:${this.root}`, String(m.value ?? '') || undefined);
+        this.state.role = this.role();
+        this.publish();
+        return;
+      case 'openSettings':  // 1.6.1: the Overview's Open settings - archvow's settings, as IntelliJ; Configure Python stays the chooser
+        await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:archvow.archvow');
         return;
       case 'settings':
         await this.choosePython();
@@ -1228,7 +1261,10 @@ export class ArchvowProject {
       }
     }
     const ok = result.exitCode === 0 && result.startError === undefined && !result.timedOut;
-    if (ok && args[0] === 'init') {
+    if (ok && args[0] === 'init' && args.includes('--undo') && !args.includes('--dry-run')) {
+      void vscode.window.showInformationMessage(tr(this.state.fr, 'archvow is out of this project: review with git status, then commit.',
+        "archvow est retiré de ce projet : relis avec git status, puis commite."));
+    } else if (ok && args[0] === 'init' && !args.includes('--dry-run') && !args.includes('--undo')) {
       const other = folderToOpen(args, this.root);
       if (other === null) void vscode.window.showInformationMessage(tr(this.state.fr, 'Archvow initialized successfully.', 'Archvow initialisé avec succès.'));
       else await this.openInitialized(other);
@@ -1332,8 +1368,10 @@ export class ArchvowProject {
     const text = plan.kind === 'run' ? (name === 'init' ? preview(plan.args) : previewWithOutput(plan.args, plan.output)) : '';
     // the files it writes: what is new, updated, removed, and the code a new component plans (0.15.0)
     const output = (values.output ?? '').trim();
+    const initDir = path.resolve(this.root, (values.dir ?? '').trim() || '.');
     const files = filePlan(name, values, { spec: this.state.spec, catalog: this.projectCatalog ?? this.bundledCatalog, forms: this.forms,
-      fr: this.state.fr, outputExists: output !== '' && fs.existsSync(path.resolve(this.root, output)) });
+      fr: this.state.fr, outputExists: output !== '' && fs.existsSync(path.resolve(this.root, output)),
+      exists: name === 'init' ? (file: string) => fs.existsSync(path.join(initDir, file)) : undefined });
     this.toOpenEditor({ type: 'formPreview', command: name, text, missing: plan.kind === 'error' ? plan.message : '', files });
   }
 
@@ -1342,6 +1380,9 @@ export class ArchvowProject {
     const fr = this.state.fr;
     const command = findCommand(this.commands, name);
     if (command === undefined) return;
+    // 1.4.3: the forms are built from the archvow this plugin is tested with; an older one lacks options (init
+    // --adopt failed with "unrecognized arguments"): say so before running, with Install archvow
+    if (this.olderArchvow()) return;
     const components = Object.keys(this.state.snapshots);
     const plan = planForm(command, values, fr, { initAnswers, components, selected, baseline });
     if (plan.kind === 'error') {
@@ -1384,6 +1425,22 @@ export class ArchvowProject {
     }
     if (plan.output) {
       await this.writeReport(name, args, plan.output);
+      return;
+    }
+    if (name === 'init' && args.includes('--undo') && args.includes('--yes')) {
+      // 1.5.2: what --undo would do, drawn as files in "What archvow will do" (archvow 3.5.1's --json), then the
+      // confirmation: nothing in the result card until it runs
+      const list = await this.cli.run([...args.map((a) => (a === '--yes' ? '--dry-run' : a)), '--json']);
+      const plan = parse(list.stdout);
+      if (list.exitCode !== 0 || !plan || plan.error) {
+        this.sendResult('command', name, list);
+        return;
+      }
+      const does = tr(fr, 'Takes archvow out of the project. Your code, your commits, the repository and the branch rules stay; review with git status, then commit.',
+        "Retire archvow du projet. Ton code, tes commits, le dépôt et les règles de branches restent ; relis avec git status, puis commite.")
+        + (plan.hooks === true ? tr(fr, ' The Git hooks setting (core.hooksPath) is unset.', ' Le réglage des hooks Git (core.hooksPath) est retiré.') : '');
+      this.toOpenEditor({ type: 'formPreview', command: name, text: preview(args), missing: '', files: undoRows(plan, fr), mode: 'undo', does });
+      this.confirm(name, args, 'command', preview(args));
       return;
     }
     if (plan.mutating) this.confirm(name, args, 'command', preview(args), stdin);

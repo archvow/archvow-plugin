@@ -23,11 +23,11 @@ const EXAMPLES = ['fastapi-service', 'pyspark-pipeline', 'python-app'];
 const snapshots = (example: string): Record<string, Json> => Object.fromEntries(
   fs.readdirSync(path.join(CLI, example, 'show')).map((f) => [f.replace(/\.json$/, ''), read(example, 'show', f)]));
 
-test('the grammar is archvow 3.3\'s, with every command the workspace offers', () => {
-  assert.match(fs.readFileSync(path.join(CLI, 'version.txt'), 'utf8'), /3\.4\./);
+test('the grammar is archvow 3.6\'s, with every command the workspace offers', () => {
+  assert.match(fs.readFileSync(path.join(CLI, 'version.txt'), 'utf8'), /3\.6\./);
   for (const name of ['init', 'check', 'next', 'show', 'decision make', 'decision propose', 'decision accept', 'question add',
     'question accept', 'hazard add', 'hazard dismiss', 'hazard edit', 'hazard accept', 'rule accept', 'brief show', 'invariant add', 'invariant edit', 'invariant remove', 'component accept', 'assumption accept', 'rule add', 'column set', 'prompt', 'doctor', 'audit', 'diff', 'review', 'version', 'workspace', 'template new', 'template rule', 'template question', 'template agent',
-    'template check', 'template update', 'feature add', 'feature accept', 'feature rename', 'feature remove', 'component move', 'doc', 'try', 'draft', 'skill']) {
+    'template check', 'template update', 'feature add', 'feature accept', 'feature edit', 'feature rename', 'feature remove', 'component move', 'doc', 'try', 'draft', 'skill', 'renumber']) {
     command(name);
   }
 });
@@ -36,6 +36,11 @@ test('a form becomes the command line archvow expects (the IntelliJ submitForm r
   const run = (name: string, values: Record<string, string>, options = {}) => planForm(command(name), values, false, options);
   assert.deepEqual(run('decision make', { component: 'clean_orders', question: '5', answer: 'Keep them' }),
     { kind: 'run', args: ['decision', 'make', 'clean_orders', '5', 'Keep them', '--json'], mutating: true, stdinFromEditor: false });
+  // 1.7.0 (archvow 3.6): who approves a feature; '' gives it back to the architects
+  assert.deepEqual(run('feature edit', { feature: 'orders', owners: '@acme/payments @ann' }),
+    { kind: 'run', args: ['feature', 'edit', 'orders', '--owners', '@acme/payments @ann', '--json'], mutating: true, stdinFromEditor: false });
+  const back = run('feature edit', { feature: 'orders', owners: '' });
+  assert.ok(back.kind === 'run' && back.args.join('|') === 'feature|edit|orders|--owners||--json', JSON.stringify(back));
   const removal = run('component remove', { component: 'x' });
   assert.ok(removal.kind === 'run' && removal.mutating && removal.args.includes('--yes'));
   const rule = run('rule add', { words: 'clean_orders\nRows are never dropped silently' });

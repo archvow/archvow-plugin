@@ -22,6 +22,22 @@
       "empty": "No feature waits: no AI agent added one, or a person accepted each."
      }
     },
+    "feature edit": {
+     "feature": {
+      "kind": "select",
+      "choices": [
+       {
+        "value": "invoices",
+        "label": "invoices — Marks invoices paid, from the command line"
+       },
+       {
+        "value": "shared",
+        "label": "shared — What every feature uses: settings, logging, the app or job that plugs the features in"
+       }
+      ],
+      "empty": "No feature yet: add one with feature add."
+     }
+    },
     "feature rename": {
      "feature": {
       "kind": "select",
@@ -2080,6 +2096,22 @@
       "empty": "Aucune fonctionnalité n'attend : aucun agent IA n'en a ajouté, ou une personne a accepté chacune."
      }
     },
+    "feature edit": {
+     "feature": {
+      "kind": "select",
+      "choices": [
+       {
+        "value": "invoices",
+        "label": "invoices — Marks invoices paid, from the command line"
+       },
+       {
+        "value": "shared",
+        "label": "shared — What every feature uses: settings, logging, the app or job that plugs the features in"
+       }
+      ],
+      "empty": "Aucune fonctionnalité : en ajouter une avec feature add."
+     }
+    },
     "feature rename": {
      "feature": {
       "kind": "select",
@@ -4136,6 +4168,22 @@
       "kind": "select",
       "choices": [],
       "empty": "No feature waits: no AI agent added one, or a person accepted each."
+     }
+    },
+    "feature edit": {
+     "feature": {
+      "kind": "select",
+      "choices": [
+       {
+        "value": "orders",
+        "label": "orders — Orders"
+       },
+       {
+        "value": "shared",
+        "label": "shared — What every feature uses: settings, logging, the app or job that plugs the features in"
+       }
+      ],
+      "empty": "No feature yet: add one with feature add."
      }
     },
     "feature rename": {
@@ -7357,6 +7405,22 @@
       "empty": "Aucune fonctionnalité n'attend : aucun agent IA n'en a ajouté, ou une personne a accepté chacune."
      }
     },
+    "feature edit": {
+     "feature": {
+      "kind": "select",
+      "choices": [
+       {
+        "value": "orders",
+        "label": "orders — Orders"
+       },
+       {
+        "value": "shared",
+        "label": "shared — What every feature uses: settings, logging, the app or job that plugs the features in"
+       }
+      ],
+      "empty": "Aucune fonctionnalité : en ajouter une avec feature add."
+     }
+    },
     "feature rename": {
      "feature": {
       "kind": "select",
@@ -10574,6 +10638,22 @@
       "kind": "select",
       "choices": [],
       "empty": "No feature waits: no AI agent added one, or a person accepted each."
+     }
+    },
+    "feature edit": {
+     "feature": {
+      "kind": "select",
+      "choices": [
+       {
+        "value": "shared",
+        "label": "shared — What every feature uses: settings, logging, the app or job that plugs the features in"
+       },
+       {
+        "value": "vat_report",
+        "label": "vat_report — The orders with their VAT, every night"
+       }
+      ],
+      "empty": "No feature yet: add one with feature add."
      }
     },
     "feature rename": {
@@ -14079,6 +14159,22 @@
       "kind": "select",
       "choices": [],
       "empty": "Aucune fonctionnalité n'attend : aucun agent IA n'en a ajouté, ou une personne a accepté chacune."
+     }
+    },
+    "feature edit": {
+     "feature": {
+      "kind": "select",
+      "choices": [
+       {
+        "value": "shared",
+        "label": "shared — What every feature uses: settings, logging, the app or job that plugs the features in"
+       },
+       {
+        "value": "vat_report",
+        "label": "vat_report — The orders with their VAT, every night"
+       }
+      ],
+      "empty": "Aucune fonctionnalité : en ajouter une avec feature add."
      }
     },
     "feature rename": {

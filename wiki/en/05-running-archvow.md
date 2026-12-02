@@ -143,6 +143,25 @@ wsl.exe -d Ubuntu --cd /home/marc/proj --exec /home/marc/.venv/bin/python3 -m ar
 - With VS Code opened *inside* WSL (Remote - WSL), the extension runs on the Linux side: none of this
   is needed.
 
+## archvow in a dev container IntelliJ opened natively (1.4.4)
+
+With "open dev container projects natively", IntelliJ stays on the computer and names the container's files
+`/$devcontainer.ij/<container>@<daemon>/<path>` (the daemon `u~var~run~docker.sock` is `unix:///var/run/docker.sock`).
+The computer cannot start such a Python. `ArchvowDevContainer` runs it in the container through `docker exec`:
+
+```
+docker -H unix:///var/run/docker.sock exec -i -w /lab/p -e NO_COLOR -e PYTHONIOENCODING -e ARCHVOW_LOG 5483173dc8bf /usr/local/bin/python3.12 -P -m archvow --root /lab/p check --json
+```
+
+- The project folder: its container path when IntelliJ gives a `/$devcontainer.ij/` one; a folder of the computer
+  through the container's mounts (`docker inspect`, once per container, the longest mount wins); else refused.
+- Every argument that is a `/$devcontainer.ij/` path becomes the container's path.
+- `docker` is looked for on the PATH, then `/usr/local/bin`, `/opt/homebrew/bin`, Docker Desktop's and Rancher's
+  folders; it starts from the user's home. The probe waits 60 s, as for WSL.
+- The settings' Test, Install archvow (pip in the container) and the Python list (listed, not run) do the same.
+- With the IDE's backend inside the container (classic dev containers, Gateway), the plugin runs there: none of this
+  is needed. VS Code's Dev Containers run the extension in the container too.
+
 ## Installing archvow (0.12.0)
 
 When archvow does not start, or is not one the plugin works with (1.0.0: its range, page [The contract](/en/04-contract)), the plugins offer
@@ -153,7 +172,7 @@ it; nothing is installed at startup or without a click. `ArchvowInstall`
 | Question | Answer |
 |---|---|
 | Into which Python? | the project's `.venv`, then `venv` (`venvPythons()`), then the IDE's interpreter, then the Python of the settings; a bare `python` is never chosen for the person (`installPython()`, `ArchvowInstall.python`): no Python found, the card says **Configure Python** |
-| Which version? | the project's pin when it is in the range, else `archvow==3.4.0` (`requirement()`): the archvow the plugins are tested with; once installed, any archvow of the range is accepted (`compatibility()`, `ArchvowCompat`) |
+| Which version? | the project's pin when it is in the range, else `archvow==3.5.3` (`requirement()`): the archvow the plugins are tested with; once installed, any archvow of the range is accepted (`compatibility()`, `ArchvowCompat`) |
 | From where? | the setting *Install archvow from* / `archvow.installFrom` (`installSource()`): empty = pip's own configuration (pip.conf, `PIP_INDEX_URL`), an http(s) URL = `--index-url`, a `.whl` file, or a folder of wheels = `--no-index --find-links` (`pipArgs()`) |
 | How? | the command is shown (`displayCommand()`), then run only after **Confirm and run**: no shell, in the project folder, 10 minutes at most, `PIP_DISABLE_PIP_VERSION_CHECK=1`; a Python in WSL through `wsl.exe`, as archvow (`installCommand()`, `ArchvowInstall.command`) |
 | Afterwards? | success: the settings keep that Python, the version is probed again, the workspace reloads; failure: pip's output, nothing saved |

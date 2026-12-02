@@ -55,8 +55,17 @@ final class ArchvowInitQuestions extends JPanel {
     private boolean changing;
     private Runnable onChange = () -> {};
     private final boolean french;
-    private final JTextField folder = new JTextField(22);
+    private final ArchvowHintField folder = new ArchvowHintField("", 22, "/path/to/templates/acme-pipeline");
     private String preferred = "";
+    /** The template's row: picker, description, company folder, status (1.6.3: on the Project step of the guided form). */
+    private final JPanel head = new JPanel();
+    private final ArchvowWrapLabel description = new ArchvowWrapLabel();
+    private final JButton browse = new JButton();
+    private java.util.function.UnaryOperator<String> chooser;
+    private final Runnable reloadCatalog;
+    /** The picker's entry while the template is a company folder, as in VS Code (1.6.4). */
+    private final String folderEntry;
+    private boolean manual;
 
     ArchvowInitQuestions(boolean french, Runnable reloadCatalog, Consumer<String> selectedTemplate) {
         this(french, reloadCatalog, selectedTemplate, "");
@@ -67,6 +76,8 @@ final class ArchvowInitQuestions extends JPanel {
         super(new BorderLayout(0, 8));
         this.french = french;
         this.selectedTemplate = selectedTemplate;
+        this.reloadCatalog = reloadCatalog;
+        this.folderEntry = french ? "(un dossier, ci-dessous)" : "(a folder, below)";
         this.preferred = projectTemplate == null ? "" : projectTemplate;
         setBorder(BorderFactory.createCompoundBorder(BorderFactory.createTitledBorder(
                 french ? "Modèle et ses questions" : "Template and its questions"),
@@ -77,7 +88,11 @@ final class ArchvowInitQuestions extends JPanel {
         templatePicker.addActionListener(e -> {
             if (changing) return;
             String name = (String) templatePicker.getSelectedItem();
-            if (name == null) return;
+            if (name == null || name.equals(folderEntry)) return;
+            changing = true;
+            templatePicker.removeItem(folderEntry);  // a catalog template now, not the folder
+            changing = false;
+            manual = false;
             folder.setText("");
             if (selectedTemplate != null) selectedTemplate.accept(name);
             showTemplate(name);
@@ -90,28 +105,37 @@ final class ArchvowInitQuestions extends JPanel {
         expanded.setText(french ? "Afficher les réglages avancés" : "Show advanced settings");
         expanded.addActionListener(e -> rebuild());
         toolbar.add(expanded);
-        JPanel head = new JPanel();
         head.setLayout(new BoxLayout(head, BoxLayout.Y_AXIS));
         toolbar.setAlignmentX(LEFT_ALIGNMENT);
         status.setAlignmentX(LEFT_ALIGNMENT);
         status.setForeground(UIManager.getColor("Label.disabledForeground"));
         head.add(toolbar);
+        // the chosen template's description, as in VS Code (1.6.3)
+        description.setOpaque(false);
+        description.setAlignmentX(LEFT_ALIGNMENT);
+        description.setForeground(UIManager.getColor("Label.disabledForeground"));
+        description.setVisible(false);
+        head.add(description);
         // or a company template's folder: its questions come from archvow's catalog of that folder
         JPanel custom = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 8, 2));
         custom.setAlignmentX(LEFT_ALIGNMENT);
         custom.add(new JLabel(french ? "ou le dossier d'un modèle d'entreprise :" : "or the folder of a company template:"));
         folder.setToolTipText("/path/to/templates/acme-pipeline");
-        Runnable useFolder = () -> {
-            String path = folder.getText().trim();
-            if (path.isEmpty() || selectedTemplate == null) return;
-            selectedTemplate.accept(path);
-            reloadCatalog.run();
-        };
-        folder.addActionListener(e -> useFolder.run());
+        folder.addActionListener(e -> useFolder());
         folder.addFocusListener(new java.awt.event.FocusAdapter() {
-            @Override public void focusLost(java.awt.event.FocusEvent e) { useFolder.run(); }
+            @Override public void focusLost(java.awt.event.FocusEvent e) { useFolder(); }
         });
         custom.add(folder);
+        // 1.6.3: Browse… for the company template's folder (shown once the IDE gives its chooser)
+        browse.setText(french ? "Parcourir…" : "Browse…");
+        browse.setVisible(false);
+        browse.addActionListener(e -> {
+            String chosen = chooser == null ? null : chooser.apply(folder.getText().trim());
+            if (chosen == null || chosen.isBlank()) return;
+            folder.setText(chosen);
+            useFolder();
+        });
+        custom.add(browse);
         head.add(custom);
         if (!preferred.isBlank()) {
             ArchvowWrapLabel here = new ArchvowWrapLabel();
@@ -134,6 +158,32 @@ final class ArchvowInitQuestions extends JPanel {
     }
 
     void onChange(Runnable callback) { onChange = callback == null ? () -> {} : callback; }
+
+    /** A company template's folder, typed or browsed: archvow's catalog is read again for it. */
+    private void useFolder() {
+        String path = folder.getText().trim();
+        if (path.isEmpty() || selectedTemplate == null) return;
+        selectedTemplate.accept(path);
+        reloadCatalog.run();
+    }
+
+    /** The IDE's folder chooser for Browse… ({@code current}: the folder typed; null when cancelled). */
+    void browseWith(java.util.function.UnaryOperator<String> folderChooser) {
+        chooser = folderChooser;
+        browse.setVisible(folderChooser != null);
+    }
+
+    /**
+     * Guided init (1.6.3): the template's row goes on the Project step, as in VS Code, and only the
+     * questions stay on their steps ("Template answers"), instead of the row repeated on every step.
+     */
+    JComponent detachHeader() {
+        remove(head);
+        head.setBorder(getBorder());
+        setBorder(BorderFactory.createCompoundBorder(BorderFactory.createTitledBorder(
+                french ? "Réponses du modèle" : "Template answers"), BorderFactory.createEmptyBorder(7, 8, 7, 8)));
+        return head;
+    }
 
     /** The parent command form owns the only step bar. No nested question navigator. */
     void useParentSteps(Runnable callback) {
@@ -200,7 +250,11 @@ final class ArchvowInitQuestions extends JPanel {
             if (match == null) match = matchedTemplate("python-app");
         }
         if (manualPath && !requested.equals(folder.getText().trim())) folder.setText(requested);
-        if (match != null) templatePicker.setSelectedItem(match);
+        manual = manualPath;
+        if (manualPath) {
+            templatePicker.addItem(folderEntry);
+            templatePicker.setSelectedItem(folderEntry);
+        } else if (match != null) templatePicker.setSelectedItem(match);
         else if (!catalog.isEmpty()) templatePicker.setSelectedIndex(0);
         changing = false;
         String chosen = manualPath ? null : (String) templatePicker.getSelectedItem();
@@ -219,7 +273,7 @@ final class ArchvowInitQuestions extends JPanel {
     }
 
     void setCatalogSource(String message) {
-        status.setText(message);
+        if (!manual) status.setText(message);  // a company folder keeps its own line, as in VS Code (1.6.4)
     }
 
     private String matchedTemplate(String requested) {
@@ -240,6 +294,9 @@ final class ArchvowInitQuestions extends JPanel {
         }
         active = null;
         for (JsonObject t : catalog) if (string(t, "name").equals(name)) { active = t; break; }
+        String about = active == null ? "" : string(active, "description");
+        description.setText(about);
+        description.setVisible(!about.isBlank());
         rebuild();
     }
 
@@ -370,7 +427,7 @@ final class ArchvowInitQuestions extends JPanel {
             return french ? "IA et briefs" : "AI & briefs";
         if (List.of("platform", "ci", "sonar", "git_hooks", "branch_naming", "line_length").contains(id))
             return french ? "CI et qualité" : "CI & quality";
-        if (List.of("python_version", "spark_version", "fastapi_version", "scheduler", "dependencies").contains(id))
+        if (List.of("python_version", "spark_version", "fastapi_version", "langgraph_version", "scheduler", "dependencies").contains(id))
             return french ? "Exécution" : "Runtime";
         if (List.of("max_components", "max_code_lines", "pip_index_url", "ci_image").contains(id))
             return french ? "Limites et intégration" : "Limits & integration";

@@ -11,11 +11,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Objects;
 
 /**
  * How a command's form is laid out (design A, 0.14.0), from archvow/forms.json (../contract/forms, the same
- * file as VS Code's): the labels in plain words, the essential fields first (the rest under More options), the
+ * file as VS Code's): the labels in plain words, the essential fields first (the rest on the next steps), the
  * button's verb, what archvow will do. Also the live preview of the command line and what a result says in
  * place: archvow's refusal (exit code 2, nothing written) and its doubts (warnings, written anyway). Pure: the
  * workspace builds the Swing form from it; WorkspaceTests checks it.
@@ -85,6 +86,14 @@ final class ArchvowForms {
 
     record Group(String id, String label, List<String> prefixes) {}
 
+    /** 1.6.0: the commands that set archvow up in the project, not offered to a developer (ArchvowRole). */
+    static List<String> architectCommands() {
+        List<String> result = new ArrayList<>();
+        JsonArray names = DATA.getAsJsonArray("architect_commands");
+        if (names != null) for (JsonElement name : names) result.add(name.getAsString());
+        return result;
+    }
+
     /** Trigger based on the current question, not on a hard-coded component type or package. */
     static boolean supportsColumnAnswer(String question) {
         if (question == null) return false;
@@ -104,7 +113,7 @@ final class ArchvowForms {
     }
 
 
-    /** Shown first: the command's essential fields and every required one; the others under More options. */
+    /** Shown first: the command's essential fields and every required one; the others on the next steps (1.6.7). */
     static boolean essential(String command, ArchvowGrammar.Param param) {
         return param.required || !entry(command).has("essential") || essentials(command).contains(param.name);
     }
@@ -138,6 +147,10 @@ final class ArchvowForms {
         for (ArchvowGrammar.Param param : command.parameters) {
             if (param.plugin) continue;
             String text = values.getOrDefault(param.name, "").trim();
+            if (text.isEmpty() && emptyMeansNone(command.label, param.name)) {
+                args.add(param.option()); args.add("\"\"");  // shown as VS Code shows it: back to the architects
+                continue;
+            }
             if (text.isEmpty()) {
                 if (param.required) return (fr ? "Champ obligatoire : " : "Required field: ") + param.name;
                 continue;
@@ -232,6 +245,49 @@ final class ArchvowForms {
         for (String line : stdout.split("\\R")) {
             String text = line.trim();
             if (text.startsWith("!")) out.add(text.replaceFirst("^!\\s*", ""));
+        }
+        return out;
+    }
+
+    /** 1.7.0: a field left empty that archvow takes as "none" ({@code feature edit --owners ''}: back to the architects). */
+    static boolean emptyMeansNone(String command, String parameter) {
+        return "feature edit".equals(command) && "owners".equals(parameter);
+    }
+
+    /** Semantic steps derived solely from the real command parameters. */
+    static String stageFor(String command, String parameter, boolean hidden, boolean essential) {
+        if (hidden) return "Expert checks";
+        if ("init".equals(command)) return Set.of("package", "description", "dir", "src").contains(parameter)
+            ? "Project" : "Advanced CLI";
+        if ("component add".equals(command)) {
+            if (Set.of("type", "name", "description", "feature").contains(parameter)) return "Basics";
+            if (Set.of("kind", "ticket", "uses", "container", "group").contains(parameter)) return "Architecture";
+            return "Source & advanced";
+        }
+        if ("component edit".equals(command)) return Set.of("component", "description", "ticket", "uses").contains(parameter)
+            ? "Identity & changes" : "Advanced changes";
+        if ("template new".equals(command)) return Set.of("name", "extends", "description", "dir").contains(parameter)
+            ? "Template basics" : "Other options";
+        if ("check".equals(command)) return Set.of("base", "complete", "file", "stdin").contains(parameter)
+            ? "Scope" : "Validation options";
+        return essential ? "Main settings" : "Other options";
+    }
+
+    /**
+     * Each parameter's step, as VS Code's commandStages (1.6.7): the step of {@link #stageFor}, and for the plain
+     * steps (Main settings, Other options, Expert checks) five fields per step - "Main settings (continued)",
+     * "Other options#2"... (the "#n" keeps the steps apart; the bar shows the title without it).
+     */
+    static Map<String, String> stages(String command, List<ArchvowGrammar.Param> params) {
+        boolean own = Set.of("init", "component add", "component edit", "template new", "check").contains(command);
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        Map<String, Integer> counts = new java.util.HashMap<>();
+        for (ArchvowGrammar.Param param : params) {
+            String stage = stageFor(command, param.name, param.hidden, essential(command, param));
+            if (!"Expert checks".equals(stage) && own) { out.put(param.name, stage); continue; }
+            int chunk = (counts.merge(stage, 1, Integer::sum) - 1) / 5 + 1;
+            if (chunk > 1) stage = ("Main settings".equals(stage) ? "Main settings (continued)" : stage) + "#" + chunk;
+            out.put(param.name, stage);
         }
         return out;
     }

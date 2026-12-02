@@ -49,6 +49,7 @@ export function findCommand(commands: Command[], name: string): Command | undefi
 /** Whether a prepared command changes something (and needs a confirmation). */
 export function isMutating(command: Command, args: string[]): boolean {
   const name = label(command);
+  if (args.includes('--dry-run')) return false;  // 1.5.0: init --dry-run and --undo --dry-run write nothing
   if (DESTRUCTIVE.has(name)) return true;
   if (name === 'completion') return args.includes('--install');
   return !READ_ONLY.has(command.path[0]);
@@ -75,11 +76,17 @@ const lines = (text: string): string[] => text.split(/\r?\n/).map((s) => s.trim(
 export function withPluginParameters(commands: Command[], forms: Record<string, unknown> | null): Command[] {
   const extra = forms && typeof forms.extra_parameters === 'object' && forms.extra_parameters
     ? forms.extra_parameters as Record<string, { name: string; after?: string; hint?: string[]; markdown?: boolean }[]> : {};
-  return commands.map((command) => {
+  // 1.5.0: commands no person runs (merge-vow: Git's merge driver) are not offered
+  const hidden = new Set(forms && Array.isArray(forms.hidden_commands) ? (forms.hidden_commands as string[]) : []);
+  // required on the form though archvow's parser lets them out (init's package: only --undo goes without)
+  const needed = forms && typeof forms.required_parameters === 'object' && forms.required_parameters
+    ? forms.required_parameters as Record<string, string[]> : {};
+  return commands.filter((command) => !hidden.has(label(command))).map((command) => {
     const added = extra[label(command)];
-    if (!Array.isArray(added) || !added.length) return command;
-    const parameters = [...command.parameters];
-    for (const e of added) {
+    const required = needed[label(command)] ?? [];
+    if ((!Array.isArray(added) || !added.length) && !required.length) return command;
+    const parameters = command.parameters.map((p) => (required.includes(p.name) ? { ...p, required: true } : p));
+    for (const e of added ?? []) {
       if (parameters.some((p) => p.name === e.name)) continue;
       const param: Param = { name: e.name, flags: [], required: false, boolean: false, append: false, multiToken: false,
         optionalValue: false, choices: [], help: Array.isArray(e.hint) ? String(e.hint[0] ?? '') : '', metavar: e.name.toUpperCase(),
@@ -117,6 +124,9 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
     return { kind: 'error', message: tr(fr, 'Add the rule text on a second line after the component id.',
       "Ajoute le texte de la règle sur la deuxième ligne après l'identifiant du composant.") };
   }
+  if (name === 'init' && value('undo') === 'true') return undoInit(value('dir'), value('dry_run') === 'true');
+  // the package is optional to archvow only for --undo (3.5.0): an init form needs it
+  if (name === 'init' && !value('package')) return { kind: 'error', message: tr(fr, 'Required field: ', 'Champ obligatoire : ') + 'package' };
   const args = [...command.path];
   // Edit spec opens with what the component has: only what the person changed is sent, so archvow
   // records no change (and nothing to review) for a field left as it was
@@ -137,6 +147,10 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
           'Saisis un numéro de tâche positif, par exemple 1 ou T1.') };
       }
       text = parsed;
+    }
+    if (!text && name === 'feature edit' && param.name === 'owners') {
+      args.push(option(param), '');  // 1.7.0: no owners - the feature goes back to the architects
+      continue;
     }
     if (!text && param.required) {
       return { kind: 'error', message: tr(fr, 'Required field: ', 'Champ obligatoire : ') + param.name };
@@ -175,10 +189,21 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
     if (command.parameters.some((p) => p.plugin && p.name === 'output' && p.markdown) && !args.includes('--markdown')) args.push('--markdown');
     return { kind: 'run', args, mutating: false, stdinFromEditor: false, output };
   }
-  if (command.json && !args.includes('--json')) args.push('--json');
+  // init's --json is for its lists (archvow 3.5.1: --dry-run, --undo): init itself prints what it did
+  if (command.json && name !== 'init' && !args.includes('--json')) args.push('--json');
   const mutating = isMutating(command, args);
   if (DESTRUCTIVE.has(name) && !args.includes('--yes')) args.push('--yes');
   return { kind: 'run', args, mutating, stdinFromEditor: name === 'check' && args.includes('--stdin') };
+}
+
+/** Not fields of the init form (1.5.0): Undo archvow init lists (--undo --dry-run), then after the confirmation runs
+ *  --undo --yes; --dry-run alone stays in the terminal. Fields other than the folder do not matter to --undo. */
+export const INIT_BUTTON_FIELDS = ['dry_run', 'undo', 'yes'];
+
+function undoInit(dir: string, dryRun: boolean): FormPlan {
+  const args = ['init', '--undo', dryRun ? '--dry-run' : '--yes'];
+  if (dir) args.splice(2, 0, '--dir', dir);
+  return { kind: 'run', args, mutating: !dryRun, stdinFromEditor: false };
 }
 
 // ------------------------------------------------------------------ prefill
@@ -204,7 +229,7 @@ export function printable(value: unknown): string {
  */
 /**
  * The known fields of a command opened from a component. Edit spec gets every field the component has:
- * from `show <component>`, then from its entry in the spec (`specEntry`: ticket, owners, group, brief),
+ * from `show <component>`, then from its entry in the spec (`specEntry`: ticket, group, brief),
  * as the IntelliJ plugin (ArchvowCommandPrefill, 0.11.3). A specific fix (a diagnostic's) stays specific.
  */
 export function prefill(command: string, requested: Record<string, string>, selected: string,
@@ -216,7 +241,7 @@ export function prefill(command: string, requested: Record<string, string>, sele
     const specific = Object.keys(data).some((k) => k !== 'component');
     if (!specific) {
       const fields: [string, string][] = [['description', 'description'], ['ticket', 'spec'], ['signature', 'signature'],
-        ['uses', 'uses'], ['group', 'group'], ['owners', 'owners'], ['source', 'from'], ['source', 'brief']];
+        ['uses', 'uses'], ['group', 'group'], ['source', 'from'], ['source', 'brief']];
       for (const [field, key] of fields) {
         if (field in data) continue;
         const known = printable(snapshot[key]) || (specEntry ? printable(specEntry[key]) : '');

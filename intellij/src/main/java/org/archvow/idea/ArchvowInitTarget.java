@@ -49,4 +49,34 @@ final class ArchvowInitTarget {
         if (projectsFolder == null || projectsFolder.isBlank() || !name.matches("[A-Za-z_][A-Za-z0-9_]*")) return "";
         return Path.of(projectsFolder).resolve(name).toString();
     }
+
+    private static final java.util.Set<String> KEYWORDS = java.util.Set.of("and", "as", "assert", "async", "await", "break",
+        "class", "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in",
+        "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield");
+
+    /**
+     * init's Package (1.6.2): this project's own package when Folder is the project, else the Folder's name in
+     * snake_case ("Intégration BMC-bpc" gives integration_bmc_bpc); "" when that is not a valid package name.
+     */
+    static String suggestedPackage(String projectRoot, String dir, String ownPackage) {
+        try {
+            Path root = projectRoot == null || projectRoot.isBlank() ? null : Path.of(projectRoot).toAbsolutePath().normalize();
+            String typed = dir == null ? "" : dir.trim();
+            Path folder = typed.isEmpty() ? root : Path.of(typed);
+            if (folder != null && !folder.isAbsolute() && root != null) folder = root.resolve(folder);
+            folder = folder == null ? null : folder.toAbsolutePath().normalize();
+            if (folder == null) return "";
+            if (folder.equals(root) && ownPackage != null && !ownPackage.isBlank()) return ownPackage;
+            return packageName(folder.getFileName() == null ? "" : folder.getFileName().toString());
+        } catch (InvalidPathException e) {
+            return "";
+        }
+    }
+
+    /** A folder's name as a snake_case Python package; "" when it does not make one. */
+    static String packageName(String folder) {
+        String name = java.text.Normalizer.normalize(folder == null ? "" : folder, java.text.Normalizer.Form.NFD)
+            .replaceAll("\\p{M}", "").toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "_").replaceAll("^_+|_+$", "");
+        return name.matches("[a-z][a-z0-9_]*") && !KEYWORDS.contains(name) ? name : "";
+    }
 }

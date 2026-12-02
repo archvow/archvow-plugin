@@ -38,6 +38,9 @@ final class ArchvowChecksView extends JPanel {
 
     ArchvowChecksView() { this(true); }
 
+    /** 1.6.1: the project's role, set by the panel: a developer gets no fix that opens init. */
+    String role = "";
+
     ArchvowChecksView(boolean inlineDetails) {
         super(new BorderLayout(0, 8));
         this.inlineDetails = inlineDetails;
@@ -234,7 +237,8 @@ final class ArchvowChecksView extends JPanel {
     private ArchvowCheckActions.FixAction selectedFix() {
         Diagnostic d = list.getSelectedValue();
         if (d == null) return null;
-        return ArchvowCheckActions.fix(d.source(), selectedGuidance());
+        ArchvowCheckActions.FixAction fix = ArchvowCheckActions.fix(d.source(), selectedGuidance());
+        return fix != null && !ArchvowRole.offered(role, fix.name()) ? null : fix;
     }
     private void openSelectedLocation() {
         ArchvowGuidance.Guidance guide = selectedGuidance();
