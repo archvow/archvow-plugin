@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { alerts, Command, findCommand, inline, itemId, planForm, prefill, withPluginParameters } from '../grammar';
-import { filePlan, initChange, undoRows } from '../filePlan';
+import { filePlan, initChange, specNote, undoRows } from '../filePlan';
 import * as oniguruma from 'vscode-oniguruma';
 import * as textmate from 'vscode-textmate';
 import { tokenize, TokenKind } from '../vow/scanner';
@@ -187,4 +187,16 @@ test('1.5.2: Undo archvow init is drawn as files, from archvow\'s init --undo --
   assert.match(rows[3].note, /archvow's part taken out/);
   assert.match(rows[4].note, /changed since init: it stays/);
   assert.equal(undoRows(plan, true)[4].note, 'modifié depuis init : il reste');
+});
+
+test('1.5.3: Undo archvow init says what goes with the spec, and what Git cannot give back (archvow 3.5.3)', () => {
+  const fresh = { spec: { components: 0, decisions: 0, hazards: 0, invariants: 0 }, uncommitted: ['.archvow/project.vow'] };
+  assert.equal(specNote(fresh, false), 'the whole spec: its decisions and history (Git keeps what was committed)', 'right after init: as before');
+  assert.equal(specNote({}, false), specNote(fresh, false), 'an older archvow says nothing of it');
+  const work = { spec: { components: 12, decisions: 1, hazards: 0, invariants: 3 }, uncommitted: [] as string[] };
+  assert.equal(specNote(work, false), 'the whole spec and the work in it: 12 components, 1 decision, 3 invariants (Git keeps what was committed)');
+  work.uncommitted = ['.archvow/features/a/components/b.vow', '.archvow/project.vow'];
+  assert.match(specNote(work, false), / - 2 files not committed: lost for good, commit \.archvow\/ first$/);
+  assert.match(specNote(work, true), /^la spec entière et le travail qu'elle contient : 12 composants, 1 décision, 3 invariants .* - 2 fichiers non commités : perdus pour de bon, commitez \.archvow\/ d'abord$/);
+  assert.equal(undoRows(work, false)[0].note, specNote(work, false));
 });

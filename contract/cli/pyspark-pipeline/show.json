@@ -1,5 +1,5 @@
 {
-  "contract": "3.1",
+  "contract": "3.2",
   "schema_version": 2,
   "system": {
     "name": "my_pipeline",
@@ -715,14 +715,14 @@
   ],
   "templates": {
     "pyspark-pipeline": {
-      "version": "3.5.1",
+      "version": "3.5.3",
       "source": "archvow",
-      "digest": "407a854b4481"
+      "digest": "1d4a9636aae4"
     },
     "python-base": {
-      "version": "3.5.1",
+      "version": "3.5.3",
       "source": "archvow",
-      "digest": "ecad1c0da57c"
+      "digest": "1933b9368468"
     }
   },
   "features": [

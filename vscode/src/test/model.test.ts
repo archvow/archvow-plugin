@@ -81,10 +81,10 @@ test('the CLI contract and the range: what the plugin says of the installed arch
   const tested = knownVersion(fs.readFileSync(path.join(CLI, 'version.txt'), 'utf8'));
   const wanted = fs.readFileSync(path.join(CLI, 'contract.txt'), 'utf8').trim();
   assert.match(tested, /^\d+\.\d+\.\d+$/);
-  assert.deepEqual(parseContract(wanted), [3, 1]);  // 3.1: init --dry-run/--undo --json; 3.0: templates; 2.5 show of a pasted error; 2.4 a rule's scope
+  assert.deepEqual(parseContract(wanted), [3, 2]);  // 3.2: init --undo --json's spec and uncommitted; 3.1: init --dry-run/--undo --json; 3.0: templates; 2.5 show of a pasted error; 2.4 a rule's scope
   assert.equal(parseContract('1.0.0'), null);
   const range = parseRange(fs.readFileSync(path.join(CLI, '..', 'archvow-range.txt'), 'utf8'))!;
-  assert.deepEqual([range.low, range.high], [[3, 5, 1], [4]]);
+  assert.deepEqual([range.low, range.high], [[3, 5, 3], [4]]);
   assert.equal(placeOf(tested, range), 'in', 'the archvow the plugin is tested with is in its range');
   assert.deepEqual(projectPin([{ name: 'requirements.txt', text: 'pytest\narchvow==2.8.0\n' }]), { version: '2.8.0', file: 'requirements.txt' });
   assert.deepEqual(projectPin([{ name: 'pyproject.toml', text: 'dev = ["archvow==3.0.1", "ruff"]' }]), { version: '3.0.1', file: 'pyproject.toml' });
@@ -100,11 +100,11 @@ test('the CLI contract and the range: what the plugin says of the installed arch
   assert.match(byName['pinned below the range'].text, /pins archvow==2\.8\.0 \(requirements\.txt\).*init <package> --force.*nothing over the pin/);
   assert.equal(byName['pinned below the range'].install, '', 'never installed over the pin');
   assert.equal(byName['not pinned, older'].install, tested);
-  assert.equal(byName['pinned in the range, missing'].install, '3.5.2', 'the pin, when it is in the range');
+  assert.equal(byName['pinned in the range, missing'].install, '3.5.4', 'the pin, when it is in the range');
   assert.match(byName['newer'].text, /newer.*update the plugin/);
   assert.match(byName['newer, fr'].text, /plus récent.*mets le plugin à jour/);
   assert.match(byName['missing'].text, /not installed.*python -m pip install archvow==/);
-  assert.equal(headerLine('3.5.1', 'ok', range), 'archvow 3.5.1 ✓ · this plugin works with archvow >=3.5.1,<4');
+  assert.equal(headerLine('3.5.3', 'ok', range), 'archvow 3.5.3 ✓ · this plugin works with archvow >=3.5.3,<4');
 });
 
 test('show <id> --json is a component\'s view only when it names that component (a search result never is)', () => {

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.3 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (contract 3.2).
+
+- **Undo archvow init… says what goes with the spec once work started**: the `.archvow` row reads "the whole spec and
+  the work in it: 12 components, 34 decisions, 3 invariants" (the template's starting components do not count), and,
+  when some of it is not committed, "2 files not committed: lost for good, commit .archvow/ first" - the plugin sends
+  `--yes` after its confirmation, so the pane says what the terminal says before refusing. It reads archvow 3.5.3's
+  `spec` and `uncommitted`, so the plugins need archvow 3.5.3.
+
 ## 1.5.2 - 2026-12-01
 
 Works with archvow >=3.5.1,<4. Built on archvow 3.5.1.

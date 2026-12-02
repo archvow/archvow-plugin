@@ -116,6 +116,11 @@ public final class UiPolishRegression {
         var undo = ArchvowFilePlan.undoRows(plan, false);
         require(undo.size() == 4 && undo.get(0).path().equals(".archvow") && undo.get(1).change().equals("removed")
             && undo.get(2).change().equals("updated") && undo.get(3).change().equals("kept"), "the undo as files, as VS Code's undoRows");
+        // 1.5.3: what goes with the spec, and what Git cannot give back (archvow 3.5.3's spec and uncommitted)
+        var work = com.google.gson.JsonParser.parseString("{\"spec\":{\"components\":12,\"decisions\":1,\"hazards\":0,\"invariants\":3},\"uncommitted\":[\"a\",\"b\"]}").getAsJsonObject();
+        require(ArchvowFilePlan.specNote(work, false).equals("the whole spec and the work in it: 12 components, 1 decision, 3 invariants (Git keeps what was committed)"
+            + " - 2 files not committed: lost for good, commit .archvow/ first") && undo.get(0).note().equals("the whole spec: its decisions and history (Git keeps what was committed)")
+            && ArchvowFilePlan.specNote(work, true).startsWith("la spec entière et le travail qu'elle contient : 12 composants, 1 décision"), "Undo says the spec's work, as VS Code's specNote");
         java.util.Set<String> there = java.util.Set.of("Makefile", "README.md");
         var rows = ArchvowFilePlan.plan("init", java.util.Map.of("package", "shop"), null, null, ArchvowForms.DATA, false, false, there::contains);
         java.util.function.Function<String, String> change = f -> rows.stream().filter(r -> r.path().equals(f)).map(r -> r.change()).findFirst().orElse("");

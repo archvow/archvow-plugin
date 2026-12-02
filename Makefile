@@ -25,6 +25,11 @@ ide:
 vs:
 	cd vscode && npm install && npm run package
 
+clean:
+	rm -rf dist/*.vsix dist/*.zip
+	rm -rf $(NAME)-*.bundle $(NAME)-*.zip
+	rm -rf intellij/build intellij/*.zip vscode/out  vscode/*.vsix
+
 build:
 	./build.sh
 

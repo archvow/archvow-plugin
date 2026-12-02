@@ -199,7 +199,7 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "with --undo: do not ask (scripts)",
+          "help": "with --undo: do not ask (scripts), even when the spec has work not committed",
           "hidden": false,
           "metavar": "yes"
         }
