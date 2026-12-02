@@ -180,7 +180,8 @@ la question et son état (« Charger la question ») avant qu'on réponde.
 ## L'assistant init
 
 Dans un dossier sans `.archvow/project.vow`, **Initialiser Archvow** ouvre le formulaire d'`init` avec un
-assistant : le template, puis ses questions (les essentielles ; les autres avec « réglages avancés »).
+assistant : le template à l'étape Projet (du catalogue, ou le dossier d'un modèle d'entreprise, tapé ou avec Parcourir…, 1.6.3),
+puis ses questions, une étape par groupe (chaque étape les montre toutes ; les réponses essentielles et celles changées passent en `-a`).
 Les questions viennent d'`archvow catalog --json` lancé dans le dossier du projet (archvow 3.0 : les templates
 d'archvow et ceux des paquets installés qui en déclarent, par leur nom ; dans un projet, les siens d'abord, tels
 qu'il les utilise), sinon de la
@@ -225,6 +226,8 @@ dossier de chaque couche - se modifie, dans ce que la base permet : ses choix se
 à taper), ses formats (le champ passe en rouge, l'envoi est refusé avec le format attendu). Ce que la base
 impose - ce qu'elle étend, sa version, ses couches, ses choix - est affiché, pas modifiable. Seul ce qui
 diffère de la base devient `-a CLÉ=VALEUR` et `--layer ANCIEN=NOUVEAU`.
+Dans les deux IDE (1.6.5) : ce que la base impose est à l'étape « Création du modèle », les dossiers des couches à
+« Autres options », et les réponses cinq par étape « Réponses du modèle » du formulaire.
 
 ## Des résultats lisibles
 

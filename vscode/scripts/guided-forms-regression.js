@@ -212,4 +212,14 @@ audit.setCommand('init', {}, '');
 assert.equal(audit.ui.form.package, 'bmc', 'an initialized project: its own package');
 typeFolder('/tmp/other');
 assert.equal(audit.ui.form.package, 'other', 'another folder is another project');
+// 1.6.3: the company template's folder has Browse…; no "Show advanced settings" (every question has its step)
+const templateRow = audit.initWizard([], true);
+assert.match(templateRow, /data-a="browse" data-field="template"/, 'Browse… for the template folder');
+assert.doesNotMatch(templateRow, /data-change="advanced"/, 'no advanced checkbox in the init form');
+handlers.message({ data: { type: 'browsed', field: 'template', path: '/Users/me/templates/acme-pipeline' } });
+assert.equal(audit.ui.form.template, '/Users/me/templates/acme-pipeline', 'the browsed folder is the template');
+assert.equal(JSON.stringify(posted.at(-1)), JSON.stringify({ type: 'catalog', template: '/Users/me/templates/acme-pipeline' }), 'and its catalog is read');
+// 1.6.4: template new has no "Show advanced settings" either (its answers have their steps)
+audit.setCommand('template new', { extends: 'pyspark-pipeline' }, '');
+assert.doesNotMatch(audit.templateWizard([], true, false), /data-change="advanced"/, 'no advanced checkbox in template new');
 console.log(`Guided form coverage: ${commands.length} commands, ${catalog.templates.length} templates, ${forms.ai_skills.order.length} skills, ${total} parameter/answer checks; navigation and live preview OK`);

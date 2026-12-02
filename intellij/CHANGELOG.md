@@ -2,6 +2,39 @@
 
 The plugin joins two former plugins in 0.5.0; their own histories follow.
 
+## 1.6.5 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **New template, IntelliJ: the same steps as VS Code.** The base's questions are no longer one step with its own
+  ← 1 / 5 → arrows: every five questions are a "Template answers" step of the form, reached with Next and marked
+  green when their essential answers are filled. What the base imposes is on "Template basics", the layer folders
+  on "Other options". The command is unchanged: only what differs from the base is written. (VS Code unchanged.)
+
+## 1.6.4 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **New template: no "Show advanced settings" in either IDE.** Every question of the base is shown, as VS Code
+  already did in its steps (its box changed nothing there); IntelliJ hid the optional ones until the box was
+  checked. Only the answers that differ from the base are written, as before.
+- **Initialize, company template folder: the picker says "(a folder, below)" in IntelliJ too**, instead of
+  showing a catalog template that is not the one used, and the line under it keeps saying the folder's questions
+  are not in the catalog. Choosing a catalog template again removes that entry.
+
+## 1.6.3 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **Initialize: Browse… for the folder of a company template.** The chosen folder becomes the template, and
+  archvow's catalog is read again, as when the folder is typed.
+- **Initialize: the template's row is the same in both IDEs.** It sits on the Project step, under the folders:
+  template, Reload, the template's description, the company template's folder (with its example path) and where
+  the catalog came from. The next steps hold only the template's answers. IntelliJ showed the row again on every
+  question step and without the description; VS Code showed a "Show advanced settings" box that changed nothing
+  there, since every question already has its step. The catalog line reads the same in both ("Loaded from
+  installed archvow.").
+
 ## 1.6.2 - 2026-12-02
 
 Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).

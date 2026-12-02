@@ -3355,6 +3355,16 @@ final class ArchvowPanel extends JPanel {
         refreshFormStepIndicators();
     }
 
+    /** template new's steps of answers (1.6.5): "Template answers#1", "#2"...; the bar shows "Template answers". */
+    private static final String TEMPLATE_ANSWERS = "Template answers#";
+
+    private void watchAll(Container root) {
+        for (Component child : root.getComponents()) {
+            if (child instanceof JComponent control) watchForPreview(control);
+            if (child instanceof Container nested) watchAll(nested);
+        }
+    }
+
     /** Every field of the form updates the preview when it changes. */
     private void watchForPreview(JComponent control) {
         if (control instanceof javax.swing.text.JTextComponent text) {
@@ -3708,6 +3718,8 @@ final class ArchvowPanel extends JPanel {
                         if (template instanceof JTextField input) input.setText(chosen);
                     }, own.isEmpty() ? "" : own.get(0));
                 initQuestions.onChange(this::updatePreview);
+                initQuestions.browseWith(current -> ArchvowChooser.choose(project, ArchvowChooser.Kind.FOLDER, ArchvowI18n.text(project,
+                    "Choose the folder of a company template", "Choisir le dossier d'un modèle d'entreprise"), current));
                 initQuestions.useParentSteps(() -> {
                     if (!buildingForm && initQuestions != null && "init".equals(guidedCommand)) {
                         updateFormStages(true, form.getComponentCount());
@@ -3722,7 +3734,6 @@ final class ArchvowPanel extends JPanel {
                 if (base != null) {
                     templateSettings = new ArchvowTemplateSettings(base, ArchvowI18n.isFrench(project));
                     form.add(templateSettings, wide(y++, 10));
-                    if (guided) formStageComponents.computeIfAbsent("Template questions", unused -> new ArrayList<>()).add(templateSettings);
                 } else if (!text.isBlank()) {
                     form.add(formWarning(ArchvowI18n.text(project,
                         "The catalog does not list '" + text + "': its settings cannot be shown here; archvow checks them when the command runs.",
@@ -3730,7 +3741,28 @@ final class ArchvowPanel extends JPanel {
                 }
             }
         }
+        if (guided && templateSettings != null) {
+            // 1.6.5, as in VS Code: what the base imposes on Template basics, the layer folders on Other options,
+            // and the answers five per step of the form (no arrows of their own)
+            JComponent imposed = templateSettings.detachHeader();
+            form.add(imposed, wide(y++, 10));
+            formStageComponents.computeIfAbsent("Template basics", unused -> new ArrayList<>()).add(imposed);
+            JComponent layerFolders = templateSettings.detachFolders();
+            form.add(layerFolders, wide(y++, 10));
+            formStageComponents.computeIfAbsent("Other options", unused -> new ArrayList<>()).add(layerFolders);
+            templateSettings.useParentSteps();
+            for (int page = 1; page <= templateSettings.pageCount(); page++)
+                formStageComponents.computeIfAbsent(TEMPLATE_ANSWERS + page, unused -> new ArrayList<>()).add(templateSettings);
+            if (templateSettings.pageCount() == 0) templateSettings.setVisible(false);
+            watchAll(templateSettings);  // an answer changed: the preview and the steps' status follow
+        }
         if ("init".equals(name)) {
+            if (guided && initQuestions != null) {
+                // 1.6.3: the template's row on the Project step, after the folders, as in VS Code
+                JComponent templateRow = initQuestions.detachHeader();
+                form.add(templateRow, wide(y++, 12));
+                formStageComponents.computeIfAbsent("Project", unused -> new ArrayList<>()).add(templateRow);
+            }
             // Advanced overrides not present in the template catalog remain possible.
             JTextArea extras = new JTextArea(2, 22);
             extras.setLineWrap(true); extras.setWrapStyleWord(true);
@@ -3810,9 +3842,8 @@ final class ArchvowPanel extends JPanel {
         List<Component> projectParts = formStageComponents.get("Project");
         if (projectParts != null) ordered.put("Project", projectParts);
         for (String group : initQuestions.pageNames()) ordered.put(group, template);
-        // Custom company templates without a known catalog still need a way to
-        // choose or reload the template, even when they have no known questions.
-        if (initQuestions.pageNames().isEmpty()) ordered.put("Template questions", template);
+        // a company template's folder without known questions: no answers step (the template's row is on Project, 1.6.3)
+        if (initQuestions.pageNames().isEmpty()) initQuestions.setVisible(false);
         for (Map.Entry<String, List<Component>> entry : formStageComponents.entrySet())
             if (!"Project".equals(entry.getKey()) && !entry.getValue().contains(initQuestions))
                 ordered.put(entry.getKey(), entry.getValue());
@@ -3823,6 +3854,8 @@ final class ArchvowPanel extends JPanel {
     /** Use the same green/orange status in the stage label and its numbered ring.
      *  Only real required fields can cause an incomplete state. */
     private boolean formStageReady(String stage, Map<String, String> values) {
+        if (templateSettings != null && stage.startsWith(TEMPLATE_ANSWERS))
+            return templateSettings.pageReady(Integer.parseInt(stage.substring(TEMPLATE_ANSWERS.length())) - 1);
         if (initQuestions != null) {
             int page = initQuestions.pageNames().indexOf(stage);
             // 1.5.0: a page's questions, and the form's own required fields on it (Project: the package)
@@ -3842,8 +3875,8 @@ final class ArchvowPanel extends JPanel {
                 .map(p -> formStageFor(command.label, p.name, p.hidden, ArchvowForms.essential(command.label, p))).orElse("");
             if (stage.equals(dirStage)) return false;
         }
-        if ("Template questions".equals(stage) && "init".equals(command.label))
-            return !values.getOrDefault("template", "").isBlank();
+        if ("Project".equals(stage) && "init".equals(command.label))
+            return !values.getOrDefault("template", "").isBlank();  // the template's row is on Project (1.6.3)
         return true;
     }
 
@@ -3941,6 +3974,7 @@ final class ArchvowPanel extends JPanel {
     }
 
     private String formStageTitle(String title) {
+        if (title.startsWith(TEMPLATE_ANSWERS)) title = "Template answers";
         if (!ArchvowI18n.isFrench(project)) return title;
         return switch (title) {
             case "Project" -> "Projet";
@@ -3951,6 +3985,7 @@ final class ArchvowPanel extends JPanel {
             case "Advanced changes" -> "Modifications avancées";
             case "Template basics" -> "Création du modèle";
             case "Template questions" -> "Questions du modèle";
+            case "Template answers" -> "Réponses du modèle";
             case "Advanced CLI" -> "Options CLI avancées";
             case "Scope" -> "Périmètre";
             case "Validation options" -> "Options de validation";
@@ -3979,6 +4014,8 @@ final class ArchvowPanel extends JPanel {
             int page = initQuestions.pageNames().indexOf(currentStage);
             if (page >= 0) initQuestions.selectParentStep(page);
         }
+        if (!review && templateSettings != null && currentStage.startsWith(TEMPLATE_ANSWERS))
+            templateSettings.selectParentStep(Integer.parseInt(currentStage.substring(TEMPLATE_ANSWERS.length())) - 1);
         if (review) {
             List<Map.Entry<String, String>> items = new ArrayList<>();
             Map<String, String> reviewValues = currentValues();
@@ -4229,7 +4266,7 @@ final class ArchvowPanel extends JPanel {
         if (!force && liveInitCatalog != null && scope.equals(liveInitCatalogScope)) {
             wizard.setCatalog(liveInitCatalog, requested);
             wizard.setCatalogSource(ArchvowI18n.text(project,
-                "Loaded from installed Archvow CLI.", "Chargé depuis Archvow installé."));
+                "Loaded from installed archvow.", "Chargé depuis archvow installé."));
             return;
         }
 
@@ -4265,11 +4302,11 @@ final class ArchvowPanel extends JPanel {
             if (valid) {
                 current.setCatalog(loaded, currentRequested);
                 current.setCatalogSource(ArchvowI18n.text(project,
-                    "Loaded from installed Archvow CLI.", "Chargé depuis Archvow installé."));
+                    "Loaded from installed archvow.", "Chargé depuis archvow installé."));
             } else if (bundled != null) {
                 current.setCatalogSource(ArchvowI18n.text(project,
-                    "Built-in archvow " + ArchvowVersion.KNOWN + " catalog (offline). Install/configure Archvow to load company templates.",
-                    "Catalogue archvow " + ArchvowVersion.KNOWN + " intégré (hors ligne). Configure Archvow pour charger les modèles d'entreprise."));
+                    "Built-in archvow " + ArchvowVersion.KNOWN + " catalog (offline). Install archvow to load the templates it finds; a company's template is given by its folder.",
+                    "Catalogue archvow " + ArchvowVersion.KNOWN + " intégré (hors ligne). Installe archvow pour charger les modèles qu'il trouve ; le template d'une entreprise se donne par son dossier."));
             } else current.setError(result.output);
         });
     }

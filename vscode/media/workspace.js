@@ -364,6 +364,7 @@
       case 'browsed':
         ui.form[m.field] = m.path;
         if (ui.command === 'init' && m.field === 'dir') followFolder();
+        if (ui.command === 'init' && m.field === 'template') post({ type: 'catalog', template: m.path });  // as typed (focusout)
         break;
       case 'formPreview': {
         // the command line as it is typed: written in place, no redraw (the cursor stays where it is)
@@ -3348,9 +3349,8 @@
   <div class="field"><label>* ${esc(t('template', 'modèle'))}</label><div><div class="row wrap"><select data-change="initTemplate">${templates().map((x) => `<option ${str(x, 'name') === ui.initTemplate ? 'selected' : ''}>${esc(str(x, 'name'))}</option>`).join('')}${custom ? `<option selected value="">${esc(t('(a folder, below)', '(un dossier, ci-dessous)'))}</option>` : ''}</select>
   ${btn(t('Reload', 'Actualiser'), 'reloadCatalog', '', false, 'secondary')}</div>
   ${description ? `<div class="muted small">${esc(description)}</div>` : ''}
-  <div class="muted small">${esc(t('or the folder of a company template:', "ou le dossier d'un modèle d'entreprise :"))} <input data-input="form" data-name="template" data-keep="f-template-folder" value="${esc(custom ? ui.form.template : '')}" placeholder="/path/to/templates/acme-pipeline"></div></div></div>
+  <div class="muted small">${esc(t('or the folder of a company template:', "ou le dossier d'un modèle d'entreprise :"))} <div class="row"><input data-input="form" data-name="template" data-keep="f-template-folder" value="${esc(custom ? ui.form.template : '')}" placeholder="/path/to/templates/acme-pipeline">${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'template' }), false, 'secondary')}</div></div></div></div>
   ${here}<p class="muted small">${esc(status)}</p>
-  <label class="check"><input type="checkbox" data-change="advanced" ${ui.advanced ? 'checked' : ''}> ${esc(t('Show advanced settings', 'Afficher les réglages avancés'))}</label>
   ` : ''}<div class="form">${questions}</div></fieldset>`;
   }
 
@@ -3399,7 +3399,6 @@
     return `<fieldset class="card"><legend>${esc(t(`Settings of ${name}`, `Réglages de ${name}`))}</legend>${showHeader ? fixed : ''}
   ${showHeader ? `<p class="muted small">${esc(t('The company defaults of the init answers: a project can still change them (-a). Only those that differ from the base are written.',
     "Les valeurs par défaut de l'entreprise pour les réponses d'init : un projet peut encore les changer (-a). Seules celles qui diffèrent de la base sont écrites."))}</p>
-  <label class="check"><input type="checkbox" data-change="advanced" ${ui.advanced ? 'checked' : ''}> ${esc(t('Show advanced settings', 'Afficher les réglages avancés'))}</label>
   ` : ''}<div class="form">${questions}</div>
   ${showLayers ? `<p class="muted small">${esc(t('The folder of each layer (src/<package>/<folder>/, tests/<folder>/):', 'Le dossier de chaque couche (src/<package>/<dossier>/, tests/<dossier>/) :'))}</p><div class="form">${layers}</div>` : ''}</fieldset>`;
   }
@@ -4534,7 +4533,6 @@
         ui.initTouched[e.dataset.id] = true;
         return;
       }
-      case 'advanced': ui.advanced = e.checked; render(); return;
       case 'skill': ui.skillValues[e.dataset.name] = e.value; render(); return;
       default:
     }

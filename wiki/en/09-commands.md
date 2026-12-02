@@ -170,7 +170,8 @@ question and its state ("Load question") before you answer.
 ## The init wizard
 
 In a folder without `.archvow/project.vow`, **Initialize Archvow** opens the `init` form with a wizard:
-the template, then its questions (the essential ones; the others under "advanced settings"). The
+the template on the Project step (from the catalog, or the folder of a company template, typed or with Browse…, 1.6.3),
+then its questions, one step per group (each step shows them all; the essential answers and those you change are passed as `-a`). The
 questions come from `archvow catalog --json` run in the project's folder (archvow 3.0: archvow's templates and
 those of the installed packages that declare some, by name; in a project, its own first, as it uses them), otherwise from
 the bundled copy of the catalog
@@ -211,6 +212,8 @@ may set - the defaults of the init answers, the folder of each layer - can be ch
 allows: its choices only (a list, nothing to type), its formats (the field turns red, running is refused
 with the expected format). What the base imposes - what it extends, its version, its layers, its choices -
 is shown, not editable. Only what differs from the base becomes `-a KEY=VALUE` and `--layer OLD=NEW`.
+In both IDEs (1.6.5): what the base imposes is on "Template basics", the layer folders on "Other options", and
+the answers five per "Template answers" step of the form.
 
 ## Readable results
 

@@ -866,8 +866,10 @@ export class ArchvowProject {
       case 'initCommand':
         return this.openCommand('init', {}, '');
       case 'browse': {
+        const template = m.field === 'template';  // 1.6.3: the folder of a company template
         const picked = await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
-          title: tr(fr, 'Choose destination folder', 'Choisir le dossier de destination') });
+          title: template ? tr(fr, 'Choose the folder of a company template', "Choisir le dossier d'un modèle d'entreprise")
+            : tr(fr, 'Choose destination folder', 'Choisir le dossier de destination') });
         if (picked && picked[0]) this.reply(from, { type: 'browsed', field: String(m.field ?? 'dir'), path: picked[0].fsPath });
         return;
       }
