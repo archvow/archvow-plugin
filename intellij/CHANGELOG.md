@@ -2,6 +2,17 @@
 
 The plugin joins two former plugins in 0.5.0; their own histories follow.
 
+## 1.6.2 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **Initialize fills Package with the folder's name**, in snake_case (`Intégration BMC-bpc` gives
+  `integration_bmc_bpc`). It follows Folder (`--dir`) when the architect types or browses another folder, until
+  the architect types a package of their own, which then stays. A folder name that makes no valid package (it starts
+  with a digit, or is a Python keyword) leaves Package empty. In a project already initialized, Package is the
+  project's own package, the only one archvow accepts there. PyCharm's welcome project is unchanged: there the
+  package still names the new project's folder.
+
 ## 1.6.1 - 2026-12-02
 
 Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).

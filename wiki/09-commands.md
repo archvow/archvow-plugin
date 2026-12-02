@@ -202,7 +202,7 @@ ceux dont la partie d'archvow est retirée `modifiés`, ceux changés depuis `ga
 la confirmation ; Annuler rend le panneau aux fichiers d'init (`askPreview` / `updatePreview`), et rien n'arrive
 dans la carte de résultat avant Confirmer (`undoInit` dans `grammar.ts` et `ArchvowPanel` ; `runForm` de VS Code).
 Un vrai init ne reçoit jamais `--json` (archvow le refuse là). Le paquet reste obligatoire dans le formulaire, son étape orange tant qu'il est vide :
-archvow 3.5 ne le rend optionnel que pour `--undo` (`required_parameters` de forms.json). `merge-vow`, le pilote de fusion de Git, n'est jamais proposé (`hidden_commands` de forms.json, lu
+archvow 3.5 ne le rend optionnel que pour `--undo` (`required_parameters` de forms.json). Depuis 1.6.2 le formulaire le remplit avec le nom du dossier en snake_case (dans un projet déjà initialisé, son propre paquet), et suit Dossier tant que l'architecte n'en a pas tapé un (`followFolder` dans `workspace.js`, `ArchvowInitTarget.suggestedPackage` ; pas dans le projet d'accueil de PyCharm, où le paquet nomme le dossier). `merge-vow`, le pilote de fusion de Git, n'est jamais proposé (`hidden_commands` de forms.json, lu
 par `withPluginParameters` et `ArchvowGrammar.load`).
 
 ## Les templates (1.0.0, archvow 3.0)

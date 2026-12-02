@@ -190,7 +190,7 @@ do" as files (`undoRows`: `.archvow` and the removed files, the trimmed ones `up
 under `init --undo --yes`, with the confirmation; Cancel gives the pane back to init's files (`askPreview` /
 `updatePreview`), and nothing reaches the result card until Confirm (`undoInit` in `grammar.ts` and
 `ArchvowPanel`; VS Code's `runForm`). A real init never gets `--json` (archvow refuses it there). The package stays required on the form,
-and its step orange until filled: archvow 3.5 makes it optional for `--undo` only (forms.json `required_parameters`). `merge-vow`, Git's merge driver, is never offered
+and its step orange until filled: archvow 3.5 makes it optional for `--undo` only (forms.json `required_parameters`). From 1.6.2 the form fills it with the folder's name in snake_case (in an initialized project, its own package), and follows Folder until the architect types one (`followFolder` in `workspace.js`, `ArchvowInitTarget.suggestedPackage`; not in PyCharm's welcome project, where the package names the folder). `merge-vow`, Git's merge driver, is never offered
 (forms.json `hidden_commands`, read by `withPluginParameters` and `ArchvowGrammar.load`).
 
 ## Templates (1.0.0, archvow 3.0)

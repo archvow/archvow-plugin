@@ -187,4 +187,29 @@ for (const skill of forms.ai_skills.order) {
   else assert.match(html, /data-a="skillRun"/, `${skill}: ▶ Run`);
   assert.equal(audit.ui.skillValues.component, 'config');
 }
+// 1.6.2: init's Package comes from the folder's name and follows Folder, until the architect types one
+state.project = { name: 'Intégration BMC-bpc', root: '/Users/me/lab/samples/Intégration BMC-bpc' };
+handlers.message({ data: { type: 'state', state } });
+audit.setCommand('init', {}, '');
+assert.equal(audit.ui.form.package, 'integration_bmc_bpc', 'Package: the project folder in snake_case');
+const typeFolder = (value) => handlers.input({ target: { dataset: { input: 'form', name: 'dir' }, value } });
+typeFolder('../orders-2');
+assert.equal(audit.ui.form.package, 'orders_2', 'Package follows a relative Folder');
+handlers.message({ data: { type: 'browsed', field: 'dir', path: '/Users/me/work/2024' } });
+assert.equal(audit.ui.form.package, '', 'no valid name from the folder: Package stays empty');
+typeFolder('/Users/me/work/class');
+assert.equal(audit.ui.form.package, '', 'a Python keyword is not offered');
+typeFolder('/Users/me/work/sales');
+assert.equal(audit.ui.form.package, 'sales');
+handlers.input({ target: { dataset: { input: 'form', name: 'package' }, value: 'billing' } });
+typeFolder('/Users/me/work/other');
+assert.equal(audit.ui.form.package, 'billing', 'what the architect typed stays');
+audit.setCommand('init', { package: 'bmc', force: 'true' }, '');
+typeFolder('/Users/me/work/other');
+assert.equal(audit.ui.form.package, 'bmc', 'a given package (Add this folder) stays');
+handlers.message({ data: { type: 'state', state: Object.assign({}, state, { spec: { containers: [{ package: 'bmc' }] } }) } });
+audit.setCommand('init', {}, '');
+assert.equal(audit.ui.form.package, 'bmc', 'an initialized project: its own package');
+typeFolder('/tmp/other');
+assert.equal(audit.ui.form.package, 'other', 'another folder is another project');
 console.log(`Guided form coverage: ${commands.length} commands, ${catalog.templates.length} templates, ${forms.ai_skills.order.length} skills, ${total} parameter/answer checks; navigation and live preview OK`);

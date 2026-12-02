@@ -3318,6 +3318,20 @@ final class ArchvowPanel extends JPanel {
                 autoDir = suggestion;
                 SwingUtilities.invokeLater(() -> dir.setText(suggestion));
             }
+        } else if ("init".equals(command.label) && fields.get("package") instanceof JTextField pkg) {
+            // 1.6.2: Package follows Folder (its name, or this project's package) while empty or still the suggestion
+            // only when Folder changed (or the form is new): emptying Package to type another name leaves it empty
+            String folder = values.getOrDefault("dir", "").trim();
+            List<JsonObject> containers = ArchvowGrammar.objects(manifest, "containers");
+            String suggestion = ArchvowInitTarget.suggestedPackage(project.getBasePath(), folder,
+                containers.isEmpty() ? "" : ArchvowGrammar.str(containers.get(0), "package"));
+            String now = pkg.getText().trim();
+            boolean moved = !folder.equals(packageFolder);
+            packageFolder = folder;
+            if (moved && (now.isEmpty() || now.equals(autoPackage)) && !now.equals(suggestion)) {
+                autoPackage = suggestion;
+                SwingUtilities.invokeLater(() -> pkg.setText(suggestion));
+            }
         }
         formPreview.setText(ArchvowForms.commandLine(command, values, fr,
             "init".equals(command.label) && initQuestions != null ? initQuestions.answers() : List.of()));
@@ -3484,6 +3498,7 @@ final class ArchvowPanel extends JPanel {
         if (command == null) return;
         if (commandConfirmation != null) commandConfirmation.hideConfirmation();
         buildingForm = true;
+        packageFolder = null;
         try { buildForm(command, defaults == null ? Map.of() : defaults); }
         finally { buildingForm = false; }
         updatePreview();
@@ -4606,6 +4621,11 @@ final class ArchvowPanel extends JPanel {
 
     /** The Folder the welcome project's init form filled in itself, from the package (0.26.1). */
     private String autoDir = "";
+
+    /** The Package the init form filled in itself, from Folder (1.6.2): what the architect types stays. */
+    private String autoPackage = "";
+    /** The Folder Package last followed; null for a new form. */
+    private String packageFolder;
 
     /** PyCharm's welcome project ("PyCharm Home", 2025.2 and later): the IDE says so, else its folder's name. */
     private boolean welcomeProject() {

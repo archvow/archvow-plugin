@@ -363,6 +363,7 @@
         break;
       case 'browsed':
         ui.form[m.field] = m.path;
+        if (ui.command === 'init' && m.field === 'dir') followFolder();
         break;
       case 'formPreview': {
         // the command line as it is typed: written in place, no redraw (the cursor stays where it is)
@@ -2586,9 +2587,49 @@
   const LONG_TEXT = new Set(['description', 'answer', 'rationale', 'statement', 'question', 'text', 'words']);
   const option = (p) => (p.flags.length ? p.flags[p.flags.length - 1] : '');
 
+  const PY_KEYWORDS = new Set(('and as assert async await break class continue def del elif else except finally for from global if '
+    + 'import in is lambda nonlocal not or pass raise return try while with yield').split(' '));
+
+  /** A folder's name as a snake_case Python package ("Intégration BMC-bpc": integration_bmc_bpc); '' when it makes none. */
+  function packageName(folder) {
+    const name = String(folder || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    return /^[a-z][a-z0-9_]*$/.test(name) && !PY_KEYWORDS.has(name) ? name : '';
+  }
+
+  /** The folder init works in: Folder (--dir), absolute or from the project, else the project. */
+  function initFolder(dir) {
+    const typed = String(dir || '').trim();
+    const parts = [];
+    for (const p of ((/^([\\/]|[A-Za-z]:)/.test(typed) ? '' : ((S && S.project && S.project.root) || '') + '/') + typed).split(/[\\/]+/)) {
+      if (p === '..') parts.pop(); else if (p && p !== '.') parts.push(p);
+    }
+    return parts;
+  }
+
+  /** init's Package (1.6.2): this project's own package when Folder is the project, else the Folder's name. */
+  function suggestedPackage(dir) {
+    const folder = initFolder(dir);
+    const own = str(list(S && S.spec, 'containers')[0], 'package');
+    if (own && folder.join('/') === initFolder('').join('/')) return own;
+    return packageName(folder[folder.length - 1] || '');
+  }
+
+  /** Package follows Folder while it is empty or still the last suggestion: what the architect typed stays. */
+  function followFolder() {
+    const now = (ui.form.package || '').trim();
+    if (now && now !== ui.autoPackage) return false;
+    const next = suggestedPackage(ui.form.dir);
+    if (next === now) return false;
+    ui.form.package = ui.autoPackage = next;
+    return true;
+  }
+
   function setCommand(name, values, help) {
     ui.command = name;
     ui.form = Object.assign({}, values);
+    ui.autoPackage = '';
+    if (name === 'init') followFolder();
     ui.formSections = {};
     ui.formStep = 0;
     ui.formHelp = help || '';
@@ -4364,6 +4405,10 @@
       }
       case 'form':
         ui.form[e.dataset.name] = e.value;
+        if (ui.command === 'init' && e.dataset.name === 'dir' && followFolder()) {
+          const pkg = document.querySelector('[data-input="form"][data-name="package"]');
+          if (pkg) pkg.value = ui.form.package;
+        }
         if (ui.command === 'try' && document.getElementById('try-where')) document.getElementById('try-where').textContent = tryWhere();
         askPreview();
         refreshCommandStepIndicators();
