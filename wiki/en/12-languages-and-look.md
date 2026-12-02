@@ -25,8 +25,9 @@ language is the one archvow gave it at `init`. `.vow` keywords and codes (ARCH01
 
 The first time the Overview shows a project, it asks how you work on it (1.6.1: for each project): **Developer** or **Architect**. A
 developer is not offered the commands that set archvow up in the project - `init` (and **Undo archvow init…**),
-`freeze` and the templates (`template new`, `rule`, `question`, `agent`, `update`, `check`) - nor the shortcuts to
-them (Overview › Templates' buttons, "Add this folder (architect)"). Every spec command stays: their changes
+`freeze`, the templates (`template new`, `rule`, `question`, `agent`, `update`, `check`) and, since 1.7.0, `feature
+edit` (who approves a feature's spec) - nor the shortcuts to them (Overview › Templates' buttons, "Add this folder
+(architect)", a feature's **Owners…**). Every spec command stays: their changes
 still go through the architects in the merge request. Nothing is blocked: the CLI, the hooks and the approvals
 are the same. `merge-vow` and `workspace` are never offered: Git and the editor run them.
 

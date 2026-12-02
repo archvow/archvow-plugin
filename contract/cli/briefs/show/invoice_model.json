@@ -1,5 +1,5 @@
 {
-  "contract": "3.2",
+  "contract": "3.3",
   "component": "invoice_model",
   "type": "model",
   "layer": "p1_domain",

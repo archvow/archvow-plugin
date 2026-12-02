@@ -66,10 +66,11 @@ test('every keyword of every sample vow has the scope of its depth', async () =>
 
 test('Edit spec from a component: every field it has, the spec entry giving what show does not (0.11.3)', () => {
   const snapshot = { component: 'sales_reader', description: 'Read partitioned data', uses: ['config', 'sales_schema'] };
+  // 1.7.0 (archvow 3.6): a component has no owners any more - an old entry's are not offered back
   const entry = { id: 'sales_reader', spec: 'FATTRIB-12', group: 'readers', owners: ['@alice', '@data-team'], from: 'briefs/sales.md#reader' };
   const whole = prefill('component edit', { component: 'sales_reader' }, '', snapshot, entry);
   assert.deepEqual(whole, { component: 'sales_reader', description: 'Read partitioned data', ticket: 'FATTRIB-12', uses: 'config,sales_schema',
-    group: 'readers', owners: '@alice,@data-team', source: 'briefs/sales.md#reader' });
+    group: 'readers', source: 'briefs/sales.md#reader' });
   const fix = prefill('component edit', { component: 'sales_reader', uses: 'config' }, '', snapshot, entry);
   assert.deepEqual(fix, { component: 'sales_reader', uses: 'config' });
 });

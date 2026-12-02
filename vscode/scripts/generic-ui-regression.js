@@ -139,6 +139,25 @@ page.message({ type: 'feature', feature: 'orders' });
 assert.doesNotMatch(page.app.innerHTML, /feature accept|ARCH043/, 'a person\'s feature: nothing to accept');
 console.log('A feature an AI agent added: OK');
 
+// 1.7.0 (archvow 3.6): who approves a feature's spec, and Owners… (feature edit, an architect's) with its owners now
+const owned = make('editor');
+owned.message({ type: 'state', state: { ...state, features: { orders: { feature: 'orders', description: 'Orders', owners: ['@acme/payments', '@ann'],
+  components: [], uses: {}, used_by: {} }, refunds: { feature: 'refunds', description: 'Refunds', owners: [], components: [], uses: {}, used_by: {} } } } });
+owned.message({ type: 'feature', feature: 'orders' });
+assert.match(owned.app.innerHTML, /approved by @acme\/payments @ann/);
+assert.match(owned.app.innerHTML, /data-command="feature edit" data-feature="orders" data-owners="@acme\/payments @ann"/, 'Owners… opens with its owners');
+owned.click('openCommand', { command: 'feature edit', feature: 'orders', owners: '@acme/payments @ann' });
+assert.equal(JSON.stringify(owned.posted.at(-1).values), JSON.stringify({ feature: 'orders', owners: '@acme/payments @ann' }));
+owned.message({ type: 'feature', feature: 'refunds' });
+assert.match(owned.app.innerHTML, /approved by the architects/, 'no owners of its own: the architects');
+const ownedDev = make('editor');
+ownedDev.message({ type: 'state', state: { ...state, role: 'developer', features: { orders: { feature: 'orders', description: 'Orders',
+  owners: ['@acme/payments'], components: [], uses: {}, used_by: {} } } } });
+ownedDev.message({ type: 'feature', feature: 'orders' });
+assert.match(ownedDev.app.innerHTML, /approved by @acme\/payments/, 'a developer sees who approves');
+assert.doesNotMatch(ownedDev.app.innerHTML, /feature edit/, 'and is not offered Owners…');
+console.log('Feature owners: who approves, Owners… for an architect: OK');
+
 // archvow 3.0 records each template of the project's chain with its source: the Templates list says what a source is
 const chain = make('nav');
 const chainTemplates = [
@@ -308,7 +327,7 @@ console.log('First steps: + Feature, + Component, Build the N specified beside t
 
 // 1.6.0: the role (1.6.1: per project). Asked once on the Overview; a developer is not offered the commands that set
 // archvow up in the project (forms.json architect_commands), every spec command stays; workspace is never offered.
-assert.deepEqual(forms.architect_commands, ['init', 'freeze', 'template new', 'template rule', 'template question', 'template agent', 'template update', 'template check']);
+assert.deepEqual(forms.architect_commands, ['init', 'feature edit', 'freeze', 'template new', 'template rule', 'template question', 'template agent', 'template update', 'template check']);
 assert.ok(forms.hidden_commands.includes('workspace'), 'workspace: the call an editor makes, not a person\'s command');
 const roleAsk = make('nav');
 assert.match(roleAsk.app.innerHTML, /How do you work on this project\?/, 'not chosen yet: the Overview asks');

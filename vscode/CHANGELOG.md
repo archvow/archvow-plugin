@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.0 - 2026-12-02
+
+Works with archvow >=3.6.0,<4. Built on archvow 3.6.0 (contract 3.3): owners per feature.
+
+- **A feature's page says who approves its spec**: "approved by @acme/payments", or "approved by the architects"
+  when it has no owners of its own.
+- **Owners…** on a feature's page opens `feature edit`, with its owners now: the team or people who approve
+  changes to its spec instead of the architects (empty: back to the architects). It is an architect's command:
+  with the role Developer it is not offered, as init and the templates.
+- **Edit spec of a component has no Owners field any more**: archvow 3.6 gives the approval to the feature, and a
+  component's old owners are not offered back.
+- The contract, its examples and the compatibility cases are archvow 3.6.0's.
+
 ## 1.6.7 - 2026-12-02
 
 Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).

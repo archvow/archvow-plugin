@@ -147,6 +147,10 @@ final class ArchvowForms {
         for (ArchvowGrammar.Param param : command.parameters) {
             if (param.plugin) continue;
             String text = values.getOrDefault(param.name, "").trim();
+            if (text.isEmpty() && emptyMeansNone(command.label, param.name)) {
+                args.add(param.option()); args.add("\"\"");  // shown as VS Code shows it: back to the architects
+                continue;
+            }
             if (text.isEmpty()) {
                 if (param.required) return (fr ? "Champ obligatoire : " : "Required field: ") + param.name;
                 continue;
@@ -243,6 +247,11 @@ final class ArchvowForms {
             if (text.startsWith("!")) out.add(text.replaceFirst("^!\\s*", ""));
         }
         return out;
+    }
+
+    /** 1.7.0: a field left empty that archvow takes as "none" ({@code feature edit --owners ''}: back to the architects). */
+    static boolean emptyMeansNone(String command, String parameter) {
+        return "feature edit".equals(command) && "owners".equals(parameter);
     }
 
     /** Semantic steps derived solely from the real command parameters. */

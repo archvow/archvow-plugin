@@ -148,6 +148,10 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
       }
       text = parsed;
     }
+    if (!text && name === 'feature edit' && param.name === 'owners') {
+      args.push(option(param), '');  // 1.7.0: no owners - the feature goes back to the architects
+      continue;
+    }
     if (!text && param.required) {
       return { kind: 'error', message: tr(fr, 'Required field: ', 'Champ obligatoire : ') + param.name };
     }
@@ -225,7 +229,7 @@ export function printable(value: unknown): string {
  */
 /**
  * The known fields of a command opened from a component. Edit spec gets every field the component has:
- * from `show <component>`, then from its entry in the spec (`specEntry`: ticket, owners, group, brief),
+ * from `show <component>`, then from its entry in the spec (`specEntry`: ticket, group, brief),
  * as the IntelliJ plugin (ArchvowCommandPrefill, 0.11.3). A specific fix (a diagnostic's) stays specific.
  */
 export function prefill(command: string, requested: Record<string, string>, selected: string,
@@ -237,7 +241,7 @@ export function prefill(command: string, requested: Record<string, string>, sele
     const specific = Object.keys(data).some((k) => k !== 'component');
     if (!specific) {
       const fields: [string, string][] = [['description', 'description'], ['ticket', 'spec'], ['signature', 'signature'],
-        ['uses', 'uses'], ['group', 'group'], ['owners', 'owners'], ['source', 'from'], ['source', 'brief']];
+        ['uses', 'uses'], ['group', 'group'], ['source', 'from'], ['source', 'brief']];
       for (const [field, key] of fields) {
         if (field in data) continue;
         const known = printable(snapshot[key]) || (specEntry ? printable(specEntry[key]) : '');

@@ -322,6 +322,44 @@
     {
       "path": [
         "feature",
+        "edit"
+      ],
+      "description": "Who approves a feature's spec: its owners in CODEOWNERS (an architect).",
+      "json": true,
+      "parameters": [
+        {
+          "name": "feature",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the feature (archvow show lists them)",
+          "hidden": false,
+          "metavar": "feature"
+        },
+        {
+          "name": "owners",
+          "flags": [
+            "--owners"
+          ],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "who approves changes to the feature's spec instead of the architects: @user, @group/team or an e-mail (several with spaces or commas; '' for the architects). The architects keep the project's vow, the templates and the guard files",
+          "hidden": false,
+          "metavar": "WHO"
+        }
+      ]
+    },
+    {
+      "path": [
+        "feature",
         "rename"
       ],
       "description": "Rename a feature (its folder moves with its components).",
@@ -701,21 +739,6 @@
           "help": "for a router: the complete new list of routes, one -r each",
           "hidden": false,
           "metavar": "ROUTE"
-        },
-        {
-          "name": "owners",
-          "flags": [
-            "--owners"
-          ],
-          "required": false,
-          "boolean": false,
-          "append": false,
-          "multiToken": false,
-          "optionalValue": false,
-          "choices": [],
-          "help": "who approves changes to its vow besides the architects: @user, @group (several with spaces or commas; '' for the architects only). Written in CODEOWNERS; a weakened guard still needs the architects (ARCH020)",
-          "hidden": false,
-          "metavar": "WHO"
         },
         {
           "name": "source",
@@ -2867,7 +2890,7 @@
       "path": [
         "merge-vow"
       ],
-      "description": "Git's merge driver for .vow files: both branches' items kept, numbers in order (set up by init; Git calls it).",
+      "description": "Git's merge driver for .vow files (both branches' items kept, numbers in order) and CODEOWNERS (each feature's owners merged on their own); set up by init, Git calls it.",
       "json": false,
       "parameters": [
         {
@@ -2928,7 +2951,7 @@
       "path": [
         "renumber"
       ],
-      "description": "Put a vow's numbers back in order after a conflict solved by hand (decisions, assumptions; a doubled H/INV/R id gets the next free one).",
+      "description": "Put a vow's numbers back in order after a conflict solved by hand (decisions, assumptions; a doubled H/INV/R id gets the next free one), and the features' owners in CODEOWNERS.",
       "json": false,
       "parameters": [
         {

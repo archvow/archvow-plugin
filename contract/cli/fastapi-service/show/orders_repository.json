@@ -1,5 +1,5 @@
 {
-  "contract": "3.2",
+  "contract": "3.3",
   "component": "orders_repository",
   "type": "repository",
   "layer": "p2_io",

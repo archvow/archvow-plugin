@@ -928,6 +928,7 @@ final class ArchvowPanel extends JPanel {
                 @Override public void copyPrompt(String feature, boolean check) { copyFeaturePrompt(feature, check); }
                 @Override public void specify(String feature) { startSpecify("feature", feature); }
                 @Override public void nextSteps(String feature) { executeDirect("next", List.of("next", "--feature", feature, "--json"), null, false); }
+                @Override public boolean offered(String command) { return ArchvowRole.offered(project, command); }
             });
             detailHomeCards.add(featureView, "feature");
             detailHomeLayout.show(detailHomeCards, detailHomeMode);
@@ -2199,8 +2200,8 @@ final class ArchvowPanel extends JPanel {
         actions.addAction(add);
         actions.addAction(tip(button(ArchvowI18n.text(project, "Edit spec", "Modifier la spec"),
             () -> withComponent(c -> openCommand("component edit", Map.of("component", c.id)))),
-            "Change the description, ticket, signature, uses, group, owners or brief (archvow component edit). Decisions, questions and hazards stay as they are: review the ones the change touches.",
-            "Changer la description, le ticket, la signature, les dépendances, le groupe, les responsables ou la brief (archvow component edit). Les décisions, questions et hazards restent tels quels : revoir ceux que le changement touche."));
+            "Change the description, ticket, signature, uses, group or brief (archvow component edit). Decisions, questions and hazards stay as they are: review the ones the change touches.",
+            "Changer la description, le ticket, la signature, les dépendances, le groupe ou la brief (archvow component edit). Les décisions, questions et hazards restent tels quels : revoir ceux que le changement touche."));
         actions.addAction(tip(button(ArchvowI18n.text(project, "Open code", "Ouvrir le code"), this::openCode),
             "Open this component's Python file (and its test). Change the code there; save, then Check.",
             "Ouvrir le fichier Python de ce composant (et son test). Modifier le code là ; enregistrer, puis Vérifier."));
@@ -3434,6 +3435,7 @@ final class ArchvowPanel extends JPanel {
         diagnostics.role = ArchvowRole.get(project);
         for (Runnable refresh : languageRefreshers) refresh.run();
         if (welcomeInit != null) welcomeInit.setVisible(ArchvowRole.offered(project, "init"));
+        renderFeature();  // 1.7.0: its Owners… button is an architect's
         updateOverview();
         revalidate();
         repaint();
@@ -4400,6 +4402,10 @@ final class ArchvowPanel extends JPanel {
                     return;
                 }
                 text = parsed;
+            }
+            if (text.isBlank() && ArchvowForms.emptyMeansNone(command.label, param.name)) {
+                args.add(param.option()); args.add("");  // 1.7.0: no owners - the feature goes back to the architects
+                continue;
             }
             if (text.isBlank() && param.required) { message("Required field / Champ obligatoire : " + param.name); return; }
             if (param.bool) {

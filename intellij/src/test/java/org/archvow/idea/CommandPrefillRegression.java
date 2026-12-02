@@ -36,7 +36,7 @@ public final class CommandPrefillRegression {
         Map<String,String> whole = ArchvowCommandPrefill.prepare("component edit", Map.of("component", "sales_reader"), "", component, entry);
         assertEqual("FATTRIB-12", whole.get("ticket"));
         assertEqual("readers", whole.get("group"));
-        assertEqual("@alice,@data-team", whole.get("owners"));
+        if (whole.containsKey("owners")) throw new AssertionError("1.7.0: a component has no owners any more: " + whole);
         assertEqual("briefs/sales.md#reader", whole.get("source"));
         assertEqual("Read partitioned data", whole.get("description"));
         Map<String,String> fix = ArchvowCommandPrefill.prepare("component edit",

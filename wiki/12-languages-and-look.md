@@ -28,9 +28,10 @@ traduisent jamais.
 
 La première fois que la Vue d'ensemble montre un projet, elle demande comment tu y travailles (1.6.1 : pour chaque projet) : **Développeur**
 ou **Architecte**. Un développeur ne se voit pas proposer les commandes qui installent archvow dans le projet -
-`init` (et **Annuler l'init d'archvow…**), `freeze` et les templates (`template new`, `rule`, `question`, `agent`,
-`update`, `check`) - ni leurs raccourcis (les boutons de Vue d'ensemble › Templates, « Ajouter ce dossier
-(architecte) »). Toutes les commandes de la spec restent : leurs changements passent toujours par les architectes
+`init` (et **Annuler l'init d'archvow…**), `freeze`, les templates (`template new`, `rule`, `question`, `agent`,
+`update`, `check`) et, depuis 1.7.0, `feature edit` (qui approuve la spec d'une fonctionnalité) - ni leurs raccourcis
+(les boutons de Vue d'ensemble › Templates, « Ajouter ce dossier (architecte) », **Propriétaires…** d'une
+fonctionnalité). Toutes les commandes de la spec restent : leurs changements passent toujours par les architectes
 dans la merge request. Rien n'est bloqué : la CLI, les hooks et les approbations restent les mêmes. `merge-vow` et
 `workspace` ne sont jamais proposées : Git et l'éditeur les lancent.
 

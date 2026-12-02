@@ -1,9 +1,9 @@
 {
-  "contract": "3.2",
+  "contract": "3.3",
   "templates": [
     {
       "name": "fastapi-service",
-      "version": "3.5.3",
+      "version": "3.6.0",
       "default": false,
       "chain": [
         "python-base",
@@ -555,12 +555,12 @@
           "kinds": []
         }
       },
-      "source": "<archvow>/templates/fastapi-service",
+      "source": "/home/claude/w/archvow/templates/fastapi-service",
       "abstract": false
     },
     {
       "name": "langgraph-agent",
-      "version": "3.5.3",
+      "version": "3.6.0",
       "default": false,
       "chain": [
         "python-base",
@@ -1222,12 +1222,12 @@
           "kinds": []
         }
       },
-      "source": "<archvow>/templates/langgraph-agent",
+      "source": "/home/claude/w/archvow/templates/langgraph-agent",
       "abstract": false
     },
     {
       "name": "pyspark-pipeline",
-      "version": "3.5.3",
+      "version": "3.6.0",
       "default": false,
       "chain": [
         "python-base",
@@ -1800,12 +1800,12 @@
           "kinds": []
         }
       },
-      "source": "<archvow>/templates/pyspark-pipeline",
+      "source": "/home/claude/w/archvow/templates/pyspark-pipeline",
       "abstract": false
     },
     {
       "name": "python-app",
-      "version": "3.5.3",
+      "version": "3.6.0",
       "default": true,
       "chain": [
         "python-base",
@@ -2312,7 +2312,7 @@
           "kinds": []
         }
       },
-      "source": "<archvow>/templates/python-app",
+      "source": "/home/claude/w/archvow/templates/python-app",
       "abstract": false
     }
   ],

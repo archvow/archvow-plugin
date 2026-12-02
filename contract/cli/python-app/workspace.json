@@ -1,5 +1,5 @@
 {
-  "contract": "3.2",
+  "contract": "3.3",
   "digest": "<digest>",
   "project": {
     "schema_version": 2,
@@ -391,14 +391,14 @@
     },
     "templates": {
       "python-app": {
-        "version": "3.5.3",
+        "version": "3.6.0",
         "source": "archvow",
-        "digest": "6ce653a75eba"
+        "digest": "e4be3ee04185"
       },
       "python-base": {
-        "version": "3.5.3",
+        "version": "3.6.0",
         "source": "archvow",
-        "digest": "1933b9368468"
+        "digest": "e6042545a287"
       }
     },
     "features": [
@@ -574,6 +574,7 @@
       "feature": "invoices",
       "description": "Marks invoices paid, from the command line",
       "brief": null,
+      "owners": [],
       "components": [
         {
           "id": "invoice_model",
@@ -623,6 +624,7 @@
       "feature": "shared",
       "description": "What every feature uses: settings, logging, the app or job that plugs the features in",
       "brief": null,
+      "owners": [],
       "components": [
         {
           "id": "config",
@@ -1947,7 +1949,7 @@
     "templates": [
       {
         "name": "python-app",
-        "version": "3.5.3",
+        "version": "3.6.0",
         "default": true,
         "chain": [
           "python-base",
@@ -2459,7 +2461,7 @@
       },
       {
         "name": "fastapi-service",
-        "version": "3.5.3",
+        "version": "3.6.0",
         "default": false,
         "chain": [
           "python-base",
@@ -3011,12 +3013,12 @@
             "kinds": []
           }
         },
-        "source": "<archvow>/templates/fastapi-service",
+        "source": "/home/claude/w/archvow/templates/fastapi-service",
         "abstract": false
       },
       {
         "name": "langgraph-agent",
-        "version": "3.5.3",
+        "version": "3.6.0",
         "default": false,
         "chain": [
           "python-base",
@@ -3678,12 +3680,12 @@
             "kinds": []
           }
         },
-        "source": "<archvow>/templates/langgraph-agent",
+        "source": "/home/claude/w/archvow/templates/langgraph-agent",
         "abstract": false
       },
       {
         "name": "pyspark-pipeline",
-        "version": "3.5.3",
+        "version": "3.6.0",
         "default": false,
         "chain": [
           "python-base",
@@ -4256,16 +4258,16 @@
             "kinds": []
           }
         },
-        "source": "<archvow>/templates/pyspark-pipeline",
+        "source": "/home/claude/w/archvow/templates/pyspark-pipeline",
         "abstract": false
       }
     ],
     "project_templates": [
       {
         "name": "python-app",
-        "version": "3.5.3",
+        "version": "3.6.0",
         "description": "Python application or library, no framework imposed. Business rules live in a pure domain, files, databases and other services behind repositories and clients, each operation in a service, the command line in an entry point. src layout, pyproject.toml, ruff, pytest, mypy.",
-        "archvow": ">=3.5,<4",
+        "archvow": ">=3.6,<4",
         "languages": [
           "en",
           "fr"
@@ -4278,13 +4280,13 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "6ce653a75eba"
+        "digest": "e4be3ee04185"
       },
       {
         "name": "python-base",
-        "version": "3.5.3",
+        "version": "3.6.0",
         "description": "Shared answers, guards and CI of the Python templates.",
-        "archvow": ">=3.5,<4",
+        "archvow": ">=3.6,<4",
         "languages": [
           "en",
           "fr"
@@ -4300,7 +4302,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "1933b9368468"
+        "digest": "e6042545a287"
       }
     ],
     "agents": [
@@ -4867,9 +4869,9 @@
   "templates": [
     {
       "name": "python-app",
-      "version": "3.5.3",
+      "version": "3.6.0",
       "description": "Python application or library, no framework imposed. Business rules live in a pure domain, files, databases and other services behind repositories and clients, each operation in a service, the command line in an entry point. src layout, pyproject.toml, ruff, pytest, mypy.",
-      "archvow": ">=3.5,<4",
+      "archvow": ">=3.6,<4",
       "languages": [
         "en",
         "fr"
@@ -4887,9 +4889,9 @@
     },
     {
       "name": "python-base",
-      "version": "3.5.3",
+      "version": "3.6.0",
       "description": "Shared answers, guards and CI of the Python templates.",
-      "archvow": ">=3.5,<4",
+      "archvow": ">=3.6,<4",
       "languages": [
         "en",
         "fr"

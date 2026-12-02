@@ -33,6 +33,12 @@ public final class FormsRegression {
         check(ArchvowForms.commandLine(invariant, Map.of("component", "c", "statement", "order_id is unique", "prevents", "c.H1"), false)
             .equals("archvow invariant add c \"order_id is unique\" --prevents c.H1"), "preview");
         check(ArchvowForms.commandLine(invariant, Map.of(), true).equals("Champ obligatoire : component"), "missing");
+        // 1.7.0: feature edit with no owners gives the feature back to the architects (archvow feature edit f --owners "")
+        ArchvowGrammar.Command featureEdit = command("feature edit");
+        check(ArchvowForms.commandLine(featureEdit, Map.of("feature", "orders", "owners", "@acme/pay @ann"), false)
+            .equals("archvow feature edit orders --owners \"@acme/pay @ann\""), "owners");
+        check(ArchvowForms.commandLine(featureEdit, Map.of("feature", "orders"), false)
+            .equals("archvow feature edit orders --owners \"\""), "no owners: " + ArchvowForms.commandLine(featureEdit, Map.of("feature", "orders"), false));
         // init preview includes wizard answers, lets explicit advanced answers win, and matches Run's --no-input.
         ArchvowGrammar.Command init = command("init");
         String initPreview = ArchvowForms.commandLine(init, Map.of("package", "demo_app", "answer", "language=en"), false,
