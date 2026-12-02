@@ -14,6 +14,8 @@ Works with archvow >=3.6.0,<4. Built on archvow 3.6.0 (contract 3.3): owners per
 - **Edit spec of a component has no Owners field any more**: archvow 3.6 gives the approval to the feature, and a
   component's old owners are not offered back.
 - The contract, its examples and the compatibility cases are archvow 3.6.0's.
+- **IntelliJ 2026.2: no internal API.** The header's plugin version is read from the plugin's own `plugin.xml`:
+  `PluginManagerCore.getPlugin` (1.6.6) is internal API since IntelliJ 2026.2, and the Plugin Verifier failed on it.
 
 ## 1.6.7 - 2026-12-02
 

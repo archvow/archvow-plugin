@@ -4830,10 +4830,18 @@ final class ArchvowPanel extends JPanel {
         compatHeader.setForeground("ok".equals(compat.state()) ? mutedTextColor() : ArchvowStatusPalette.statusColor(true));
     }
 
-    /** This plugin's version, as the IDE installed it (1.6.6: in the header line). */
-    private static String pluginVersion() {
-        var plugin = com.intellij.ide.plugins.PluginManagerCore.getPlugin(com.intellij.openapi.extensions.PluginId.getId("org.archvow"));
-        return plugin == null || plugin.getVersion() == null ? "" : plugin.getVersion();
+    /** This plugin's version (1.6.6: in the header line). 1.7.0: read from its own META-INF/plugin.xml, which the
+     *  build writes the version into - PluginManagerCore.getPlugin and PluginManager.getPluginByClass are internal
+     *  API since IntelliJ 2026.2 (the Plugin Verifier's INTERNAL_API_USAGES). */
+    static String pluginVersion() {
+        try (java.io.InputStream xml = ArchvowPanel.class.getResourceAsStream("/META-INF/plugin.xml")) {
+            if (xml == null) return "";
+            var found = java.util.regex.Pattern.compile("<version>\\s*([^<\\s]+)\\s*</version>")
+                .matcher(new String(xml.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            return found.find() ? found.group(1) : "";
+        } catch (java.io.IOException unreadable) {
+            return "";
+        }
     }
 
     /** Stops watching the vows (an editor tab closed). */
