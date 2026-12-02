@@ -32,11 +32,13 @@ what it protects:
 | `FindArchvowRegression` | Where archvow is looked for: a Python chosen in the settings first (0.26.1), then the IDE's interpreter, the folder's .venv, the executable, then what else exists; `init --dir` runs in that folder |
 | `PythonsRegression` | The Pythons of Settings > Tools > Archvow (0.26.1): where they are looked for, each once (a venv stays its own), the probe read back, those with archvow first, each line in one language |
 | `SettingsTextRegression` | One language at a time (0.26.1): every text of Settings > Tools > Archvow in one language, and no text of the plugin puts English and French side by side |
-| `InitTargetRegression` | After init (0.26.1): another folder (`--dir`) opens as the IDE's project; PyCharm Home (PyCharmMiscProject) is never initialized itself, a new project's folder follows its package |
+| `InitTargetRegression` | After init (0.26.1): another folder (`--dir`) opens as the IDE's project; PyCharm Home (PyCharmMiscProject) is never initialized itself, a new project's folder follows its package; Package from the Folder's name (1.6.2) |
+| `HintFieldRegression` | 1.6.6: an empty field draws its grey hint (IntelliJ ignores `JTextField.placeholderText`), a filled one does not |
 | `AgentPickerRegression` | The AI assistants of init (0.26.1): picked from the agents archvow knows, any other added by name (archvow's rule), `none` alone, each change the form's |
 | `PastedErrorRegression` | An error pasted in Find (archvow 2.7.0): shown as an error from archvow's real output - known errors with their fix and why, where it broke, buttons that go there - never as a search found nowhere |
 | `PlatformApiRegression` | No API the Plugin Verifier reported (2024.3 to 2026.3 EAP): files open through `OpenFileDescriptor.navigate`; the trust check is the platform's newest that exists (2025.1 `isProjectTrusted`, else 2024.3 `isTrusted`), none or a failing one means not trusted |
 | `WslRegression` | `wsl.exe -d ... --cd ... --exec`, the `\\wsl.localhost\...` paths |
+| `DevContainerRegression` | `docker exec` for a `/$devcontainer.ij/...` Python, the project folder in the container or through a mount, the paths translated |
 | `TextDialogRegression` | a dialog's size, Copy command |
 | `TextSizeRegression` | no `px` and no `<h1>`-`<h6>` in the HTML shown, the branch advice over several lines |
 | `ToolWindowLayoutRegression`, `ResponsiveOverflowRegression`, `CompactViewsRegression` | narrow screens |

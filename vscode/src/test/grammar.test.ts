@@ -4,7 +4,8 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { alerts, Command, inline, itemId, prefill, withPluginParameters } from '../grammar';
+import { alerts, Command, findCommand, inline, itemId, planForm, prefill, withPluginParameters } from '../grammar';
+import { filePlan, initChange, specNote, undoRows } from '../filePlan';
 import * as oniguruma from 'vscode-oniguruma';
 import * as textmate from 'vscode-textmate';
 import { tokenize, TokenKind } from '../vow/scanner';
@@ -65,10 +66,11 @@ test('every keyword of every sample vow has the scope of its depth', async () =>
 
 test('Edit spec from a component: every field it has, the spec entry giving what show does not (0.11.3)', () => {
   const snapshot = { component: 'sales_reader', description: 'Read partitioned data', uses: ['config', 'sales_schema'] };
+  // 1.7.0 (archvow 3.6): a component has no owners any more - an old entry's are not offered back
   const entry = { id: 'sales_reader', spec: 'FATTRIB-12', group: 'readers', owners: ['@alice', '@data-team'], from: 'briefs/sales.md#reader' };
   const whole = prefill('component edit', { component: 'sales_reader' }, '', snapshot, entry);
   assert.deepEqual(whole, { component: 'sales_reader', description: 'Read partitioned data', ticket: 'FATTRIB-12', uses: 'config,sales_schema',
-    group: 'readers', owners: '@alice,@data-team', source: 'briefs/sales.md#reader' });
+    group: 'readers', source: 'briefs/sales.md#reader' });
   const fix = prefill('component edit', { component: 'sales_reader', uses: 'config' }, '', snapshot, entry);
   assert.deepEqual(fix, { component: 'sales_reader', uses: 'config' });
 });
@@ -142,4 +144,60 @@ test('design A (0.14.0): forms.json names what exists, refusals and doubts show 
     assert.ok(page.includes(piece), piece);
   }
   assert.ok(!page.includes("'Full vow'"));
+});
+
+test('1.5.0: the init form undoes (--undo), needs its package, and merge-vow is never offered', () => {
+  const root = path.join(__dirname, '..', '..', '..');
+  const forms = JSON.parse(fs.readFileSync(path.join(root, 'contract', 'forms', 'forms.json'), 'utf8'));
+  const commands = withPluginParameters(JSON.parse(fs.readFileSync(path.join(root, 'contract', 'cli', 'commands.json'), 'utf8')).commands as Command[], forms);
+  assert.equal(commands.some((c) => c.path[0] === 'merge-vow'), false, "Git's merge driver: not a person's command");
+  assert.ok(commands.some((c) => c.path[0] === 'renumber'));
+  const init = findCommand(commands, 'init')!;
+  const values = { package: 'shop', template: 'pyspark-pipeline', adopt: 'true' };
+  const dry = planForm(init, { ...values, dry_run: 'true' }, false, { initAnswers: ['architects=@acme/arch'] });
+  assert.deepEqual(dry.kind === 'run' && [dry.args, dry.mutating], [['init', 'shop', '--template', 'pyspark-pipeline', '--adopt', '--dry-run',
+    '--answer', 'architects=@acme/arch', '--no-input'], false], 'a dry_run value: the same init, writing nothing - no confirmation');
+  assert.equal(init.parameters.find((p) => p.name === 'package')!.required, true, 'required on the form (forms.json required_parameters)');
+  const run = planForm(init, values, false, { initAnswers: [] });
+  assert.ok(run.kind === 'run' && run.mutating && !run.args.includes('--dry-run'));
+  assert.deepEqual(planForm(init, { undo: 'true' }, false), { kind: 'run', args: ['init', '--undo', '--yes'], mutating: true, stdinFromEditor: false });
+  assert.deepEqual(planForm(init, { undo: 'true', dry_run: 'true', dir: 'shop' }, false),
+    { kind: 'run', args: ['init', '--undo', '--dir', 'shop', '--dry-run'], mutating: false, stdinFromEditor: false });
+  const missing = planForm(init, { template: 'pyspark-pipeline' }, false);
+  assert.deepEqual(missing, { kind: 'error', message: 'Required field: package' }, 'archvow 3.5 makes it optional for --undo only');
+});
+
+test('1.5.0: init\'s files: one already in the folder is kept, or updated for README.md/.gitignore/.gitattributes', () => {
+  const root = path.join(__dirname, '..', '..', '..');
+  const forms = JSON.parse(fs.readFileSync(path.join(root, 'contract', 'forms', 'forms.json'), 'utf8'));
+  const there = new Set(['Makefile', 'requirements.txt', 'README.md']);
+  const rows = filePlan('init', { package: 'shop' }, { spec: null, catalog: null, forms, fr: false, exists: (f) => there.has(f) });
+  const change = (p: string): string => rows.find((r) => r.path === p)?.change ?? '';
+  assert.equal(change('Makefile'), 'kept', 'init leaves the team\'s Makefile alone - as init --dry-run says');
+  assert.equal(change('requirements.txt'), 'kept');
+  assert.equal(change('README.md'), 'updated', 'init adds its part between markers');
+  assert.equal(change('AGENTS.md'), 'new');
+  assert.equal(initChange('new', 'Makefile', true, () => true), 'updated', '--force rewrites');
+});
+
+test('1.5.2: Undo archvow init is drawn as files, from archvow\'s init --undo --dry-run --json', () => {
+  const plan = { undo: true, dry_run: true, removed: ['ruff.toml', '.githooks/pre-commit'], trimmed: ['README.md'], kept: ['Makefile'], hooks: true };
+  const rows = undoRows(plan, false);
+  assert.deepEqual(rows.map((r) => [r.change, r.path]), [['removed', '.archvow'], ['removed', 'ruff.toml'], ['removed', '.githooks/pre-commit'],
+    ['updated', 'README.md'], ['kept', 'Makefile']]);
+  assert.match(rows[3].note, /archvow's part taken out/);
+  assert.match(rows[4].note, /changed since init: it stays/);
+  assert.equal(undoRows(plan, true)[4].note, 'modifié depuis init : il reste');
+});
+
+test('1.5.3: Undo archvow init says what goes with the spec, and what Git cannot give back (archvow 3.5.3)', () => {
+  const fresh = { spec: { components: 0, decisions: 0, hazards: 0, invariants: 0 }, uncommitted: ['.archvow/project.vow'] };
+  assert.equal(specNote(fresh, false), 'the whole spec: its decisions and history (Git keeps what was committed)', 'right after init: as before');
+  assert.equal(specNote({}, false), specNote(fresh, false), 'an older archvow says nothing of it');
+  const work = { spec: { components: 12, decisions: 1, hazards: 0, invariants: 3 }, uncommitted: [] as string[] };
+  assert.equal(specNote(work, false), 'the whole spec and the work in it: 12 components, 1 decision, 3 invariants (Git keeps what was committed)');
+  work.uncommitted = ['.archvow/features/a/components/b.vow', '.archvow/project.vow'];
+  assert.match(specNote(work, false), / - 2 files not committed: lost for good, commit \.archvow\/ first$/);
+  assert.match(specNote(work, true), /^la spec entière et le travail qu'elle contient : 12 composants, 1 décision, 3 invariants .* - 2 fichiers non commités : perdus pour de bon, commitez \.archvow\/ d'abord$/);
+  assert.equal(undoRows(work, false)[0].note, specNote(work, false));
 });

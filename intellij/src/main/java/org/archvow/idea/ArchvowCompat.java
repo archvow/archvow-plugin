@@ -137,11 +137,12 @@ final class ArchvowCompat {
         return new Compatibility("ok", "", "");
     }
 
-    /** The header of the tool window: "archvow 3.4.1 ✓ · this plugin works with archvow >=3.4,<4". */
-    static String header(String version, String state, Range range, boolean fr) {
+    /** The header of the tool window: "archvow 3.6.0 ✓ · this plugin works with archvow >=3.6.0,<4". */
+    static String header(String version, String plugin, String state, Range range, boolean fr) {
         String mark = "ok".equals(state) ? "✓" : "✗";
         String what = version == null || version.isEmpty() ? "archvow " + mark : "archvow " + version + " " + mark;
-        return what + (fr ? " · ce plugin fonctionne avec archvow " : " · this plugin works with archvow ") + range.text();
+        String self = plugin == null || plugin.isEmpty() ? "" : " " + plugin;  // the plugin's own version (1.6.6)
+        return what + (fr ? " · ce plugin" + self + " fonctionne avec archvow " : " · this plugin" + self + " works with archvow ") + range.text();
     }
 
     private static String resource(String name) {

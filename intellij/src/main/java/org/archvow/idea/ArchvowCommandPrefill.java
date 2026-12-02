@@ -16,7 +16,7 @@ final class ArchvowCommandPrefill {
     }
 
     /**
-     * As above; {@code specEntry} is the component in the spec (show --json): its ticket, owners, group,
+     * As above; {@code specEntry} is the component in the spec (show --json): its ticket, group,
      * brief... which `show <component>` does not give. Edit spec opens with every field the component
      * already has, so a person sees what is there and changes what he wants (0.11.3).
      */
@@ -38,7 +38,7 @@ final class ArchvowCommandPrefill {
             if (!specific) {
                 // field of the form <- where its value is: show <component>, then the spec's entry
                 String[][] fields = {{"description", "description"}, {"ticket", "spec"}, {"signature", "signature"},
-                    {"uses", "uses"}, {"group", "group"}, {"owners", "owners"}, {"source", "from"}, {"source", "brief"}};
+                    {"uses", "uses"}, {"group", "group"}, {"source", "from"}, {"source", "brief"}};
                 for (String[] field : fields) {
                     if (data.containsKey(field[0])) continue;
                     String known = printable(componentSnapshot.get(field[1]));

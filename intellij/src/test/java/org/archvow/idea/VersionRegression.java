@@ -23,7 +23,9 @@ public final class VersionRegression {
         check("in".equals(ArchvowCompat.place(tested, range)), "the archvow the plugin is tested with is in its range " + range.text());
         check(range.low()[0] == ArchvowVersion.parseContract(wanted)[0], "the range is the contract's MAJOR");
         check("ok".equals(ArchvowCompat.of(said(tested, wanted), range, wanted, tested, null, false).state()), "the tested archvow is ok");
-        check(ArchvowCompat.header(tested, "ok", range, false).equals("archvow " + tested + " ✓ · this plugin works with archvow " + range.text()), "header");
+        check(ArchvowCompat.header(tested, "", "ok", range, false).equals("archvow " + tested + " ✓ · this plugin works with archvow " + range.text()), "header");
+        check(ArchvowCompat.header(tested, "1.6.6", "ok", range, false).equals("archvow " + tested + " ✓ · this plugin 1.6.6 works with archvow " + range.text()), "header with the plugin's version");
+        check(ArchvowCompat.header(tested, "1.6.6", "ok", range, true).equals("archvow " + tested + " ✓ · ce plugin 1.6.6 fonctionne avec archvow " + range.text()), "header in French");
         System.out.println("OK: archvow " + tested + " tested, contract " + wanted + " spoken, range " + ArchvowCompat.RANGE_OF_PLUGIN.text());
     }
 }

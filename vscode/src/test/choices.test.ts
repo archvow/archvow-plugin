@@ -7,12 +7,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { bestBase, Book, choiceBook, choicesNow, Field, missingRef, refKinds, refNames } from '../choices';
-import { Command, findCommand, planForm } from '../grammar';
+import { Command, findCommand, planForm, withPluginParameters } from '../grammar';
 import { Json } from '../workItems';
 
 const CONTRACT = path.resolve(__dirname, '..', '..', '..', 'contract');
 const read = (...parts: string[]): Json => JSON.parse(fs.readFileSync(path.join(CONTRACT, ...parts), 'utf8')) as Json;
-const COMMANDS = (read('cli', 'commands.json') as { commands: Command[] }).commands;
+// the commands the workspace offers (1.5.0: merge-vow, Git's merge driver, is not one), as IntelliJ's grammar
+const COMMANDS = withPluginParameters((read('cli', 'commands.json') as { commands: Command[] }).commands, read('forms', 'forms.json') as Record<string, unknown>);
 const EXAMPLES = ['python-app', 'fastapi-service', 'pyspark-pipeline'];
 const REFS = ['develop', 'feature/vat', 'main', 'origin/develop', 'origin/main', 'v1.0.0'];
 

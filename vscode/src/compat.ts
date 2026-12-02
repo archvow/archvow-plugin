@@ -99,9 +99,10 @@ export function compatibility(installed: { version: string; contract: string } |
   return { state: 'ok', install: '', text: '' };
 }
 
-/** The header of the tool window: "archvow 3.4.1 ✓ · this plugin works with archvow >=3.4,<4". */
-export function headerLine(version: string, state: Compatibility['state'], range: ArchvowRange, fr = false): string {
+/** The header of the tool window: "archvow 3.6.0 ✓ · this plugin 1.7.0 works with archvow >=3.6.0,<4" (1.6.6: its version). */
+export function headerLine(version: string, state: Compatibility['state'], range: ArchvowRange, fr = false, plugin = ''): string {
   const mark = state === 'ok' ? '✓' : '✗';
   const what = version ? `archvow ${version} ${mark}` : `archvow ${mark}`;
-  return fr ? `${what} · ce plugin fonctionne avec archvow ${range.text}` : `${what} · this plugin works with archvow ${range.text}`;
+  const self = plugin ? ` ${plugin}` : '';
+  return fr ? `${what} · ce plugin${self} fonctionne avec archvow ${range.text}` : `${what} · this plugin${self} works with archvow ${range.text}`;
 }

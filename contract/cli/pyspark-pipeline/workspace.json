@@ -1,5 +1,5 @@
 {
-  "contract": "3.0",
+  "contract": "3.3",
   "digest": "<digest>",
   "project": {
     "schema_version": 2,
@@ -717,14 +717,14 @@
     ],
     "templates": {
       "pyspark-pipeline": {
-        "version": "3.4.1",
+        "version": "3.6.0",
         "source": "archvow",
-        "digest": "8e433af5b377"
+        "digest": "9dbb30b7589d"
       },
       "python-base": {
-        "version": "3.4.1",
+        "version": "3.6.0",
         "source": "archvow",
-        "digest": "d55071fac333"
+        "digest": "e6042545a287"
       }
     },
     "features": [
@@ -1103,6 +1103,7 @@
       "feature": "shared",
       "description": "What every feature uses: settings, logging, the app or job that plugs the features in",
       "brief": null,
+      "owners": [],
       "components": [
         {
           "id": "config",
@@ -1151,6 +1152,7 @@
       "feature": "vat_report",
       "description": "The orders with their VAT, every night",
       "brief": null,
+      "owners": [],
       "components": [
         {
           "id": "clean_orders",
@@ -4279,7 +4281,7 @@
     "templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.4.1",
+        "version": "3.6.0",
         "default": false,
         "chain": [
           "python-base",
@@ -4857,7 +4859,7 @@
       },
       {
         "name": "fastapi-service",
-        "version": "3.4.1",
+        "version": "3.6.0",
         "default": false,
         "chain": [
           "python-base",
@@ -5414,7 +5416,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.4.1",
+        "version": "3.6.0",
         "default": false,
         "chain": [
           "python-base",
@@ -6081,7 +6083,7 @@
       },
       {
         "name": "python-app",
-        "version": "3.4.1",
+        "version": "3.6.0",
         "default": true,
         "chain": [
           "python-base",
@@ -6595,9 +6597,9 @@
     "project_templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.4.1",
+        "version": "3.6.0",
         "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
-        "archvow": ">=3.4,<4",
+        "archvow": ">=3.6,<4",
         "languages": [
           "en",
           "fr"
@@ -6610,13 +6612,13 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "8e433af5b377"
+        "digest": "9dbb30b7589d"
       },
       {
         "name": "python-base",
-        "version": "3.4.1",
+        "version": "3.6.0",
         "description": "Shared answers, guards and CI of the Python templates.",
-        "archvow": ">=3.4,<4",
+        "archvow": ">=3.6,<4",
         "languages": [
           "en",
           "fr"
@@ -6632,7 +6634,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "d55071fac333"
+        "digest": "e6042545a287"
       }
     ],
     "agents": [
@@ -7199,9 +7201,9 @@
   "templates": [
     {
       "name": "pyspark-pipeline",
-      "version": "3.4.1",
+      "version": "3.6.0",
       "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
-      "archvow": ">=3.4,<4",
+      "archvow": ">=3.6,<4",
       "languages": [
         "en",
         "fr"
@@ -7219,9 +7221,9 @@
     },
     {
       "name": "python-base",
-      "version": "3.4.1",
+      "version": "3.6.0",
       "description": "Shared answers, guards and CI of the Python templates.",
-      "archvow": ">=3.4,<4",
+      "archvow": ">=3.6,<4",
       "languages": [
         "en",
         "fr"

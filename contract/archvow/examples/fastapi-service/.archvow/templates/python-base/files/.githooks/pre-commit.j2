@@ -6,6 +6,9 @@
 set -e
 cd "$(dirname "$0")/.."   # the project folder, also when it sits inside a bigger repository
 
+# a .vow both branches changed is merged item by item (archvow merge-vow): set once in this clone
+git config merge.archvow.driver >/dev/null 2>&1 || git config merge.archvow.driver '{{ merge_driver }}'
+
 # Gitflow: main and develop change only through merge requests. Work on a branch:
 # feature/<ticket>-<short-name> from develop; release/<version> and hotfix/<ticket>-<short-name> are
 # merged into them, never committed to.

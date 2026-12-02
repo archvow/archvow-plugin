@@ -187,9 +187,11 @@ final class ArchvowBriefs {
     }
 
     /** Under a result that says so: the link that opens the architect's init --force form, prefilled. */
-    static String addFolderHtml(String output, boolean french) {
+    static String addFolderHtml(String output, boolean french) { return addFolderHtml(output, french, ""); }
+
+    static String addFolderHtml(String output, boolean french, String role) {
         AddFolder add = addFolder(output);
-        if (add == null) return "";
+        if (add == null || !ArchvowRole.offered(role, "init")) return "";
         return "<p><a href='" + INIT_LINK + URLEncoder.encode(add.pkg(), StandardCharsets.UTF_8) + "|"
             + URLEncoder.encode(add.answer(), StandardCharsets.UTF_8) + "'>➕ " + (french ? "Ajouter ce dossier (architecte)" : "Add this folder (architect)")
             + "</a> <span style='color:#6B7280'>" + escape(add.command()) + "</span></p>";
@@ -204,8 +206,11 @@ final class ArchvowBriefs {
     }
 
     /** The result's HTML with the add-folder link before its end, when archvow named one. */
-    static String withAddFolder(String html, String output, boolean french) {
-        String link = addFolderHtml(output, french);
+    static String withAddFolder(String html, String output, boolean french) { return withAddFolder(html, output, french, ""); }
+
+    /** 1.6.1: with the project's role - a developer gets no add-folder link (init). */
+    static String withAddFolder(String html, String output, boolean french, String role) {
+        String link = addFolderHtml(output, french, role);
         if (link.isEmpty() || html == null) return html;
         int end = html.lastIndexOf("</body>");
         return end < 0 ? html + link : html.substring(0, end) + link + html.substring(end);
@@ -239,7 +244,9 @@ final class ArchvowBriefs {
      * section, Accept change… records it). Links: {@link #BRIEF_LINK}, {@link #DRAFT_LINK}, {@link #ACCEPT_LINK},
      * {@link #INIT_LINK} (add a folder, for an architect).
      */
-    static String statusHtml(JsonObject status, String pkg, boolean french) {
+    static String statusHtml(JsonObject status, String pkg, boolean french) { return statusHtml(status, pkg, french, ""); }
+
+    static String statusHtml(JsonObject status, String pkg, boolean french, String role) {
         if (status == null) return "<p style='color:#6B7280'>" + escape(french
             ? "Cet archvow ne sait pas lister les briefs section par section (archvow 1.20 ou plus récent le fait)."
             : "This archvow cannot list the briefs section by section (archvow 1.20 or later does).") + "</p>";
@@ -288,7 +295,7 @@ final class ArchvowBriefs {
             : "No .md or .txt file in the briefs folders yet.")).append("</p>");
         out.append("<p style='color:#6B7280'>").append(escape(french ? "✓ utilisée par la spec · ○ pas encore utilisée · ! changée depuis son acceptation (ARCH039)"
             : "✓ used by the spec · ○ not used yet · ! changed since accepted (ARCH039)")).append("</p>");
-        out.append("<p><a href='").append(INIT_LINK).append(URLEncoder.encode(pkg == null ? "" : pkg, StandardCharsets.UTF_8)).append("|")
+        if (ArchvowRole.offered(role, "init")) out.append("<p><a href='").append(INIT_LINK).append(URLEncoder.encode(pkg == null ? "" : pkg, StandardCharsets.UTF_8)).append("|")
             .append(URLEncoder.encode("briefs=" + String.join(",", folders) + ",", StandardCharsets.UTF_8)).append("'>")
             .append(french ? "Ajouter un dossier de briefs (architecte)…" : "Add a briefs folder (architect)…").append("</a></p>");
         return out.toString();

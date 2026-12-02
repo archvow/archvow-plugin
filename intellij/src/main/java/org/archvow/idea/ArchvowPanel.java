@@ -57,6 +57,10 @@ final class ArchvowPanel extends JPanel {
     private static final Set<String> LONG_TEXT = Set.of("description", "answer", "rationale", "statement", "question", "text", "words");
     private static final Set<String> DESTRUCTIVE = Set.of("component remove", "question remove", "rule remove", "hazard remove", "invariant remove",
             "example remove");
+    /** Not fields of the init form (1.5.0), as VS Code's INIT_BUTTON_FIELDS: Undo archvow init sets them; --dry-run alone
+     *  stays in the terminal (the form's "What archvow will do" shows the files). */
+    static final List<String> INIT_BUTTON_FIELDS = List.of("dry_run", "undo", "yes");
+    private JButton initUndoButton;
     private static final Set<String> READ_ONLY = Set.of("show", "catalog", "next", "check", "audit", "doctor", "changes", "diff", "prompt", "doc", "try");  // try: a scratch folder only (2.1)
     private static final Pattern QUOTED_COMPONENT = Pattern.compile("'([^']+)'");
 
@@ -198,7 +202,7 @@ final class ArchvowPanel extends JPanel {
      *  find field, and the component's Examples view (view 8, shown right after Rules). */
     private ArchvowSearchView searchView;
     private String searchName = "";
-    private final JTextField findField = new JTextField();
+    private final ArchvowHintField findField = new ArchvowHintField("", 0, "");
     private final JButton[] filterButtonAnchor = new JButton[1];
     private ArchvowExamplesView examplesView;
     private JPanel quickSelectionArea;
@@ -210,7 +214,11 @@ final class ArchvowPanel extends JPanel {
     private JButton welcomeInit;
     /** Install archvow, guided (0.12.0): shown when archvow does not start or does not speak the plugin's contract. */
     private JButton welcomeInstall;
-    private final JLabel welcomeInstallCommand = new JLabel();
+    // 1.4.5: the reason, then the pip command in the shared terminal - a JTextArea, so the command can be selected
+    private final JPanel welcomeInstallCommand = new JPanel();
+    private final ArchvowWrapLabel welcomeInstallText = new ArchvowWrapLabel();
+    private final JTextArea welcomeInstallLine = new JTextArea(1, 30);
+    private final JPanel welcomeInstallTerminal = ArchvowTerminal.wrap(welcomeInstallLine);
     private final ArchvowConfirmPanel welcomeConfirmation = new ArchvowConfirmPanel();
     /** 0.25.0: a folder without archvow offers to try it on an example first; its result shows under it. */
     private JPanel welcomeTry;
@@ -225,7 +233,7 @@ final class ArchvowPanel extends JPanel {
     private String installReason = "";
     /** The installed archvow against the plugin's range (1.0.0): the header, the sentence, the version Install puts. */
     private ArchvowCompat.Compatibility compat = new ArchvowCompat.Compatibility("ok", "", "");
-    /** "archvow 3.4.1 ✓ · this plugin works with archvow >=3.4,<4": atop the Overview and the welcome page. */
+    /** "archvow 3.5.3 ✓ · this plugin works with archvow >=3.5.3,<4": atop the Overview and the welcome page. */
     private final JLabel compatHeader = new JLabel("");
     private boolean installing;
     private ArchvowProjectReadiness.Status projectStatus;
@@ -447,6 +455,9 @@ final class ArchvowPanel extends JPanel {
     private final JButton componentOtherSecondary = new JButton();
     private final JLabel logoLabel = new JLabel();
     private final JComboBox<String> languageMode = new JComboBox<>(ArchvowI18n.modes());
+    /** 1.6.0: the role (ArchvowRole; 1.6.1: this project's), at the bottom of the Overview as in VS Code. */
+    private final JComboBox<String[]> roleChoice = new JComboBox<>();
+    private boolean syncingRole;
     private final JButton openSettingsButton = new JButton();
     private final JButton testArchvowButton = new JButton();
 
@@ -547,6 +558,18 @@ final class ArchvowPanel extends JPanel {
     }
 
     private void loadSettingsUiState() {
+        diagnostics.role = ArchvowRole.get(project);
+        for (String[] choice : ArchvowRole.choices(ArchvowI18n.isFrench(project))) roleChoice.addItem(choice);
+        roleChoice.setRenderer(new DefaultListCellRenderer() {
+            @Override public java.awt.Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focus) {
+                return super.getListCellRendererComponent(list, value instanceof String[] v ? v[1] : value, index, selected, focus);
+            }
+        });
+        selectRole();
+        roleChoice.addActionListener(e -> {
+            if (syncingRole || !(roleChoice.getSelectedItem() instanceof String[] chosen)) return;
+            chooseRole(chosen[0]);
+        });
         String mode = ArchvowSettings.get(project).getState().languageMode;
         languageMode.setSelectedItem(mode == null || mode.isBlank() ? "EN" : mode);
         languageMode.addActionListener(e -> {
@@ -690,6 +713,10 @@ final class ArchvowPanel extends JPanel {
     }
 
     private void requestConfirmation(String title, String summary, Runnable onConfirm, boolean componentContext) {
+        requestConfirmation(title, summary, onConfirm, componentContext, null);
+    }
+
+    private void requestConfirmation(String title, String summary, Runnable onConfirm, boolean componentContext, Runnable onCancel) {
         ArchvowConfirmPanel target = componentContext ? componentConfirmation : commandConfirmation;
         if (target == null) return;
         if (componentContext) {
@@ -707,7 +734,7 @@ final class ArchvowPanel extends JPanel {
             }
             slot.revalidate();
         }
-        target.showConfirmation(title, summary, ArchvowI18n.isFrench(project), onConfirm);
+        target.showConfirmation(title, summary, ArchvowI18n.isFrench(project), onConfirm, onCancel);
         target.revalidate();
         revalidate(); repaint();
         if (componentContext) SwingUtilities.invokeLater(() ->
@@ -768,6 +795,7 @@ final class ArchvowPanel extends JPanel {
         // Shared compact project search, alongside the header utility icons.
         if (role == Role.NAVIGATION) {
             findField.setColumns(10);
+            findField.setHint(ArchvowI18n.text(project, "Search…", "Rechercher…"));  // as VS Code (1.6.6)
             findField.setToolTipText(ArchvowI18n.text(project,
                 "Find a function, column, ticket or example - or paste an error (Enter to search)",
                 "Rechercher une fonction, une colonne, un ticket ou un exemple - ou coller une erreur (Entrée pour chercher)"));
@@ -900,6 +928,7 @@ final class ArchvowPanel extends JPanel {
                 @Override public void copyPrompt(String feature, boolean check) { copyFeaturePrompt(feature, check); }
                 @Override public void specify(String feature) { startSpecify("feature", feature); }
                 @Override public void nextSteps(String feature) { executeDirect("next", List.of("next", "--feature", feature, "--json"), null, false); }
+                @Override public boolean offered(String command) { return ArchvowRole.offered(project, command); }
             });
             detailHomeCards.add(featureView, "feature");
             detailHomeLayout.show(detailHomeCards, detailHomeMode);
@@ -1320,7 +1349,14 @@ final class ArchvowPanel extends JPanel {
             this::askInstall);
         welcomeInstall.setVisible(false);
         actions.add(welcomeInstall, 0);
-        welcomeInstallCommand.setFont(new Font(Font.MONOSPACED, Font.PLAIN, welcomeInstallCommand.getFont().getSize()));
+        welcomeInstallCommand.setLayout(new BoxLayout(welcomeInstallCommand, BoxLayout.Y_AXIS));
+        welcomeInstallCommand.setOpaque(false);
+        welcomeInstallText.setOpaque(false);
+        welcomeInstallText.setAlignmentX(0f);
+        welcomeInstallTerminal.setAlignmentX(0f);
+        welcomeInstallCommand.add(welcomeInstallText);
+        welcomeInstallCommand.add(Box.createVerticalStrut(6));
+        welcomeInstallCommand.add(welcomeInstallTerminal);
         welcomeInstallCommand.setVisible(false);
         JPanel south = new JPanel();
         south.setLayout(new BoxLayout(south, BoxLayout.Y_AXIS));
@@ -1481,11 +1517,15 @@ final class ArchvowPanel extends JPanel {
         String header = compatHeader.getText().isBlank() ? "" : "<p><small>" + escape(compatHeader.getText()) + "</small></p>";
         String advice = "ok".equals(compat.state()) || status.ready() || compat.text().isBlank() ? "" : "<p><b>" + escape(compat.text()) + "</b></p>";
         welcomeText.setText(htmlHead() + ArchvowHtml.heading(escape(title), 1.3, "margin:4px 0 8px 0;") + "<p>" + escape(detail)
-            + "</p><p><small>" + escape(status.root()) + "</small></p>" + header + runs + advice + extra + "</body></html>");
+            + "</p><p><small>" + escape(status.root()) + "</small></p>" + header + runs + advice + extra
+            + (ArchvowRole.offered(project, "init") ? "" : "<p>" + escape(ArchvowI18n.text(project, "An architect sets archvow up in this project (your role: Developer).",
+                "Un architecte installe archvow dans ce projet (ton rôle : Développeur).")) + "</p>") + "</body></html>");
         welcomeText.setCaretPosition(0);
         welcomeInit.setEnabled(status.canInitialize());
+        welcomeInit.setVisible(ArchvowRole.offered(project, "init"));  // 1.6.0: an architect sets archvow up
         boolean fresh = status.state() == ArchvowProjectReadiness.State.NOT_INITIALIZED;
         for (JComponent part : List.<JComponent>of(welcomeTry, welcomeAdopt, welcomeFoot)) part.setVisible(fresh);
+        welcomeAdopt.setVisible(fresh && ArchvowRole.offered(project, "init"));
         showInstallCard(status);
         collapseExpandedResult();
         rootLayout.show(rootCards, "welcome");
@@ -1500,8 +1540,13 @@ final class ArchvowPanel extends JPanel {
         welcomeInstallCommand.setVisible(offered);
         if (offer != null) {
             String text = ArchvowInstall.explain(offer, ArchvowI18n.isFrench(project));
-            welcomeInstallCommand.setText("<html>" + escape(text) + (offer.display().isEmpty() ? "" : "<br>" + ArchvowTerminal.html(offer.display())) + "</html>");
+            welcomeInstallText.setText(text);
+            welcomeInstallLine.setText(offer.display());
+            welcomeInstallLine.setCaretPosition(0);
+            welcomeInstallTerminal.setVisible(!offer.display().isEmpty());
             welcomeInstall.setToolTipText(offer.display().isEmpty() ? null : offer.display());
+            // the version pip installs, not the one the plugin was built on (the project's pin may differ)
+            welcomeInstall.setText(ArchvowI18n.text(project, "Install archvow " + offer.version(), "Installer archvow " + offer.version()));
         }
         if (!offered) welcomeConfirmation.hideConfirmation();
     }
@@ -1573,7 +1618,8 @@ final class ArchvowPanel extends JPanel {
                 String[] result;
                 try { result = get(); } catch (Exception e) { result = new String[] {"1", e.toString()}; }
                 boolean ok = "0".equals(result[0]);
-                String tail = shorten(result[1].strip(), 600);
+                String gone = ArchvowDevContainer.gone(job, result[1], ArchvowI18n.isFrench(project));
+                String tail = !gone.isEmpty() ? gone : shorten(result[1].strip(), 600);
                 com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Archvow")
                     .createNotification(ok
                         ? ArchvowI18n.text(project, "archvow installed into " + python, "archvow installé dans " + python)
@@ -1607,6 +1653,8 @@ final class ArchvowPanel extends JPanel {
         JPanel warnings = new JPanel(new BorderLayout(0, 4));
         warnings.setOpaque(false);
         compatHeader.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 2));
+        // small, as VS Code's (1.6.6)
+        compatHeader.setFont(compatHeader.getFont().deriveFont(Math.max(10f, compatHeader.getFont().getSize2D() - 2f)));
         warnings.add(compatHeader, BorderLayout.NORTH);
         warnings.add(featureBranchWarning, BorderLayout.SOUTH);
         overviewHeading.add(warnings, BorderLayout.NORTH);
@@ -2077,7 +2125,7 @@ final class ArchvowPanel extends JPanel {
         destination.setText(original
             ? ArchvowResultFormatter.renderRaw(raw, ArchvowI18n.isFrench(project), darkTheme())
             : ArchvowBriefs.withAddFolder(ArchvowResultFormatter.render(label, exit, raw, interrupted,
-                arguments, ArchvowI18n.isFrench(project), darkTheme()), raw, ArchvowI18n.isFrench(project)));
+                arguments, ArchvowI18n.isFrench(project), darkTheme()), raw, ArchvowI18n.isFrench(project), ArchvowRole.get(project)));
         destination.setCaretPosition(0);
     }
 
@@ -2097,6 +2145,8 @@ final class ArchvowPanel extends JPanel {
         JPanel language = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         if (languageLabel != null) language.add(languageLabel);
         language.add(languageMode);
+        language.add(new JLabel(ArchvowI18n.text(project, "Role", "Rôle")));
+        language.add(roleChoice);
         panel.add(language, BorderLayout.NORTH);
         // The full Python help and test are available in Settings → Tools → Archvow.
         return panel;
@@ -2150,8 +2200,8 @@ final class ArchvowPanel extends JPanel {
         actions.addAction(add);
         actions.addAction(tip(button(ArchvowI18n.text(project, "Edit spec", "Modifier la spec"),
             () -> withComponent(c -> openCommand("component edit", Map.of("component", c.id)))),
-            "Change the description, ticket, signature, uses, group, owners or brief (archvow component edit). Decisions, questions and hazards stay as they are: review the ones the change touches.",
-            "Changer la description, le ticket, la signature, les dépendances, le groupe, les responsables ou la brief (archvow component edit). Les décisions, questions et hazards restent tels quels : revoir ceux que le changement touche."));
+            "Change the description, ticket, signature, uses, group or brief (archvow component edit). Decisions, questions and hazards stay as they are: review the ones the change touches.",
+            "Changer la description, le ticket, la signature, les dépendances, le groupe ou la brief (archvow component edit). Les décisions, questions et hazards restent tels quels : revoir ceux que le changement touche."));
         actions.addAction(tip(button(ArchvowI18n.text(project, "Open code", "Ouvrir le code"), this::openCode),
             "Open this component's Python file (and its test). Change the code there; save, then Check.",
             "Ouvrir le fichier Python de ce composant (et son test). Modifier le code là ; enregistrer, puis Vérifier."));
@@ -2934,6 +2984,10 @@ final class ArchvowPanel extends JPanel {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
         // The form scrollbar must not run through the bottom action buttons.
         actions.setBorder(BorderFactory.createEmptyBorder(4, 8, 12, 18));
+        initUndoButton = button(ArchvowI18n.text(project, "Undo archvow init…", "Annuler l'init d'archvow…"), this::undoInit);
+        initUndoButton.setToolTipText(ArchvowI18n.text(project, "Take archvow out: its list first, then your confirmation (init --undo)",
+            "Retirer archvow : sa liste d'abord, puis ta confirmation (init --undo)"));
+        actions.add(initUndoButton);
         actions.add(formBack);
         actions.add(formNext);
         actions.add(button(ArchvowI18n.text(project, "Cancel", "Annuler"), () -> { formAlerts.removeAll(); formAlerts.setVisible(false); renderForm(Map.of()); }));
@@ -2958,7 +3012,7 @@ final class ArchvowPanel extends JPanel {
     /** Grouped tree built from the shared forms.json contract; unknown commands go to Other. */
     private JComponent commandBrowser() {
         JPanel browser = new JPanel(new BorderLayout(0, 5));
-        JTextField filter = new JTextField();
+        JTextField filter = new ArchvowHintField("", 0, ArchvowI18n.text(project, "Filter commands", "Filtrer les commandes"));
         filter.setToolTipText(ArchvowI18n.text(project, "Filter commands", "Filtrer les commandes"));
         commandTree = new JTree();
         commandTree.setRootVisible(false);
@@ -2993,6 +3047,7 @@ final class ArchvowPanel extends JPanel {
                 for (ArchvowGrammar.Command cmd : ArchvowGrammar.COMMANDS) {
                     if (!group.prefixes().contains(cmd.path.get(0))) continue;
                     known.add(cmd);
+                    if (!ArchvowRole.offered(project, cmd.label)) continue;  // 1.6.0: a developer is not offered init, freeze, templates
                     if (!query.isBlank() && !(cmd.label + " " + cmd.description + " " + group.label()).toLowerCase(java.util.Locale.ROOT).contains(query)) continue;
                     parent.add(new DefaultMutableTreeNode(cmd));
                 }
@@ -3000,7 +3055,7 @@ final class ArchvowPanel extends JPanel {
             }
             DefaultMutableTreeNode other = new DefaultMutableTreeNode(new ArchvowTreeIcons.Node(ArchvowI18n.text(project, "Other commands", "Autres commandes"), "other", ""));
             for (ArchvowGrammar.Command cmd : ArchvowGrammar.COMMANDS)
-                if (!known.contains(cmd) && (query.isBlank() || (cmd.label + " " + cmd.description).toLowerCase(java.util.Locale.ROOT).contains(query)))
+                if (!known.contains(cmd) && ArchvowRole.offered(project, cmd.label) && (query.isBlank() || (cmd.label + " " + cmd.description).toLowerCase(java.util.Locale.ROOT).contains(query)))
                     other.add(new DefaultMutableTreeNode(cmd));
             if (other.getChildCount() > 0) root.add(other);
             // AI skills have their own fourth navigation tab.
@@ -3158,7 +3213,7 @@ final class ArchvowPanel extends JPanel {
         showWorkspace();
         resultLabel = "Templates";
         showDetailHome("result");
-        overviewResult.setText(htmlBare(ArchvowTemplates.html(projectTemplates, ArchvowI18n.isFrench(project))));
+        overviewResult.setText(htmlBare(ArchvowTemplates.html(projectTemplates, ArchvowI18n.isFrench(project), ArchvowRole.get(project))));
         overviewResult.setCaretPosition(0);
         overviewResultCard.setVisible(true);
         tabs.setSelectedIndex(0);
@@ -3181,10 +3236,10 @@ final class ArchvowPanel extends JPanel {
             html.append("<h3>").append(escape(group.label())).append("</h3>");
             for (ArchvowGrammar.Command cmd : ArchvowGrammar.COMMANDS) if (group.prefixes().contains(cmd.path.get(0))) {
                 grouped.add(cmd);
-                appendCommandReference(html, cmd);
+                if (ArchvowRole.offered(project, cmd.label)) appendCommandReference(html, cmd);
             }
         }
-        for (ArchvowGrammar.Command cmd : ArchvowGrammar.COMMANDS) if (!grouped.contains(cmd)) appendCommandReference(html, cmd);
+        for (ArchvowGrammar.Command cmd : ArchvowGrammar.COMMANDS) if (!grouped.contains(cmd) && ArchvowRole.offered(project, cmd.label)) appendCommandReference(html, cmd);
         showWorkspace();
         resultLabel = ArchvowI18n.text(project, "Command reference", "Docs des commandes");
         showDetailHome("result");
@@ -3267,6 +3322,20 @@ final class ArchvowPanel extends JPanel {
                 autoDir = suggestion;
                 SwingUtilities.invokeLater(() -> dir.setText(suggestion));
             }
+        } else if ("init".equals(command.label) && fields.get("package") instanceof JTextField pkg) {
+            // 1.6.2: Package follows Folder (its name, or this project's package) while empty or still the suggestion
+            // only when Folder changed (or the form is new): emptying Package to type another name leaves it empty
+            String folder = values.getOrDefault("dir", "").trim();
+            List<JsonObject> containers = ArchvowGrammar.objects(manifest, "containers");
+            String suggestion = ArchvowInitTarget.suggestedPackage(project.getBasePath(), folder,
+                containers.isEmpty() ? "" : ArchvowGrammar.str(containers.get(0), "package"));
+            String now = pkg.getText().trim();
+            boolean moved = !folder.equals(packageFolder);
+            packageFolder = folder;
+            if (moved && (now.isEmpty() || now.equals(autoPackage)) && !now.equals(suggestion)) {
+                autoPackage = suggestion;
+                SwingUtilities.invokeLater(() -> pkg.setText(suggestion));
+            }
         }
         formPreview.setText(ArchvowForms.commandLine(command, values, fr,
             "init".equals(command.label) && initQuestions != null ? initQuestions.answers() : List.of()));
@@ -3276,7 +3345,11 @@ final class ArchvowPanel extends JPanel {
         String output = ArchvowForms.output(command, values);
         boolean exists = !output.isEmpty() && project.getBasePath() != null && new File(project.getBasePath(), output).exists();
         JsonObject catalog = projectCatalog != null ? projectCatalog : ArchvowInitCatalog.bundled();
-        formFiles.showRows(ArchvowFilePlan.plan(command.label, values, manifest, catalog, ArchvowForms.DATA, fr, exists), fr);
+        String base = project.getBasePath();
+        String dir = values.getOrDefault("dir", "").trim();
+        File initDir = base == null ? null : (dir.isEmpty() ? new File(base) : new File(dir).isAbsolute() ? new File(dir) : new File(base, dir));
+        formFiles.showRows(ArchvowFilePlan.plan(command.label, values, manifest, catalog, ArchvowForms.DATA, fr, exists,
+            "init".equals(command.label) && initDir != null ? file -> new File(initDir, file).exists() : null), fr);
         // changes / diff with Save to a file: the button says what it does
         if (formRunButton != null) {
             String verb = ArchvowForms.verb(command.label, fr);
@@ -3284,6 +3357,16 @@ final class ArchvowPanel extends JPanel {
                 : verb.isEmpty() ? ArchvowI18n.text(project, "Run command", "Exécuter la commande") : verb);
         }
         refreshFormStepIndicators();
+    }
+
+    /** template new's steps of answers (1.6.5): "Template answers#1", "#2"...; the bar shows "Template answers". */
+    private static final String TEMPLATE_ANSWERS = "Template answers#";
+
+    private void watchAll(Container root) {
+        for (Component child : root.getComponents()) {
+            if (child instanceof JComponent control) watchForPreview(control);
+            if (child instanceof Container nested) watchAll(nested);
+        }
     }
 
     /** Every field of the form updates the preview when it changes. */
@@ -3332,6 +3415,32 @@ final class ArchvowPanel extends JPanel {
     }
 
     /** Everything this panel shows, again in the language of the settings (the box itself included). */
+    private void selectRole() {
+        syncingRole = true;
+        try {
+            for (int i = 0; i < roleChoice.getItemCount(); i++) if (roleChoice.getItemAt(i)[0].equals(ArchvowRole.get(project))) roleChoice.setSelectedIndex(i);
+        } finally { syncingRole = false; }
+    }
+
+    /** 1.6.0: the role chosen (the Overview's card or its list): both panels of the project show it at once. */
+    private void chooseRole(String value) {
+        ArchvowRole.set(project, value);
+        roleChanged();
+        ArchvowPanel other = role == Role.NAVIGATION ? ArchvowEditorTab.openPanel(project) : navigation();
+        if (other != null && other != this) other.roleChanged();
+    }
+
+    void roleChanged() {
+        selectRole();
+        diagnostics.role = ArchvowRole.get(project);
+        for (Runnable refresh : languageRefreshers) refresh.run();
+        if (welcomeInit != null) welcomeInit.setVisible(ArchvowRole.offered(project, "init"));
+        renderFeature();  // 1.7.0: its Owners… button is an architect's
+        updateOverview();
+        revalidate();
+        repaint();
+    }
+
     void languageChanged() {
         String mode = ArchvowSettings.get(project).getState().languageMode;
         syncingLanguage = true;
@@ -3404,6 +3513,7 @@ final class ArchvowPanel extends JPanel {
         if (command == null) return;
         if (commandConfirmation != null) commandConfirmation.hideConfirmation();
         buildingForm = true;
+        packageFolder = null;
         try { buildForm(command, defaults == null ? Map.of() : defaults); }
         finally { buildingForm = false; }
         updatePreview();
@@ -3424,7 +3534,9 @@ final class ArchvowPanel extends JPanel {
         String name = command.label;
         if (!name.equals(guidedCommand)) formStageIndex = 0;
         guidedCommand = name;
-        boolean guided = command.parameters.size() > 4 || "init".equals(name) || "template new".equals(name);
+        // 1.6.7: steps exactly when VS Code has them (more than one step), the same steps, five fields per step
+        formStageOf = ArchvowForms.stages(name, ArchvowForms.ordered(command));
+        boolean guided = "init".equals(name) || "template new".equals(name) || new LinkedHashSet<>(formStageOf.values()).size() > 1;
         String extra = switch (name) {
             case "specify" -> ArchvowI18n.text(project, "IDE mode: clarification without interactive terminal.", "Mode IDE : clarification sans terminal interactif.");
             case "rule add" -> ArchvowI18n.text(project, "One argument per line in words.", "Un argument par ligne dans le champ words.");
@@ -3442,8 +3554,8 @@ final class ArchvowPanel extends JPanel {
         formDoes.setText(ArchvowForms.does(name, french));
         String verb = ArchvowForms.verb(name, french);
         if (formRunButton != null) formRunButton.setText(verb.isEmpty() ? ArchvowI18n.text(project, "Run command", "Exécuter la commande") : verb);
-        JToggleButton moreToggle = null;
-        java.util.List<JComponent> moreParts = new ArrayList<>();
+        if (initUndoButton != null) initUndoButton.setVisible("init".equals(name) && ArchvowRole.offered(project, "init")
+            && ArchvowProjectReadiness.inspect(project.getBasePath()).ready());
         Map<String, ArchvowChoices.Field> offered = choiceBook().getOrDefault(name, Map.of());
         Map<String, String> values = new LinkedHashMap<>(defaults);
         List<String> own = ArchvowChoices.projectTemplates(manifest);
@@ -3456,6 +3568,8 @@ final class ArchvowPanel extends JPanel {
             // init: the template is chosen once, in "Template and its questions" (under the package); pack template:
             // its answers and layer folders are in "Settings of <base>", under --extends
             if ("init".equals(name) && "answer".equals(param.name)) continue;
+            // init's dry_run / undo / yes are not fields (1.5.0): the Undo button sets them
+            if ("init".equals(name) && INIT_BUTTON_FIELDS.contains(param.name)) continue;
             if ("init".equals(name) && "template".equals(param.name)) {
                 fields.put("template", new JTextField(values.getOrDefault("template", "")));  // not shown: the wizard sets it
                 continue;
@@ -3510,19 +3624,6 @@ final class ArchvowPanel extends JPanel {
                     "Comment l'invariant est prouvé quand un test ne suffit pas : un modèle vérifié ou une preuve (--verify model_check|proof --evidence <fichier>), ou une règle qui l'impose (--verify static --rule <code>). Vide : le test le plus faible que sa gravité accepte."));
                 JToggleButton toggle = expertToggle;
                 toggle.addActionListener(e -> toggleFormSection(toggle, expertParts));
-                form.add(toggle, wide(y++, 8));
-            }
-            boolean more = !param.hidden && !ArchvowForms.essential(name, param);
-            if (!guided && more && moreToggle == null) {
-                boolean filled = command.parameters.stream().anyMatch(p -> !p.hidden && !ArchvowForms.essential(name, p)
-                    && !values.getOrDefault(p.name, "").isBlank());
-                java.util.List<String> names = new ArrayList<>();
-                for (ArchvowGrammar.Param p : command.parameters)
-                    if (!p.hidden && !ArchvowForms.essential(name, p)) names.add(ArchvowForms.label(name, p.name, french).toLowerCase(java.util.Locale.ROOT));
-                moreToggle = new JToggleButton(ArchvowI18n.text(project, "More options", "Plus d'options") + "  -  " + String.join(", ", names), filled);
-                moreToggle.setHorizontalAlignment(SwingConstants.LEFT);
-                JToggleButton toggle = moreToggle;
-                toggle.addActionListener(e -> toggleFormSection(toggle, moreParts));
                 form.add(toggle, wide(y++, 8));
             }
             GridBagConstraints label = new GridBagConstraints();
@@ -3583,8 +3684,7 @@ final class ArchvowPanel extends JPanel {
             entry.gridx = 1; entry.gridy = y++; entry.weightx = 1; entry.fill = GridBagConstraints.HORIZONTAL;
             entry.insets = new Insets(3, 2, 3, 4); form.add(cell, entry);
             if (guided) {
-                String stage = formStageFor(name, param.name, param.hidden,
-                    ArchvowForms.essential(name, param));
+                String stage = formStageOf.get(param.name);
                 List<Component> parts = formStageComponents.computeIfAbsent(stage, unused -> new ArrayList<>());
                 parts.add(labelText);
                 parts.add(cell);
@@ -3595,12 +3695,6 @@ final class ArchvowPanel extends JPanel {
                 labelText.setVisible(expertToggle.isSelected());
                 cell.setVisible(expertToggle.isSelected());
             }
-            if (more && moreToggle != null) {
-                moreParts.add(labelText);
-                moreParts.add(cell);
-                labelText.setVisible(moreToggle.isSelected());
-                cell.setVisible(moreToggle.isSelected());
-            }
             if ("init".equals(name) && "package".equals(param.name)) {
                 // the template and its questions, right under the package's name (0.12.1: it was asked twice)
                 initQuestions = new ArchvowInitQuestions(ArchvowI18n.isFrench(project),
@@ -3609,6 +3703,8 @@ final class ArchvowPanel extends JPanel {
                         if (template instanceof JTextField input) input.setText(chosen);
                     }, own.isEmpty() ? "" : own.get(0));
                 initQuestions.onChange(this::updatePreview);
+                initQuestions.browseWith(current -> ArchvowChooser.choose(project, ArchvowChooser.Kind.FOLDER, ArchvowI18n.text(project,
+                    "Choose the folder of a company template", "Choisir le dossier d'un modèle d'entreprise"), current));
                 initQuestions.useParentSteps(() -> {
                     if (!buildingForm && initQuestions != null && "init".equals(guidedCommand)) {
                         updateFormStages(true, form.getComponentCount());
@@ -3623,7 +3719,6 @@ final class ArchvowPanel extends JPanel {
                 if (base != null) {
                     templateSettings = new ArchvowTemplateSettings(base, ArchvowI18n.isFrench(project));
                     form.add(templateSettings, wide(y++, 10));
-                    if (guided) formStageComponents.computeIfAbsent("Template questions", unused -> new ArrayList<>()).add(templateSettings);
                 } else if (!text.isBlank()) {
                     form.add(formWarning(ArchvowI18n.text(project,
                         "The catalog does not list '" + text + "': its settings cannot be shown here; archvow checks them when the command runs.",
@@ -3631,7 +3726,31 @@ final class ArchvowPanel extends JPanel {
                 }
             }
         }
+        // the expert checks after the other options, as in VS Code (invariant add lists --verify before --why)
+        for (String key : new ArrayList<>(formStageComponents.keySet()))
+            if (key.startsWith("Expert checks")) formStageComponents.put(key, formStageComponents.remove(key));
+        if (guided && templateSettings != null) {
+            // 1.6.5, as in VS Code: what the base imposes on Template basics, the layer folders on Other options,
+            // and the answers five per step of the form (no arrows of their own)
+            JComponent imposed = templateSettings.detachHeader();
+            form.add(imposed, wide(y++, 10));
+            formStageComponents.computeIfAbsent("Template basics", unused -> new ArrayList<>()).add(imposed);
+            JComponent layerFolders = templateSettings.detachFolders();
+            form.add(layerFolders, wide(y++, 10));
+            formStageComponents.computeIfAbsent("Other options", unused -> new ArrayList<>()).add(layerFolders);
+            templateSettings.useParentSteps();
+            for (int page = 1; page <= templateSettings.pageCount(); page++)
+                formStageComponents.computeIfAbsent(TEMPLATE_ANSWERS + page, unused -> new ArrayList<>()).add(templateSettings);
+            if (templateSettings.pageCount() == 0) templateSettings.setVisible(false);
+            watchAll(templateSettings);  // an answer changed: the preview and the steps' status follow
+        }
         if ("init".equals(name)) {
+            if (guided && initQuestions != null) {
+                // 1.6.3: the template's row on the Project step, after the folders, as in VS Code
+                JComponent templateRow = initQuestions.detachHeader();
+                form.add(templateRow, wide(y++, 12));
+                formStageComponents.computeIfAbsent("Project", unused -> new ArrayList<>()).add(templateRow);
+            }
             // Advanced overrides not present in the template catalog remain possible.
             JTextArea extras = new JTextArea(2, 22);
             extras.setLineWrap(true); extras.setWrapStyleWord(true);
@@ -3680,25 +3799,6 @@ final class ArchvowPanel extends JPanel {
         form.revalidate(); form.repaint();
     }
 
-    /** Semantic steps derived solely from the real command parameters. */
-    private static String formStageFor(String command, String parameter, boolean hidden, boolean essential) {
-        if (hidden) return "Expert checks";
-        if ("init".equals(command)) return Set.of("package", "description", "dir", "src").contains(parameter)
-            ? "Project" : "Advanced CLI";
-        if ("component add".equals(command)) {
-            if (Set.of("type", "name", "description", "feature").contains(parameter)) return "Basics";
-            if (Set.of("kind", "ticket", "uses", "container", "group").contains(parameter)) return "Architecture";
-            return "Source & advanced";
-        }
-        if ("component edit".equals(command)) return Set.of("component", "description", "ticket", "uses").contains(parameter)
-            ? "Identity & changes" : "Advanced changes";
-        if ("template new".equals(command)) return Set.of("name", "extends", "description", "dir").contains(parameter)
-            ? "Template basics" : "Other options";
-        if ("check".equals(command)) return Set.of("base", "complete", "file", "stdin").contains(parameter)
-            ? "Scope" : "Validation options";
-        return essential ? "Main settings" : "Other options";
-    }
-
     /** One top-level row for init's dynamically supplied template questions.
      *  The same Swing input widgets remain alive when the page changes. */
     private void synchronizeInitStages() {
@@ -3711,9 +3811,8 @@ final class ArchvowPanel extends JPanel {
         List<Component> projectParts = formStageComponents.get("Project");
         if (projectParts != null) ordered.put("Project", projectParts);
         for (String group : initQuestions.pageNames()) ordered.put(group, template);
-        // Custom company templates without a known catalog still need a way to
-        // choose or reload the template, even when they have no known questions.
-        if (initQuestions.pageNames().isEmpty()) ordered.put("Template questions", template);
+        // a company template's folder without known questions: no answers step (the template's row is on Project, 1.6.3)
+        if (initQuestions.pageNames().isEmpty()) initQuestions.setVisible(false);
         for (Map.Entry<String, List<Component>> entry : formStageComponents.entrySet())
             if (!"Project".equals(entry.getKey()) && !entry.getValue().contains(initQuestions))
                 ordered.put(entry.getKey(), entry.getValue());
@@ -3724,26 +3823,28 @@ final class ArchvowPanel extends JPanel {
     /** Use the same green/orange status in the stage label and its numbered ring.
      *  Only real required fields can cause an incomplete state. */
     private boolean formStageReady(String stage, Map<String, String> values) {
+        if (templateSettings != null && stage.startsWith(TEMPLATE_ANSWERS))
+            return templateSettings.pageReady(Integer.parseInt(stage.substring(TEMPLATE_ANSWERS.length())) - 1);
         if (initQuestions != null) {
             int page = initQuestions.pageNames().indexOf(stage);
-            if (page >= 0) return initQuestions.pageReady(page);
+            // 1.5.0: a page's questions, and the form's own required fields on it (Project: the package)
+            if (page >= 0 && !initQuestions.pageReady(page)) return false;
         }
         ArchvowGrammar.Command command = commandList.getSelectedValue();
         if (command == null) return false;
         for (ArchvowGrammar.Param param : command.parameters) {
             if (!param.required || param.plugin || ("init".equals(command.label) && "answer".equals(param.name))) continue;
-            String matchingStage = formStageFor(command.label, param.name, param.hidden,
-                ArchvowForms.essential(command.label, param));
+            String matchingStage = formStageOf.getOrDefault(param.name, "");
             if (!stage.equals(matchingStage)) continue;
             if (values.getOrDefault(param.name, "").trim().isEmpty()) return false;
         }
         if ("init".equals(command.label) && welcomeProject() && values.getOrDefault("dir", "").isBlank()) {
             String dirStage = command.parameters.stream().filter(p -> "dir".equals(p.name)).findFirst()
-                .map(p -> formStageFor(command.label, p.name, p.hidden, ArchvowForms.essential(command.label, p))).orElse("");
+                .map(p -> formStageOf.getOrDefault(p.name, "")).orElse("");
             if (stage.equals(dirStage)) return false;
         }
-        if ("Template questions".equals(stage) && "init".equals(command.label))
-            return !values.getOrDefault("template", "").isBlank();
+        if ("Project".equals(stage) && "init".equals(command.label))
+            return !values.getOrDefault("template", "").isBlank();  // the template's row is on Project (1.6.3)
         return true;
     }
 
@@ -3841,6 +3942,7 @@ final class ArchvowPanel extends JPanel {
     }
 
     private String formStageTitle(String title) {
+        title = title.replaceFirst("#\\d+$", "");  // "Other options#2", "Template answers#3": the same title, a step each
         if (!ArchvowI18n.isFrench(project)) return title;
         return switch (title) {
             case "Project" -> "Projet";
@@ -3851,10 +3953,12 @@ final class ArchvowPanel extends JPanel {
             case "Advanced changes" -> "Modifications avancées";
             case "Template basics" -> "Création du modèle";
             case "Template questions" -> "Questions du modèle";
+            case "Template answers" -> "Réponses du modèle";
             case "Advanced CLI" -> "Options CLI avancées";
             case "Scope" -> "Périmètre";
             case "Validation options" -> "Options de validation";
             case "Main settings" -> "Paramètres principaux";
+            case "Main settings (continued)" -> "Paramètres principaux (suite)";
             case "Other options" -> "Autres options";
             case "Expert checks" -> "Contrôles experts";
             case "Review" -> "Récapitulatif";
@@ -3879,6 +3983,8 @@ final class ArchvowPanel extends JPanel {
             int page = initQuestions.pageNames().indexOf(currentStage);
             if (page >= 0) initQuestions.selectParentStep(page);
         }
+        if (!review && templateSettings != null && currentStage.startsWith(TEMPLATE_ANSWERS))
+            templateSettings.selectParentStep(Integer.parseInt(currentStage.substring(TEMPLATE_ANSWERS.length())) - 1);
         if (review) {
             List<Map.Entry<String, String>> items = new ArrayList<>();
             Map<String, String> reviewValues = currentValues();
@@ -4129,7 +4235,7 @@ final class ArchvowPanel extends JPanel {
         if (!force && liveInitCatalog != null && scope.equals(liveInitCatalogScope)) {
             wizard.setCatalog(liveInitCatalog, requested);
             wizard.setCatalogSource(ArchvowI18n.text(project,
-                "Loaded from installed Archvow CLI.", "Chargé depuis Archvow installé."));
+                "Loaded from installed archvow.", "Chargé depuis archvow installé."));
             return;
         }
 
@@ -4165,11 +4271,11 @@ final class ArchvowPanel extends JPanel {
             if (valid) {
                 current.setCatalog(loaded, currentRequested);
                 current.setCatalogSource(ArchvowI18n.text(project,
-                    "Loaded from installed Archvow CLI.", "Chargé depuis Archvow installé."));
+                    "Loaded from installed archvow.", "Chargé depuis archvow installé."));
             } else if (bundled != null) {
                 current.setCatalogSource(ArchvowI18n.text(project,
-                    "Built-in archvow " + ArchvowVersion.KNOWN + " catalog (offline). Install/configure Archvow to load company templates.",
-                    "Catalogue archvow " + ArchvowVersion.KNOWN + " intégré (hors ligne). Configure Archvow pour charger les modèles d'entreprise."));
+                    "Built-in archvow " + ArchvowVersion.KNOWN + " catalog (offline). Install archvow to load the templates it finds; a company's template is given by its folder.",
+                    "Catalogue archvow " + ArchvowVersion.KNOWN + " intégré (hors ligne). Installe archvow pour charger les modèles qu'il trouve ; le template d'une entreprise se donne par son dossier."));
             } else current.setError(result.output);
         });
     }
@@ -4195,9 +4301,56 @@ final class ArchvowPanel extends JPanel {
         return "";
     }
 
+    /** Undo archvow init (1.5.2): what --undo would do drawn as files in "What archvow will do" (init --undo --dry-run
+     *  --json, archvow 3.5.1), then the confirmation for --yes - nothing in the result card until it runs. */
+    private void undoInit() {
+        if (olderArchvow()) return;
+        List<String> undo = new ArrayList<>(List.of("init", "--undo"));
+        String dir = value("dir").trim();
+        if (!dir.isEmpty()) { undo.add("--dir"); undo.add(dir); }
+        List<String> list = new ArrayList<>(undo); list.add("--dry-run"); list.add("--json");
+        List<String> really = new ArrayList<>(undo); really.add("--yes");
+        boolean fr = ArchvowI18n.isFrench(project);
+        cli.execute("init", List.copyOf(list), null, result -> {
+            JsonObject plan = ArchvowGrammar.parseObject(result.stdout);
+            if (!result.ok() || plan == null || plan.has("error")) { storeCommandResult(commandResult, "init", result); return; }
+            formDoes.setText(ArchvowI18n.text(project,
+                "Takes archvow out of the project. Your code, your commits, the repository and the branch rules stay; review with git status, then commit."
+                    + (ArchvowGrammar.flag(plan, "hooks") ? " The Git hooks setting (core.hooksPath) is unset." : ""),
+                "Retire archvow du projet. Ton code, tes commits, le dépôt et les règles de branches restent ; relis avec git status, puis commite."
+                    + (ArchvowGrammar.flag(plan, "hooks") ? " Le réglage des hooks Git (core.hooksPath) est retiré." : "")));
+            formPreview.setText(ArchvowConfirmPanel.preview(List.copyOf(really)));
+            formFiles.showRows(ArchvowFilePlan.undoRows(plan, fr), fr);
+            Runnable back = () -> { formDoes.setText(ArchvowForms.does("init", fr)); updatePreview(); };  // init's files again
+            requestConfirmation("init", ArchvowConfirmPanel.preview(List.copyOf(really)),
+                () -> { back.run(); executeDirect("init", List.copyOf(really), null, true); }, false, back);
+        });
+    }
+
+
+    /** 1.4.3: the forms are built from the archvow this plugin is tested with; an older one lacks options (init --adopt
+     *  failed with "unrecognized arguments"): say so before running, with Install archvow. */
+    private boolean olderArchvow() {
+        ArchvowCompat.Compatibility known = knownCompat();
+        if (!"older".equals(known.state())) return false;
+        message(known.text());
+        var note = com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Archvow")
+            .createNotification(known.text(), com.intellij.notification.NotificationType.WARNING);
+        if (!known.install().isEmpty()) note.addAction(com.intellij.notification.NotificationAction.createSimpleExpiring(
+            ArchvowI18n.text(project, "Install archvow " + known.install(), "Installer archvow " + known.install()),
+            () -> (role == Role.DETAIL && navigation() != null ? navigation() : this).askInstall()));
+        note.notify(project);
+        return true;
+    }
+
     private void submitForm() {
         ArchvowGrammar.Command command = commandList.getSelectedValue();
         if (command == null) return;
+        if (olderArchvow()) return;
+        // the package is optional to archvow only for --undo (3.5.0): an init form needs it
+        if ("init".equals(command.label) && value("package").isBlank()) {
+            message(ArchvowI18n.text(project, "Required field: package", "Champ obligatoire : package")); return;
+        }
         if ("specify".equals(command.label)) {
             String id = value("component");
             if (id.isBlank() && selectedComponent != null) id = selectedComponent.id;
@@ -4250,6 +4403,10 @@ final class ArchvowPanel extends JPanel {
                 }
                 text = parsed;
             }
+            if (text.isBlank() && ArchvowForms.emptyMeansNone(command.label, param.name)) {
+                args.add(param.option()); args.add("");  // 1.7.0: no owners - the feature goes back to the architects
+                continue;
+            }
             if (text.isBlank() && param.required) { message("Required field / Champ obligatoire : " + param.name); return; }
             if (param.bool) {
                 if ("true".equals(text)) args.add(param.option());
@@ -4291,9 +4448,11 @@ final class ArchvowPanel extends JPanel {
             writeReport(command.label, List.copyOf(args), output);
             return;
         }
-        if (command.json && !args.contains("--json")) args.add("--json");
+        // init's --json is for its lists (archvow 3.5.1: --dry-run, --undo): init itself prints what it did
+        if (command.json && !"init".equals(command.label) && !args.contains("--json")) args.add("--json");
         boolean destructive = DESTRUCTIVE.contains(command.label);
-        boolean mutating = destructive || ("completion".equals(command.label) ? args.contains("--install") : !READ_ONLY.contains(command.path.get(0)));
+        boolean mutating = !args.contains("--dry-run") && (destructive
+            || ("completion".equals(command.label) ? args.contains("--install") : !READ_ONLY.contains(command.path.get(0))));
         // The confirmation is displayed inline after all arguments have been prepared.
         if (destructive && !args.contains("--yes")) args.add("--yes");
         String stdin = null;
@@ -4472,6 +4631,13 @@ final class ArchvowPanel extends JPanel {
 
     /** The Folder the welcome project's init form filled in itself, from the package (0.26.1). */
     private String autoDir = "";
+    /** Each field's step in the current form (1.6.7: ArchvowForms.stages, as VS Code's commandStages). */
+    private Map<String, String> formStageOf = Map.of();
+
+    /** The Package the init form filled in itself, from Folder (1.6.2): what the architect types stays. */
+    private String autoPackage = "";
+    /** The Folder Package last followed; null for a new form. */
+    private String packageFolder;
 
     /** PyCharm's welcome project ("PyCharm Home", 2025.2 and later): the IDE says so, else its folder's name. */
     private boolean welcomeProject() {
@@ -4545,7 +4711,19 @@ final class ArchvowPanel extends JPanel {
                     if (manifest != null) updateOverview();
                 }
             }
-            if (initialization && result.ok()) {
+            if (initialization && result.ok() && args.contains("--undo") && !args.contains("--dry-run")) {
+                com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Archvow")
+                    .createNotification(ArchvowI18n.text(project, "archvow is out of this project: review with git status, then commit.",
+                        "archvow est retiré de ce projet : relis avec git status, puis commite."), com.intellij.notification.NotificationType.INFORMATION)
+                    .notify(project);
+                String root = project.getBasePath();
+                if (root != null) com.intellij.openapi.vfs.VfsUtil.markDirtyAndRefresh(true, true, true, new File(root));
+                reload(false);
+            }
+            else if (initialization && result.ok() && (args.contains("--dry-run") || args.contains("--undo"))) {
+                // a list only (init --dry-run, init --undo --dry-run): nothing written, nothing to open or reload
+            }
+            else if (initialization && result.ok()) {
                 com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Archvow")
                     .createNotification(opens != null
                         ? ArchvowI18n.text(project, "Archvow initialized " + opens + ". It opens as the IDE's project.",
@@ -4620,6 +4798,13 @@ final class ArchvowPanel extends JPanel {
         ArchvowRunLog.header(project, fields);
     }
 
+    /** What archvow was judged against the plugin's range: this panel's, or the tool window's for an editor tab. */
+    private ArchvowCompat.Compatibility knownCompat() {
+        if (!"ok".equals(compat.state()) || role != Role.DETAIL) return compat;
+        ArchvowPanel nav = navigation();
+        return nav == null ? compat : nav.compat;
+    }
+
     /** After archvow said its version: why the install would be offered, and the notification - with "Install
      *  archvow" when Install may put one (never over a pin outside the range). */
     private void versionChecked(ArchvowVersion.Said said) {
@@ -4641,8 +4826,22 @@ final class ArchvowPanel extends JPanel {
         compat = ArchvowCompat.of(said, ArchvowCompat.RANGE_OF_PLUGIN, ArchvowVersion.CONTRACT, ArchvowVersion.KNOWN,
             ArchvowCompat.projectPin(root), fr);
         installReason = ArchvowInstall.reason(compat);
-        compatHeader.setText(ArchvowCompat.header(said == null ? "" : said.version(), compat.state(), ArchvowCompat.RANGE_OF_PLUGIN, fr));
+        compatHeader.setText(ArchvowCompat.header(said == null ? "" : said.version(), pluginVersion(), compat.state(), ArchvowCompat.RANGE_OF_PLUGIN, fr));
         compatHeader.setForeground("ok".equals(compat.state()) ? mutedTextColor() : ArchvowStatusPalette.statusColor(true));
+    }
+
+    /** This plugin's version (1.6.6: in the header line). 1.7.0: read from its own META-INF/plugin.xml, which the
+     *  build writes the version into - PluginManagerCore.getPlugin and PluginManager.getPluginByClass are internal
+     *  API since IntelliJ 2026.2 (the Plugin Verifier's INTERNAL_API_USAGES). */
+    static String pluginVersion() {
+        try (java.io.InputStream xml = ArchvowPanel.class.getResourceAsStream("/META-INF/plugin.xml")) {
+            if (xml == null) return "";
+            var found = java.util.regex.Pattern.compile("<version>\\s*([^<\\s]+)\\s*</version>")
+                .matcher(new String(xml.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            return found.find() ? found.group(1) : "";
+        } catch (java.io.IOException unreadable) {
+            return "";
+        }
     }
 
     /** Stops watching the vows (an editor tab closed). */
@@ -6391,7 +6590,7 @@ final class ArchvowPanel extends JPanel {
             + (due > 0 ? " · " + (frBriefs ? due + " section" + (due == 1 ? "" : "s") + " à regarder →" : due + " section" + (due == 1 ? "" : "s") + " to look at →") : ""));
         briefFolders.setCursor(Cursor.getPredefinedCursor(due > 0 ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
         String pkg = ArchvowGrammar.objects(manifest, "containers").isEmpty() ? "" : ArchvowGrammar.str(ArchvowGrammar.objects(manifest, "containers").get(0), "package");
-        briefsPane.setText("<html><body style='" + ArchvowHtml.size(1.0) + "'>" + ArchvowBriefs.statusHtml(briefStatus, pkg, frBriefs) + "</body></html>");
+        briefsPane.setText("<html><body style='" + ArchvowHtml.size(1.0) + "'>" + ArchvowBriefs.statusHtml(briefStatus, pkg, frBriefs, ArchvowRole.get(project)) + "</body></html>");
         briefsPane.setCaretPosition(0);
         List<JsonObject> statuses = ArchvowGrammar.objects(check, "components");
         rebuildQuickModels(statuses);
@@ -6445,8 +6644,10 @@ final class ArchvowPanel extends JPanel {
         ArchvowOverviewCards.Actions actions = overviewActions();
         JPanel first = ArchvowOverviewCards.firstSteps(steps, fr, actions);
         firstStepsHolder.removeAll();
+        JPanel ask = ArchvowRole.get(project).isEmpty() ? ArchvowOverviewCards.roleAsk(fr, this::chooseRole) : null;  // 1.6.0: asked once
+        if (ask != null) firstStepsHolder.add(ask, BorderLayout.NORTH);
         if (first != null) firstStepsHolder.add(first, BorderLayout.CENTER);
-        firstStepsHolder.setVisible(first != null);
+        firstStepsHolder.setVisible(first != null || ask != null);
         architectureHolder.removeAll();
         architectureHolder.add(ArchvowOverviewCards.architecture(components, done, open, projectItems, first != null, fr, actions), BorderLayout.CENTER);
         // 1.1.0: what is ready to build, one click from the Build walk (the first ready component's feature)
@@ -6584,6 +6785,7 @@ final class ArchvowPanel extends JPanel {
             if (!componentSnapshots.containsKey(referenced))
                 referenced = ArchvowIssueAction.quotedComponent(description, componentSnapshots.keySet());
             ArchvowIssueAction.Fix fix = ArchvowIssueAction.fix(code, description, referenced, ArchvowI18n.isFrench(project));
+            if (fix != null && !ArchvowRole.offered(project, fix.command())) fix = null;  // 1.6.1: the project's role
             // ARCH030 is already represented by an actionable incomplete safety item.
             // Avoid counting the same missing invariant twice in global Pending.
             if ("ARCH030".equals(code) && fix != null && !referenced.isBlank()) {
@@ -7215,7 +7417,7 @@ final class ArchvowPanel extends JPanel {
             }
         } else {
             // Only project-wide or unclassified items remain. Never bind these to a guessed component.
-            setComponentFilter("all");
+            setComponentFilter(pending ? "all" : "resolved");  // 1.6.1: Done items stays on what is done
             selectComponentView(7);
             quickTabs.setSelectedIndex(listIndex);
             JList<QuickItem> list = pending ? otherPendingList : otherResolvedList;

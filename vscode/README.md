@@ -25,8 +25,8 @@ confirm them.
 
 ## Get started
 
-1. **Install the ArchVow CLI 2.6.0** in your project's Python 3.11+ environment, from your package index or a wheel:
-   `python -m pip install archvow==2.6.0`. Check it with `archvow --version`.
+1. **Install the ArchVow CLI 3.4.2** in your project's Python 3.11+ environment, from your package index or a wheel:
+   `python -m pip install archvow==3.4.2`. Check it with `archvow --version`.
    The extension can also show and run that command for you - only after **Confirm and run**.
 2. **Not sure yet?** Open any folder, open **ArchVow** in the Activity Bar, and use **Try it**: ArchVow copies a
    finished example to a scratch folder (the form shows where), makes a change an AI often makes - a module nobody
@@ -144,9 +144,9 @@ Show the archvow log, Copy the archvow log for support.
 ## Requirements
 
 - VS Code 1.90 or later.
-- **The ArchVow CLI: this extension works with archvow >=3.4,<4** (tested with 3.4.1, contract 3.0), in a Python
-  3.11+ environment. The header of the workspace says it (`archvow 3.4.1 ✓ · this plugin works with archvow
-  >=3.4,<4`); an archvow outside it is said, with what to do - and a project pinned to an older archvow is never
+- **The ArchVow CLI: this extension works with archvow >=3.6.0,<4** (tested with 3.6.0, contract 3.3), in a Python
+  3.11+ environment. The header of the workspace says it (`archvow 3.6.0 ✓ · this plugin works with archvow
+  >=3.6.0,<4`); an archvow outside it is said, with what to do - and a project pinned to an older archvow is never
   installed over.
 - Optional: the Python extension, to use the project's interpreter.
 

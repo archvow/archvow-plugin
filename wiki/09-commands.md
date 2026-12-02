@@ -30,7 +30,7 @@ les deux) dit comment son formulaire se lit :
 | Dans forms.json | Dans le formulaire | Code |
 |---|---|---|
 | `labels` (par paramètre), `commands.<c>.labels` | le champ en mots simples (« Ce qu'il doit faire », « Toujours vrai »), l'option d'archvow en petit à côté | `fieldLabel()`, `ArchvowForms.label` |
-| `commands.<c>.essential` | ces champs d'abord, dans cet ordre (et chaque champ obligatoire) ; les autres sous **Plus d'options**, ouvert quand l'un a une valeur ; les contrôles experts dedans | `isEssential()`, `ArchvowForms.essential` / `ordered` |
+| `commands.<c>.essential` | ces champs d'abord, dans cet ordre (et chaque champ obligatoire) ; les autres à l'étape « Autres options » (1.6.7 : dans les deux IDE un formulaire a des étapes quand il en a plus d'une, cinq champs par étape) ; les contrôles experts à leur propre étape | `isEssential()`, `ArchvowForms.essential` / `ordered` |
 | `commands.<c>.title`, `verb`, `does` | le titre du formulaire ; le bouton (« Ajouter l'invariant », à côté d'Annuler) ; « Ce que va faire archvow » à droite | `commandForm()`, `buildForm` |
 | `commands.<c>.hints` | la ligne sous un champ, à la place de l'aide d'archvow | |
 
@@ -180,7 +180,8 @@ la question et son état (« Charger la question ») avant qu'on réponde.
 ## L'assistant init
 
 Dans un dossier sans `.archvow/project.vow`, **Initialiser Archvow** ouvre le formulaire d'`init` avec un
-assistant : le template, puis ses questions (les essentielles ; les autres avec « réglages avancés »).
+assistant : le template à l'étape Projet (du catalogue, ou le dossier d'un modèle d'entreprise, tapé ou avec Parcourir…, 1.6.3),
+puis ses questions, une étape par groupe (chaque étape les montre toutes ; les réponses essentielles et celles changées passent en `-a`).
 Les questions viennent d'`archvow catalog --json` lancé dans le dossier du projet (archvow 3.0 : les templates
 d'archvow et ceux des paquets installés qui en déclarent, par leur nom ; dans un projet, les siens d'abord, tels
 qu'il les utilise), sinon de la
@@ -192,6 +193,18 @@ du paquet (0.13.0 : le champ `--template` du formulaire en faisait un second end
 catalogue, ou le dossier d'un template d'entreprise (`-t <dossier>` : ses questions ne sont pas dans le
 catalogue) ; sans rien, le template qu'archvow marque `default` (`python-app`) ; dans un projet, son propre
 modèle d'abord, avec une ligne qui dit qu'`init` y demande `--force`.
+
+**Annuler l'init d'archvow (1.5.0, archvow 3.5).** `dry_run`, `undo` et `yes` d'init ne sont pas des champs
+(`INIT_BUTTON_FIELDS`). `init --dry-run` seul reste dans le terminal (1.5.1) : « Ce que fera archvow » du formulaire
+est son seul aperçu, et un fichier déjà présent y est `gardé`, README.md/.gitignore/.gitattributes `modifiés`
+(`initChange`, `exists` du contexte du plan). **Annuler l'init d'archvow…** (seulement dans un projet, 1.5.2) lance `init --undo --dry-run --json` (archvow 3.5.1)
+et le dessine dans « Ce que va faire archvow » comme des fichiers (`undoRows` : `.archvow` et les fichiers retirés,
+ceux dont la partie d'archvow est retirée `modifiés`, ceux changés depuis `gardés`), sous `init --undo --yes`, avec
+la confirmation ; Annuler rend le panneau aux fichiers d'init (`askPreview` / `updatePreview`), et rien n'arrive
+dans la carte de résultat avant Confirmer (`undoInit` dans `grammar.ts` et `ArchvowPanel` ; `runForm` de VS Code).
+Un vrai init ne reçoit jamais `--json` (archvow le refuse là). Le paquet reste obligatoire dans le formulaire, son étape orange tant qu'il est vide :
+archvow 3.5 ne le rend optionnel que pour `--undo` (`required_parameters` de forms.json). Depuis 1.6.2 le formulaire le remplit avec le nom du dossier en snake_case (dans un projet déjà initialisé, son propre paquet), et suit Dossier tant que l'architecte n'en a pas tapé un (`followFolder` dans `workspace.js`, `ArchvowInitTarget.suggestedPackage` ; pas dans le projet d'accueil de PyCharm, où le paquet nomme le dossier). `merge-vow`, le pilote de fusion de Git, n'est jamais proposé (`hidden_commands` de forms.json, lu
+par `withPluginParameters` et `ArchvowGrammar.load`).
 
 ## Les templates (1.0.0, archvow 3.0)
 
@@ -213,6 +226,8 @@ dossier de chaque couche - se modifie, dans ce que la base permet : ses choix se
 à taper), ses formats (le champ passe en rouge, l'envoi est refusé avec le format attendu). Ce que la base
 impose - ce qu'elle étend, sa version, ses couches, ses choix - est affiché, pas modifiable. Seul ce qui
 diffère de la base devient `-a CLÉ=VALEUR` et `--layer ANCIEN=NOUVEAU`.
+Dans les deux IDE (1.6.5) : ce que la base impose est à l'étape « Création du modèle », les dossiers des couches à
+« Autres options », et les réponses cinq par étape « Réponses du modèle » du formulaire.
 
 ## Des résultats lisibles
 

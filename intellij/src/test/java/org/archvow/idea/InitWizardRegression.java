@@ -83,8 +83,102 @@ public final class InitWizardRegression {
             if (!wizard.answers().contains("python_version=3.12")
                     || !wizard.reviewAnswers().contains(java.util.Map.entry("python_version", "3.12")))
                 throw new AssertionError("Editing an optional answer must update the CLI and review");
+            // 1.6.3: the template's row leaves the questions (it goes on Project), with the description and Browse…
+            final int[] reloads = {0};
+            StringBuilder chosen = new StringBuilder();
+            ArchvowInitQuestions guided = new ArchvowInitQuestions(false, () -> reloads[0]++, chosen::append);
+            guided.useParentSteps(() -> {});
+            guided.setCatalog(shipped, "pyspark-pipeline");
+            JComponent row = guided.detachHeader();
+            if (row.getParent() != null || buttonNamed(guided, "Browse…") != null || comboWith(guided, "pyspark-pipeline") != null)
+                throw new AssertionError("The template's row must leave the questions panel");
+            if (comboWith(row, "pyspark-pipeline") == null || !textIn(row).contains("Batch PySpark pipeline"))
+                throw new AssertionError("The row shows the template and its description: " + textIn(row));
+            JButton browseButton = buttonNamed(row, "Browse…");
+            if (browseButton == null || browseButton.isVisible()) throw new AssertionError("Browse… waits for the IDE's chooser");
+            guided.browseWith(current -> "/Users/me/templates/acme-pipeline");
+            if (!browseButton.isVisible()) throw new AssertionError("Browse… shown with a chooser");
+            chosen.setLength(0);
+            browseButton.doClick();
+            if (!chosen.toString().equals("/Users/me/templates/acme-pipeline") || reloads[0] != 1)
+                throw new AssertionError("A browsed folder is the template, and the catalog is read again: " + chosen + " " + reloads[0]);
+            // 1.6.4: a company folder shows "(a folder, below)" in the picker and keeps its own status, as in VS Code
+            guided.setCatalog(shipped, "/Users/me/templates/acme-pipeline");
+            JComboBox<?> picker = comboWith(row, "(a folder, below)");
+            if (picker == null) throw new AssertionError("The picker says the template is the folder below");
+            guided.setCatalogSource("Loaded from installed archvow.");
+            if (!textIn(row).contains("Custom template path")) throw new AssertionError("The folder keeps its line: " + textIn(row));
+            picker.setSelectedItem("python-app");
+            if (comboWith(row, "python-app") == null || ((DefaultComboBoxModel<?>) picker.getModel()).getIndexOf("(a folder, below)") >= 0)
+                throw new AssertionError("A catalog template chosen: the folder's entry goes");
+            // template new: every question of the base, no "Show advanced settings" (VS Code shows them all, 1.6.4)
+            JsonObject sparkBase = null;
+            for (JsonElement item : shipped.getAsJsonArray("templates"))
+                if ("pyspark-pipeline".equals(item.getAsJsonObject().get("name").getAsString())) sparkBase = item.getAsJsonObject();
+            ArchvowTemplateSettings settings = new ArchvowTemplateSettings(sparkBase, false);
+            if (checkNamed(settings, "Show advanced settings")) throw new AssertionError("template new: no advanced box");
+            if (comboWith(settings, "3.11") == null) throw new AssertionError("template new: an optional question (python_version) is there");
+            // 1.6.5: as in VS Code, the form's steps page the answers (5 per step); no arrows inside; imposed and folders apart
+            int questionCount = 0;
+            for (JsonElement q : sparkBase.getAsJsonArray("questions")) if (!q.getAsJsonObject().get("id").getAsString().isBlank()) questionCount++;
+            if (settings.pageCount() != (questionCount + 4) / 5) throw new AssertionError("5 answers per step: " + settings.pageCount());
+            if (buttonNamed(settings, "→") == null || !buttonNamed(settings, "→").getParent().isVisible())
+                throw new AssertionError("Outside a guided form the arrows stay");
+            JComponent imposedPart = settings.detachHeader();
+            JComponent folderPart = settings.detachFolders();
+            settings.useParentSteps();
+            if (imposedPart.getParent() != null || folderPart.getParent() != null || !textIn(imposedPart).contains("builds on"))
+                throw new AssertionError("What the base imposes and the layer folders leave the answers");
+            if (buttonNamed(settings, "→").getParent().isVisible()) throw new AssertionError("No arrows inside the answers step");
+            JComboBox<?> pythonVersion = comboWith(settings, "3.11");
+            if (pythonVersion == null) throw new AssertionError("python_version is still there");
+            int pythonPage = -1;
+            int index = 0;
+            for (JsonElement q : sparkBase.getAsJsonArray("questions")) {
+                if ("python_version".equals(q.getAsJsonObject().get("id").getAsString())) pythonPage = index / 5;
+                index++;
+            }
+            settings.selectParentStep(pythonPage);
+            if (!visibleUp(pythonVersion, settings)) throw new AssertionError("The step of python_version shows it");
+            settings.selectParentStep(pythonPage == 0 ? 1 : 0);
+            if (visibleUp(pythonVersion, settings)) throw new AssertionError("Another step hides it");
+            if (!settings.pageReady(0)) throw new AssertionError("The base's defaults answer its essential questions");
             System.out.println("OK: all init catalog questions appear in steps and review; CLI defaults are preserved");
         });
+    }
+
+    private static JButton buttonNamed(Container root, String text) {
+        for (Component component : root.getComponents()) {
+            if (component instanceof JButton button && text.equals(button.getText())) return button;
+            if (component instanceof Container nested) {
+                JButton found = buttonNamed(nested, text);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static boolean visibleUp(Component component, Container top) {
+        for (Component c = component; c != null && c != top; c = c.getParent()) if (!c.isVisible()) return false;
+        return true;
+    }
+
+    private static boolean checkNamed(Container root, String text) {
+        for (Component component : root.getComponents()) {
+            if (component instanceof JCheckBox box && text.equals(box.getText())) return true;
+            if (component instanceof Container nested && checkNamed(nested, text)) return true;
+        }
+        return false;
+    }
+
+    private static String textIn(Container root) {
+        StringBuilder out = new StringBuilder();
+        for (Component component : root.getComponents()) {
+            if (component instanceof javax.swing.text.JTextComponent text) out.append(text.getText()).append('\n');
+            if (component instanceof JLabel label) out.append(label.getText()).append('\n');
+            if (component instanceof Container nested) out.append(textIn(nested));
+        }
+        return out.toString();
     }
 
     private static JComboBox<?> comboWith(Container root, String value) {

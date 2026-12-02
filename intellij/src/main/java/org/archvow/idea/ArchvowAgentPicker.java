@@ -25,7 +25,7 @@ final class ArchvowAgentPicker extends JPanel {
     private final List<String> picked = new ArrayList<>();
     private final JPanel chips = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 3));
     private final JComboBox<String> add = new JComboBox<>();
-    private final JTextField other = new JTextField(14);
+    private final ArchvowHintField other = new ArchvowHintField("", 14, "");
     private final JLabel problem = new JLabel();
     private Runnable onChange = () -> { };
     private boolean filling;
@@ -202,7 +202,7 @@ final class ArchvowAgentPicker extends JPanel {
         JButton addOther = new JButton(fr ? "Ajouter" : "Add");
         addOther.addActionListener(e -> addTyped());
         other.addActionListener(e -> addTyped());
-        other.putClientProperty("JTextField.placeholderText", fr ? "ou un autre, ex. mon-agent" : "or another one, e.g. my-agent");
+        other.setHint(fr ? "ou un autre, ex. mon-agent" : "or another one, e.g. my-agent");  // 1.6.6: a hint IntelliJ draws
         other.setToolTipText(fr ? "Un assistant qu'archvow ne connaît pas : son nom" : "An assistant archvow does not know: its name");
         problem.setForeground(UIManager.getColor("Component.errorFocusColor") != null ? UIManager.getColor("Component.errorFocusColor") : new Color(0xE0, 0x5A, 0x5A));
         problem.setVisible(false);

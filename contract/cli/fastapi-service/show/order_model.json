@@ -1,5 +1,5 @@
 {
-  "contract": "3.0",
+  "contract": "3.3",
   "component": "order_model",
   "type": "model",
   "layer": "p1_domain",

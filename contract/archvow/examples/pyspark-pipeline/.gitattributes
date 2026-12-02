@@ -4,3 +4,12 @@
 
 # business examples keep their bytes on every system (archvow compares their fingerprint)
 tests/examples/** text eol=lf
+
+# --- added by archvow init ---
+# two branches' changes to one vow are merged item by item (archvow merge-vow; git config merge.archvow)
+*.vow merge=archvow
+
+# --- added by archvow init ---
+# the features' owners archvow writes in CODEOWNERS are merged line by line too
+.gitlab/CODEOWNERS merge=archvow
+.github/CODEOWNERS merge=archvow

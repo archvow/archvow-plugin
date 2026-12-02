@@ -58,7 +58,7 @@ audit.ui.commandFilter = '';
 let total = 0;
 for (const cmd of commands) {
   const name = cmd.path.join(' ');
-  const omissions = name === 'init' ? new Set(['template', 'answer'])
+  const omissions = name === 'init' ? new Set(['template', 'answer', 'dry_run', 'undo', 'yes'])  // 1.5.0: Preview and Undo buttons
     : name === 'template new' ? new Set(['answer', 'layer']) : new Set();
   const steps = audit.commandStages(cmd, cmd.parameters);
   const listed = steps.flatMap(s => s.names);
@@ -187,4 +187,39 @@ for (const skill of forms.ai_skills.order) {
   else assert.match(html, /data-a="skillRun"/, `${skill}: ▶ Run`);
   assert.equal(audit.ui.skillValues.component, 'config');
 }
+// 1.6.2: init's Package comes from the folder's name and follows Folder, until the architect types one
+state.project = { name: 'Intégration BMC-bpc', root: '/Users/me/lab/samples/Intégration BMC-bpc' };
+handlers.message({ data: { type: 'state', state } });
+audit.setCommand('init', {}, '');
+assert.equal(audit.ui.form.package, 'integration_bmc_bpc', 'Package: the project folder in snake_case');
+const typeFolder = (value) => handlers.input({ target: { dataset: { input: 'form', name: 'dir' }, value } });
+typeFolder('../orders-2');
+assert.equal(audit.ui.form.package, 'orders_2', 'Package follows a relative Folder');
+handlers.message({ data: { type: 'browsed', field: 'dir', path: '/Users/me/work/2024' } });
+assert.equal(audit.ui.form.package, '', 'no valid name from the folder: Package stays empty');
+typeFolder('/Users/me/work/class');
+assert.equal(audit.ui.form.package, '', 'a Python keyword is not offered');
+typeFolder('/Users/me/work/sales');
+assert.equal(audit.ui.form.package, 'sales');
+handlers.input({ target: { dataset: { input: 'form', name: 'package' }, value: 'billing' } });
+typeFolder('/Users/me/work/other');
+assert.equal(audit.ui.form.package, 'billing', 'what the architect typed stays');
+audit.setCommand('init', { package: 'bmc', force: 'true' }, '');
+typeFolder('/Users/me/work/other');
+assert.equal(audit.ui.form.package, 'bmc', 'a given package (Add this folder) stays');
+handlers.message({ data: { type: 'state', state: Object.assign({}, state, { spec: { containers: [{ package: 'bmc' }] } }) } });
+audit.setCommand('init', {}, '');
+assert.equal(audit.ui.form.package, 'bmc', 'an initialized project: its own package');
+typeFolder('/tmp/other');
+assert.equal(audit.ui.form.package, 'other', 'another folder is another project');
+// 1.6.3: the company template's folder has Browse…; no "Show advanced settings" (every question has its step)
+const templateRow = audit.initWizard([], true);
+assert.match(templateRow, /data-a="browse" data-field="template"/, 'Browse… for the template folder');
+assert.doesNotMatch(templateRow, /data-change="advanced"/, 'no advanced checkbox in the init form');
+handlers.message({ data: { type: 'browsed', field: 'template', path: '/Users/me/templates/acme-pipeline' } });
+assert.equal(audit.ui.form.template, '/Users/me/templates/acme-pipeline', 'the browsed folder is the template');
+assert.equal(JSON.stringify(posted.at(-1)), JSON.stringify({ type: 'catalog', template: '/Users/me/templates/acme-pipeline' }), 'and its catalog is read');
+// 1.6.4: template new has no "Show advanced settings" either (its answers have their steps)
+audit.setCommand('template new', { extends: 'pyspark-pipeline' }, '');
+assert.doesNotMatch(audit.templateWizard([], true, false), /data-change="advanced"/, 'no advanced checkbox in template new');
 console.log(`Guided form coverage: ${commands.length} commands, ${catalog.templates.length} templates, ${forms.ai_skills.order.length} skills, ${total} parameter/answer checks; navigation and live preview OK`);

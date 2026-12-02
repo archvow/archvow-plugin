@@ -81,6 +81,36 @@ public final class FeatureViewRegression {
         check(copied.equals(java.util.List.of("orders check")), "it copies the check of this feature: " + copied);
         view.show(orders, spec, Map.of(), Map.of(), true);
         check("Vérifier avant de coder".equals(button.getText()) && button.getToolTipText().contains("l'IA vérifie toute la fonctionnalité"), "in French");
-        System.out.println("OK: a feature's page - head, map, components by layer, what is open, an AI agent's to accept, Check before coding (EN and FR)");
+        // 1.7.0 (archvow 3.6): who approves its spec; Owners… (feature edit, an architect's) opens with its owners now
+        check(html.contains("approved by the architects"), "no owners of its own: the architects");
+        JsonObject owned = orders.deepCopy();
+        com.google.gson.JsonArray who = new com.google.gson.JsonArray();
+        who.add("@acme/payments"); who.add("@ann");
+        owned.add("owners", who);
+        check(ArchvowFeatureView.html(owned, spec, Map.of(), Map.of(), false).contains("approved by @acme/payments @ann"), "its owners");
+        check(ArchvowFeatureView.html(owned, spec, Map.of(), Map.of(), true).contains("approuvée par @acme/payments @ann"), "in French");
+        java.util.List<String> opened = new java.util.ArrayList<>();
+        boolean[] architect = {true};
+        ArchvowFeatureView roles = new ArchvowFeatureView(new ArchvowFeatureView.Actions() {
+            @Override public void showComponent(String id) { }
+            @Override public void showFeature(String name) { }
+            @Override public void openFile(String relative) { }
+            @Override public void openCommand(String command, Map<String, String> values) { opened.add(command + " " + new java.util.TreeMap<>(values)); }
+            @Override public void openDoc(String feature) { }
+            @Override public void copyPrompt(String feature, boolean check) { }
+            @Override public void nextSteps(String feature) { }
+            @Override public boolean offered(String command) { return architect[0] || !"feature edit".equals(command); }
+        });
+        roles.show(owned, spec, Map.of(), Map.of(), false);
+        javax.swing.JButton owners = find(roles, "archvow.feature.owners");
+        check(owners != null && roles.ownersShown() && "Owners…".equals(owners.getText()), "an architect is offered Owners…");
+        for (java.awt.event.ActionListener l : owners.getActionListeners()) l.actionPerformed(new java.awt.event.ActionEvent(owners, 0, ""));
+        check(opened.equals(java.util.List.of("feature edit {feature=orders, owners=@acme/payments @ann}")), "with its owners now: " + opened);
+        architect[0] = false;
+        roles.show(owned, spec, Map.of(), Map.of(), false);
+        check(!roles.ownersShown(), "a developer is not offered Owners…");
+        check(ArchvowForms.emptyMeansNone("feature edit", "owners") && !ArchvowForms.emptyMeansNone("feature edit", "feature"),
+            "an empty Owners field gives the feature back to the architects");
+        System.out.println("OK: a feature's page - head, map, components by layer, what is open, an AI agent's to accept, Check before coding, who approves it and Owners… (EN and FR)");
     }
 }

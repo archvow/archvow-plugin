@@ -119,6 +119,17 @@ et l'ancienne forme `python3 -m archvow`, qu'il découpe en trois arguments (sin
 chercherait un fichier nommé « python3 -m archvow »). Un chemin avec des espaces reste un seul
 argument ; des guillemets autour sont retirés. Toute autre option dans le champ est refusée.
 
+## archvow dans un dev container ouvert nativement par IntelliJ (1.4.4)
+
+Avec « ouvrir les projets dev container nativement », IntelliJ reste sur l'ordinateur et nomme les fichiers du
+conteneur `/$devcontainer.ij/<conteneur>@<démon>/<chemin>` (le démon `u~var~run~docker.sock` est
+`unix:///var/run/docker.sock`). L'ordinateur ne peut pas lancer un tel Python. `ArchvowDevContainer` le lance dans le
+conteneur par `docker exec`, avec les chemins du conteneur (le dossier du projet : son chemin dans le conteneur, ou un
+dossier de l'ordinateur par les montages du conteneur, `docker inspect` ; sinon refusé). `docker` est cherché dans le
+PATH puis aux endroits de Docker Desktop, Homebrew et Rancher. Le Test des réglages, Installer archvow et la liste
+des Python font de même. Avec le backend de l'IDE dans le conteneur (dev containers classiques, Gateway), rien de
+cela ne sert ; VS Code non plus.
+
 ## archvow dans WSL, l'IDE sous Windows
 
 Un programme Linux ne se lance pas par son chemin Windows (`\\wsl.localhost\Ubuntu\home\...\python3`) :
@@ -155,7 +166,7 @@ installé au démarrage ni sans un clic.
 | Question | Réponse |
 |---|---|
 | Dans quel Python ? | le `.venv` du projet, puis `venv` (`venvPythons()`), puis l'interpréteur de l'IDE, puis le Python des réglages ; jamais un `python` nu choisi à la place de la personne (`installPython()`, `ArchvowInstall.python`) : pas de Python trouvé, la carte dit **Configurer Python** |
-| Quelle version ? | la version que fixe le projet si elle est dans l'intervalle, sinon `archvow==3.4.0` (`requirement()`) : l'archvow avec lequel les plugins sont testés ; une fois installé, tout archvow de l'intervalle est accepté (`compatibility()`, `ArchvowCompat`) |
+| Quelle version ? | la version que fixe le projet si elle est dans l'intervalle, sinon `archvow==3.5.3` (`requirement()`) : l'archvow avec lequel les plugins sont testés ; une fois installé, tout archvow de l'intervalle est accepté (`compatibility()`, `ArchvowCompat`) |
 | D'où ? | le réglage *Installer archvow depuis* / `archvow.installFrom` (`installSource()`) : vide = la configuration de pip (pip.conf, `PIP_INDEX_URL`), une URL http(s) = `--index-url`, un fichier `.whl`, ou un dossier de wheels = `--no-index --find-links` (`pipArgs()`) |
 | Comment ? | la commande est affichée (`displayCommand()`), puis lancée seulement après **Confirmer et exécuter** : sans shell, dans le dossier du projet, 10 minutes au plus, `PIP_DISABLE_PIP_VERSION_CHECK=1` ; un Python dans WSL passe par `wsl.exe`, comme archvow (`installCommand()`, `ArchvowInstall.command`) |
 | Ensuite ? | réussite : les réglages gardent ce Python, la version est sondée à nouveau, l'espace de travail se recharge ; échec : la sortie de pip, rien n'est enregistré |

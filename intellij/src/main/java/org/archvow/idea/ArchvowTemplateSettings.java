@@ -26,11 +26,14 @@ import java.util.regex.PatternSyntaxException;
 final class ArchvowTemplateSettings extends JPanel {
     private final JsonObject base;
     private final boolean french;
-    private final JCheckBox advanced = new JCheckBox();
     private final JPanel questions = new JPanel(new GridBagLayout());
     private final JPanel questionNavigation = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 2));
     private final List<List<JComponent>> questionPages = new ArrayList<>();
     private int questionPage;
+    /** 1.6.5: the form's step bar pages the questions (5 per step, as in VS Code), not the arrows here. */
+    private boolean parentSteps;
+    private final JPanel head = new JPanel();
+    private final JPanel folders = new JPanel(new GridBagLayout());
 
     private final Map<String, JComponent> inputs = new LinkedHashMap<>();
     private final Map<String, String> kept = new LinkedHashMap<>();
@@ -42,22 +45,16 @@ final class ArchvowTemplateSettings extends JPanel {
         this.french = french;
         setBorder(BorderFactory.createCompoundBorder(BorderFactory.createTitledBorder(
             (french ? "Réglages de " : "Settings of ") + str(base, "name")), BorderFactory.createEmptyBorder(6, 8, 6, 8)));
-        JPanel head = new JPanel();
         head.setLayout(new BoxLayout(head, BoxLayout.Y_AXIS));
         head.add(line((french ? "Imposé : " : "Imposed: ") + imposed(base, french), false));
         head.add(line(french ? "Les valeurs par défaut de l'entreprise pour les réponses d'init : un projet peut encore les changer (-a). "
             + "Seules celles qui diffèrent de la base sont écrites."
             : "The company defaults of the init answers: a project can still change them (-a). Only those that differ from the base are written.", true));
-        advanced.setText(french ? "Afficher les réglages avancés" : "Show advanced settings");
-        advanced.setAlignmentX(LEFT_ALIGNMENT);
-        advanced.addActionListener(e -> rebuild());
-        head.add(advanced);
         add(head, BorderLayout.NORTH);
         JPanel questionBody = new JPanel(new BorderLayout(0, 5));
         questionBody.add(questionNavigation, BorderLayout.NORTH);
         questionBody.add(questions, BorderLayout.CENTER);
         add(questionBody, BorderLayout.CENTER);
-        JPanel folders = new JPanel(new GridBagLayout());
         folders.setBorder(BorderFactory.createTitledBorder(french
             ? "Le dossier de chaque couche (src/<package>/<dossier>/, tests/<dossier>/)"
             : "The folder of each layer (src/<package>/<folder>/, tests/<folder>/)"));
@@ -76,6 +73,46 @@ final class ArchvowTemplateSettings extends JPanel {
         }
         add(folders, BorderLayout.SOUTH);
         rebuild();
+    }
+
+    /** Guided form (1.6.5): what the base imposes goes on Template basics, as in VS Code. */
+    JComponent detachHeader() {
+        remove(head);
+        head.setBorder(getBorder());
+        return head;
+    }
+
+    /** Guided form (1.6.5): the layer folders go on Other options, as in VS Code. */
+    JComponent detachFolders() {
+        remove(folders);
+        return folders;
+    }
+
+    /** Guided form (1.6.5): one step of the form per page of five questions; no arrows of its own. */
+    void useParentSteps() {
+        parentSteps = true;
+        updateQuestionPage();
+    }
+
+    int pageCount() { return questionPages.size(); }
+
+    void selectParentStep(int page) {
+        if (page < 0 || page >= questionPages.size()) return;
+        questionPage = page;
+        updateQuestionPage();
+    }
+
+    /** A page is ready when its essential questions have an answer (VS Code's commandStageReady). */
+    boolean pageReady(int page) {
+        if (page < 0 || page >= questionPages.size()) return true;
+        Map<String, String> values = read();
+        int index = 0;
+        for (JsonObject q : objects(base, "questions")) {
+            String id = str(q, "id");
+            if (id.isBlank()) continue;
+            if (index++ / 5 == page && isTrue(q, "ask") && values.getOrDefault(id, "").isBlank()) return false;
+        }
+        return true;
     }
 
     /** What the base imposes, in one sentence. */
@@ -101,7 +138,7 @@ final class ArchvowTemplateSettings extends JPanel {
         int y = 0;
         for (JsonObject q : objects(base, "questions")) {
             String id = str(q, "id");
-            if (id.isBlank() || !(isTrue(q, "ask") || advanced.isSelected())) continue;
+            if (id.isBlank()) continue;  // every question, as in VS Code (1.6.4: no "Show advanced settings")
             String def = str(q, "default");
             String value = kept.getOrDefault(id, def);
             List<String> choices = new ArrayList<>();
@@ -155,7 +192,7 @@ final class ArchvowTemplateSettings extends JPanel {
 
     private void updateQuestionPage() {
         questionNavigation.removeAll();
-        questionNavigation.setVisible(questionPages.size() > 1);
+        questionNavigation.setVisible(!parentSteps && questionPages.size() > 1);
         if (questionPages.isEmpty()) return;
         JButton back = new JButton("←");
         back.setEnabled(questionPage > 0);

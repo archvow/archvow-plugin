@@ -62,7 +62,9 @@ final class ArchvowResultFormatter {
                 reported = true;
             }
         }
-        if (!reported && key.equals("init") && parsed == null && exitCode == 0 && !cancelled) {
+        // init --dry-run and --undo print their own lists (1.5.0): shown as archvow writes them
+        if (!reported && key.equals("init") && parsed == null && exitCode == 0 && !cancelled
+            && !java.util.regex.Pattern.compile("archvow init --(dry-run|undo)").matcher(raw).find()) {
             init(out, raw, p, french);
             reported = true;
         }
@@ -83,6 +85,10 @@ final class ArchvowResultFormatter {
                 if (parsed != null && (parsed.isJsonArray() || parsed.isJsonObject())) {
                     // Other JSON-returning commands still use a compact tree of human-readable values.
                     generic(out, parsed, p, french);
+                } else if (raw.contains("\n")) {
+                    // lines keep their lines (1.5.0: init --undo's list ran into one paragraph), as VS Code's Output
+                    out.append("<pre style='white-space:pre-wrap;font-family:monospace;margin:8px 0;color:")
+                        .append(p.foreground).append("'>").append(esc(cut(raw, 16000))).append("</pre>");
                 } else paragraph(out, cut(raw, 16000), p.foreground);
             }
         }

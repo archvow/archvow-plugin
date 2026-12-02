@@ -292,3 +292,33 @@ test('AI skills (1.3.0): archvow writes the instructions; the spec skills run he
   assert.match(css, /\.skill-form \.form-actions \{ flex-wrap: wrap; \}/);
   assert.match(css, /\.run-split \.draft-menu \{ top: 34px; right: 0; \}/);
 });
+
+test('1.4.3: a form does not run on an archvow older than the range (its options may not exist there)', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'workspace.ts'), 'utf8');
+  const runForm = source.slice(source.indexOf('private async runForm('), source.indexOf('private async runForm(') + 1200);
+  assert.match(runForm, /if \(this\.olderArchvow\(\)\) return;[\s\S]*planForm\(/, 'stopped before the command is planned');
+  assert.match(source, /if \(compat\.state !== 'older'\) return false;/);
+  const page = fs.readFileSync(path.join(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /qStage\('Runtime', 'Exécution', \[[^\]]*'langgraph_version'/, 'langgraph_version with the other runtime versions');
+});
+
+test('1.4.5: the command in a terminal can be selected; ending a selection there runs nothing', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'media', 'workspace.css'), 'utf8');
+  assert.match(css, /\.terminal-content \{[^}]*user-select: text;/);
+  assert.match(css, /\.terminal-prompt \{[^}]*user-select: none;/, 'the $ is not copied with the command');
+  const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /closest\('\.terminal-content'\) && String\(window\.getSelection/);
+});
+
+test('1.5.0: in a project the init form has Undo archvow init (its list, then the confirmation); --dry-run stays in the terminal', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /\$\{name === 'init' \? initButtons\(\) : ''\}/);
+  assert.match(page, /const undo = S\.readiness !== 'NOT_INITIALIZED' && offered\('init'\) \?/, 'Undo only where there is something to undo, for an architect (1.6.0)');
+  assert.doesNotMatch(page, /previewInit/, 'one preview: the form\'s "What archvow will do"');
+  const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
+  // 1.5.2: the list is drawn as files in the pane (--json), then the confirmation; nothing in the result card before
+  assert.match(host, /const list = await this\.cli\.run\(\[\.\.\.args\.map\(\(a\) => \(a === '--yes' \? '--dry-run' : a\)\), '--json'\]\);/);
+  assert.match(host, /files: undoRows\(plan, fr\), mode: 'undo', does \}\);\s*this\.confirm\(name, args, 'command', preview\(args\)\);/);
+  assert.match(page, /const does = undo \? ui\.preview\.does : pair\(entry\.does\);/);
+  assert.match(page, /if \(ui\.preview && ui\.preview\.mode === 'undo'\) askPreview\(0\);  \/\/ the pane shows init's files again/);
+});

@@ -15,6 +15,7 @@ final class ArchvowConfirmPanel extends JPanel {
     private final JButton approve = new JButton();
     private final JButton cancel = new JButton();
     private Runnable action;
+    private Runnable cancelled;
 
     ArchvowConfirmPanel() {
         super(new BorderLayout(6, 6));
@@ -46,7 +47,11 @@ final class ArchvowConfirmPanel extends JPanel {
         buttons.add(cancel);
         buttons.add(approve);
         add(buttons, BorderLayout.SOUTH);
-        cancel.addActionListener(e -> hideConfirmation());
+        cancel.addActionListener(e -> {
+            Runnable then = cancelled;
+            hideConfirmation();
+            if (then != null) then.run();
+        });
         approve.addActionListener(e -> {
             Runnable chosen = action;
             hideConfirmation();
@@ -56,8 +61,14 @@ final class ArchvowConfirmPanel extends JPanel {
     }
 
     void showConfirmation(String command, String preview, boolean french, Runnable operation) {
+        showConfirmation(command, preview, french, operation, null);
+    }
+
+    /** `onCancel` (1.5.2): what Cancel also does - Undo archvow init gives the form's pane back to init's files. */
+    void showConfirmation(String command, String preview, boolean french, Runnable operation, Runnable onCancel) {
         if (operation == null) throw new IllegalArgumentException("operation");
         action = operation;
+        cancelled = onCancel;
         heading.setText(french ? "⚠ Confirmer : " + command : "⚠ Confirm: " + command);
         cancel.setText(french ? "Annuler" : "Cancel");
         approve.setText(french ? "Confirmer et exécuter" : "Confirm and run");
@@ -81,6 +92,7 @@ final class ArchvowConfirmPanel extends JPanel {
 
     void hideConfirmation() {
         action = null;
+        cancelled = null;
         setVisible(false);
     }
 

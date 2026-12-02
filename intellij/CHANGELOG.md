@@ -2,6 +2,196 @@
 
 The plugin joins two former plugins in 0.5.0; their own histories follow.
 
+## 1.7.0 - 2026-12-02
+
+Works with archvow >=3.6.0,<4. Built on archvow 3.6.0 (contract 3.3): owners per feature.
+
+- **A feature's page says who approves its spec**: "approved by @acme/payments", or "approved by the architects"
+  when it has no owners of its own.
+- **Owners…** on a feature's page opens `feature edit`, with its owners now: the team or people who approve
+  changes to its spec instead of the architects (empty: back to the architects). It is an architect's command:
+  with the role Developer it is not offered, as init and the templates.
+- **Edit spec of a component has no Owners field any more**: archvow 3.6 gives the approval to the feature, and a
+  component's old owners are not offered back.
+- The contract, its examples and the compatibility cases are archvow 3.6.0's.
+- **IntelliJ 2026.2: no internal API.** The header's plugin version is read from the plugin's own `plugin.xml`:
+  `PluginManagerCore.getPlugin` (1.6.6) is internal API since IntelliJ 2026.2, and the Plugin Verifier failed on it.
+
+## 1.6.7 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **IntelliJ: the command forms have steps exactly when VS Code's do.** A form with essential and other fields
+  (question add, question remove, component remove, rule remove, hazard accept/remove, invariant edit/remove,
+  example remove, try) now shows Main settings, Other options and Review, as in VS Code, instead of a "More
+  options" toggle; a form of five essential fields (prompt) is one page, as in VS Code. Steps hold five fields
+  at most, as in VS Code (column set: "Main settings" then "Main settings (continued)"), and the expert checks
+  come after the other options (invariant add). (VS Code unchanged.)
+
+## 1.6.6 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **The header line says the plugin's version too**: "archvow 3.5.3 ✓ · this plugin 1.6.6 works with archvow
+  >=3.5.3,<4". In IntelliJ it is now small, as in VS Code.
+- **IntelliJ: the grey hints in empty fields show.** IntelliJ ignored the Swing property used for them, so the
+  example path of a company template (1.6.3), "or another one, e.g. my-agent" and the answer table's hints never
+  appeared. They are now drawn by the plugin, and the search field ("Search…") and the command filter ("Filter
+  commands") get the hints VS Code shows.
+
+## 1.6.5 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **New template, IntelliJ: the same steps as VS Code.** The base's questions are no longer one step with its own
+  ← 1 / 5 → arrows: every five questions are a "Template answers" step of the form, reached with Next and marked
+  green when their essential answers are filled. What the base imposes is on "Template basics", the layer folders
+  on "Other options". The command is unchanged: only what differs from the base is written. (VS Code unchanged.)
+
+## 1.6.4 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **New template: no "Show advanced settings" in either IDE.** Every question of the base is shown, as VS Code
+  already did in its steps (its box changed nothing there); IntelliJ hid the optional ones until the box was
+  checked. Only the answers that differ from the base are written, as before.
+- **Initialize, company template folder: the picker says "(a folder, below)" in IntelliJ too**, instead of
+  showing a catalog template that is not the one used, and the line under it keeps saying the folder's questions
+  are not in the catalog. Choosing a catalog template again removes that entry.
+
+## 1.6.3 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **Initialize: Browse… for the folder of a company template.** The chosen folder becomes the template, and
+  archvow's catalog is read again, as when the folder is typed.
+- **Initialize: the template's row is the same in both IDEs.** It sits on the Project step, under the folders:
+  template, Reload, the template's description, the company template's folder (with its example path) and where
+  the catalog came from. The next steps hold only the template's answers. IntelliJ showed the row again on every
+  question step and without the description; VS Code showed a "Show advanced settings" box that changed nothing
+  there, since every question already has its step. The catalog line reads the same in both ("Loaded from
+  installed archvow.").
+
+## 1.6.2 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **Initialize fills Package with the folder's name**, in snake_case (`Intégration BMC-bpc` gives
+  `integration_bmc_bpc`). It follows Folder (`--dir`) when the architect types or browses another folder, until
+  the architect types a package of their own, which then stays. A folder name that makes no valid package (it starts
+  with a digit, or is a Python keyword) leaves Package empty. In a project already initialized, Package is the
+  project's own package, the only one archvow accepts there. PyCharm's welcome project is unchanged: there the
+  package still names the new project's folder.
+
+## 1.6.1 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **The role is chosen per project**: an architect on one project can be a developer on another. Kept on this
+  machine for the project (IntelliJ: `.idea/workspace.xml`; VS Code: the workspace's state), never in a file
+  shared through Git; each project asks once. VS Code's `archvow.role` setting of 1.6.0 is gone.
+- **VS Code: Overview › Open Templates opens in the editor tab** (archvow: Templates), as IntelliJ, instead of
+  replacing the sidebar's Overview.
+- **VS Code: the Overview's Open settings goes straight to archvow's settings**, as IntelliJ. Configure Python (on
+  the welcome page and the palette) stays the chooser of the Python that runs archvow.
+- **Done items opens Features filtered on Resolved**, in both IDEs, even when nothing is done yet. VS Code opened
+  Check & Gates when no component had done work; IntelliJ showed every component.
+
+## 1.6.0 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **Your role.** The Overview asks once how you work on the project: **Developer** or **Architect**; change it at
+  the bottom of the Overview (VS Code: also the `archvow.role` setting). A developer is not offered the commands
+  that set archvow up in the project: `init` (and Undo archvow init…), `freeze` and the templates (`template
+  new`, `rule`, `question`, `agent`, `update`, `check`), nor their shortcuts. Every spec command stays - their
+  changes still go through the architects in the merge request - and nothing is blocked: the CLI, the hooks and
+  the approvals stay the same. The list is `forms.json` `architect_commands`, shared by both IDEs.
+- `workspace` is no longer offered as a command: it is the call the editor makes for everything it shows.
+
+## 1.5.3 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (contract 3.2).
+
+- **Undo archvow init… says what goes with the spec once work started**: the `.archvow` row reads "the whole spec and
+  the work in it: 12 components, 34 decisions, 3 invariants" (the template's starting components do not count), and,
+  when some of it is not committed, "2 files not committed: lost for good, commit .archvow/ first" - the plugin sends
+  `--yes` after its confirmation, so the pane says what the terminal says before refusing. It reads archvow 3.5.3's
+  `spec` and `uncommitted`, so the plugins need archvow 3.5.3.
+
+## 1.5.2 - 2026-12-01
+
+Works with archvow >=3.5.1,<4. Built on archvow 3.5.1.
+
+- **Undo archvow init… is drawn like init's preview:** its list fills "What archvow will do" as files - removed,
+  updated (README/.gitignore/.gitattributes lose archvow's part), kept (changed since init), `.archvow` - under the
+  command it will run, with the confirmation; nothing goes to the result card until Confirm (it said "Completed ·
+  init" for a list). Cancel gives the pane back to init's files. It reads archvow 3.5.1's `init --undo --dry-run
+  --json`, so the plugins need archvow 3.5.1.
+
+## 1.5.1 - 2026-12-01
+
+Works with archvow >=3.5,<4. Built on archvow 3.5.0.
+
+- **One preview on the init form:** the Preview button (init --dry-run) is gone - the form's "What archvow will do"
+  already shows the files, and `archvow init --dry-run` stays in the terminal. That list now says what init really
+  does in a folder that has files: one already there is **kept** (Makefile, requirements.txt...), README.md,
+  .gitignore and .gitattributes are **updated** (archvow adds its part); it said "new" for all of them.
+- **Step 1 Project stays orange until the package is filled**, with its `*`: archvow 3.5 lets the package out of its
+  parser (for `--undo`), the form still needs it (forms.json `required_parameters`).
+- IntelliJ: a result of several lines keeps its lines (Undo archvow init's list ran into one paragraph).
+
+## 1.5.0 - 2026-12-01
+
+Works with archvow >=3.5,<4. Built on archvow 3.5.0.
+
+- **archvow 3.5.0:** the plugins are tested with it and need it (an older archvow gets "older than this plugin works
+  with" and Install archvow, as before). Its contract is regenerated: the init form knows `--dry-run` and `--undo`,
+  the command list gains `renumber` (a vow's numbers back in order after a conflict solved by hand), and
+  `merge-vow` - Git's merge driver for .vow files, not a person's command - is never offered. The IDE reload is
+  faster with it (archvow indexes the spec once: 7 s to 3 s at ~900 components).
+- **Init form: Preview.** Beside the form's own button, Preview runs the same init with `--dry-run`: what it would
+  add, change (README's archvow part, `.gitignore` lines) and leave as it is, and with Existing code the folders it
+  would map. Nothing is written, so there is nothing to confirm.
+- **Init form: Undo archvow init…** (in a project): archvow's list of what `--undo` would remove and keep first, then
+  the confirmation; Confirm runs `init --undo --yes` (no terminal in the IDE). The files the team changed since init
+  stay; archvow says which.
+- The package stays required on the init form (archvow 3.5 makes it optional for `--undo` only).
+
+## 1.4.5 - 2026-11-27
+
+Works with archvow >=3.4,<4. Built on archvow 3.4.1.
+
+- **Commands can be selected everywhere:** the welcome card's pip command is now in the same terminal as the forms
+  and confirmations (a text area, with its copy button); it was HTML in a label, which cannot be selected.
+- **Install archvow names the version it installs:** the button said the plugin's (3.4.1) while the command
+  installed the project's pin (3.4.2).
+- **A dev container that was recreated:** instead of docker's "No such container", the plugin says the container
+  has a new id: open it again, choose its Python again, and empty the Python of Settings > Tools > Archvow if it
+  still names the old id (Install archvow had saved it there).
+
+## 1.4.4 - 2026-11-26
+
+Works with archvow >=3.4,<4. Built on archvow 3.4.1.
+
+- **Dev containers opened natively:** a Python IntelliJ names
+  `/$devcontainer.ij/<container>@<daemon>/usr/local/bin/python3.12` now runs. archvow runs in the container through
+  `docker exec`, in the project folder as the container sees it (its own path, or the mount of a folder of the
+  computer), with every path argument translated. It had said the Python was not found: the computer cannot start a
+  program that only exists in the container. The settings' Test, Install archvow and the Python list do the same.
+  `docker` is found on the PATH or where Docker Desktop, Homebrew or Rancher put it.
+
+## 1.4.3 - 2026-11-26
+
+Works with archvow >=3.4,<4. Built on archvow 3.4.1.
+
+- **An archvow older than the plugin's range:** a command form (init, and every other) no longer runs. It says
+  "archvow X is older than this plugin works with (archvow >=3.4,<4)" with **Install archvow**. The forms come from
+  the archvow the plugin is tested with: an older one lacked their options (`init --adopt` failed with
+  "unrecognized arguments").
+- **New project, langgraph-agent:** `langgraph_version` is asked in Runtime, with the Python, Spark and FastAPI
+  versions (it was alone under Other answers).
+
 ## 1.4.2 - 2026-11-25
 
 Works with archvow >=3.4,<4. Built on archvow 3.4.1.
