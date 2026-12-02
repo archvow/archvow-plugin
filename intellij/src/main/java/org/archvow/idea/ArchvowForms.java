@@ -85,6 +85,14 @@ final class ArchvowForms {
 
     record Group(String id, String label, List<String> prefixes) {}
 
+    /** 1.6.0: the commands that set archvow up in the project, not offered to a developer (ArchvowRole). */
+    static List<String> architectCommands() {
+        List<String> result = new ArrayList<>();
+        JsonArray names = DATA.getAsJsonArray("architect_commands");
+        if (names != null) for (JsonElement name : names) result.add(name.getAsString());
+        return result;
+    }
+
     /** Trigger based on the current question, not on a hard-coded component type or package. */
     static boolean supportsColumnAnswer(String question) {
         if (question == null) return false;

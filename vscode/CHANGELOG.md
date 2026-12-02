@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.0 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **Your role.** The Overview asks once how you work on the project: **Developer** or **Architect**; change it at
+  the bottom of the Overview (VS Code: also the `archvow.role` setting). A developer is not offered the commands
+  that set archvow up in the project: `init` (and Undo archvow init…), `freeze` and the templates (`template
+  new`, `rule`, `question`, `agent`, `update`, `check`), nor their shortcuts. Every spec command stays - their
+  changes still go through the architects in the merge request - and nothing is blocked: the CLI, the hooks and
+  the approvals stay the same. The list is `forms.json` `architect_commands`, shared by both IDEs.
+- `workspace` is no longer offered as a command: it is the call the editor makes for everything it shows.
+
 ## 1.5.3 - 2026-12-02
 
 Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (contract 3.2).

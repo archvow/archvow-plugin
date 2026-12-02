@@ -134,6 +134,7 @@ When none answers, the message lists what each one said. **Remote - SSH** and **
 | `archvow.timeoutSeconds` | 180 | how long one command may run before it is stopped |
 | `archvow.checkOnSave` | on | check a Python file when it is saved |
 | `archvow.language` | `en` | the language of the workspace: English, French, or VS Code's |
+| `archvow.role` | `""` | your role (1.6.0): `developer` is not offered the commands that set archvow up in the project (init, freeze, the templates); `architect` has everything; unset, the Overview asks once |
 
 ## Commands in the Command Palette
 

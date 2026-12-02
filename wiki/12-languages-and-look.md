@@ -23,6 +23,23 @@ Ce qui vient d'archvow (ses messages, les questions de ses templates) est affich
 du projet est celle qu'archvow lui a donnée à `init`. Les mots-clés `.vow` et les codes (ARCH012) ne se
 traduisent jamais.
 
+
+## Ton rôle (1.6.0)
+
+La première fois que la Vue d'ensemble montre un projet, elle demande comment tu y travailles : **Développeur**
+ou **Architecte**. Un développeur ne se voit pas proposer les commandes qui installent archvow dans le projet -
+`init` (et **Annuler l'init d'archvow…**), `freeze` et les templates (`template new`, `rule`, `question`, `agent`,
+`update`, `check`) - ni leurs raccourcis (les boutons de Vue d'ensemble › Templates, « Ajouter ce dossier
+(architecte) »). Toutes les commandes de la spec restent : leurs changements passent toujours par les architectes
+dans la merge request. Rien n'est bloqué : la CLI, les hooks et les approbations restent les mêmes. `merge-vow` et
+`workspace` ne sont jamais proposées : Git et l'éditeur les lancent.
+
+| | IntelliJ | VS Code |
+|---|---|---|
+| la liste | `forms.json` `architect_commands`, lue par `ArchvowForms.architectCommands()` | la même, lue par `offered()` dans la page |
+| le choix | `ArchvowRole` : celui de l'utilisateur, dans tous les projets (`PropertiesComponent` `archvow.role`) | `archvow.role` : `""`, `architect`, `developer` (réglages utilisateur ; un réglage d'espace de travail l'emporte) |
+| où le changer | en bas de la Vue d'ensemble | en bas de la Vue d'ensemble, ou les réglages |
+
 ## Les couleurs
 
 - Le vert d'archvow, **#1A876B** : le logo (`archvow-logo.png`, `vscode/media/archvow.png`, les icônes

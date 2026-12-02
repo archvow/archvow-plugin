@@ -39,6 +39,7 @@ const QUIET_MS = 800;
 export interface State {
   fr: boolean;
   languageMode: string;
+  role: string;  // 1.6.0: archvow.role - '' (asked once), 'architect' or 'developer'
   project: { name: string; root: string };
   readiness: Readiness;
   welcomeError: string;
@@ -181,6 +182,10 @@ export class ArchvowProject {
       vscode.window.onDidChangeActiveTextEditor((e) => { if (e) this.lastEditor = e; }),
       vscode.workspace.onDidSaveTextDocument((d) => void this.checkFile(d)),
       vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration('archvow.role')) {
+          this.state.role = this.role();
+          this.publish();
+        }
         if (e.affectsConfiguration('archvow.language')) {
           this.state.fr = this.french();
           this.state.languageMode = this.languageMode();
@@ -234,13 +239,18 @@ export class ArchvowProject {
     return vscode.workspace.getConfiguration('archvow').get<string>('language', 'en')  /* English by default (0.25.1), as archvow */;
   }
 
+  private role(): string {
+    const role = vscode.workspace.getConfiguration('archvow').get<string>('role', '');
+    return role === 'architect' || role === 'developer' ? role : '';
+  }
+
   private french(): boolean {
     return isFrench(this.languageMode(), vscode.env.language);
   }
 
   private emptyState(): State {
     return {
-      fr: this.french(), languageMode: this.languageMode(), project: { name: path.basename(this.root), root: this.root },
+      fr: this.french(), languageMode: this.languageMode(), role: this.role(), project: { name: path.basename(this.root), root: this.root },
       readiness: readiness(this.root), welcomeError: '', branch: '', loading: '', spec: null, check: null, checkFailure: '',
       next: null, snapshots: {}, work: buildWork(null, null, '', {}, false), rows: [], vows: {}, knownVersion: this.known, derived: {},
       install: { reason: '', version: this.known, python: '', command: '', source: '' }, briefs: { folders: [], files: [] },
@@ -966,6 +976,9 @@ export class ArchvowProject {
         return;
       case 'language':
         await vscode.workspace.getConfiguration('archvow').update('language', String(m.mode), vscode.ConfigurationTarget.Global);
+        return;
+      case 'role':  // 1.6.0: the user's setting, for every project (a workspace setting overrides it)
+        await vscode.workspace.getConfiguration('archvow').update('role', String(m.value ?? '') || undefined, vscode.ConfigurationTarget.Global);
         return;
       case 'settings':
         await this.choosePython();

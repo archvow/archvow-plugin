@@ -189,7 +189,7 @@ final class ArchvowBriefs {
     /** Under a result that says so: the link that opens the architect's init --force form, prefilled. */
     static String addFolderHtml(String output, boolean french) {
         AddFolder add = addFolder(output);
-        if (add == null) return "";
+        if (add == null || !ArchvowRole.offered("init")) return "";
         return "<p><a href='" + INIT_LINK + URLEncoder.encode(add.pkg(), StandardCharsets.UTF_8) + "|"
             + URLEncoder.encode(add.answer(), StandardCharsets.UTF_8) + "'>➕ " + (french ? "Ajouter ce dossier (architecte)" : "Add this folder (architect)")
             + "</a> <span style='color:#6B7280'>" + escape(add.command()) + "</span></p>";
@@ -288,7 +288,7 @@ final class ArchvowBriefs {
             : "No .md or .txt file in the briefs folders yet.")).append("</p>");
         out.append("<p style='color:#6B7280'>").append(escape(french ? "✓ utilisée par la spec · ○ pas encore utilisée · ! changée depuis son acceptation (ARCH039)"
             : "✓ used by the spec · ○ not used yet · ! changed since accepted (ARCH039)")).append("</p>");
-        out.append("<p><a href='").append(INIT_LINK).append(URLEncoder.encode(pkg == null ? "" : pkg, StandardCharsets.UTF_8)).append("|")
+        if (ArchvowRole.offered("init")) out.append("<p><a href='").append(INIT_LINK).append(URLEncoder.encode(pkg == null ? "" : pkg, StandardCharsets.UTF_8)).append("|")
             .append(URLEncoder.encode("briefs=" + String.join(",", folders) + ",", StandardCharsets.UTF_8)).append("'>")
             .append(french ? "Ajouter un dossier de briefs (architecte)…" : "Add a briefs folder (architect)…").append("</a></p>");
         return out.toString();

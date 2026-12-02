@@ -226,6 +226,27 @@ final class ArchvowOverviewCards {
     }
 
     /** First steps: the five, "N of 5 done", the current one with its button; null steps: no card. */
+    /** 1.6.0: asked once, until a role is chosen (ArchvowRole), as VS Code's roleCard. */
+    static JPanel roleAsk(boolean fr, java.util.function.Consumer<String> choose) {
+        JPanel card = card(yellow(), 2, dark() ? new Color(42, 38, 24) : new Color(255, 250, 235));
+        card.add(label(t(fr, "How do you work on this project?", "Comment travailles-tu sur ce projet ?"), text(), Font.BOLD, 14f));
+        card.add(gap(6));
+        card.add(wrapped(t(fr, "As a developer, the commands that set archvow up in the project (init, freeze, templates) are not offered; the spec commands all stay - their changes still go through the architects in the merge request. Change it any time at the bottom of the Overview.",
+            "En développeur, les commandes qui installent archvow dans le projet (init, freeze, templates) ne sont pas proposées ; toutes les commandes de la spec restent - leurs changements passent toujours par les architectes dans la merge request. À changer quand tu veux en bas de la Vue d'ensemble."), muted(), 12f));
+        card.add(gap(8));
+        JPanel buttons = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+        buttons.setOpaque(false);
+        buttons.setAlignmentX(0f);
+        buttons.add(button(t(fr, "Developer", "Développeur"), true, () -> choose.accept("developer")));
+        buttons.add(button(t(fr, "Architect", "Architecte"), false, () -> choose.accept("architect")));
+        card.add(buttons);
+        JPanel holder = new JPanel(new BorderLayout());
+        holder.setOpaque(false);
+        holder.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
+        holder.add(card, BorderLayout.CENTER);
+        return holder;
+    }
+
     static JPanel firstSteps(ArchvowOverview.FirstSteps f, boolean fr, Actions actions) {
         if (f == null) return null;
         JPanel card = card(yellow(), 2, dark() ? new Color(42, 38, 24) : new Color(255, 250, 235));

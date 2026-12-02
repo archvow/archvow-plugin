@@ -455,6 +455,9 @@ final class ArchvowPanel extends JPanel {
     private final JButton componentOtherSecondary = new JButton();
     private final JLabel logoLabel = new JLabel();
     private final JComboBox<String> languageMode = new JComboBox<>(ArchvowI18n.modes());
+    /** 1.6.0: the user's role (ArchvowRole), at the bottom of the Overview as in VS Code. */
+    private final JComboBox<String[]> roleChoice = new JComboBox<>();
+    private boolean syncingRole;
     private final JButton openSettingsButton = new JButton();
     private final JButton testArchvowButton = new JButton();
 
@@ -555,6 +558,17 @@ final class ArchvowPanel extends JPanel {
     }
 
     private void loadSettingsUiState() {
+        for (String[] choice : ArchvowRole.choices(ArchvowI18n.isFrench(project))) roleChoice.addItem(choice);
+        roleChoice.setRenderer(new DefaultListCellRenderer() {
+            @Override public java.awt.Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focus) {
+                return super.getListCellRendererComponent(list, value instanceof String[] v ? v[1] : value, index, selected, focus);
+            }
+        });
+        selectRole();
+        roleChoice.addActionListener(e -> {
+            if (syncingRole || !(roleChoice.getSelectedItem() instanceof String[] chosen)) return;
+            chooseRole(chosen[0]);
+        });
         String mode = ArchvowSettings.get(project).getState().languageMode;
         languageMode.setSelectedItem(mode == null || mode.isBlank() ? "EN" : mode);
         languageMode.addActionListener(e -> {
@@ -1500,11 +1514,15 @@ final class ArchvowPanel extends JPanel {
         String header = compatHeader.getText().isBlank() ? "" : "<p><small>" + escape(compatHeader.getText()) + "</small></p>";
         String advice = "ok".equals(compat.state()) || status.ready() || compat.text().isBlank() ? "" : "<p><b>" + escape(compat.text()) + "</b></p>";
         welcomeText.setText(htmlHead() + ArchvowHtml.heading(escape(title), 1.3, "margin:4px 0 8px 0;") + "<p>" + escape(detail)
-            + "</p><p><small>" + escape(status.root()) + "</small></p>" + header + runs + advice + extra + "</body></html>");
+            + "</p><p><small>" + escape(status.root()) + "</small></p>" + header + runs + advice + extra
+            + (ArchvowRole.offered("init") ? "" : "<p>" + escape(ArchvowI18n.text(project, "An architect sets archvow up in this project (your role: Developer).",
+                "Un architecte installe archvow dans ce projet (ton rôle : Développeur).")) + "</p>") + "</body></html>");
         welcomeText.setCaretPosition(0);
         welcomeInit.setEnabled(status.canInitialize());
+        welcomeInit.setVisible(ArchvowRole.offered("init"));  // 1.6.0: an architect sets archvow up
         boolean fresh = status.state() == ArchvowProjectReadiness.State.NOT_INITIALIZED;
         for (JComponent part : List.<JComponent>of(welcomeTry, welcomeAdopt, welcomeFoot)) part.setVisible(fresh);
+        welcomeAdopt.setVisible(fresh && ArchvowRole.offered("init"));
         showInstallCard(status);
         collapseExpandedResult();
         rootLayout.show(rootCards, "welcome");
@@ -2122,6 +2140,8 @@ final class ArchvowPanel extends JPanel {
         JPanel language = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         if (languageLabel != null) language.add(languageLabel);
         language.add(languageMode);
+        language.add(new JLabel(ArchvowI18n.text(project, "Role", "Rôle")));
+        language.add(roleChoice);
         panel.add(language, BorderLayout.NORTH);
         // The full Python help and test are available in Settings → Tools → Archvow.
         return panel;
@@ -3022,6 +3042,7 @@ final class ArchvowPanel extends JPanel {
                 for (ArchvowGrammar.Command cmd : ArchvowGrammar.COMMANDS) {
                     if (!group.prefixes().contains(cmd.path.get(0))) continue;
                     known.add(cmd);
+                    if (!ArchvowRole.offered(cmd.label)) continue;  // 1.6.0: a developer is not offered init, freeze, templates
                     if (!query.isBlank() && !(cmd.label + " " + cmd.description + " " + group.label()).toLowerCase(java.util.Locale.ROOT).contains(query)) continue;
                     parent.add(new DefaultMutableTreeNode(cmd));
                 }
@@ -3029,7 +3050,7 @@ final class ArchvowPanel extends JPanel {
             }
             DefaultMutableTreeNode other = new DefaultMutableTreeNode(new ArchvowTreeIcons.Node(ArchvowI18n.text(project, "Other commands", "Autres commandes"), "other", ""));
             for (ArchvowGrammar.Command cmd : ArchvowGrammar.COMMANDS)
-                if (!known.contains(cmd) && (query.isBlank() || (cmd.label + " " + cmd.description).toLowerCase(java.util.Locale.ROOT).contains(query)))
+                if (!known.contains(cmd) && ArchvowRole.offered(cmd.label) && (query.isBlank() || (cmd.label + " " + cmd.description).toLowerCase(java.util.Locale.ROOT).contains(query)))
                     other.add(new DefaultMutableTreeNode(cmd));
             if (other.getChildCount() > 0) root.add(other);
             // AI skills have their own fourth navigation tab.
@@ -3210,10 +3231,10 @@ final class ArchvowPanel extends JPanel {
             html.append("<h3>").append(escape(group.label())).append("</h3>");
             for (ArchvowGrammar.Command cmd : ArchvowGrammar.COMMANDS) if (group.prefixes().contains(cmd.path.get(0))) {
                 grouped.add(cmd);
-                appendCommandReference(html, cmd);
+                if (ArchvowRole.offered(cmd.label)) appendCommandReference(html, cmd);
             }
         }
-        for (ArchvowGrammar.Command cmd : ArchvowGrammar.COMMANDS) if (!grouped.contains(cmd)) appendCommandReference(html, cmd);
+        for (ArchvowGrammar.Command cmd : ArchvowGrammar.COMMANDS) if (!grouped.contains(cmd) && ArchvowRole.offered(cmd.label)) appendCommandReference(html, cmd);
         showWorkspace();
         resultLabel = ArchvowI18n.text(project, "Command reference", "Docs des commandes");
         showDetailHome("result");
@@ -3365,6 +3386,30 @@ final class ArchvowPanel extends JPanel {
     }
 
     /** Everything this panel shows, again in the language of the settings (the box itself included). */
+    private void selectRole() {
+        syncingRole = true;
+        try {
+            for (int i = 0; i < roleChoice.getItemCount(); i++) if (roleChoice.getItemAt(i)[0].equals(ArchvowRole.get())) roleChoice.setSelectedIndex(i);
+        } finally { syncingRole = false; }
+    }
+
+    /** 1.6.0: the role chosen (the Overview's card or its list): both panels of the project show it at once. */
+    private void chooseRole(String value) {
+        ArchvowRole.set(value);
+        roleChanged();
+        ArchvowPanel other = role == Role.NAVIGATION ? ArchvowEditorTab.openPanel(project) : navigation();
+        if (other != null && other != this) other.roleChanged();
+    }
+
+    void roleChanged() {
+        selectRole();
+        for (Runnable refresh : languageRefreshers) refresh.run();
+        if (welcomeInit != null) welcomeInit.setVisible(ArchvowRole.offered("init"));
+        updateOverview();
+        revalidate();
+        repaint();
+    }
+
     void languageChanged() {
         String mode = ArchvowSettings.get(project).getState().languageMode;
         syncingLanguage = true;
@@ -3475,7 +3520,8 @@ final class ArchvowPanel extends JPanel {
         formDoes.setText(ArchvowForms.does(name, french));
         String verb = ArchvowForms.verb(name, french);
         if (formRunButton != null) formRunButton.setText(verb.isEmpty() ? ArchvowI18n.text(project, "Run command", "Exécuter la commande") : verb);
-        if (initUndoButton != null) initUndoButton.setVisible("init".equals(name) && ArchvowProjectReadiness.inspect(project.getBasePath()).ready());
+        if (initUndoButton != null) initUndoButton.setVisible("init".equals(name) && ArchvowRole.offered("init")
+            && ArchvowProjectReadiness.inspect(project.getBasePath()).ready());
         JToggleButton moreToggle = null;
         java.util.List<JComponent> moreParts = new ArrayList<>();
         Map<String, ArchvowChoices.Field> offered = choiceBook().getOrDefault(name, Map.of());
@@ -6550,8 +6596,10 @@ final class ArchvowPanel extends JPanel {
         ArchvowOverviewCards.Actions actions = overviewActions();
         JPanel first = ArchvowOverviewCards.firstSteps(steps, fr, actions);
         firstStepsHolder.removeAll();
+        JPanel ask = ArchvowRole.get().isEmpty() ? ArchvowOverviewCards.roleAsk(fr, this::chooseRole) : null;  // 1.6.0: asked once
+        if (ask != null) firstStepsHolder.add(ask, BorderLayout.NORTH);
         if (first != null) firstStepsHolder.add(first, BorderLayout.CENTER);
-        firstStepsHolder.setVisible(first != null);
+        firstStepsHolder.setVisible(first != null || ask != null);
         architectureHolder.removeAll();
         architectureHolder.add(ArchvowOverviewCards.architecture(components, done, open, projectItems, first != null, fr, actions), BorderLayout.CENTER);
         // 1.1.0: what is ready to build, one click from the Build walk (the first ready component's feature)

@@ -103,6 +103,11 @@ public final class UiPolishRegression {
         // 1.5.0: the init form's Undo archvow init (list, then confirm); --dry-run stays in the terminal (one preview: "What
         // archvow will do", where a file already there is kept); merge-vow is not offered; init's package stays required
         require(ArchvowGrammar.COMMANDS.stream().noneMatch(c -> c.label.equals("merge-vow")), "merge-vow is never offered");
+        // 1.6.0: the role - a developer is not offered the commands that set archvow up in the project; workspace never
+        require(ArchvowGrammar.COMMANDS.stream().noneMatch(c -> c.label.equals("workspace")), "workspace is never offered");
+        require(!ArchvowRole.offered("developer", "init") && !ArchvowRole.offered("developer", "freeze") && !ArchvowRole.offered("developer", "template check")
+            && ArchvowRole.offered("developer", "decision make") && ArchvowRole.offered("developer", "dependency add") && ArchvowRole.offered("developer", "renumber")
+            && ArchvowRole.offered("architect", "init") && ArchvowRole.offered("", "freeze"), "a developer is not offered init, freeze and the templates, the rest stays");
         require(ArchvowGrammar.COMMANDS.stream().anyMatch(c -> c.label.equals("renumber")), "renumber is offered");
         ArchvowGrammar.Command init = ArchvowGrammar.COMMANDS.stream().filter(c -> c.label.equals("init")).findFirst().orElseThrow();
         require(init.parameters.stream().anyMatch(q -> q.name.equals("package") && q.required), "package required: step 1 orange until filled");

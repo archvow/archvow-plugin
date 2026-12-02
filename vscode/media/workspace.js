@@ -192,6 +192,9 @@
       planned: 'Prévu', partial: 'Partiel', missing: 'Manquant', pending: 'En attente', blocked: 'Bloqué', failed: 'Échec', error: 'Échec' })[key] || raw;
   };
   const commandByName = (name) => I.commands.find((c) => c.path.join(' ') === name);
+  // 1.6.0: the role (archvow.role). A developer is not offered the commands that set archvow up in the project
+  // (forms.json architect_commands: init, freeze, template new/rule/question/agent/update); the spec's stay.
+  const offered = (name) => !S || S.role !== 'developer' || !((I.forms && I.forms.architect_commands) || []).includes(name);
   /** The base Diff, Review and Budget compare with: what the person typed, else an existing branch. */
   const baseNow = () => (ui.baseTouched ? ui.base : (S && S.base) || '');
   /** What a field of the current command offers (choices.ts), and its list now (by component / type). */
@@ -592,14 +595,15 @@
   ${S.welcomeError ? `<pre class="error">${esc(S.welcomeError)}</pre>` : ''}
   ${S.compat && S.compat.state !== 'ok' && !(S.install && S.install.reason) ? `<p><b>${esc(S.compat.text)}</b></p>` : ''}
   ${installCard()}
-  <div class="row wrap">${btn(t('Initialize Archvow', 'Initialiser Archvow'), 'init', '', !fresh)}
+  <div class="row wrap">${offered('init') ? btn(t('Initialize Archvow', 'Initialiser Archvow'), 'init', '', !fresh)
+    : `<span class="muted">${esc(t('An architect sets archvow up in this project (your role: Developer).', "Un architecte installe archvow dans ce projet (ton rôle : Développeur)."))}</span>`}
   ${btn(t('Configure Python', 'Configurer Python'), 'settings', '', false, 'secondary')}${btn(t('Retry', 'Réessayer'), 'refresh', '', false, 'secondary')}</div>
-  ${fresh ? `<p class="muted small">${t('Code already here? In Initialize, choose <b>Adopt</b>: your modules become components where they are, and Check then shows what the code does that no spec says.',
+  ${fresh && offered('init') ? `<p class="muted small">${t('Code already here? In Initialize, choose <b>Adopt</b>: your modules become components where they are, and Check then shows what the code does that no spec says.',
     'Du code déjà là ? Dans Initialiser, choisis <b>Adopter</b> : tes modules deviennent des composants là où ils sont, et Contrôler montre ensuite ce que le code fait sans qu\'aucune spec ne le dise.')}</p>` : ''}
   ${confirmation('welcome')}</section>
   ${tryCard}
   ${resultCard('welcome')}${tryFollowUp('welcome', fresh)}
-  ${fresh ? `<p class="muted small">${esc(t('After Initialize, the Overview shows the first steps. Developers and reviewers who clone a project with archvow start from its README.',
+  ${fresh && offered('init') ? `<p class="muted small">${esc(t('After Initialize, the Overview shows the first steps. Developers and reviewers who clone a project with archvow start from its README.',
     "Après Initialiser, la Vue d'ensemble montre les premiers pas. Les développeurs et relecteurs qui clonent un projet avec archvow partent de son README."))}</p>` : ''}</section>`;
   }
 
@@ -628,7 +632,7 @@
     const found = /"folder":\s*("(?:[^"\\]|\\.)*")/.exec(r.raw || '');  // stderr may follow the JSON
     try { folder = found ? String(JSON.parse(found[1])) : ''; } catch { folder = ''; }
     // 1.2.0: the example's spec is read from the folder's line at the top of the result
-    return fresh && folder ? `<div class="row wrap try-follow">${btn(t('Set up archvow in this repository', 'Installer archvow dans ce dépôt'), 'init')}</div>` : '';
+    return fresh && folder && offered('init') ? `<div class="row wrap try-follow">${btn(t('Set up archvow in this repository', 'Installer archvow dans ce dépôt'), 'init')}</div>` : '';
   }
 
   /** Install archvow (0.12.0): when it cannot start, or does not speak the plugin's contract. Nothing runs
@@ -820,7 +824,7 @@
     return `<div class="card briefs-card"><div class="card-head"><h3>Briefs</h3><span class="muted small">${esc(t('folders: ', 'dossiers : ') + folders.map((x) => x + '/').join(', '))}</span></div>
   ${rows || `<p class="muted">${esc(t('No .md or .txt file in the briefs folders yet.', 'Aucun fichier .md ou .txt dans les dossiers de briefs pour le moment.'))}</p>`}
   <p class="muted small">${esc(t('✓ used by the spec · ○ not used yet · ! changed since accepted (ARCH039)', '✓ utilisée par la spec · ○ pas encore utilisée · ! changée depuis son acceptation (ARCH039)'))}</p>
-  <div class="row wrap">${btn(t('✓ Accept brief…', '✓ Accepter un brief…'), 'openCommand', attrs({ command: 'brief accept' }), false, 'secondary small')}${btn(t('Add a briefs folder (architect)…', 'Ajouter un dossier de briefs (architecte)…'), 'addFolder', attrs({ package: pkg, answer: 'briefs=' + folders.join(',') + ',' }), false, 'secondary small')}</div></div>`;
+  <div class="row wrap">${btn(t('✓ Accept brief…', '✓ Accepter un brief…'), 'openCommand', attrs({ command: 'brief accept' }), false, 'secondary small')}${offered('init') ? btn(t('Add a briefs folder (architect)…', 'Ajouter un dossier de briefs (architecte)…'), 'addFolder', attrs({ package: pkg, answer: 'briefs=' + folders.join(',') + ',' }), false, 'secondary small') : ''}</div></div>`;
   }
 
   /** The project's commands (0.25.0): Next and Check named, the others in More - the same in IntelliJ. */
@@ -893,6 +897,19 @@
         <button class="link" data-a="openTry">${esc(t('Try archvow on an example first', "Essayer archvow sur un exemple d'abord"))}</button></p></section>`;
   }
 
+  const ROLES = () => [['', t('Not chosen', 'Pas choisi')], ['architect', t('Architect: everything', 'Architecte : tout')],
+    ['developer', t('Developer', 'Développeur')]];
+
+  /** 1.6.0: asked once, until a role is chosen (archvow.role, the user's setting): a developer is not offered the
+   *  commands that set archvow up in the project. Changed any time at the bottom of the Overview. */
+  function roleCard() {
+    if (S.role) return '';
+    return `<div class="card role-ask"><h3>${esc(t('How do you work on this project?', 'Comment travailles-tu sur ce projet ?'))}</h3>
+    <p class="muted small">${esc(t('As a developer, the commands that set archvow up in the project (init, freeze, templates) are not offered; the spec commands all stay - their changes still go through the architects in the merge request. Change it any time at the bottom of the Overview.',
+      "En développeur, les commandes qui installent archvow dans le projet (init, freeze, templates) ne sont pas proposées ; toutes les commandes de la spec restent - leurs changements passent toujours par les architectes dans la merge request. À changer quand tu veux en bas de la Vue d'ensemble."))}</p>
+    <div class="row wrap">${btn(t('Developer', 'Développeur'), 'role', attrs({ value: 'developer' }))}${btn(t('Architect', 'Architecte'), 'role', attrs({ value: 'architect' }), false, 'secondary')}</div></div>`;
+  }
+
   function overviewTab() {
     if (ui.templatesOpen) return templatesView();  // Overview › Templates, in the same tab (1.0.0)
     const branchWarning = needsFeatureBranch(S.branch) ? `<div class="warning" title="${esc(t('Advice only. Archvow does not automatically change Git branches.',
@@ -902,6 +919,7 @@
   ${compatLine()}
   ${branchWarning}
   ${compatCard()}
+  ${roleCard()}
   ${firstStepsCard()}
   <div class="project-action-container">${projectToolbar()}</div>
   ${architectureView()}
@@ -909,6 +927,7 @@
   ${templatesSummary()}
   <footer class="hint"><label>${esc(t('Language', 'Langue'))} <select data-change="language">${[['auto', t('Follow VS Code', 'Suivre VS Code')], ['en', 'English'], ['fr', 'Français']]
     .map(([v, l]) => `<option value="${v}" ${S.languageMode === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <label>${esc(t('Role', 'Rôle'))} <select data-change="role">${ROLES().map(([v, l]) => `<option value="${v}" ${(S.role || '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     <span class="row wrap">${btn(t('Open settings', 'Ouvrir les paramètres'), 'settings', '', false, 'secondary')}
     ${btn(t('Test Archvow (--version)', 'Tester Archvow (--version)'), 'run', attrs({ label: 'version', args: '--version', target: 'overview' }), false, 'secondary')}</span></footer>
 </section>`;
@@ -973,16 +992,16 @@
     const ownLine = own ? [['rule_families', t('rules', 'règles')], ['agents', t('agents', 'agents')]]
       .map(([key, label]) => names(own, key).length ? `${label}: ${names(own, key).map((x) => esc(x)).join(', ')}` : '').filter((x) => x).join(' · ') : '';
     return `<section class="overview templates-list"><div class="card-head"><h3>${esc(t('Templates', 'Templates'))}</h3>
-      <span class="row wrap">${btn(t('Update', 'Mettre à jour'), 'openCommand', attrs({ command: 'template update' }))}
-      ${btn(t('New template', 'Nouveau template'), 'openCommand', attrs({ command: 'template new' }), false, 'secondary')}</span></div>
+      <span class="row wrap">${offered('template update') ? btn(t('Update', 'Mettre à jour'), 'openCommand', attrs({ command: 'template update' })) : ''}
+      ${offered('template new') ? btn(t('New template', 'Nouveau template'), 'openCommand', attrs({ command: 'template new' }), false, 'secondary') : ''}</span></div>
       <p class="muted small">${esc(t("The project's templates, bases first: their copies in .archvow/templates/ are what every clone and the CI read.",
         "Les templates du projet, bases d'abord : leurs copies dans .archvow/templates/ sont ce que lisent chaque clone et la CI."))}</p>
       ${rows || `<p class="muted">${esc(t('No template copied in this project yet: run archvow init --force.', 'Aucun template copié dans ce projet : lance archvow init --force.'))}</p>`}
       <div class="card template"><div class="card-head"><h3>${esc(t("This project's own additions", 'Les ajouts propres à ce projet'))}</h3>
         <span class="mono small muted">.archvow/template/</span></div>
         <p class="small">${ownLine || esc(t('None yet: a question or a rule for this project only.', 'Aucun pour l\'instant : une question ou une règle pour ce seul projet.'))}</p>
-        <span class="row wrap">${btn(t('Add a question', 'Ajouter une question'), 'openCommand', attrs({ command: 'template question', templatename: 'project' }), false, 'secondary')}
-        ${btn(t('Add a rule', 'Ajouter une règle'), 'openCommand', attrs({ command: 'template rule', templatename: 'project' }), false, 'secondary')}</span></div>
+        <span class="row wrap">${offered('template question') ? btn(t('Add a question', 'Ajouter une question'), 'openCommand', attrs({ command: 'template question', templatename: 'project' }), false, 'secondary') : ''}
+        ${offered('template rule') ? btn(t('Add a rule', 'Ajouter une règle'), 'openCommand', attrs({ command: 'template rule', templatename: 'project' }), false, 'secondary') : ''}</span></div>
       <button class="link" data-a="closeTemplates">← ${esc(t('Overview', 'Vue d\'ensemble'))}</button></section>`;
   }
 
@@ -1863,7 +1882,7 @@
   /** The button under a result that says so: opens the architect's init --force form, prefilled (shown, then confirmed). */
   function addFolderButton(text) {
     const add = addFolder(text);
-    if (!add) return '';
+    if (!add || !offered('init')) return '';
     return `<div class="row">${btn(t('Add this folder (architect)', 'Ajouter ce dossier (architecte)'), 'addFolder', attrs({ package: add.package, answer: add.answer })
       + ` title="${esc(`archvow init ${add.package} --force -a ${add.answer}`)}"`, false, 'secondary')}</div>`;
   }
@@ -2586,7 +2605,7 @@
   /** The init form's own button (1.5.0): in a project, Undo archvow init (archvow's list, then the confirmation).
    *  init --dry-run stays in the terminal: the form's "What archvow will do" already shows the files. */
   function initButtons() {
-    const undo = S.readiness !== 'NOT_INITIALIZED' ? btn(t('Undo archvow init…', "Annuler l'init d'archvow…"), 'undoInit', '', false, 'secondary') : '';
+    const undo = S.readiness !== 'NOT_INITIALIZED' && offered('init') ? btn(t('Undo archvow init…', "Annuler l'init d'archvow…"), 'undoInit', '', false, 'secondary') : '';
     return undo ? `<span class="init-buttons">${undo}</span>` : '';
   }
 
@@ -2599,7 +2618,7 @@
   /** Command groups belong to the shared form contract, never to a particular project template. */
   function groupsOfCommands() {
     const definitions = (I.forms && I.forms.command_groups) || [];
-    const remaining = I.commands.slice();
+    const remaining = I.commands.filter((c) => offered(c.path.join(' ')));
     const groups = definitions.map((g) => {
       const prefixes = g.prefixes || [];
       const items = remaining.filter((c) => prefixes.includes(c.path[0]));
@@ -2624,7 +2643,8 @@
     return `<div class="command-group"><button class="command-group-toggle" data-a="commandGroup" data-id="${esc(g.id)}" aria-expanded="${expanded ? 'true' : 'false'}"><span class="node">${expanded ? '▾' : '▸'} ${icon(groupIcon)}<span>${esc(g.label)}</span></span><span class="count">${g.items.length}</span></button>
     ${expanded ? `<ul class="list items command-children">${g.items.map((c) => `<li class="${c.path.join(' ') === selected ? 'selected' : ''}" data-a="command" data-name="${esc(c.path.join(' '))}" title="${esc(c.description)}"><b class="node">${icon(commandIcon(c.path))}<span>${esc(c.path.join(' '))}</span></b><div class="muted small">${esc(short(c.description || '', 90))}</div></li>`).join('')}</ul>` : ''}</div>`;
   }).join('')}</div>
-  <p class="muted small">${esc(t('Select a command to open its form in the editor.', "Choisis une commande pour ouvrir son formulaire dans l'éditeur."))}</p></section>`;
+  <p class="muted small">${esc(t('Select a command to open its form in the editor.', "Choisis une commande pour ouvrir son formulaire dans l'éditeur."))}</p>
+  ${S.role === 'developer' ? `<p class="muted small role-note">${esc(t('Role: Developer - init, freeze and the template commands are not offered (Overview › Role).', "Rôle : Développeur - init, freeze et les commandes de template ne sont pas proposés (Vue d'ensemble › Rôle)."))}</p>` : ''}</section>`;
   }
 
   function aiSkillsTab() {
@@ -3770,6 +3790,7 @@
     refresh: () => post({ type: 'refresh' }),
     install: () => post({ type: 'install' }),
     openBrief: (e) => post({ type: 'openBrief', ref: e.dataset.ref }),
+    role: (e) => post({ type: 'role', value: e.dataset.value }),
     addFolder: (e) => post({ type: 'openCommand', command: 'init', values: { package: e.dataset.package, force: 'true', answer: e.dataset.answer }, selected: ui.component }),
     log: () => post({ type: 'log' }),
     settings: () => post({ type: 'settings' }),
@@ -4408,6 +4429,7 @@
     const e = event.target;
     switch (e.dataset.change) {
       case 'language': post({ type: 'language', mode: e.value }); return;
+      case 'role': post({ type: 'role', value: e.value }); return;
       case 'tryExample': ui.tryExample = e.value; return;
       case 'severity': ui.severity[e.dataset.key] = e.value; return;
       case 'form':

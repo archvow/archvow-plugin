@@ -300,3 +300,35 @@ steps.message({ type: 'state', state: { ...state, overview: { firstSteps, itemsD
 assert.match(steps.app.innerHTML, /\+ Component<\/button><button class="" data-a="walk" data-kind="specify"/, 'a new component reopens step 3: + Component, then Specify');
 assert.match(steps.app.innerHTML, /<button class="link step-also" data-a="walk" data-kind="build" data-scope="feature" data-value="orders"[^>]*>Build the 1 specified<\/button>/, 'build what is specified');
 console.log('First steps: + Feature, + Component, Build the N specified beside the steps: OK');
+
+// 1.6.0: the role (archvow.role). Asked once on the Overview; a developer is not offered the commands that set
+// archvow up in the project (forms.json architect_commands), every spec command stays; workspace is never offered.
+assert.deepEqual(forms.architect_commands, ['init', 'freeze', 'template new', 'template rule', 'template question', 'template agent', 'template update', 'template check']);
+assert.ok(forms.hidden_commands.includes('workspace'), 'workspace: the call an editor makes, not a person\'s command');
+const roleAsk = make('nav');
+assert.match(roleAsk.app.innerHTML, /How do you work on this project\?/, 'not chosen yet: the Overview asks');
+roleAsk.click('role', { value: 'developer' });
+assert.equal(JSON.stringify(roleAsk.posted.at(-1)), JSON.stringify({ type: 'role', value: 'developer' }), 'the choice goes to the setting');
+roleAsk.change('role', 'architect');
+assert.equal(JSON.stringify(roleAsk.posted.at(-1)), JSON.stringify({ type: 'role', value: 'architect' }), 'changed at the bottom of the Overview');
+const roleDev = make('nav');
+roleDev.message({ type: 'state', state: { ...state, role: 'developer' } });
+assert.doesNotMatch(roleDev.app.innerHTML, /How do you work on this project\?/, 'chosen: not asked again');
+roleDev.click('tab', { tab: 'commands' });
+roleDev.click('commandGroup', { id: 'project' });
+assert.doesNotMatch(roleDev.app.innerHTML, /data-name="(init|freeze)"/, 'a developer is not offered init or freeze');
+assert.match(roleDev.app.innerHTML, /data-name="check"/, 'checks stay');
+assert.doesNotMatch(roleDev.app.innerHTML, /data-id="templates"/, 'nor the templates');
+assert.match(roleDev.app.innerHTML, /data-id="decisions"/, 'every spec command stays');
+assert.match(roleDev.app.innerHTML, /Role: Developer/, 'the list says why');
+const roleArch = make('nav');
+roleArch.message({ type: 'state', state: { ...state, role: 'architect' } });
+roleArch.click('tab', { tab: 'commands' });
+roleArch.click('commandGroup', { id: 'project' });
+assert.match(roleArch.app.innerHTML, /data-name="init"/, 'an architect has everything');
+assert.match(roleArch.app.innerHTML, /data-id="templates"/);
+const roleFresh = make('nav');
+roleFresh.message({ type: 'state', state: { ...state, readiness: 'NOT_INITIALIZED', role: 'developer' } });
+assert.doesNotMatch(roleFresh.app.innerHTML, /data-a="init"|After Initialize/, 'a developer does not set archvow up');
+assert.match(roleFresh.app.innerHTML, /An architect sets archvow up in this project/);
+console.log('Role: asked once, a developer is not offered init, freeze and the templates: OK');

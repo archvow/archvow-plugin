@@ -313,7 +313,7 @@ test('1.4.5: the command in a terminal can be selected; ending a selection there
 test('1.5.0: in a project the init form has Undo archvow init (its list, then the confirmation); --dry-run stays in the terminal', () => {
   const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
   assert.match(page, /\$\{name === 'init' \? initButtons\(\) : ''\}/);
-  assert.match(page, /const undo = S\.readiness !== 'NOT_INITIALIZED' \?/, 'Undo only where there is something to undo');
+  assert.match(page, /const undo = S\.readiness !== 'NOT_INITIALIZED' && offered\('init'\) \?/, 'Undo only where there is something to undo, for an architect (1.6.0)');
   assert.doesNotMatch(page, /previewInit/, 'one preview: the form\'s "What archvow will do"');
   const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
   // 1.5.2: the list is drawn as files in the pane (--json), then the confirmation; nothing in the result card before
