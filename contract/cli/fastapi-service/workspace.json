@@ -4647,7 +4647,7 @@
             "kinds": []
           }
         },
-        "source": "/home/claude/w/archvow/templates/langgraph-agent",
+        "source": "<archvow>/templates/langgraph-agent",
         "abstract": false
       },
       {
@@ -5225,7 +5225,7 @@
             "kinds": []
           }
         },
-        "source": "/home/claude/w/archvow/templates/pyspark-pipeline",
+        "source": "<archvow>/templates/pyspark-pipeline",
         "abstract": false
       },
       {
@@ -5737,7 +5737,7 @@
             "kinds": []
           }
         },
-        "source": "/home/claude/w/archvow/templates/python-app",
+        "source": "<archvow>/templates/python-app",
         "abstract": false
       }
     ],
