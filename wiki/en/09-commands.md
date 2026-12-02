@@ -29,7 +29,7 @@ says how its form reads:
 | In forms.json | In the form | Code |
 |---|---|---|
 | `labels` (by parameter), `commands.<c>.labels` | the field in plain words ("What it must do", "Always true"), archvow's option small beside it | `fieldLabel()`, `ArchvowForms.label` |
-| `commands.<c>.essential` | those fields first, in this order (and every required one); the others under **More options**, opened when one holds a value; the expert checks inside it | `isEssential()`, `ArchvowForms.essential` / `ordered` |
+| `commands.<c>.essential` | those fields first, in this order (and every required one); the others on an "Other options" step (1.6.7: in both IDEs a form has steps when it has more than one, five fields per step); the expert checks on their own step | `isEssential()`, `ArchvowForms.essential` / `ordered` |
 | `commands.<c>.title`, `verb`, `does` | the form's title; the button ("Add invariant", next to Cancel); "What archvow will do" on the right | `commandForm()`, `buildForm` |
 | `commands.<c>.hints` | the line under a field, instead of archvow's help | |
 

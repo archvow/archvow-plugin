@@ -30,7 +30,7 @@ les deux) dit comment son formulaire se lit :
 | Dans forms.json | Dans le formulaire | Code |
 |---|---|---|
 | `labels` (par paramètre), `commands.<c>.labels` | le champ en mots simples (« Ce qu'il doit faire », « Toujours vrai »), l'option d'archvow en petit à côté | `fieldLabel()`, `ArchvowForms.label` |
-| `commands.<c>.essential` | ces champs d'abord, dans cet ordre (et chaque champ obligatoire) ; les autres sous **Plus d'options**, ouvert quand l'un a une valeur ; les contrôles experts dedans | `isEssential()`, `ArchvowForms.essential` / `ordered` |
+| `commands.<c>.essential` | ces champs d'abord, dans cet ordre (et chaque champ obligatoire) ; les autres à l'étape « Autres options » (1.6.7 : dans les deux IDE un formulaire a des étapes quand il en a plus d'une, cinq champs par étape) ; les contrôles experts à leur propre étape | `isEssential()`, `ArchvowForms.essential` / `ordered` |
 | `commands.<c>.title`, `verb`, `does` | le titre du formulaire ; le bouton (« Ajouter l'invariant », à côté d'Annuler) ; « Ce que va faire archvow » à droite | `commandForm()`, `buildForm` |
 | `commands.<c>.hints` | la ligne sous un champ, à la place de l'aide d'archvow | |
 

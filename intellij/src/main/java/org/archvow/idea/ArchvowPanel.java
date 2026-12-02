@@ -3532,7 +3532,9 @@ final class ArchvowPanel extends JPanel {
         String name = command.label;
         if (!name.equals(guidedCommand)) formStageIndex = 0;
         guidedCommand = name;
-        boolean guided = command.parameters.size() > 4 || "init".equals(name) || "template new".equals(name);
+        // 1.6.7: steps exactly when VS Code has them (more than one step), the same steps, five fields per step
+        formStageOf = ArchvowForms.stages(name, ArchvowForms.ordered(command));
+        boolean guided = "init".equals(name) || "template new".equals(name) || new LinkedHashSet<>(formStageOf.values()).size() > 1;
         String extra = switch (name) {
             case "specify" -> ArchvowI18n.text(project, "IDE mode: clarification without interactive terminal.", "Mode IDE : clarification sans terminal interactif.");
             case "rule add" -> ArchvowI18n.text(project, "One argument per line in words.", "Un argument par ligne dans le champ words.");
@@ -3552,8 +3554,6 @@ final class ArchvowPanel extends JPanel {
         if (formRunButton != null) formRunButton.setText(verb.isEmpty() ? ArchvowI18n.text(project, "Run command", "Exécuter la commande") : verb);
         if (initUndoButton != null) initUndoButton.setVisible("init".equals(name) && ArchvowRole.offered(project, "init")
             && ArchvowProjectReadiness.inspect(project.getBasePath()).ready());
-        JToggleButton moreToggle = null;
-        java.util.List<JComponent> moreParts = new ArrayList<>();
         Map<String, ArchvowChoices.Field> offered = choiceBook().getOrDefault(name, Map.of());
         Map<String, String> values = new LinkedHashMap<>(defaults);
         List<String> own = ArchvowChoices.projectTemplates(manifest);
@@ -3624,19 +3624,6 @@ final class ArchvowPanel extends JPanel {
                 toggle.addActionListener(e -> toggleFormSection(toggle, expertParts));
                 form.add(toggle, wide(y++, 8));
             }
-            boolean more = !param.hidden && !ArchvowForms.essential(name, param);
-            if (!guided && more && moreToggle == null) {
-                boolean filled = command.parameters.stream().anyMatch(p -> !p.hidden && !ArchvowForms.essential(name, p)
-                    && !values.getOrDefault(p.name, "").isBlank());
-                java.util.List<String> names = new ArrayList<>();
-                for (ArchvowGrammar.Param p : command.parameters)
-                    if (!p.hidden && !ArchvowForms.essential(name, p)) names.add(ArchvowForms.label(name, p.name, french).toLowerCase(java.util.Locale.ROOT));
-                moreToggle = new JToggleButton(ArchvowI18n.text(project, "More options", "Plus d'options") + "  -  " + String.join(", ", names), filled);
-                moreToggle.setHorizontalAlignment(SwingConstants.LEFT);
-                JToggleButton toggle = moreToggle;
-                toggle.addActionListener(e -> toggleFormSection(toggle, moreParts));
-                form.add(toggle, wide(y++, 8));
-            }
             GridBagConstraints label = new GridBagConstraints();
             label.gridx = 0; label.gridy = y; label.anchor = GridBagConstraints.NORTHWEST;
             label.insets = new Insets(6, 4, 2, 9);
@@ -3695,8 +3682,7 @@ final class ArchvowPanel extends JPanel {
             entry.gridx = 1; entry.gridy = y++; entry.weightx = 1; entry.fill = GridBagConstraints.HORIZONTAL;
             entry.insets = new Insets(3, 2, 3, 4); form.add(cell, entry);
             if (guided) {
-                String stage = formStageFor(name, param.name, param.hidden,
-                    ArchvowForms.essential(name, param));
+                String stage = formStageOf.get(param.name);
                 List<Component> parts = formStageComponents.computeIfAbsent(stage, unused -> new ArrayList<>());
                 parts.add(labelText);
                 parts.add(cell);
@@ -3706,12 +3692,6 @@ final class ArchvowPanel extends JPanel {
                 expertParts.add(cell);
                 labelText.setVisible(expertToggle.isSelected());
                 cell.setVisible(expertToggle.isSelected());
-            }
-            if (more && moreToggle != null) {
-                moreParts.add(labelText);
-                moreParts.add(cell);
-                labelText.setVisible(moreToggle.isSelected());
-                cell.setVisible(moreToggle.isSelected());
             }
             if ("init".equals(name) && "package".equals(param.name)) {
                 // the template and its questions, right under the package's name (0.12.1: it was asked twice)
@@ -3744,6 +3724,9 @@ final class ArchvowPanel extends JPanel {
                 }
             }
         }
+        // the expert checks after the other options, as in VS Code (invariant add lists --verify before --why)
+        for (String key : new ArrayList<>(formStageComponents.keySet()))
+            if (key.startsWith("Expert checks")) formStageComponents.put(key, formStageComponents.remove(key));
         if (guided && templateSettings != null) {
             // 1.6.5, as in VS Code: what the base imposes on Template basics, the layer folders on Other options,
             // and the answers five per step of the form (no arrows of their own)
@@ -3814,25 +3797,6 @@ final class ArchvowPanel extends JPanel {
         form.revalidate(); form.repaint();
     }
 
-    /** Semantic steps derived solely from the real command parameters. */
-    private static String formStageFor(String command, String parameter, boolean hidden, boolean essential) {
-        if (hidden) return "Expert checks";
-        if ("init".equals(command)) return Set.of("package", "description", "dir", "src").contains(parameter)
-            ? "Project" : "Advanced CLI";
-        if ("component add".equals(command)) {
-            if (Set.of("type", "name", "description", "feature").contains(parameter)) return "Basics";
-            if (Set.of("kind", "ticket", "uses", "container", "group").contains(parameter)) return "Architecture";
-            return "Source & advanced";
-        }
-        if ("component edit".equals(command)) return Set.of("component", "description", "ticket", "uses").contains(parameter)
-            ? "Identity & changes" : "Advanced changes";
-        if ("template new".equals(command)) return Set.of("name", "extends", "description", "dir").contains(parameter)
-            ? "Template basics" : "Other options";
-        if ("check".equals(command)) return Set.of("base", "complete", "file", "stdin").contains(parameter)
-            ? "Scope" : "Validation options";
-        return essential ? "Main settings" : "Other options";
-    }
-
     /** One top-level row for init's dynamically supplied template questions.
      *  The same Swing input widgets remain alive when the page changes. */
     private void synchronizeInitStages() {
@@ -3868,14 +3832,13 @@ final class ArchvowPanel extends JPanel {
         if (command == null) return false;
         for (ArchvowGrammar.Param param : command.parameters) {
             if (!param.required || param.plugin || ("init".equals(command.label) && "answer".equals(param.name))) continue;
-            String matchingStage = formStageFor(command.label, param.name, param.hidden,
-                ArchvowForms.essential(command.label, param));
+            String matchingStage = formStageOf.getOrDefault(param.name, "");
             if (!stage.equals(matchingStage)) continue;
             if (values.getOrDefault(param.name, "").trim().isEmpty()) return false;
         }
         if ("init".equals(command.label) && welcomeProject() && values.getOrDefault("dir", "").isBlank()) {
             String dirStage = command.parameters.stream().filter(p -> "dir".equals(p.name)).findFirst()
-                .map(p -> formStageFor(command.label, p.name, p.hidden, ArchvowForms.essential(command.label, p))).orElse("");
+                .map(p -> formStageOf.getOrDefault(p.name, "")).orElse("");
             if (stage.equals(dirStage)) return false;
         }
         if ("Project".equals(stage) && "init".equals(command.label))
@@ -3977,7 +3940,7 @@ final class ArchvowPanel extends JPanel {
     }
 
     private String formStageTitle(String title) {
-        if (title.startsWith(TEMPLATE_ANSWERS)) title = "Template answers";
+        title = title.replaceFirst("#\\d+$", "");  // "Other options#2", "Template answers#3": the same title, a step each
         if (!ArchvowI18n.isFrench(project)) return title;
         return switch (title) {
             case "Project" -> "Projet";
@@ -3993,6 +3956,7 @@ final class ArchvowPanel extends JPanel {
             case "Scope" -> "Périmètre";
             case "Validation options" -> "Options de validation";
             case "Main settings" -> "Paramètres principaux";
+            case "Main settings (continued)" -> "Paramètres principaux (suite)";
             case "Other options" -> "Autres options";
             case "Expert checks" -> "Contrôles experts";
             case "Review" -> "Récapitulatif";
@@ -4661,6 +4625,8 @@ final class ArchvowPanel extends JPanel {
 
     /** The Folder the welcome project's init form filled in itself, from the package (0.26.1). */
     private String autoDir = "";
+    /** Each field's step in the current form (1.6.7: ArchvowForms.stages, as VS Code's commandStages). */
+    private Map<String, String> formStageOf = Map.of();
 
     /** The Package the init form filled in itself, from Folder (1.6.2): what the architect types stays. */
     private String autoPackage = "";

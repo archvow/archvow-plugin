@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.7 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **IntelliJ: the command forms have steps exactly when VS Code's do.** A form with essential and other fields
+  (question add, question remove, component remove, rule remove, hazard accept/remove, invariant edit/remove,
+  example remove, try) now shows Main settings, Other options and Review, as in VS Code, instead of a "More
+  options" toggle; a form of five essential fields (prompt) is one page, as in VS Code. Steps hold five fields
+  at most, as in VS Code (column set: "Main settings" then "Main settings (continued)"), and the expert checks
+  come after the other options (invariant add). (VS Code unchanged.)
+
 ## 1.6.6 - 2026-12-02
 
 Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).

@@ -23,7 +23,7 @@ public final class FormsRegression {
         List<String> order = ArchvowForms.ordered(invariant).stream().map(p -> p.name).toList();
         check(order.subList(0, 4).equals(List.of("component", "prevents", "statement", "from_decision")), "order " + order);
         for (ArchvowGrammar.Param p : invariant.parameters)
-            if (p.hidden) check(!ArchvowForms.essential("invariant add", p), "expert " + p.name + " under More options");
+            if (p.hidden) check(!ArchvowForms.essential("invariant add", p), "expert " + p.name + " not essential");
         ArchvowGrammar.Command add = command("component add");
         for (ArchvowGrammar.Param p : add.parameters)
             check(ArchvowForms.essential("component add", p) == List.of("type", "kind", "name", "description", "feature", "ticket", "uses").contains(p.name), "essential " + p.name);
@@ -53,11 +53,20 @@ public final class FormsRegression {
         check(ArchvowForms.warnings("✔ Changed\n! c.INV1 is proven by an example_test (ARCH037)\n").equals(List.of("c.INV1 is proven by an example_test (ARCH037)")), "text warnings");
         // the panel uses them, with one Spec view, covered questions, choices and the AI's components
         String panel = Files.readString(Path.of("src/main/java/org/archvow/idea/ArchvowPanel.java"), StandardCharsets.UTF_8);
-        for (String piece : List.of("ArchvowForms.ordered(command)", "ArchvowForms.commandLine(", "showFormAlerts(result)", "\"More options\"",
+        // 1.6.7: steps exactly when VS Code has them (commandStages): essential and other fields = two steps, five per step
+        Map<String, String> question = ArchvowForms.stages("question add", ArchvowForms.ordered(command("question add")));
+        check(question.get("component").equals("Main settings") && question.get("question").equals("Main settings")
+            && question.get("source").equals("Other options") && question.get("why").equals("Other options"), "question add: two steps " + question);
+        check(new java.util.HashSet<>(ArchvowForms.stages("prompt", ArchvowForms.ordered(command("prompt"))).values()).size() == 1, "prompt: one step, no steps bar");
+        Map<String, String> column = ArchvowForms.stages("column set", ArchvowForms.ordered(command("column set")));
+        check(column.values().stream().filter("Main settings"::equals).count() == 5
+            && column.containsValue("Main settings (continued)#2"), "column set: five per step " + column);
+        check(!panel.contains("\"More options\"") && panel.contains("ArchvowForms.stages(name, ArchvowForms.ordered(command))"), "no More options toggle");
+        for (String piece : List.of("ArchvowForms.ordered(command)", "ArchvowForms.commandLine(", "showFormAlerts(result)",
                 "\"Spec\", specPanel()", "ArchvowSafetyState.coveringDecision(row)", "ArchvowInlineCommands.editHazard(", "decisionChoices", "\"component accept\""))
             check(panel.contains(piece), "panel: " + piece);
         check(!panel.contains("\"Full vow\""), "no Full vow");
-        System.out.println("OK: design A forms (labels, order, More options, preview, refusal), Spec view, covered questions, choices, AI components");
+        System.out.println("OK: design A forms (labels, order, steps as VS Code, preview, refusal), Spec view, covered questions, choices, AI components");
     }
 
     private static ArchvowGrammar.Command command(String name) {
