@@ -23,7 +23,7 @@ language is the one archvow gave it at `init`. `.vow` keywords and codes (ARCH01
 
 ## Your role (1.6.0)
 
-The first time the Overview shows a project, it asks how you work on it: **Developer** or **Architect**. A
+The first time the Overview shows a project, it asks how you work on it (1.6.1: for each project): **Developer** or **Architect**. A
 developer is not offered the commands that set archvow up in the project - `init` (and **Undo archvow init…**),
 `freeze` and the templates (`template new`, `rule`, `question`, `agent`, `update`, `check`) - nor the shortcuts to
 them (Overview › Templates' buttons, "Add this folder (architect)"). Every spec command stays: their changes
@@ -33,8 +33,8 @@ are the same. `merge-vow` and `workspace` are never offered: Git and the editor 
 | | IntelliJ | VS Code |
 |---|---|---|
 | the list | `forms.json` `architect_commands`, read by `ArchvowForms.architectCommands()` | the same, read by `offered()` in the page |
-| the choice | `ArchvowRole`: the user's, in every project (`PropertiesComponent` `archvow.role`) | `archvow.role`: `""`, `architect`, `developer` (user settings; a workspace setting overrides it) |
-| where to change it | at the bottom of Overview | at the bottom of Overview, or the settings |
+| the choice (1.6.1: per project) | `ArchvowRole`: the project's `PropertiesComponent` (`archvow.role`, in `.idea/workspace.xml`) | the workspace's state (`archvow.role:<root>`), never a file of the project |
+| where to change it | at the bottom of Overview | at the bottom of Overview |
 
 ## Colours
 

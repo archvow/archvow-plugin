@@ -2,7 +2,7 @@
   "name": "archvow",
   "displayName": "archvow",
   "description": "Spec-driven development with AI: manage architecture specs, decisions and checks, prepare AI coding prompts, and review changes with ArchVow.",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "publisher": "archvow",
   "license": "Apache-2.0",
   "private": true,
@@ -237,7 +237,7 @@
         },
         {
           "command": "archvow.initialize",
-          "when": "config.archvow.role != 'developer'"
+          "when": "!archvow.developer"
         }
       ],
       "editor/title/context": [
@@ -311,21 +311,6 @@
           ],
           "default": "en",
           "description": "The language of the workspace (archvow's own messages stay as archvow prints them)."
-        },
-        "archvow.role": {
-          "type": "string",
-          "enum": [
-            "",
-            "architect",
-            "developer"
-          ],
-          "enumDescriptions": [
-            "Not chosen yet: the archvow panel asks once",
-            "Everything, including the commands that set archvow up in the project",
-            "Hides the commands that set archvow up in the project (init, freeze, template new/rule/question/agent/update); every spec command stays"
-          ],
-          "default": "",
-          "description": "Your role in archvow projects. A developer is not offered the commands that set archvow up in the project; nothing is blocked (the CLI, the hooks and the merge request's approvals stay the same)."
         }
       }
     },

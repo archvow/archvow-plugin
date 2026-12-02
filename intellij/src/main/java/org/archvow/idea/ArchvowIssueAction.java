@@ -31,7 +31,7 @@ final class ArchvowIssueAction {
         if ("ARCH039".equalsIgnoreCase(code)) {
             // drawn from a folder no longer declared: the architect adds it; a brief changed: accept it once reviewed
             ArchvowBriefs.AddFolder folder = ArchvowBriefs.addFolder(text);
-            if (folder != null && ArchvowRole.offered("init")) return new Fix("init", folder.values(), (fr ? "Ajouter ce dossier (architecte)" : "Add this folder (architect)"));
+            if (folder != null) return new Fix("init", folder.values(), (fr ? "Ajouter ce dossier (architecte)" : "Add this folder (architect)"));
             String ref = ArchvowBriefs.acceptRef(text);
             if (!ref.isEmpty()) return new Fix("brief accept", Map.of("brief", ref), (fr ? "Accepter (relue)" : "Accept (reviewed)"));
         }

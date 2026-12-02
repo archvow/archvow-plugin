@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.1 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **The role is chosen per project**: an architect on one project can be a developer on another. Kept on this
+  machine for the project (IntelliJ: `.idea/workspace.xml`; VS Code: the workspace's state), never in a file
+  shared through Git; each project asks once. VS Code's `archvow.role` setting of 1.6.0 is gone.
+- **VS Code: Overview › Open Templates opens in the editor tab** (archvow: Templates), as IntelliJ, instead of
+  replacing the sidebar's Overview.
+- **VS Code: the Overview's Open settings goes straight to archvow's settings**, as IntelliJ. Configure Python (on
+  the welcome page and the palette) stays the chooser of the Python that runs archvow.
+- **Done items opens Features filtered on Resolved**, in both IDEs, even when nothing is done yet. VS Code opened
+  Check & Gates when no component had done work; IntelliJ showed every component.
+
 ## 1.6.0 - 2026-12-02
 
 Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).

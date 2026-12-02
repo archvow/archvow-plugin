@@ -39,7 +39,7 @@ const QUIET_MS = 800;
 export interface State {
   fr: boolean;
   languageMode: string;
-  role: string;  // 1.6.0: archvow.role - '' (asked once), 'architect' or 'developer'
+  role: string;  // 1.6.0: '' (asked once), 'architect' or 'developer'; 1.6.1: for this project (workspaceState)
   project: { name: string; root: string };
   readiness: Readiness;
   welcomeError: string;
@@ -182,10 +182,6 @@ export class ArchvowProject {
       vscode.window.onDidChangeActiveTextEditor((e) => { if (e) this.lastEditor = e; }),
       vscode.workspace.onDidSaveTextDocument((d) => void this.checkFile(d)),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('archvow.role')) {
-          this.state.role = this.role();
-          this.publish();
-        }
         if (e.affectsConfiguration('archvow.language')) {
           this.state.fr = this.french();
           this.state.languageMode = this.languageMode();
@@ -239,8 +235,10 @@ export class ArchvowProject {
     return vscode.workspace.getConfiguration('archvow').get<string>('language', 'en')  /* English by default (0.25.1), as archvow */;
   }
 
+  /** 1.6.1: the role is chosen per project - kept in this workspace's state, never in a file of the project. */
   private role(): string {
-    const role = vscode.workspace.getConfiguration('archvow').get<string>('role', '');
+    const role = this.context.workspaceState.get<string>(`archvow.role:${this.root}`, '');
+    void vscode.commands.executeCommand('setContext', 'archvow.developer', role === 'developer');
     return role === 'architect' || role === 'developer' ? role : '';
   }
 
@@ -905,6 +903,9 @@ export class ArchvowProject {
       case 'commandDocs':
         this.toEditor({ type: 'commandDocs' });
         return;
+      case 'openTemplates':  // 1.6.1: the Templates list in the shared editor tab, as IntelliJ
+        this.toEditor({ type: 'templates' });
+        return;
       case 'openBriefs':
         // Briefs are browsed in the shared editor tab, not inside the sidebar.
         this.toEditor({ type: 'briefs' });
@@ -977,8 +978,13 @@ export class ArchvowProject {
       case 'language':
         await vscode.workspace.getConfiguration('archvow').update('language', String(m.mode), vscode.ConfigurationTarget.Global);
         return;
-      case 'role':  // 1.6.0: the user's setting, for every project (a workspace setting overrides it)
-        await vscode.workspace.getConfiguration('archvow').update('role', String(m.value ?? '') || undefined, vscode.ConfigurationTarget.Global);
+      case 'role':  // 1.6.1: for this project only
+        await this.context.workspaceState.update(`archvow.role:${this.root}`, String(m.value ?? '') || undefined);
+        this.state.role = this.role();
+        this.publish();
+        return;
+      case 'openSettings':  // 1.6.1: the Overview's Open settings - archvow's settings, as IntelliJ; Configure Python stays the chooser
+        await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:archvow.archvow');
         return;
       case 'settings':
         await this.choosePython();

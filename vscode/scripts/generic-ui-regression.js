@@ -141,21 +141,26 @@ console.log('A feature an AI agent added: OK');
 
 // archvow 3.0 records each template of the project's chain with its source: the Templates list says what a source is
 const chain = make('nav');
-chain.message({ type: 'state', state: { ...state, templates: [
+const chainTemplates = [
   { name: 'python-base', version: '3.0.0', description: '', extends: [], source: 'archvow', state: 'ok', why: '' },
   { name: 'acme-app', version: '1.0.0', description: '', extends: ['python-app', 'acme'], source: '../company-templates', state: 'ok', why: '' },
   { name: 'bank', version: '0.1.0', description: '', extends: [], source: 'bank_templates', state: 'changed', why: 'its copy was edited by hand' },
-  { name: 'project', version: null, source: '.archvow/template', state: 'ok', why: '', rule_families: ['TEAM'], agents: [] }] } });
+  { name: 'project', version: null, source: '.archvow/template', state: 'ok', why: '', rule_families: ['TEAM'], agents: [] }];
+chain.message({ type: 'state', state: { ...state, templates: chainTemplates } });
 assert.match(chain.app.innerHTML, /python-base ← acme-app ← bank/);
 chain.click('openTemplates');
-assert.match(chain.app.innerHTML, /Source: \.\.\/company-templates \(a folder, from the project&#39;s root\)|Source: \.\.\/company-templates \(a folder, from the project's root\)/);
-assert.match(chain.app.innerHTML, /Source: bank_templates \(an installed package\)/);
-assert.match(chain.app.innerHTML, /Source: archvow</);
-assert.match(chain.app.innerHTML, /Extends: python-app, acme/);
-assert.match(chain.app.innerHTML, /its copy was edited by hand \(ARCH060\)/);
-assert.match(chain.app.innerHTML, /rules: TEAM/);
-assert.match(chain.app.innerHTML, /data-command="template update"/);
-assert.match(chain.app.innerHTML, /data-command="template question"[^>]*data-templatename="project"|data-templatename="project"[^>]*data-command="template question"/);
+assert.equal(JSON.stringify(chain.posted.at(-1)), JSON.stringify({ type: 'openTemplates' }), '1.6.1: Templates open in the editor tab');
+const chainEditor = make('editor');
+chainEditor.message({ type: 'state', state: { ...state, templates: chainTemplates } });
+chainEditor.message({ type: 'templates' });
+assert.match(chainEditor.app.innerHTML, /Source: \.\.\/company-templates \(a folder, from the project&#39;s root\)|Source: \.\.\/company-templates \(a folder, from the project's root\)/);
+assert.match(chainEditor.app.innerHTML, /Source: bank_templates \(an installed package\)/);
+assert.match(chainEditor.app.innerHTML, /Source: archvow</);
+assert.match(chainEditor.app.innerHTML, /Extends: python-app, acme/);
+assert.match(chainEditor.app.innerHTML, /its copy was edited by hand \(ARCH060\)/);
+assert.match(chainEditor.app.innerHTML, /rules: TEAM/);
+assert.match(chainEditor.app.innerHTML, /data-command="template update"/);
+assert.match(chainEditor.app.innerHTML, /data-command="template question"[^>]*data-templatename="project"|data-templatename="project"[^>]*data-command="template question"/);
 console.log('Templates chain and sources: OK');
 
 // 1.2.0: Draft with AI - the icon in the answer box, one of the project's AI assistants, the draft marked, saved as the person's
@@ -301,7 +306,7 @@ assert.match(steps.app.innerHTML, /\+ Component<\/button><button class="" data-a
 assert.match(steps.app.innerHTML, /<button class="link step-also" data-a="walk" data-kind="build" data-scope="feature" data-value="orders"[^>]*>Build the 1 specified<\/button>/, 'build what is specified');
 console.log('First steps: + Feature, + Component, Build the N specified beside the steps: OK');
 
-// 1.6.0: the role (archvow.role). Asked once on the Overview; a developer is not offered the commands that set
+// 1.6.0: the role (1.6.1: per project). Asked once on the Overview; a developer is not offered the commands that set
 // archvow up in the project (forms.json architect_commands), every spec command stays; workspace is never offered.
 assert.deepEqual(forms.architect_commands, ['init', 'freeze', 'template new', 'template rule', 'template question', 'template agent', 'template update', 'template check']);
 assert.ok(forms.hidden_commands.includes('workspace'), 'workspace: the call an editor makes, not a person\'s command');
@@ -332,3 +337,21 @@ roleFresh.message({ type: 'state', state: { ...state, readiness: 'NOT_INITIALIZE
 assert.doesNotMatch(roleFresh.app.innerHTML, /data-a="init"|After Initialize/, 'a developer does not set archvow up');
 assert.match(roleFresh.app.innerHTML, /An architect sets archvow up in this project/);
 console.log('Role: asked once, a developer is not offered init, freeze and the templates: OK');
+
+// 1.6.1: Done items is the Features list filtered on resolved, even with nothing done yet - never Check & Gates;
+// the Overview's Open settings goes straight to archvow's settings (Configure Python stays the chooser)
+const doneNav = make('nav');
+doneNav.message({ type: 'state', state: { ...state, work: { ...state.work, resolved: [] } } });
+doneNav.click('quickList', { i: '1' });
+assert.equal(JSON.stringify(doneNav.posted.at(-1)), JSON.stringify({ type: 'quickList', index: 1 }));
+assert.match(doneNav.app.innerHTML, /data-a="filter" data-filter="resolved" aria-pressed="true"/, 'Features, filtered on resolved');
+const doneEditor = make('editor');
+doneEditor.message({ type: 'state', state: { ...state, work: { ...state.work, resolved: [] } } });
+doneEditor.message({ type: 'quickList', index: 1 });
+assert.match(doneEditor.app.innerHTML, /Project items/, 'the project items, not the checks');
+assert.doesNotMatch(doneEditor.app.innerHTML, /checks-editor/, 'not the checks');
+const settingsNav = make('nav');
+settingsNav.message({ type: 'state', state: { ...state, role: 'architect' } });
+settingsNav.click('openSettings');
+assert.equal(JSON.stringify(settingsNav.posted.at(-1)), JSON.stringify({ type: 'openSettings' }));
+console.log('Done items on Features (resolved), Open settings to archvow\'s settings: OK');

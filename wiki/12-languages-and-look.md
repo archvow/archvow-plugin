@@ -26,7 +26,7 @@ traduisent jamais.
 
 ## Ton rôle (1.6.0)
 
-La première fois que la Vue d'ensemble montre un projet, elle demande comment tu y travailles : **Développeur**
+La première fois que la Vue d'ensemble montre un projet, elle demande comment tu y travailles (1.6.1 : pour chaque projet) : **Développeur**
 ou **Architecte**. Un développeur ne se voit pas proposer les commandes qui installent archvow dans le projet -
 `init` (et **Annuler l'init d'archvow…**), `freeze` et les templates (`template new`, `rule`, `question`, `agent`,
 `update`, `check`) - ni leurs raccourcis (les boutons de Vue d'ensemble › Templates, « Ajouter ce dossier
@@ -37,8 +37,8 @@ dans la merge request. Rien n'est bloqué : la CLI, les hooks et les approbation
 | | IntelliJ | VS Code |
 |---|---|---|
 | la liste | `forms.json` `architect_commands`, lue par `ArchvowForms.architectCommands()` | la même, lue par `offered()` dans la page |
-| le choix | `ArchvowRole` : celui de l'utilisateur, dans tous les projets (`PropertiesComponent` `archvow.role`) | `archvow.role` : `""`, `architect`, `developer` (réglages utilisateur ; un réglage d'espace de travail l'emporte) |
-| où le changer | en bas de la Vue d'ensemble | en bas de la Vue d'ensemble, ou les réglages |
+| le choix (1.6.1 : par projet) | `ArchvowRole` : le `PropertiesComponent` du projet (`archvow.role`, dans `.idea/workspace.xml`) | l'état de l'espace de travail (`archvow.role:<racine>`), jamais un fichier du projet |
+| où le changer | en bas de la Vue d'ensemble | en bas de la Vue d'ensemble |
 
 ## Les couleurs
 

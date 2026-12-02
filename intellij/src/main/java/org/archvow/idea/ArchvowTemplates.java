@@ -46,10 +46,13 @@ final class ArchvowTemplates {
 
     /** The list: each template of the chain, what it extends, its source and state; Update, New template; then the
      *  project's own additions with Add a question / Add a rule. */
-    static String html(JsonArray templates, boolean fr) {
+    static String html(JsonArray templates, boolean fr) { return html(templates, fr, ""); }
+
+    /** 1.6.1: with the project's role - a developer has no Update, New template, Add a question, Add a rule. */
+    static String html(JsonArray templates, boolean fr, String role) {
         StringBuilder html = new StringBuilder("<h2>Templates</h2><p>")
-            .append(ArchvowRole.offered("template update") ? link("update", fr ? "Mettre à jour" : "Update") + " · " : "")
-            .append(ArchvowRole.offered("template new") ? link("new", fr ? "Nouveau template" : "New template") : "").append("</p><p><i>")
+            .append(ArchvowRole.offered(role, "template update") ? link("update", fr ? "Mettre à jour" : "Update") + " · " : "")
+            .append(ArchvowRole.offered(role, "template new") ? link("new", fr ? "Nouveau template" : "New template") : "").append("</p><p><i>")
             .append(escape(fr ? "Les templates du projet, bases d'abord : leurs copies dans .archvow/templates/ sont ce que lisent chaque clone et la CI."
                 : "The project's templates, bases first: their copies in .archvow/templates/ are what every clone and the CI read."))
             .append("</i></p>");
@@ -79,8 +82,8 @@ final class ArchvowTemplates {
             + (!rules.isEmpty() && !agents.isEmpty() ? " · " : "") + (agents.isEmpty() ? "" : "agents: " + agents);
         html.append(escape(brings.isEmpty() ? (fr ? "Aucun pour l'instant : une question ou une règle pour ce seul projet."
             : "None yet: a question or a rule for this project only.") : brings)).append("</p><p>")
-            .append(ArchvowRole.offered("template question") ? link("question", fr ? "Ajouter une question" : "Add a question") + " · " : "")
-            .append(ArchvowRole.offered("template rule") ? link("rule", fr ? "Ajouter une règle" : "Add a rule") : "").append("</p>");
+            .append(ArchvowRole.offered(role, "template question") ? link("question", fr ? "Ajouter une question" : "Add a question") + " · " : "")
+            .append(ArchvowRole.offered(role, "template rule") ? link("rule", fr ? "Ajouter une règle" : "Add a rule") : "").append("</p>");
         return html.toString();
     }
 

@@ -38,8 +38,8 @@
     walk: null,
     /** 1.1.0: an answer field the person edited by hand - its table no longer writes over it. */
     byHand: {},
-    tab: 'overview', overSub: 'architecture', templatesOpen: false, tryExample: 'pyspark-pipeline', reveal: '', forceWorkspace: false, filterMenu: false, projectMore: false,
-    /** The editor tab: 'empty', 'feature', 'component', 'briefs', 'checks', 'project', 'command', 'result' or 'search'. */
+    tab: 'overview', overSub: 'architecture', tryExample: 'pyspark-pipeline', reveal: '', forceWorkspace: false, filterMenu: false, projectMore: false,
+    /** The editor tab: 'empty', 'feature', 'component', 'briefs', 'checks', 'templates' (1.6.1), 'project', 'command', 'result' or 'search'. */
     mode: 'empty', resultLabel: '', title: '',
     component: '', view: 0, filter: 'all',
     sel: { decision: '', question: '', safety: '', assumption: '', data: '', example: '', other: -1 },
@@ -304,6 +304,10 @@
         if (NAV) return;
         ui.forceWorkspace = true; ui.mode = 'briefs'; ui.back = null; ui.backArmed = null;
         break;
+      case 'templates':  // 1.6.1: Overview › Open Templates, in the editor tab as IntelliJ
+        if (NAV) return;
+        ui.forceWorkspace = true; ui.mode = 'templates'; ui.back = null; ui.backArmed = null;
+        break;
       case 'search':
         // archvow show <name> --json (0.18.0): where a name is, and the problems naming it
         if (NAV) return;
@@ -468,6 +472,7 @@
     if (ui.mode === 'feature') return 'archvow: ' + (ui.feature || t('Features', 'Fonctionnalités'));
     if (ui.mode === 'checks') return 'archvow: ' + t('Check & Gates', 'Contrôles et validations');
     if (ui.mode === 'briefs') return 'archvow: Briefs';
+    if (ui.mode === 'templates') return 'archvow: Templates';
     if (ui.mode === 'commandDocs') return 'archvow: ' + t('Command reference', 'Docs des commandes');
     if (ui.mode === 'project') return 'archvow: ' + t('Project items', 'Éléments du projet');
     if (ui.mode === 'command') return 'archvow: ' + ui.command;
@@ -490,6 +495,7 @@
     const what = ui.mode === 'component' ? ui.component : ui.mode === 'feature' ? ui.feature
       : ui.mode === 'checks' ? t('Check & Gates', 'Contrôles et validations')
         : ui.mode === 'briefs' ? 'Briefs'
+        : ui.mode === 'templates' ? t('Templates', 'Templates')
         : ui.mode === 'commandDocs' ? t('Command reference', 'Docs des commandes')
         : ui.mode === 'project' ? t('Project items', 'Éléments du projet')
         : ui.mode === 'command' ? 'archvow ' + ui.command : ui.mode === 'skill' ? skillLabel(ui.skill) : ui.mode === 'result' ? ui.resultLabel
@@ -497,6 +503,7 @@
     const kind = ui.mode === 'component' ? t('Component', 'Composant') : ui.mode === 'feature' ? t('Feature', 'Fonctionnalité') : ui.mode === 'command' ? t('Command', 'Commande')
       : ui.mode === 'skill' ? t('AI skill', 'Skill IA')
       : ui.mode === 'briefs' ? 'Briefs'
+      : ui.mode === 'templates' ? t('Project', 'Projet')
       : ui.mode === 'commandDocs' ? t('Reference', 'Référence')
       : ui.mode === 'checks' ? t('Checks', 'Contrôles') : ui.mode === 'project' ? t('Project', 'Projet') : ui.mode === 'result' ? t('Result', 'Résultat')
         : ui.mode === 'search' ? t('Find', 'Recherche') : '';
@@ -525,6 +532,7 @@
     if (ui.mode === 'component') return `<section class="detail-only">${componentDetail()}</section>`;
     if (ui.mode === 'feature') return `<section class="detail-only feature-page">${featureDetail()}</section>`;
     if (ui.mode === 'briefs') return `<section class="detail-only briefs-editor">${briefsView()}</section>`;
+    if (ui.mode === 'templates') return `<section class="detail-only">${templatesView()}</section>`;
     if (ui.mode === 'checks') return `<section class="detail-only checks-editor">${checksView(true)}</section>`;
     if (ui.mode === 'commandDocs') return `<section class="detail-only">${commandReference()}</section>`;
     if (ui.mode === 'project') return `<section class="detail-only"><div class="card"><h3>${esc(t('Project items', 'Éléments du projet'))}</h3>${otherView()}</div></section>`;
@@ -911,7 +919,6 @@
   }
 
   function overviewTab() {
-    if (ui.templatesOpen) return templatesView();  // Overview › Templates, in the same tab (1.0.0)
     const branchWarning = needsFeatureBranch(S.branch) ? `<div class="warning" title="${esc(t('Advice only. Archvow does not automatically change Git branches.',
       'Conseil uniquement. Archvow ne change pas automatiquement de branche Git.'))}">${esc(t(`⚠ You are on ${S.branch}. For development, create a feature branch (e.g. feature/my-change) first.`,
       `⚠ Branche ${S.branch} : crée une branche de fonctionnalité (ex. feature/ma-modification) avant de développer.`))}</div>` : '';
@@ -928,7 +935,7 @@
   <footer class="hint"><label>${esc(t('Language', 'Langue'))} <select data-change="language">${[['auto', t('Follow VS Code', 'Suivre VS Code')], ['en', 'English'], ['fr', 'Français']]
     .map(([v, l]) => `<option value="${v}" ${S.languageMode === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     <label>${esc(t('Role', 'Rôle'))} <select data-change="role">${ROLES().map(([v, l]) => `<option value="${v}" ${(S.role || '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-    <span class="row wrap">${btn(t('Open settings', 'Ouvrir les paramètres'), 'settings', '', false, 'secondary')}
+    <span class="row wrap">${btn(t('Open settings', 'Ouvrir les paramètres'), 'openSettings', '', false, 'secondary')}
     ${btn(t('Test Archvow (--version)', 'Tester Archvow (--version)'), 'run', attrs({ label: 'version', args: '--version', target: 'overview' }), false, 'secondary')}</span></footer>
 </section>`;
   }
@@ -1001,8 +1008,7 @@
         <span class="mono small muted">.archvow/template/</span></div>
         <p class="small">${ownLine || esc(t('None yet: a question or a rule for this project only.', 'Aucun pour l\'instant : une question ou une règle pour ce seul projet.'))}</p>
         <span class="row wrap">${offered('template question') ? btn(t('Add a question', 'Ajouter une question'), 'openCommand', attrs({ command: 'template question', templatename: 'project' }), false, 'secondary') : ''}
-        ${offered('template rule') ? btn(t('Add a rule', 'Ajouter une règle'), 'openCommand', attrs({ command: 'template rule', templatename: 'project' }), false, 'secondary') : ''}</span></div>
-      <button class="link" data-a="closeTemplates">← ${esc(t('Overview', 'Vue d\'ensemble'))}</button></section>`;
+        ${offered('template rule') ? btn(t('Add a rule', 'Ajouter une règle'), 'openCommand', attrs({ command: 'template rule', templatename: 'project' }), false, 'secondary') : ''}</span></div></section>`;
   }
 
   /** Overview › Architecture (0.25.0): its own items only - decisions, questions and tasks; check findings are
@@ -3640,11 +3646,11 @@
       ui.view = viewForItem(first);
       selectFromItem(first);
     } else {
-      ui.filter = 'all';
+      ui.filter = index === 1 ? 'resolved' : 'all';  // 1.6.1: Done items stays on what is done
       ui.otherList = index;
       ui.sel.other = -1;
       const projectItems = all.filter(isProjectOther);
-      if (projectItems.length) { ui.mode = 'project'; }
+      if (projectItems.length || index === 1) { ui.mode = 'project'; }
       else { ui.mode = 'checks'; ui.checkSel = 0; }
     }
   }
@@ -3794,6 +3800,7 @@
     addFolder: (e) => post({ type: 'openCommand', command: 'init', values: { package: e.dataset.package, force: 'true', answer: e.dataset.answer }, selected: ui.component }),
     log: () => post({ type: 'log' }),
     settings: () => post({ type: 'settings' }),
+    openSettings: () => post({ type: 'openSettings' }),  // 1.6.1: straight to archvow's settings, as IntelliJ
     sidebar: () => post({ type: 'sidebar' }),
     init: () => {
       if (NAV) { post({ type: 'initCommand' }); return; }
@@ -3809,8 +3816,7 @@
     },
     openProjectVow: () => post({ type: 'openProjectVow' }),
     openChecks: () => post({ type: 'openChecks' }),
-    openTemplates: () => { ui.templatesOpen = true; },
-    closeTemplates: () => { ui.templatesOpen = false; },
+    openTemplates: () => post({ type: 'openTemplates' }),  // 1.6.1: in the editor tab, as IntelliJ
     openChecksReference: () => post({ type: 'openChecksReference' }),
     projectWork: () => post({ type: 'showProjectWork', index: 0 }),
     openRule: (e) => post({ type: 'openRule', code: e.dataset.code }),
@@ -3872,9 +3878,11 @@
       const index = Number(e.dataset.i);
       const all = index === 0 ? S.work.pending : S.work.resolved;
       const componentsExist = all.some((item) => item.component && item.source !== 'check');
-      ui.tab = componentsExist ? 'components' : 'overview';
-      if (!componentsExist) ui.overSub = 'checks';
-      ui.filter = componentsExist ? (index === 0 ? 'pending' : 'resolved') : 'all';
+      // 1.6.1: Done items is the Features list filtered on resolved, even when nothing is done yet - never the checks
+      const done = index === 1;
+      ui.tab = componentsExist || done ? 'components' : 'overview';
+      if (!componentsExist && !done) ui.overSub = 'checks';
+      ui.filter = componentsExist || done ? (index === 0 ? 'pending' : 'resolved') : 'all';
       post({ type: 'quickList', index });
     },
     checkSel: (e) => {
