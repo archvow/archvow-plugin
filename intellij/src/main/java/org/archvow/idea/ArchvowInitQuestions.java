@@ -55,7 +55,7 @@ final class ArchvowInitQuestions extends JPanel {
     private boolean changing;
     private Runnable onChange = () -> {};
     private final boolean french;
-    private final JTextField folder = new JTextField(22);
+    private final ArchvowHintField folder = new ArchvowHintField("", 22, "/path/to/templates/acme-pipeline");
     private String preferred = "";
     /** The template's row: picker, description, company folder, status (1.6.3: on the Project step of the guided form). */
     private final JPanel head = new JPanel();
@@ -121,7 +121,6 @@ final class ArchvowInitQuestions extends JPanel {
         custom.setAlignmentX(LEFT_ALIGNMENT);
         custom.add(new JLabel(french ? "ou le dossier d'un modèle d'entreprise :" : "or the folder of a company template:"));
         folder.setToolTipText("/path/to/templates/acme-pipeline");
-        folder.putClientProperty("JTextField.placeholderText", "/path/to/templates/acme-pipeline");
         folder.addActionListener(e -> useFolder());
         folder.addFocusListener(new java.awt.event.FocusAdapter() {
             @Override public void focusLost(java.awt.event.FocusEvent e) { useFolder(); }

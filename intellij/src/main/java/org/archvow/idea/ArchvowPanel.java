@@ -202,7 +202,7 @@ final class ArchvowPanel extends JPanel {
      *  find field, and the component's Examples view (view 8, shown right after Rules). */
     private ArchvowSearchView searchView;
     private String searchName = "";
-    private final JTextField findField = new JTextField();
+    private final ArchvowHintField findField = new ArchvowHintField("", 0, "");
     private final JButton[] filterButtonAnchor = new JButton[1];
     private ArchvowExamplesView examplesView;
     private JPanel quickSelectionArea;
@@ -795,6 +795,7 @@ final class ArchvowPanel extends JPanel {
         // Shared compact project search, alongside the header utility icons.
         if (role == Role.NAVIGATION) {
             findField.setColumns(10);
+            findField.setHint(ArchvowI18n.text(project, "Search…", "Rechercher…"));  // as VS Code (1.6.6)
             findField.setToolTipText(ArchvowI18n.text(project,
                 "Find a function, column, ticket or example - or paste an error (Enter to search)",
                 "Rechercher une fonction, une colonne, un ticket ou un exemple - ou coller une erreur (Entrée pour chercher)"));
@@ -1651,6 +1652,8 @@ final class ArchvowPanel extends JPanel {
         JPanel warnings = new JPanel(new BorderLayout(0, 4));
         warnings.setOpaque(false);
         compatHeader.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 2));
+        // small, as VS Code's (1.6.6)
+        compatHeader.setFont(compatHeader.getFont().deriveFont(Math.max(10f, compatHeader.getFont().getSize2D() - 2f)));
         warnings.add(compatHeader, BorderLayout.NORTH);
         warnings.add(featureBranchWarning, BorderLayout.SOUTH);
         overviewHeading.add(warnings, BorderLayout.NORTH);
@@ -3008,7 +3011,7 @@ final class ArchvowPanel extends JPanel {
     /** Grouped tree built from the shared forms.json contract; unknown commands go to Other. */
     private JComponent commandBrowser() {
         JPanel browser = new JPanel(new BorderLayout(0, 5));
-        JTextField filter = new JTextField();
+        JTextField filter = new ArchvowHintField("", 0, ArchvowI18n.text(project, "Filter commands", "Filtrer les commandes"));
         filter.setToolTipText(ArchvowI18n.text(project, "Filter commands", "Filtrer les commandes"));
         commandTree = new JTree();
         commandTree.setRootVisible(false);
@@ -4851,8 +4854,14 @@ final class ArchvowPanel extends JPanel {
         compat = ArchvowCompat.of(said, ArchvowCompat.RANGE_OF_PLUGIN, ArchvowVersion.CONTRACT, ArchvowVersion.KNOWN,
             ArchvowCompat.projectPin(root), fr);
         installReason = ArchvowInstall.reason(compat);
-        compatHeader.setText(ArchvowCompat.header(said == null ? "" : said.version(), compat.state(), ArchvowCompat.RANGE_OF_PLUGIN, fr));
+        compatHeader.setText(ArchvowCompat.header(said == null ? "" : said.version(), pluginVersion(), compat.state(), ArchvowCompat.RANGE_OF_PLUGIN, fr));
         compatHeader.setForeground("ok".equals(compat.state()) ? mutedTextColor() : ArchvowStatusPalette.statusColor(true));
+    }
+
+    /** This plugin's version, as the IDE installed it (1.6.6: in the header line). */
+    private static String pluginVersion() {
+        var plugin = com.intellij.ide.plugins.PluginManagerCore.getPlugin(com.intellij.openapi.extensions.PluginId.getId("org.archvow"));
+        return plugin == null || plugin.getVersion() == null ? "" : plugin.getVersion();
     }
 
     /** Stops watching the vows (an editor tab closed). */

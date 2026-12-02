@@ -33,6 +33,7 @@ what it protects:
 | `PythonsRegression` | The Pythons of Settings > Tools > Archvow (0.26.1): where they are looked for, each once (a venv stays its own), the probe read back, those with archvow first, each line in one language |
 | `SettingsTextRegression` | One language at a time (0.26.1): every text of Settings > Tools > Archvow in one language, and no text of the plugin puts English and French side by side |
 | `InitTargetRegression` | After init (0.26.1): another folder (`--dir`) opens as the IDE's project; PyCharm Home (PyCharmMiscProject) is never initialized itself, a new project's folder follows its package; Package from the Folder's name (1.6.2) |
+| `HintFieldRegression` | 1.6.6: an empty field draws its grey hint (IntelliJ ignores `JTextField.placeholderText`), a filled one does not |
 | `AgentPickerRegression` | The AI assistants of init (0.26.1): picked from the agents archvow knows, any other added by name (archvow's rule), `none` alone, each change the form's |
 | `PastedErrorRegression` | An error pasted in Find (archvow 2.7.0): shown as an error from archvow's real output - known errors with their fix and why, where it broke, buttons that go there - never as a search found nowhere |
 | `PlatformApiRegression` | No API the Plugin Verifier reported (2024.3 to 2026.3 EAP): files open through `OpenFileDescriptor.navigate`; the trust check is the platform's newest that exists (2025.1 `isProjectTrusted`, else 2024.3 `isTrusted`), none or a failing one means not trusted |

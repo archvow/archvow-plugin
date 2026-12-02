@@ -442,7 +442,8 @@ export class ArchvowProject {
    *  the sentence, and the install card when Install may put an archvow (never over a pin outside the range). */
   private judge(installed: { version: string; contract: string } | null): Compatibility {
     const judged = compatibility(installed, this.range, this.contract, this.known, this.pin(), this.french());
-    this.state.compat = { state: judged.state, text: judged.text, header: headerLine(installed?.version ?? '', judged.state, this.range, this.french()) };
+    this.state.compat = { state: judged.state, text: judged.text, header: headerLine(installed?.version ?? '', judged.state, this.range, this.french(),
+      String(this.context.extension.packageJSON.version ?? '')) };
     this.offerInstall(judged.install === '' ? '' : judged.state === 'missing' ? 'missing' : 'version', judged.install || this.known);
     return judged;
   }

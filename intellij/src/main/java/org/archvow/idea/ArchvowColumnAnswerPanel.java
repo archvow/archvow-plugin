@@ -359,9 +359,8 @@ final class ArchvowColumnAnswerPanel extends JPanel {
     private interface Setter { void set(String value); }
 
     private JTextField field(String value, Setter setter, String placeholder) {
-        JTextField f = new JTextField(value, 8);
+        JTextField f = new ArchvowHintField(value, 8, placeholder);  // 1.6.6: a hint IntelliJ draws
         f.setToolTipText(placeholder);
-        f.putClientProperty("JTextField.placeholderText", placeholder);
         f.getDocument().addDocumentListener(new DocumentListener() {
             private void changed() { if (f.isEnabled()) { setter.set(f.getText()); edited(); } }
             @Override public void insertUpdate(DocumentEvent e) { changed(); }

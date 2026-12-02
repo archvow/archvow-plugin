@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.6 - 2026-12-02
+
+Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).
+
+- **The header line says the plugin's version too**: "archvow 3.5.3 ✓ · this plugin 1.6.6 works with archvow
+  >=3.5.3,<4". In IntelliJ it is now small, as in VS Code.
+- **IntelliJ: the grey hints in empty fields show.** IntelliJ ignored the Swing property used for them, so the
+  example path of a company template (1.6.3), "or another one, e.g. my-agent" and the answer table's hints never
+  appeared. They are now drawn by the plugin, and the search field ("Search…") and the command filter ("Filter
+  commands") get the hints VS Code shows.
+
 ## 1.6.5 - 2026-12-02
 
 Works with archvow >=3.5.3,<4. Built on archvow 3.5.3 (unchanged).

@@ -105,6 +105,8 @@ test('the CLI contract and the range: what the plugin says of the installed arch
   assert.match(byName['newer, fr'].text, /plus récent.*mets le plugin à jour/);
   assert.match(byName['missing'].text, /not installed.*python -m pip install archvow==/);
   assert.equal(headerLine('3.5.3', 'ok', range), 'archvow 3.5.3 ✓ · this plugin works with archvow >=3.5.3,<4');
+  assert.equal(headerLine('3.5.3', 'ok', range, false, '1.6.6'), 'archvow 3.5.3 ✓ · this plugin 1.6.6 works with archvow >=3.5.3,<4');
+  assert.equal(headerLine('3.5.3', 'ok', range, true, '1.6.6'), 'archvow 3.5.3 ✓ · ce plugin 1.6.6 fonctionne avec archvow >=3.5.3,<4');
 });
 
 test('show <id> --json is a component\'s view only when it names that component (a search result never is)', () => {

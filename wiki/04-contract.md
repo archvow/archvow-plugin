@@ -82,7 +82,7 @@ archvow 1.23 dit son contrat : `archvow version --json` donne `{"contract": "3.0
 ...}`, et chaque objet `--json` commence par `"contract"`. Depuis 1.0.0 les plugins ont leur propre numérotation
 et disent l'intervalle des versions d'archvow avec lesquelles ils fonctionnent : `contract/archvow-range.txt`
 (`>=3.5.3,<4`), une seule valeur, dite dans le README, les deux textes des Marketplaces et l'en-tête de la fenêtre
-(`archvow 3.5.3 ✓ · ce plugin fonctionne avec archvow >=3.5.3,<4`). `compatibility()` (`compat.ts`) et
+(`archvow 3.5.3 ✓ · ce plugin 1.6.6 fonctionne avec archvow >=3.5.3,<4`, avec la version du plugin depuis 1.6.6). `compatibility()` (`compat.ts`) et
 `ArchvowCompat.of` jugent l'archvow installé face à l'intervalle et à `contract.txt` (même MAJEURE et une MINEURE
 au moins celle du plugin), avec la version que fixe le projet (`archvow==X` dans son requirements.txt ou son
 pyproject.toml, `projectPin()`) : dans l'intervalle, rien ; plus ancien, Installer archvow 3.1.0 - ou la version

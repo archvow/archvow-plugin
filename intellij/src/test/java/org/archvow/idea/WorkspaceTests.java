@@ -40,6 +40,7 @@ public final class WorkspaceTests {
         run("PythonsRegression", () -> PythonsRegression.main(NONE));
         run("SettingsTextRegression", () -> SettingsTextRegression.main(NONE));
         run("InitTargetRegression", () -> InitTargetRegression.main(NONE));
+        run("HintFieldRegression", () -> HintFieldRegression.main(NONE));
         run("AgentPickerRegression", () -> AgentPickerRegression.main(NONE));
         run("PastedErrorRegression", () -> PastedErrorRegression.main(NONE));
         run("PlatformApiRegression", () -> PlatformApiRegression.main(NONE));
