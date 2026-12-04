@@ -1384,16 +1384,19 @@ export class ArchvowProject {
     const command = findCommand(this.commands, name);
     if (command === undefined) return;
     const plan = planForm(command, values, this.state.fr, { initAnswers, components: Object.keys(this.state.snapshots), selected, baseline });
-    const target = name === 'feature add' ? (values.name ?? '') : tr(this.state.fr, '<the new component>', '<le nouveau composant>');
-    const text = plan.kind === 'run' ? [name === 'init' ? preview(plan.args) : previewWithOutput(plan.args, plan.output),
-      ...attached.map((f) => preview(['brief', 'attach', target, f]))].join('\n') : '';
+    const target = name === 'feature add' ? (values.name ?? '') : name === 'component edit' ? (values.component ?? '').trim()
+      : tr(this.state.fr, '<the new component>', '<le nouveau composant>');
+    const attach = attached.map((f) => preview(['brief', 'attach', target, f]));
+    const onlyFiles = plan.kind === 'error' && plan.unchanged === true && attach.length > 0;  // 1.7.3: Edit spec with files only
+    const text = plan.kind === 'run' ? [name === 'init' ? preview(plan.args) : previewWithOutput(plan.args, plan.output), ...attach].join('\n')
+      : onlyFiles ? attach.join('\n') : '';
     // the files it writes: what is new, updated, removed, and the code a new component plans (0.15.0)
     const output = (values.output ?? '').trim();
     const initDir = path.resolve(this.root, (values.dir ?? '').trim() || '.');
     const files = filePlan(name, values, { spec: this.state.spec, catalog: this.projectCatalog ?? this.bundledCatalog, forms: this.forms,
       fr: this.state.fr, outputExists: output !== '' && fs.existsSync(path.resolve(this.root, output)),
       exists: name === 'init' ? (file: string) => fs.existsSync(path.join(initDir, file)) : undefined });
-    this.toOpenEditor({ type: 'formPreview', command: name, text, missing: plan.kind === 'error' ? plan.message : '', files });
+    this.toOpenEditor({ type: 'formPreview', command: name, text, missing: plan.kind === 'error' && !onlyFiles ? plan.message : '', files });
   }
 
   private async runForm(name: string, values: Record<string, string>, initAnswers: string[], selected: string,
@@ -1406,6 +1409,14 @@ export class ArchvowProject {
     if (this.olderArchvow()) return;
     const components = Object.keys(this.state.snapshots);
     const plan = planForm(command, values, fr, { initAnswers, components, selected, baseline });
+    const editing = name === 'component edit' ? (values.component ?? '').trim() : '';
+    if (plan.kind === 'error' && plan.unchanged === true && editing && files.length) {
+      // 1.7.3: Edit spec with only Documents & images: the brief attach lines alone, one confirmation
+      const lines = files.map((f) => preview(['brief', 'attach', editing, f])).join('\n');
+      this.confirm('brief attach', ['brief', 'attach', editing, files[0]], 'command', lines, undefined,
+        () => void this.attachAfterAdd(editing, files.slice(1)));
+      return;
+    }
     if (plan.kind === 'error') {
       void vscode.window.showInformationMessage(plan.message);
       return;
@@ -1464,11 +1475,11 @@ export class ArchvowProject {
       this.confirm(name, args, 'command', preview(args));
       return;
     }
-    if (plan.mutating && files.length && (name === 'component add' || name === 'feature add')) {
-      // 1.7.3: Documents & images - after the component (archvow's --json gives its id) or the feature, one brief attach
-      // per file, in order; a refused one stops the next and says so in the result
-      this.confirm(name, args, 'command', [preview(args), ...files.map((f) => preview(['brief', 'attach', '<new>', f]))].join('\n'), stdin,
-        (result) => void this.attachAfterAdd(name === 'feature add' ? String(values.name ?? '') : String((parse(result.stdout) ?? {}).id ?? ''), files));
+    if (plan.mutating && files.length && (name === 'component add' || name === 'component edit' || name === 'feature add')) {
+      // 1.7.3: Documents & images - after the component (archvow's --json gives its id), the edit or the feature, one
+      // brief attach per file, in order; a refused one stops the next and says so in the result
+      this.confirm(name, args, 'command', [preview(args), ...files.map((f) => preview(['brief', 'attach', editing || '<new>', f]))].join('\n'), stdin,
+        (result) => void this.attachAfterAdd(name === 'feature add' ? String(values.name ?? '') : editing || String((parse(result.stdout) ?? {}).id ?? ''), files));
       return;
     }
     if (plan.mutating) this.confirm(name, args, 'command', preview(args), stdin);

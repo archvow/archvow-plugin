@@ -391,14 +391,14 @@
     },
     "templates": {
       "python-app": {
-        "version": "3.7.3",
+        "version": "3.7.4",
         "source": "archvow",
-        "digest": "372264d202de"
+        "digest": "71ab92c7d8a4"
       },
       "python-base": {
-        "version": "3.7.3",
+        "version": "3.7.4",
         "source": "archvow",
-        "digest": "1e13ef9d7325"
+        "digest": "785fad402008"
       }
     },
     "features": [
@@ -2004,7 +2004,7 @@
     "templates": [
       {
         "name": "python-app",
-        "version": "3.7.3",
+        "version": "3.7.4",
         "default": true,
         "chain": [
           "python-base",
@@ -2516,7 +2516,7 @@
       },
       {
         "name": "fastapi-service",
-        "version": "3.7.3",
+        "version": "3.7.4",
         "default": false,
         "chain": [
           "python-base",
@@ -3073,7 +3073,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.7.3",
+        "version": "3.7.4",
         "default": false,
         "chain": [
           "python-base",
@@ -3740,7 +3740,7 @@
       },
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.3",
+        "version": "3.7.4",
         "default": false,
         "chain": [
           "python-base",
@@ -4320,7 +4320,7 @@
     "project_templates": [
       {
         "name": "python-app",
-        "version": "3.7.3",
+        "version": "3.7.4",
         "description": "Python application or library, no framework imposed. Business rules live in a pure domain, files, databases and other services behind repositories and clients, each operation in a service, the command line in an entry point. src layout, pyproject.toml, ruff, pytest, mypy.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -4335,11 +4335,11 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "372264d202de"
+        "digest": "71ab92c7d8a4"
       },
       {
         "name": "python-base",
-        "version": "3.7.3",
+        "version": "3.7.4",
         "description": "Shared answers, guards and CI of the Python templates.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -4357,7 +4357,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "1e13ef9d7325"
+        "digest": "785fad402008"
       }
     ],
     "agents": [
@@ -4924,7 +4924,7 @@
   "templates": [
     {
       "name": "python-app",
-      "version": "3.7.3",
+      "version": "3.7.4",
       "description": "Python application or library, no framework imposed. Business rules live in a pure domain, files, databases and other services behind repositories and clients, each operation in a service, the command line in an entry point. src layout, pyproject.toml, ruff, pytest, mypy.",
       "archvow": ">=3.7,<4",
       "languages": [
@@ -4944,7 +4944,7 @@
     },
     {
       "name": "python-base",
-      "version": "3.7.3",
+      "version": "3.7.4",
       "description": "Shared answers, guards and CI of the Python templates.",
       "archvow": ">=3.7,<4",
       "languages": [

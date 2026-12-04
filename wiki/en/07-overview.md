@@ -130,6 +130,11 @@ Add file…" (the target is its name: `brief attach <component|feature>`); the k
 row "a brief: linked from …"); "Documents & images" in the Add component and Add feature forms (VS Code `formFiles()`,
 the host's `attachAfterAdd`; IntelliJ `ArchvowFormFiles`, `addThenAttach`), the step "Adopt" (Existing code, `--file`),
 the Signature hint by type (`ArchvowComponentTypes.signatureHint`); the empty Briefs page says what to write first.
+Edit spec does the same (the component's type, Documents & images; files alone run the `brief attach` lines).
+
+**Faster with archvow 3.7.4 (1.7.4)**: archvow keeps what check found in `.archvow/cache.local/` and reuses it; the
+plugins change nothing - they watch only `.archvow/**/*.vow`, so the cache's `.json` files never start a refresh (a test
+in each IDE says it).
 
 ## Templates (1.0.0)
 

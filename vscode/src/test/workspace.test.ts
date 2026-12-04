@@ -218,3 +218,11 @@ test('where the project stands, the catalog\'s component types, the meaning of a
   assert.match(ruleExplanation(rules, 'ARCH054'), /\w/, 'archvow 1.13\'s person-only commands');
   assert.equal(ruleExplanation(rules, 'XYZ999'), '');
 });
+
+test('1.7.4: archvow 3.7.4\'s cache (.archvow/cache.local/*.json) never wakes the vow watcher', () => {
+  const host = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'workspace.ts'), 'utf8');
+  assert.match(host, /createFileSystemWatcher\(new vscode\.RelativePattern\(root, '\.archvow\/\*\*\/\*\.vow'\)\)/);
+  const watched = (rel: string): boolean => rel.startsWith('.archvow/') && rel.endsWith('.vow');  // the pattern above
+  for (const kept of ['report.json', 'files.json', 'prompts.json']) assert.equal(watched(`.archvow/cache.local/${kept}`), false);
+  assert.equal(watched('.archvow/features/orders/orders.vow'), true);
+});

@@ -3330,9 +3330,11 @@ final class ArchvowPanel extends JPanel {
         formPreview.setText(ArchvowForms.commandLine(command, values, fr,
             "init".equals(command.label) && initQuestions != null ? initQuestions.answers() : List.of())
             + attachLines(command.label, values, fr));
-        if (signatureHint != null && signatureField != null) {  // 1.7.3: the type of step 1 decides
-            signatureHint.setText(ArchvowComponentTypes.signatureHint(values.get("type"), values.get("name"), fr));
-            signatureField.setEnabled(ArchvowComponentTypes.signatureOpen(values.get("type")));
+        if (signatureHint != null && signatureField != null) {  // 1.7.3: the type of step 1 decides (edit: the component's)
+            boolean edit = "component edit".equals(command.label);
+            String type = signatureType(edit, values);
+            signatureHint.setText(ArchvowComponentTypes.signatureHint(type, edit ? values.get("component") : values.get("name"), fr, edit));
+            signatureField.setEnabled(ArchvowComponentTypes.signatureOpen(type));
         }
         if ("try".equals(command.label)) tryWhere.setText((fr ? "Copié dans  " : "Copied to  ")
             + ArchvowOverview.tryWhere(values.get("example"), values.get("dir"), System.getProperty("java.io.tmpdir"), fr));
@@ -3641,10 +3643,13 @@ final class ArchvowPanel extends JPanel {
                 under.add(formHint(ArchvowI18n.text(project,
                     "Only when the code is already written: archvow records the module where it is, instead of planning a new one. Leave empty for a new component.",
                     "Seulement quand le code est déjà écrit : archvow enregistre le module là où il est, au lieu d'en prévoir un nouveau. Laisser vide pour un nouveau composant."), false));
-            if ("component add".equals(name) && "signature".equals(param.name)) {  // 1.7.3: follows the type (updatePreview)
+            boolean signatureRow = ("component add".equals(name) || "component edit".equals(name)) && "signature".equals(param.name);
+            if (signatureRow) {  // 1.7.3: follows the type (updatePreview); Edit spec: the component's type
+                boolean edit = "component edit".equals(name);
+                String type = signatureType(edit, values);
                 signatureField = control;
-                signatureHint = formHint(ArchvowComponentTypes.signatureHint(values.get("type"), values.get("name"), french), false);
-                control.setEnabled(ArchvowComponentTypes.signatureOpen(values.get("type")));
+                signatureHint = formHint(ArchvowComponentTypes.signatureHint(type, edit ? values.get("component") : values.get("name"), french, edit), false);
+                control.setEnabled(ArchvowComponentTypes.signatureOpen(type));
                 under.add(signatureHint);
             }
             if (field != null && "note".equals(field.kind)) {
@@ -3654,7 +3659,7 @@ final class ArchvowPanel extends JPanel {
             Object empty = control.getClientProperty("archvow.empty");
             if (empty instanceof String why && !why.isBlank()) under.add(formWarning(why));
             String hint = ArchvowForms.hint(name, param.name, french);
-            String helpText = "component add".equals(name) && "signature".equals(param.name) ? "" : hint.isEmpty() ? param.help : hint;
+            String helpText = signatureRow ? "" : hint.isEmpty() ? param.help : hint;
             if (field != null && field.note != null && !"note".equals(field.kind))
                 helpText += (helpText.isBlank() ? "" : "  ·  ") + field.note;
             if ("component add".equals(name) && "ticket".equals(param.name))
@@ -3691,7 +3696,7 @@ final class ArchvowPanel extends JPanel {
                 parts.add(labelText);
                 parts.add(cell);
             }
-            if (("component add".equals(name) && "source".equals(param.name)) || ("feature add".equals(name) && "brief".equals(param.name))) {
+            if ((("component add".equals(name) || "component edit".equals(name)) && "source".equals(param.name)) || ("feature add".equals(name) && "brief".equals(param.name))) {
                 // 1.7.3: Documents & images, right after the brief: one brief attach per file once it is added
                 formAttachments = new ArchvowFormFiles(name, french, () -> ArchvowChooser.choose(project, ArchvowChooser.Kind.FILE,
                     ArchvowI18n.text(project, "Choose a document or an image", "Choisir un document ou une image"), ""), this::updatePreview);
@@ -4080,10 +4085,21 @@ final class ArchvowPanel extends JPanel {
     /** 1.7.3: the brief attach lines the form runs after the component or the feature, one per file. */
     private String attachLines(String label, Map<String, String> values, boolean fr) {
         if (formAttachments == null || formAttachments.files().isEmpty()) return "";
-        String target = "feature add".equals(label) ? values.getOrDefault("name", "") : fr ? "<le nouveau composant>" : "<the new component>";
+        String target = "feature add".equals(label) ? values.getOrDefault("name", "") : "component edit".equals(label) ? values.getOrDefault("component", "").trim()
+            : fr ? "<le nouveau composant>" : "<the new component>";
         StringBuilder out = new StringBuilder();
         for (String f : formAttachments.files()) out.append('\n').append(ArchvowConfirmPanel.preview(List.of("brief", "attach", target, f)));
         return out.toString();
+    }
+
+    /** 1.7.3: the type the Signature row follows - step 1's type, or for Edit spec the chosen component's. */
+    private String signatureType(boolean edit, Map<String, String> values) {
+        if (!edit) return values.get("type");
+        String id = values.getOrDefault("component", "").trim();
+        if (manifest != null) for (JsonObject container : ArchvowGrammar.objects(manifest, "containers"))
+            for (JsonObject c : ArchvowGrammar.objects(container, "components"))
+                if (id.equals(ArchvowGrammar.str(c, "id"))) return ArchvowGrammar.str(c, "type");
+        return "";
     }
 
     private static ArchvowWrapLabel formHint(String text, boolean small) {
@@ -4455,6 +4471,14 @@ final class ArchvowPanel extends JPanel {
                 }
             }
         }
+        List<String> attaching = formAttachments == null ? List.of() : formAttachments.files();
+        if (edit && changed == 0 && !attaching.isEmpty()) {  // 1.7.3: Edit spec with only Documents & images
+            String component = value("component").trim();
+            StringBuilder lines = new StringBuilder();
+            for (String f : attaching) lines.append(lines.length() == 0 ? "" : "\n").append(ArchvowConfirmPanel.preview(List.of("brief", "attach", component, f)));
+            requestConfirmation("brief attach", lines.toString(), () -> addThenAttach("brief attach", List.of("brief", "attach", component, attaching.get(0)), attaching.subList(1, attaching.size()), component), false);
+            return;
+        }
         if (edit && changed == 0) {
             message(ArchvowI18n.text(project, "Nothing changed: change a field first (a blank field keeps its value).",
                 "Rien n'a changé : modifie d'abord un champ (un champ vide garde sa valeur)."));
@@ -4507,12 +4531,12 @@ final class ArchvowPanel extends JPanel {
         }
         final String finalStdin = stdin;
         final List<String> prepared = List.copyOf(args);
-        List<String> attaching = formAttachments == null ? List.of() : formAttachments.files();
-        if (mutating && !attaching.isEmpty() && ("component add".equals(command.label) || "feature add".equals(command.label))) {
-            String feature = value("name");
+        if (mutating && !attaching.isEmpty() && ("component add".equals(command.label) || "component edit".equals(command.label) || "feature add".equals(command.label))) {
+            // the target when it is known already: the feature's name, or the component Edit spec changes
+            String known = "feature add".equals(command.label) ? value("name") : "component edit".equals(command.label) ? value("component").trim() : "";
             StringBuilder lines = new StringBuilder(ArchvowConfirmPanel.preview(prepared));
-            for (String f : attaching) lines.append('\n').append(ArchvowConfirmPanel.preview(List.of("brief", "attach", "<new>", f)));
-            requestConfirmation(command.label, lines.toString(), () -> addThenAttach(command.label, prepared, attaching, feature), false);
+            for (String f : attaching) lines.append('\n').append(ArchvowConfirmPanel.preview(List.of("brief", "attach", known.isBlank() ? "<new>" : known, f)));
+            requestConfirmation(command.label, lines.toString(), () -> addThenAttach(command.label, prepared, attaching, known), false);
             return;
         }
         if (mutating) {
@@ -4525,13 +4549,13 @@ final class ArchvowPanel extends JPanel {
      * 1.7.3: Add component / Add feature with Documents & images - the command (its --json gives the component's id),
      * then one brief attach per file, in order; a refused one stops the next and its answer shows in the result.
      */
-    private void addThenAttach(String label, List<String> args, List<String> files, String feature) {
+    private void addThenAttach(String label, List<String> args, List<String> files, String known) {
         commandResultCard.setVisible(true);
         cli.executeAction(label, args, null, result -> {
             storeCommandResult(commandResult, label, result);
             if (!result.ok()) return;
             JsonObject added = ArchvowGrammar.parseObject(result.stdout);
-            String target = "feature add".equals(label) ? feature : added == null ? "" : ArchvowGrammar.str(added, "id");
+            String target = !known.isBlank() ? known : added == null ? "" : ArchvowGrammar.str(added, "id");
             attachNext(target, new ArrayList<>(files));
         });
     }

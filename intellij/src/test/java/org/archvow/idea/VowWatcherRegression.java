@@ -16,6 +16,8 @@ public final class VowWatcherRegression {
         check(!ArchvowVowWatcher.concerns(base, "/work/orders/src/orders/clean_orders.py"), "code");
         check(!ArchvowVowWatcher.concerns(base, "/work/orders-2/.archvow/project.vow"), "another project");
         check(!ArchvowVowWatcher.concerns(null, "/work/orders/.archvow/project.vow"), "no base");
-        System.out.println("OK: 7 vow watcher checks");
+        for (String kept : new String[] {"report.json", "files.json", "prompts.json"})  // 1.7.4: archvow 3.7.4's cache
+            check(!ArchvowVowWatcher.concerns(base, "/work/orders/.archvow/cache.local/" + kept), "the cache: " + kept);
+        System.out.println("OK: 8 vow watcher checks");
     }
 }

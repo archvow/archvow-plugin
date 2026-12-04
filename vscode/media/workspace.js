@@ -2999,7 +2999,7 @@
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => post({ type: 'formPreview', command: ui.command, values: Object.assign({}, ui.form),
       initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline,
-      files: ['component add', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [] }), delay);
+      files: ['component add', 'component edit', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [] }), delay);
   }
 
   /** A few fixed values (severity, verify, criticality...): one button each, the chosen one pressed. */
@@ -3044,16 +3044,22 @@
       control += `<div class="muted small">${esc(def ? `${value} — ${def.description}${def.hint ? ' | ' + t('Name', 'Nom') + ': ' + def.hint : ''}${def.pattern ? ' | name_pattern: ' + def.pattern : ''}`
         : t('Choose a type: its name rule and its kinds follow.', 'Choisis un type : sa règle de nom et ses sortes suivent.'))}</div>`;
     }
-    if (name === 'component add' && p.name === 'signature') {  // 1.7.3: the hint follows the type of step 1
-      const def = I.types[ui.form.type || ''];
-      const fn = def && def.symbol ? def.symbol.replace('{name}', ui.form.name || '<name>') : '';
+    if (['component add', 'component edit'].includes(name) && p.name === 'signature') {  // 1.7.3: the hint follows the type
+      const edit = name === 'component edit';  // edit: the type of the component chosen in step 1
+      const own = (ui.form.component || '').trim();
+      const type = edit ? str(list(S && S.spec, 'containers').flatMap((c) => list(c, 'components')).find((c) => str(c, 'id') === own), 'type') : ui.form.type || '';
+      const def = I.types[type];
+      const fn = def && def.symbol ? def.symbol.replace('{name}', (edit ? own : ui.form.name) || '<name>') : '';
       if (!def || !def.overridable) control = control.replace('<input ', `<input disabled placeholder="${esc(def ? fn + def.signature : '')}" `);
       return `<div class="field"><label>${esc(fieldLabel(name, p.name))} <code class="flag">--signature</code></label><div>${control}<div class="muted small">${esc(!def
-        ? t('Choose the type first (step 1): some types let you change their function\'s signature.', 'Choisis d\'abord le type (étape 1) : certains types laissent changer la signature de leur fonction.')
-        : def.overridable ? t(`Changes the parameters of ${fn}, the public function of a ${ui.form.type}. Leave empty to keep the template's: ${def.signature || '()'}.`,
-          `Change les paramètres de ${fn}, la fonction publique d'un ${ui.form.type}. Laisser vide pour garder celle du modèle : ${def.signature || '()'}.`)
-        : t(`A ${ui.form.type}'s public function, ${fn}, is set by the template: its signature cannot change here.`,
-          `La fonction publique d'un ${ui.form.type}, ${fn}, est fixée par le modèle : sa signature ne change pas ici.`))}</div></div></div>`;
+        ? edit ? t('Choose the component first (step 1): some types let you change their function\'s signature.', 'Choisis d\'abord le composant (étape 1) : certains types laissent changer la signature de leur fonction.')
+          : t('Choose the type first (step 1): some types let you change their function\'s signature.', 'Choisis d\'abord le type (étape 1) : certains types laissent changer la signature de leur fonction.')
+        : def.overridable ? edit ? t(`Changes the parameters of ${fn}, the public function of a ${type}. The template's: ${def.signature || '()'}.`,
+          `Change les paramètres de ${fn}, la fonction publique d'un ${type}. Celle du modèle : ${def.signature || '()'}.`)
+          : t(`Changes the parameters of ${fn}, the public function of a ${type}. Leave empty to keep the template's: ${def.signature || '()'}.`,
+            `Change les paramètres de ${fn}, la fonction publique d'un ${type}. Laisser vide pour garder celle du modèle : ${def.signature || '()'}.`)
+        : t(`A ${type}'s public function, ${fn}, is set by the template: its signature cannot change here.`,
+          `La fonction publique d'un ${type}, ${fn}, est fixée par le modèle : sa signature ne change pas ici.`))}</div></div></div>`;
     }
     if ((name === 'init' || name === 'try') && p.name === 'dir') control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'dir' }), false, 'secondary')}</div>`;
     if (name === 'try' && p.name === 'example') control += `<div class="try-where"><span class="muted small">${esc(t('Copied to', 'Copié dans'))}</span> <code id="try-where">${esc(tryWhere())}</code></div>`;
@@ -3114,7 +3120,7 @@
       stages.push(stage('Adopt', 'Adopter', ['file'], 'adopt'));
     } else if (name === 'component edit') {
       stages.push(stage('Identity & changes', 'Identité et modifications', ['component', 'description', 'ticket', 'uses']));
-      stages.push(stage('Advanced changes', 'Modifications avancées', ['signature', 'group', 'route', 'source']));
+      stages.push(stage('Advanced changes', 'Modifications avancées', ['signature', 'group', 'route', 'source'], 'files'));  // 1.7.3: + Documents & images
     } else if (name === 'template new') {
       stages.push(stage('Template basics', 'Création du modèle', ['name', 'extends', 'dir', 'description'], 'template-basics'));
       stages.push(stage('Other options', 'Autres options', ['allowed_paths', 'verbatim_folders', 'no_input'], 'template-layers'));
@@ -4469,7 +4475,7 @@
         values.layer = settings.layer.join('\n');
       }
       post({ type: 'form', command: ui.command, values, initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline,
-        files: ['component add', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [] });
+        files: ['component add', 'component edit', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [] });
     },
     undoInit: () => {
       post({ type: 'form', command: 'init', values: { undo: 'true', dir: (ui.form.dir || '').trim() }, initAnswers: [], selected: '', baseline: {} });

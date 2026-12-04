@@ -96,7 +96,7 @@ for (const template of catalog.templates) {
 }
 const component = commands.find(c => c.path.join(' ') === 'component add');
 audit.setCommand('component add', { type: 'reader', name: 'orders', description: 'Read orders', route: '/orders' }, '');
-for (const idx of [0, 1, 2, 3]) {
+for (const idx of [0, 1, 2, 3, 4]) {
   audit.ui.formStep = idx;
   const html = audit.commandForm(component);
   assert.match(html, /data-a="formStage"/, `component add step ${idx} nav`);
@@ -115,6 +115,8 @@ assert.match(second, /data-a="formPrevious"/);
 audit.ui.formStep = 2;
 assert.match(audit.commandForm(component), /data-name="route"/, 'repeatable routes are preserved');
 audit.ui.formStep = 3;
+assert.match(audit.commandForm(component), /data-name="file"/, 'the Adopt step holds Existing code');
+audit.ui.formStep = 4;
 assert.match(audit.commandForm(component), /class="guided-review"/, 'review includes all fields');
 assert.match(audit.commandForm(component), /Read orders/, 'the review retains entered descriptions');
 assert.equal(audit.ui.form.route, '/orders', 'route value is not altered');

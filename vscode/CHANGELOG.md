@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.4 - 2026-12-04
+
+Works with archvow >=3.7.4,<4. Built on archvow 3.7.4 (contract 3.4): faster on big projects.
+
+- **Faster refreshes with archvow 3.7.4**: archvow keeps what check found in `.archvow/cache.local/` and reuses it
+  when nothing changed (on 1000 components, `workspace --json` 3.0 s -> 1.5 s). Nothing changes in the plugin: it
+  watches only the vows (`.archvow/**/*.vow`), so the cache's files never start a refresh - a test says it.
+- The contract, its examples and the compatibility cases are archvow 3.7.4's.
+
 ## 1.7.3 - 2026-12-04
 
 Works with archvow >=3.7.3,<4. Built on archvow 3.7.3 (contract 3.4): files for features and components.
@@ -15,6 +24,9 @@ Works with archvow >=3.7.3,<4. Built on archvow 3.7.3 (contract 3.4): files for 
   written; the other steps and fields stay.
 - **The Signature hint follows the type of step 1**: open with the template's default, greyed when the template fixes
   it, "choose the type first" before (it said "listed below" with nothing below).
+- **Edit spec (component edit) does the same**: its Signature follows the component's type (greyed for a reader, whose
+  template fixes it), and "Advanced changes" gets "Documents & images"; with only files chosen, the form runs the
+  `brief attach` lines alone.
 - **The empty Briefs page says what to make first**; "Add a briefs folder (architect)…" is now "Change briefs folders
   (architect)…".
 - The contract, its examples and the compatibility cases are archvow 3.7.3's.

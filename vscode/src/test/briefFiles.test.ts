@@ -105,3 +105,12 @@ test('1.7.3: Documents & images in the Add forms - the files and their kinds, Br
   assert.match(stages, /stage\('Adopt', 'Adopter', \['file'\], 'adopt'\)/);
   assert.match(fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8'), /this.attachAfterAdd\(/);
 });
+
+test('1.7.3: Edit spec gets Documents & images too, and its Signature follows the component\'s type', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /stage\('Advanced changes', 'Modifications avancées', \['signature', 'group', 'route', 'source'\], 'files'\)/);
+  assert.match(page, /\['component add', 'component edit'\]\.includes\(name\) && p\.name === 'signature'/);
+  assert.match(page, /Choose the component first \(step 1\)/);
+  const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
+  assert.match(host, /Edit spec with only Documents & images/);
+});

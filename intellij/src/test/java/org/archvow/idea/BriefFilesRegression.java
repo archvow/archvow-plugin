@@ -121,6 +121,9 @@ public final class BriefFilesRegression {
         check("Adopt".equals(ArchvowForms.stageFor("component add", "file", false, false))
             && "Source & advanced".equals(ArchvowForms.stageFor("component add", "source", false, false)), "the Adopt step");
         check(ArchvowComponentTypes.signatureHint("", "", false).startsWith("Choose the type first"), "no type");
+        // 1.7.3: Edit spec - Documents & images too, the Signature hint following the chosen component's type
+        check(ArchvowComponentTypes.signatureHint("", "", false, true).startsWith("Choose the component first"), "no component");
+        check(ArchvowFormFiles.hint("component edit", false).contains("Drawn from a brief"), "the edit hint");
         System.out.println("BriefFilesRegression OK");
     }
 }

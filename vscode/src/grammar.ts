@@ -64,7 +64,7 @@ export function preview(args: string[]): string {
 export type FormPlan =
   | { kind: 'run'; args: string[]; mutating: boolean; stdinFromEditor: boolean; output?: string }
   | { kind: 'clarify'; component: string }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string; unchanged?: boolean };
 
 const lines = (text: string): string[] => text.split(/\r?\n/).map((s) => s.trim()).filter((s) => s !== '');
 
@@ -173,7 +173,7 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
     }
   }
   if (name === 'component edit' && changed === 0 && Object.keys(baseline).length > 0) {
-    return { kind: 'error', message: tr(fr, 'Nothing changed: change a field first (a blank field keeps its value).',
+    return { kind: 'error', unchanged: true, message: tr(fr, 'Nothing changed: change a field first (a blank field keeps its value).',
       'Rien n\'a changé : modifie d\'abord un champ (un champ vide garde sa valeur).') };
   }
   if (name === 'init' && options.initAnswers) {

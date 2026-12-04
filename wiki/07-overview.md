@@ -136,7 +136,12 @@ lié, la ligne sur les données personnelles, Ajouter (`brief attach`) / Annuler
 types `document` et `brief` (un .txt/.md, ligne « un brief : lié depuis … ») ; « Documents et images » dans les
 formulaires d'ajout de composant et de fonctionnalité (VS Code `formFiles()`, l'hôte `attachAfterAdd` ; IntelliJ
 `ArchvowFormFiles`, `addThenAttach`), l'étape « Adopter » (Code existant, `--file`), l'aide de Signature selon le type
-(`ArchvowComponentTypes.signatureHint`) ; la page Briefs vide dit quoi écrire d'abord.
+(`ArchvowComponentTypes.signatureHint`) ; la page Briefs vide dit quoi écrire d'abord. Modifier la spec fait de
+même (le type du composant, Documents et images ; des fichiers seuls lancent les lignes `brief attach`).
+
+**Plus rapide avec archvow 3.7.4 (1.7.4)** : archvow garde ce que check a trouvé dans `.archvow/cache.local/` et le
+réutilise ; les plugins ne changent rien - ils ne surveillent que `.archvow/**/*.vow`, donc les fichiers `.json` du
+cache ne lancent jamais de rafraîchissement (un test dans chaque IDE le dit).
 
 ## Templates (1.0.0)
 
