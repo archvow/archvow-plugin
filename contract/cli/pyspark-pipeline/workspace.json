@@ -717,14 +717,14 @@
     ],
     "templates": {
       "pyspark-pipeline": {
-        "version": "3.7.1",
+        "version": "3.7.3",
         "source": "archvow",
-        "digest": "7862d8ce10c3"
+        "digest": "42444d3f6ef4"
       },
       "python-base": {
-        "version": "3.7.1",
+        "version": "3.7.3",
         "source": "archvow",
-        "digest": "3990dbead37c"
+        "digest": "1e13ef9d7325"
       }
     },
     "features": [
@@ -4350,7 +4350,8 @@
           {
             "section": "orders-us-002",
             "items": [],
-            "changed": false
+            "changed": false,
+            "files": []
           },
           {
             "section": "cleaning",
@@ -4358,14 +4359,16 @@
               "clean_orders example US-002-negative-amount",
               "clean_orders example US-002-zero-amount-kept"
             ],
-            "changed": false
+            "changed": false,
+            "files": []
           },
           {
             "section": "vat",
             "items": [
               "compute_vat example US-002-vat-20"
             ],
-            "changed": false
+            "changed": false,
+            "files": []
           }
         ]
       }
@@ -4377,7 +4380,7 @@
     "templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.1",
+        "version": "3.7.3",
         "default": false,
         "chain": [
           "python-base",
@@ -4955,7 +4958,7 @@
       },
       {
         "name": "fastapi-service",
-        "version": "3.7.1",
+        "version": "3.7.3",
         "default": false,
         "chain": [
           "python-base",
@@ -5512,7 +5515,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.7.1",
+        "version": "3.7.3",
         "default": false,
         "chain": [
           "python-base",
@@ -6179,7 +6182,7 @@
       },
       {
         "name": "python-app",
-        "version": "3.7.1",
+        "version": "3.7.3",
         "default": true,
         "chain": [
           "python-base",
@@ -6693,7 +6696,7 @@
     "project_templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.1",
+        "version": "3.7.3",
         "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -6708,11 +6711,11 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "7862d8ce10c3"
+        "digest": "42444d3f6ef4"
       },
       {
         "name": "python-base",
-        "version": "3.7.1",
+        "version": "3.7.3",
         "description": "Shared answers, guards and CI of the Python templates.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -6730,7 +6733,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "3990dbead37c"
+        "digest": "1e13ef9d7325"
       }
     ],
     "agents": [
@@ -7297,7 +7300,7 @@
   "templates": [
     {
       "name": "pyspark-pipeline",
-      "version": "3.7.1",
+      "version": "3.7.3",
       "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
       "archvow": ">=3.7,<4",
       "languages": [
@@ -7317,7 +7320,7 @@
     },
     {
       "name": "python-base",
-      "version": "3.7.1",
+      "version": "3.7.3",
       "description": "Shared answers, guards and CI of the Python templates.",
       "archvow": ">=3.7,<4",
       "languages": [

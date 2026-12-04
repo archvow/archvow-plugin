@@ -41,10 +41,10 @@ init_answers
   ci_image ""
 templates
   python-app
-    version 3.7.1
+    version 3.7.3
     source archvow
-    digest "7e3568187011"
+    digest 372264d202de
   python-base
-    version 3.7.1
+    version 3.7.3
     source archvow
-    digest 3990dbead37c
+    digest 1e13ef9d7325

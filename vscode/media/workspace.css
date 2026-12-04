@@ -578,6 +578,16 @@ pre.request { white-space: pre-wrap; margin: 4px 0 0; padding: 8px 10px; border-
 .briefs-card .brief-file { border: 1px solid var(--vscode-panel-border, #8884); border-radius: 6px; margin: 8px 0; }
 .brief-head { padding: 7px 10px; } .brief-sec { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 22px; flex-wrap: wrap; }
 .brief-sec.changed { background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #b07e24) 10%, transparent); }
+/* 1.7.2: a brief section's files, and Add file… in place */
+.brief-files { padding: 0 10px 6px 44px; display: flex; flex-wrap: wrap; gap: 6px; }
+button.file-chip { display: inline-flex; align-items: center; gap: 5px; font-size: .9em; padding: 2px 8px; border-radius: 10px;
+  border: 1px solid var(--vscode-panel-border, #8884); background: transparent; color: var(--vscode-foreground); cursor: pointer; margin: 0 2px; }
+button.file-chip:hover { border-color: var(--vscode-focusBorder); }
+button.file-chip.changed { border-color: var(--vscode-editorWarning-foreground, #b07e24); }
+button.file-chip svg { width: 13px; height: 13px; }
+.attach-area { margin: 6px 10px 8px; padding: 8px 10px; border: 1px solid var(--vscode-panel-border, #8884); border-radius: 6px; }
+.attach-area p { margin: 6px 0; } .attach-row { align-items: center; gap: 6px; } .attach-label { min-width: 80px; }
+.drawn-from.row { gap: 6px; align-items: center; }
 .brief-sec .st { width: 14px; text-align: center; font-weight: 700; } .st.good { color: var(--vscode-testing-iconPassed, #2ea043); }
 .st.open, .st.warn { color: var(--vscode-editorWarning-foreground, #b07e24); }
 button.link { background: none; border: none; padding: 0; color: var(--vscode-textLink-foreground); cursor: pointer; }

@@ -121,6 +121,23 @@ celles qui ont changé ; Plus ▾ › Briefs l'ouvre. **Ajouter un dossier de br
 (architecte)…** ouvre le formulaire d'init prérempli. VS Code : `briefsView()`, `briefsDue()` ; IntelliJ :
 `ArchvowBriefs.statusHtml`, `ArchvowBriefs.due`, liens `DRAFT_LINK`, `ACCEPT_LINK`.
 
+**Les fichiers d'une section (1.7.2, archvow 3.7.2)** : les images et PDF que chaque section lie (`files` de
+`brief show`) s'affichent dessous - nom, type, « · changé » quand la section a changé depuis son acceptation,
+« · absent » - et un clic offre Ouvrir et Retirer… (demandé d'abord, puis `brief detach`). **Ajouter un
+fichier…** sur la ligne de chaque brief, sur le « Tiré de » du composant (sa section, sans choix :
+`source.attachments` de `show <composant>`) et à côté du brief de la fonctionnalité (`brief_files` de `show
+<fonctionnalité>`, avec un choix) ouvre une zone sur place : le fichier (Parcourir…), la section, où il est copié et
+lié, la ligne sur les données personnelles, Ajouter (`brief attach`) / Annuler. VS Code : `fileChips()`,
+`attachArea()`, `briefSections()`, le menu `attachment`, l'hôte `attachFile` / `detachFile` ; IntelliJ :
+`ArchvowAttach` (ses liens `archvow-attach:` ; Retirer… demandé sur place), le panneau son `Host`.
+
+**Sans brief, documents, formulaires (1.7.3, archvow 3.7.3)** : un composant ou une fonctionnalité sans brief a
+« Pas encore de brief · Ajouter un fichier… » (la cible est son nom : `brief attach <composant|fonctionnalité>`) ; les
+types `document` et `brief` (un .txt/.md, ligne « un brief : lié depuis … ») ; « Documents et images » dans les
+formulaires d'ajout de composant et de fonctionnalité (VS Code `formFiles()`, l'hôte `attachAfterAdd` ; IntelliJ
+`ArchvowFormFiles`, `addThenAttach`), l'étape « Adopter » (Code existant, `--file`), l'aide de Signature selon le type
+(`ArchvowComponentTypes.signatureHint`) ; la page Briefs vide dit quoi écrire d'abord.
+
 ## Templates (1.0.0)
 
 Une troisième ligne sous Architecture et Contrôles, depuis `templates` de `workspace --json` d'archvow 3.0 (lu avec

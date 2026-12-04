@@ -2,6 +2,39 @@
 
 The plugin joins two former plugins in 0.5.0; their own histories follow.
 
+## 1.7.3 - 2026-12-04
+
+Works with archvow >=3.7.3,<4. Built on archvow 3.7.3 (contract 3.4): files for features and components.
+
+- **A component or a feature without a brief has Add file… too**: the component page says "No brief yet · Add
+  file…", the feature page "no brief · Add file…". archvow writes the feature's brief (`briefs/<feature>.md`, only
+  headings and links), a section for the component, and draws the component from it.
+- **More kinds of files**: Word, Excel, PowerPoint documents; a `.txt` or `.md` becomes a brief of its own, shown on the
+  Briefs page as "a brief: linked from …".
+- **The Add component and Add feature forms get "Documents & images"** (after "Drawn from a brief" / "Brief"): the
+  files chosen with Browse…; after the component or the feature, one `brief attach` per file, with one confirmation.
+- **Add component: "Existing file" moves to a step of its own, "Adopt", as "Existing code"** - only for code already
+  written; the other steps and fields stay.
+- **The Signature hint follows the type of step 1**: open with the template's default, greyed when the template fixes
+  it, "choose the type first" before (it said "listed below" with nothing below).
+- **The empty Briefs page says what to make first**; "Add a briefs folder (architect)…" is now "Change briefs folders
+  (architect)…".
+- The contract, its examples and the compatibility cases are archvow 3.7.3's.
+
+## 1.7.2 - 2026-12-04
+
+Works with archvow >=3.7.2,<4. Built on archvow 3.7.2 (contract 3.4): brief files.
+
+- **A brief section's files** (images, PDFs) show under the section on the Briefs page, on the component's "Drawn
+  from" line and next to the feature's brief: name, kind, "· changed" when the section changed since it was accepted
+  (ARCH039), "· missing" when the brief links a file that is not there. A click on one: Open, Remove….
+- **Add file…** on each brief's line, on "Drawn from" (that section) and next to the feature's brief opens an area
+  in place: the file (Browse…), the section when it is not given, where it is copied and linked, that the AI gets it
+  with that section, and that archvow cannot look inside images or PDFs for real personal data. Add runs `archvow
+  brief attach`; Remove… runs `archvow brief detach` once confirmed. No form changed.
+- Draft with AI… on a section lists its files in the prompt (archvow's), to open before drafting.
+- The contract, its examples and the compatibility cases are archvow 3.7.2's.
+
 ## 1.7.1 - 2026-12-03
 
 Works with archvow >=3.7.1,<4. Built on archvow 3.7.1 (contract 3.4): safety drift and clarity.

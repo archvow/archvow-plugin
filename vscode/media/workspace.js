@@ -28,6 +28,8 @@
     agentOther: {},
     /** The open right-click menu (1.1.0): { kind, d, x, y }. */
     ctxMenu: null,
+    attach: null,  // 1.7.2: Add file… open in place: { key, section, file }
+    formFiles: [],  // 1.7.3: Documents & images of the Add component / Add feature forms
     /** Draft with AI (1.2.0): the draft in a box, by its key - {tool, title, text, before}; the tool drafting it;
      *  the open ▾ menu's key; the tool chosen last (kept by the webview). */
     aiDraft: {}, aiDrafting: {}, aiMenuKey: '', aiTool: keptTool, aiError: {},
@@ -362,6 +364,8 @@
         ui.back = null;
         break;
       case 'browsed':
+        if (m.field === 'attach') { if (ui.attach) ui.attach.file = m.path; break; }
+        if (m.field === 'formFiles') { ui.formFiles = [...(ui.formFiles || []), ...(m.paths || [m.path])].filter((x, i, all) => x && all.indexOf(x) === i); askPreview(0); break; }
         ui.form[m.field] = m.path;
         if (ui.command === 'init' && m.field === 'dir') followFolder();
         if (ui.command === 'init' && m.field === 'template') post({ type: 'catalog', template: m.path });  // as typed (focusout)
@@ -827,22 +831,106 @@
     const folders = Array.isArray(b.folders) ? b.folders.map(String) : [];
     const pkg = str(list(S.spec, 'containers')[0], 'package');
     const rows = files.map((f) => {
+      if (str(f, 'linked_from')) return `<div class="brief-file"><div class="row brief-head"><b class="grow">${esc(str(f, 'file'))}</b><span class="muted small">${esc(t('a brief: linked from ', 'un brief : lié depuis ') + str(f, 'linked_from'))}</span></div></div>`;
       const sections = list(f, 'sections');
       const used = sections.filter((r) => list(r, 'items').length || (Array.isArray(r.items) && r.items.length)).length;
-      return `<div class="brief-file"><div class="row brief-head"><b class="grow">${esc(str(f, 'file'))}</b><span class="muted small">${esc(t(`${used} of ${sections.length} sections used`, `${used} sections utilisées sur ${sections.length}`))}</span></div>
+      const file = str(f, 'file');
+      const key = 'briefs:' + file;
+      const add = file.endsWith('.md') ? btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key, brief: file, section: str(sections[0], 'section') }), false, 'secondary small') : '';
+      return `<div class="brief-file"><div class="row brief-head"><b class="grow">${esc(file)}</b><span class="muted small">${esc(t(`${used} of ${sections.length} sections used`, `${used} sections utilisées sur ${sections.length}`))}</span>${add}</div>
+  ${attachArea(key, file, sections.map((r) => str(r, 'section')), undefined, false)}
   ${sections.map((r) => {
     const items = Array.isArray(r.items) ? r.items.map(String) : [];
     const ref = str(f, 'file') + (str(r, 'section') ? '#' + str(r, 'section') : '');
+    return briefSection(r, ref, items) + (list(r, 'files').length ? `<div class="brief-files">${fileChips(list(r, 'files'), ref, items.length > 0)}</div>` : '');
+  }).join('')}</div>`;
+    }).join('');
+    return `<div class="card briefs-card"><div class="card-head"><h3>Briefs</h3><span class="muted small">${esc(t('folders: ', 'dossiers : ') + folders.map((x) => x + '/').join(', '))}</span></div>
+  ${rows || `<p class="muted">${esc(t('No brief yet: write one in ' + (folders[0] || 'briefs') + '/ (a .md file with headings), then Add file… appears on its line. A component or a feature without a brief also has Add file… on its page.',
+    'Pas encore de brief : écris-en un dans ' + (folders[0] || 'briefs') + '/ (un fichier .md avec des titres), puis Ajouter un fichier… apparaît sur sa ligne. Un composant ou une fonctionnalité sans brief a aussi Ajouter un fichier… sur sa page.'))}</p>`}
+  <p class="muted small">${esc(t('✓ used by the spec · ○ not used yet · ! changed since accepted (ARCH039, its files included) · a file of a section is kept in briefs/<brief>/, linked from the section', '✓ utilisée par la spec · ○ pas encore utilisée · ! changée depuis son acceptation (ARCH039, ses fichiers compris) · un fichier d\'une section est rangé dans briefs/<brief>/, lié depuis la section'))}</p>
+  <div class="row wrap">${btn(t('✓ Accept brief…', '✓ Accepter un brief…'), 'openCommand', attrs({ command: 'brief accept' }), false, 'secondary small')}${offered('init') ? btn(t('Change briefs folders (architect)…', 'Changer les dossiers de briefs (architecte)…'), 'addFolder', attrs({ package: pkg, answer: 'briefs=' + folders.join(',') + ',' }), false, 'secondary small') : ''}</div></div>${confirmation('brief')}${resultCard('brief')}`;
+  }
+
+  /** One section of a brief: ✓ used, ○ not used yet (Draft with AI…), ! changed since (Review…, Accept change…). */
+  function briefSection(r, ref, items) {
     const name = str(r, 'section') ? '#' + str(r, 'section') : t('(the whole file)', '(tout le fichier)');
     if (r.changed) return `<div class="brief-sec changed"><span class="st warn">!</span><button class="link" data-a="openBrief" data-ref="${esc(ref)}">${esc(name)}</button><span class="muted small grow">${esc(t('changed since: ', 'changé depuis : ') + items.join(', '))}</span>${btn(t('Review…', 'Relire…'), 'openBrief', attrs({ ref }), false, 'secondary small')}${btn(t('Accept change…', 'Accepter le changement…'), 'openCommand', attrs({ command: 'brief accept', brief: ref }), false, 'small')}</div>`;
     if (items.length) return `<div class="brief-sec"><span class="st good">✓</span><button class="link" data-a="openBrief" data-ref="${esc(ref)}">${esc(name)}</button><span class="muted small grow">${esc(items.join(', '))}</span></div>`;
     return `<div class="brief-sec"><span class="st open">○</span><button class="link" data-a="openBrief" data-ref="${esc(ref)}">${esc(name)}</button><span class="muted small grow">${esc(t('not used yet', 'pas encore utilisée'))}</span>${btn(t('Draft with AI…', "Rédiger avec l'IA…"), 'openSkill', attrs({ skill: 'draft-spec', brief: ref }), false, 'secondary small')}</div>`;
-  }).join('')}</div>`;
+  }
+
+  /**
+   * 1.7.2 (archvow 3.7.2): a brief section's files (images, PDFs) as chips; a click opens Open / Remove…. "· changed"
+   * when an item drawn from the section recorded another state (ARCH039), "· missing" when the brief links nothing there.
+   */
+  function fileChips(files, ref, used) {
+    return files.map((f) => {
+      const path = str(f, 'path');
+      const note = f.missing ? t(' · missing', ' · absent') : f.changed && used ? t(' · changed', ' · changé') : '';
+      return `<button type="button" class="file-chip${note ? ' changed' : ''}" data-a="fileChip" data-path="${esc(path)}" data-ref="${esc(ref || str(f, 'ref'))}" title="${esc(path + t(' · click: Open, Remove…', ' · clic : Ouvrir, Retirer…'))}">${icon('document')}<span>${esc(path.split('/').pop())}</span><span class="muted">${esc(str(f, 'kind') || fileKind(path))}</span>${note ? `<span class="tone-warn">${esc(note)}</span>` : ''}</button>`;
     }).join('');
-    return `<div class="card briefs-card"><div class="card-head"><h3>Briefs</h3><span class="muted small">${esc(t('folders: ', 'dossiers : ') + folders.map((x) => x + '/').join(', '))}</span></div>
-  ${rows || `<p class="muted">${esc(t('No .md or .txt file in the briefs folders yet.', 'Aucun fichier .md ou .txt dans les dossiers de briefs pour le moment.'))}</p>`}
-  <p class="muted small">${esc(t('✓ used by the spec · ○ not used yet · ! changed since accepted (ARCH039)', '✓ utilisée par la spec · ○ pas encore utilisée · ! changée depuis son acceptation (ARCH039)'))}</p>
-  <div class="row wrap">${btn(t('✓ Accept brief…', '✓ Accepter un brief…'), 'openCommand', attrs({ command: 'brief accept' }), false, 'secondary small')}${offered('init') ? btn(t('Add a briefs folder (architect)…', 'Ajouter un dossier de briefs (architecte)…'), 'addFolder', attrs({ package: pkg, answer: 'briefs=' + folders.join(',') + ',' }), false, 'secondary small') : ''}</div></div>`;
+  }
+
+  /**
+   * 1.7.2: Add file… in place, under the line it was opened from (the Briefs page, the component's "Drawn from",
+   * the feature's brief): the file, the section when it is not given, what happens, the personal-data line, Add /
+   * Cancel. Add runs archvow brief attach; the plugin writes nothing itself.
+   */
+  function attachArea(key, brief, sections, fixed, forComponent, noBrief) {
+    const a = ui.attach;
+    if (!a || a.key !== key) return '';
+    const section = fixed !== undefined ? fixed : a.section;
+    const pick = fixed !== undefined ? '' : `<div class="row wrap attach-row"><span class="muted small attach-label">${esc(t('For section', 'Pour la section'))}</span>${sections.map((x) =>
+      `<button type="button" class="chip-feature${x === section ? ' current' : ''}" data-a="attachSection" data-section="${esc(x)}">${esc(x ? '#' + x : t('(the whole file)', '(tout le fichier)'))}</button>`).join('')}</div>`;
+    const name = a.file ? a.file.split(/[\\/]/).pop() : '';
+    const dest = brief.replace(/\.md$/, '') + '/' + (name || '…');
+    const under = section ? '#' + section : t('the end', 'la fin');
+    const kinds = t(' Images, PDF, Word, Excel, PowerPoint, or a .txt or .md (a brief of its own), up to 10 MB.', ' Images, PDF, Word, Excel, PowerPoint, ou un .txt ou .md (un brief à part entière), 10 Mo au plus.');
+    const said = noBrief && forComponent
+      ? t(`No brief yet: archvow adds a section ## ${brief} to its feature's brief (or creates briefs/<feature>.md), copies the file next to it, links it there and draws ${brief} from it. The AI gets it with this component's tasks.`,
+        `Pas encore de brief : archvow ajoute une section ## ${brief} au brief de sa fonctionnalité (ou crée briefs/<fonctionnalité>.md), copie le fichier à côté, l'y lie et en tire ${brief}. L'IA le reçoit avec les tâches de ce composant.`) + kinds
+      : noBrief ? t(`No brief yet: archvow creates briefs/${brief}.md with # ${brief}, copies the file next to it, links it under the heading and makes it the feature's brief. The AI gets it with the task of every component of ${brief}.`,
+        `Pas encore de brief : archvow crée briefs/${brief}.md avec # ${brief}, copie le fichier à côté, le lie sous le titre et en fait le brief de la fonctionnalité. L'IA le reçoit avec la tâche de chaque composant de ${brief}.`) + kinds
+      : t(`Copied to ${dest} and linked under ${under} of ${brief}. The AI gets it with that section${forComponent ? ", and with this component's tasks" : ''}.`,
+        `Copié dans ${dest} et lié sous ${under} de ${brief}. L'IA le reçoit avec cette section${forComponent ? ', et avec les tâches de ce composant' : ''}.`) + kinds;
+    const ref = brief + (section ? '#' + section : '');
+    return `<div class="attach-area"><div class="row wrap attach-row"><span class="muted small attach-label">${esc(t('File', 'Fichier'))}</span><span class="${name ? 'mono' : 'muted'} grow">${esc(a.file || t('no file chosen', 'aucun fichier choisi'))}</span>${btn(t('Browse…', 'Parcourir…'), 'attachBrowse', '', false, 'secondary small')}</div>
+  ${pick}<p class="muted small">${esc(said)}</p>
+  <p class="tone-warn small">${esc(t('archvow cannot look inside images, PDFs or Office files for real personal data: add only anonymised ones.', "archvow ne peut pas regarder dans les images, les PDF ou les fichiers Office s'il y a de vraies données personnelles : n'ajoute que des fichiers anonymisés."))}</p>
+  <div class="row">${btn(t('Add', 'Ajouter'), 'attachAdd', attrs({ ref, target: forComponent ? 'component' : 'brief' }), !a.file || section === undefined)}${btn(t('Cancel', 'Annuler'), 'attachCancel', '', false, 'secondary')}</div></div>`;
+  }
+
+  /** The kind archvow gives a file (archvow 3.7.3 briefs.KINDS): image, PDF, document, brief (a text file). */
+  function fileKind(path) {
+    const ext = (/\.[^.\\/]+$/.exec(path) || [''])[0].toLowerCase();
+    return ext === '.pdf' ? 'PDF' : ['.docx', '.xlsx', '.pptx', '.odt'].includes(ext) ? 'document' : ['.txt', '.md'].includes(ext) ? 'brief'
+      : ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg'].includes(ext) ? 'image' : '';
+  }
+
+  /**
+   * 1.7.3: Documents & images of the Add component / Add feature forms - the files chosen (name, kind, ×), the Browse…
+   * of the init form, what archvow will do with them; after the component or the feature, one brief attach per file.
+   */
+  function formFiles(name) {
+    const chips = (ui.formFiles || []).map((f) => `<span class="file-chip">${icon('document')}<span>${esc(f.split(/[\\/]/).pop())}</span><span class="muted">${esc(t(fileKind(f), fileKind(f)))}</span><button type="button" class="link" data-a="formFileRemove" data-path="${esc(f)}" aria-label="${esc(t('Remove ', 'Retirer ') + f)}">×</button></span>`).join('');
+    const where = name === 'feature add'
+      ? t('With a brief: they go under its first heading. Empty: archvow creates briefs/<feature>.md, links them there and makes it the feature\'s brief. Every component\'s task gets them.',
+        'Avec un brief : ils vont sous son premier titre. Vide : archvow crée briefs/<fonctionnalité>.md, les y lie et en fait le brief de la fonctionnalité. La tâche de chaque composant les reçoit.')
+      : t('With "Drawn from a brief": they go into that section. Empty: archvow adds a section for the component to its feature\'s brief (or creates briefs/<feature>.md) and draws the component from it.',
+        'Avec « Tiré d\'un brief » : ils vont dans cette section. Vide : archvow ajoute une section pour le composant au brief de sa fonctionnalité (ou crée briefs/<fonctionnalité>.md) et en tire le composant.');
+    return `<div class="field form-files"><label>${esc(t('Documents & images', 'Documents et images'))} <code class="flag">brief attach</code></label><div>
+  <div class="row wrap">${chips}${btn(t('Browse…', 'Parcourir…'), 'formFilesBrowse', '', false, 'secondary')}</div>
+  <div class="muted small">${esc(t('Images, PDF, and Word, Excel, PowerPoint documents (.docx .xlsx .pptx .odt), up to 10 MB each, for the AI. A .txt or .md becomes a brief: archvow reads it and checks it like any brief. ',
+    'Images, PDF, et documents Word, Excel, PowerPoint (.docx .xlsx .pptx .odt), 10 Mo au plus chacun, pour l\'IA. Un .txt ou un .md devient un brief : archvow le lit et le vérifie comme tout brief. ') + where)}</div>
+  <div class="tone-warn small">${esc(t('archvow cannot look inside images, PDFs or Office files for real personal data: add only anonymised ones.', "archvow ne peut pas regarder dans les images, les PDF ou les fichiers Office s'il y a de vraies données personnelles : n'ajoute que des fichiers anonymisés."))}</div></div></div>`;
+  }
+
+  /** The sections of a brief, from archvow brief show ('' for a brief without any). */
+  function briefSections(brief) {
+    const f = list(S && S.briefStatus, 'files').find((x) => str(x, 'file') === brief);
+    const found = f ? list(f, 'sections').map((r) => str(r, 'section')) : [];
+    return found.length ? found : [''];
   }
 
   /** The project's commands (0.25.0): Next and Check named, the others in More - the same in IntelliJ. */
@@ -1278,7 +1366,10 @@
     const addedBy = str(f, 'created_by') || t('an AI agent', 'un agent IA');
     const meta = [`${comps.length} ${t(comps.length === 1 ? 'component' : 'components', comps.length === 1 ? 'composant' : 'composants')}`,
       byAi ? `<span class="to-review">${esc(t(`added by ${addedBy}: a person accepts it (ARCH043 until then)`, `ajoutée par ${addedBy} : une personne l'accepte (ARCH043 jusque-là)`))}</span>` : '',
-      str(f, 'brief') ? `brief <button class="link" data-a="openFile" data-file="${esc(str(f, 'brief'))}" data-line="0">${esc(str(f, 'brief'))}</button>` : '',
+      str(f, 'brief') ? `brief <button class="link" data-a="openFile" data-file="${esc(str(f, 'brief'))}" data-line="0">${esc(str(f, 'brief'))}</button>`
+        + fileChips(list(f, 'brief_files').map((x) => ({ ...x, ref: str(f, 'brief') + (str(x, 'section') ? '#' + str(x, 'section') : '') })), '', true)
+        + (str(f, 'brief').endsWith('.md') ? ' ' + btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key: 'feature:' + name, brief: str(f, 'brief'), section: briefSections(str(f, 'brief'))[0] }), false, 'secondary small') : '')
+        : name !== 'shared' ? `${esc(t('no brief', 'pas de brief'))} ${btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key: 'feature:' + name, brief: name, section: '' }), false, 'secondary small')}` : '',
       tickets.length ? `${esc(t('tickets', 'tickets'))} ${esc(tickets.join(', '))}` : '',
       // 1.7.0 (archvow 3.6): who approves its spec - its owners in CODEOWNERS, else the architects
       `<span title="${esc(t('Who approves changes to its spec and its components\' vows (CODEOWNERS)', 'Qui approuve les changements de sa spec et des vows de ses composants (CODEOWNERS)'))}">${esc(t('approved by', 'approuvée par'))} ${esc(names(f, 'owners').join(' ') || t('the architects', 'les architectes'))}</span>`].filter(Boolean).join(' · ');
@@ -1343,12 +1434,13 @@
       : `<p class="muted small tone-good">${esc(t('Nothing open: every decision is made.', 'Rien d\'ouvert : chaque décision est prise.'))}</p>`}</div>`;
     return `<div class="feature-head"><h2>${esc(name)}${open ? `<span class="component-state warn">${esc(t(`${open} open`, `${open} ouvert${open > 1 ? 's' : ''}`))}</span>` : ''}</h2>
   <p class="meta muted">${meta}</p>
+  ${str(f, 'brief') ? attachArea('feature:' + name, str(f, 'brief'), briefSections(str(f, 'brief')), undefined, false) : attachArea('feature:' + name, name, [], '', false, true)}
   ${str(f, 'description') ? `<p class="description">${esc(str(f, 'description'))}</p>` : ''}
   <div class="progress-line"><div class="progress-track"><div class="progress-fill p${fill}"></div></div><span class="muted small">${esc(t(`${verified} of ${comps.length} components verified`, `${verified} composants vérifiés sur ${comps.length}`))}</span></div>
   ${uses.length || usedBy.length ? `<p class="links muted small">${uses.length ? `${esc(t('Uses', 'Utilise'))} ${pairs(f.uses)}` : ''}${uses.length && usedBy.length ? '  ·  ' : ''}${usedBy.length ? `${esc(t('Used by', 'Utilisée par'))} ${pairs(f.used_by)}` : ''}</p>` : ''}</div>
 <div class="row wrap actions">${actions}</div>${stateLine}
 <div class="feature-body"><section class="feature-main"><h3>${esc(t('Components, by layer', 'Composants, par couche'))}</h3>${table}${featureFiles(name, comps)}</section>
-<aside class="feature-side">${map}${openCard}</aside></div>`;
+<aside class="feature-side">${map}${openCard}</aside></div>${confirmation('brief')}${resultCard('brief')}`;
   }
 
   /** A feature's files (0.24.1): its vow, its components' vows, their code and tests, as one tree. */
@@ -1895,9 +1987,18 @@
   function drawnFrom(view) {
     const src = view && typeof view.source === 'object' && view.source ? view.source : null;
     const file = src ? str(src, 'file') : '';
-    if (!file) return '';
+    if (!file) {  // 1.7.3: no brief yet - Add file… writes its section in the feature's brief
+      const id = str(view, 'component');
+      if (!id) return '';
+      return `<div class="drawn-from muted small row wrap">${esc(t('No brief yet', 'Pas encore de brief'))} · ${btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key: 'component:' + id, brief: id, section: '' }), false, 'secondary small')}</div>
+  ${attachArea('component:' + id, id, [], '', true, true)}`;
+    }
     const ref = str(src, 'section') ? `${file}#${str(src, 'section')}` : file;
-    return `<p class="drawn-from muted small">${esc(t('Drawn from', 'Tiré de'))}: <span class="link" data-a="openBrief" data-ref="${esc(ref)}" title="${esc(t('Open the brief at this heading', 'Ouvrir la brief à ce titre'))}">${esc(ref)}</span></p>`;
+    // 1.7.2: the section's files, and Add file… for that section (no pick)
+    const key = 'component:' + ref;
+    const add = file.endsWith('.md') ? btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key, brief: file, section: str(src, 'section') }), false, 'secondary small') : '';
+    return `<div class="drawn-from muted small row wrap">${esc(t('Drawn from', 'Tiré de'))}: <span class="link" data-a="openBrief" data-ref="${esc(ref)}" title="${esc(t('Open the brief at this heading', 'Ouvrir la brief à ce titre'))}">${esc(ref)}</span>${fileChips(list(src, 'attachments'), ref, true)}${add}</div>
+  ${attachArea(key, file, [], str(src, 'section'), true)}`;
   }
 
   /** archvow's way to add a briefs folder (its refusal of --from, ARCH039): "archvow init <pkg> --force -a briefs=a,b". */
@@ -2736,6 +2837,7 @@
   function setCommand(name, values, help) {
     ui.command = name;
     ui.form = Object.assign({}, values);
+    ui.formFiles = [];
     ui.autoPackage = '';
     if (name === 'init') followFolder();
     ui.formSections = {};
@@ -2896,7 +2998,8 @@
     if (NAV || !ui.command) return;
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => post({ type: 'formPreview', command: ui.command, values: Object.assign({}, ui.form),
-      initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline }), delay);
+      initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline,
+      files: ['component add', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [] }), delay);
   }
 
   /** A few fixed values (severity, verify, criticality...): one button each, the chosen one pressed. */
@@ -2940,6 +3043,17 @@
       const def = I.types[value];
       control += `<div class="muted small">${esc(def ? `${value} — ${def.description}${def.hint ? ' | ' + t('Name', 'Nom') + ': ' + def.hint : ''}${def.pattern ? ' | name_pattern: ' + def.pattern : ''}`
         : t('Choose a type: its name rule and its kinds follow.', 'Choisis un type : sa règle de nom et ses sortes suivent.'))}</div>`;
+    }
+    if (name === 'component add' && p.name === 'signature') {  // 1.7.3: the hint follows the type of step 1
+      const def = I.types[ui.form.type || ''];
+      const fn = def && def.symbol ? def.symbol.replace('{name}', ui.form.name || '<name>') : '';
+      if (!def || !def.overridable) control = control.replace('<input ', `<input disabled placeholder="${esc(def ? fn + def.signature : '')}" `);
+      return `<div class="field"><label>${esc(fieldLabel(name, p.name))} <code class="flag">--signature</code></label><div>${control}<div class="muted small">${esc(!def
+        ? t('Choose the type first (step 1): some types let you change their function\'s signature.', 'Choisis d\'abord le type (étape 1) : certains types laissent changer la signature de leur fonction.')
+        : def.overridable ? t(`Changes the parameters of ${fn}, the public function of a ${ui.form.type}. Leave empty to keep the template's: ${def.signature || '()'}.`,
+          `Change les paramètres de ${fn}, la fonction publique d'un ${ui.form.type}. Laisser vide pour garder celle du modèle : ${def.signature || '()'}.`)
+        : t(`A ${ui.form.type}'s public function, ${fn}, is set by the template: its signature cannot change here.`,
+          `La fonction publique d'un ${ui.form.type}, ${fn}, est fixée par le modèle : sa signature ne change pas ici.`))}</div></div></div>`;
     }
     if ((name === 'init' || name === 'try') && p.name === 'dir') control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'dir' }), false, 'secondary')}</div>`;
     if (name === 'try' && p.name === 'example') control += `<div class="try-where"><span class="muted small">${esc(t('Copied to', 'Copié dans'))}</span> <code id="try-where">${esc(tryWhere())}</code></div>`;
@@ -2995,7 +3109,9 @@
     } else if (name === 'component add') {
       stages.push(stage('Basics', 'Essentiel', ['type', 'name', 'description', 'feature']));
       stages.push(stage('Architecture', 'Architecture', ['kind', 'ticket', 'uses', 'container', 'group']));
-      stages.push(stage('Source & advanced', 'Source et options', ['signature', 'route', 'source', 'file']));
+      // 1.7.3: Documents & images after the brief; the existing code apart, in its own step (Adopt)
+      stages.push(stage('Source & advanced', 'Source et options', ['signature', 'route', 'source'], 'files'));
+      stages.push(stage('Adopt', 'Adopter', ['file'], 'adopt'));
     } else if (name === 'component edit') {
       stages.push(stage('Identity & changes', 'Identité et modifications', ['component', 'description', 'ticket', 'uses']));
       stages.push(stage('Advanced changes', 'Modifications avancées', ['signature', 'group', 'route', 'source']));
@@ -3020,6 +3136,7 @@
       stages.push(stage('Additional settings', 'Paramètres complémentaires', remaining.slice(i, i + 5)));
     const expert = possible.filter((p) => p.hidden).map((p) => p.name);
     for (let i = 0; i < expert.length; i += 5) stages.push(stage('Expert checks', 'Contrôles experts', expert.slice(i, i + 5)));
+    if (name === 'feature add') { const own = stages.find((s) => s.names.includes('brief')); if (own) own.extra = 'files'; }
     const result = stages.filter((s) => s.names.length || (s.questions && s.questions.length) || s.extra);
     // A parameterless/read-only command stays a single direct form.
     if (result.length <= 1 && name !== 'init' && name !== 'template new') return result;
@@ -3052,6 +3169,9 @@
     if (stage.extra === 'template-basics') html += templateWizard([], true, false);
     if (stage.extra === 'template-layers') html += templateWizard([], false, true);
     if (stage.extra === 'template-answers') html += templateWizard(stage.questions || [], false, false);
+    if (stage.extra === 'files') html += formFiles(name);
+    if (stage.extra === 'adopt') html = `<p class="muted small">${esc(t('Only when the code is already written: archvow records the module where it is, instead of planning a new one. Leave empty for a new component.',
+      "Seulement quand le code est déjà écrit : archvow enregistre le module là où il est, au lieu d'en prévoir un nouveau. Laisser vide pour un nouveau composant."))}</p>` + html;
     if (['decision make', 'decision propose', 'decision accept', 'question remove'].includes(name)
       && stage.names.some((n) => ['component', 'number', 'question'].includes(n))) html += questionPreview(name);
     return html || `<p class="muted small">${esc(t('No parameters for this step.', 'Aucun paramètre pour cette étape.'))}</p>`;
@@ -3204,6 +3324,9 @@
     const item = (label, a, attrs, removal) => ({ label, a, attrs: attrs || {}, removal });
     const sep = 'sep';
     switch (kind) {
+      case 'attachment':  // 1.7.2: a brief section's file
+        return { head: d.path, items: [item(t('Open', 'Ouvrir'), 'openFile', { file: d.path }),
+          item(t('Remove…', 'Retirer…'), 'detachFile', { path: d.path, ref: d.ref }, true)] };
       case 'file':
         return { head: d.path, items: [item(t('Open', 'Ouvrir'), 'openFile', { file: d.path }),
           item(t('Show in the explorer', "Afficher dans l'explorateur"), 'revealFile', { file: d.path }),
@@ -3943,6 +4066,16 @@
     refresh: () => post({ type: 'refresh' }),
     install: () => post({ type: 'install' }),
     openBrief: (e) => post({ type: 'openBrief', ref: e.dataset.ref }),
+    // 1.7.2: a brief section's files - Add file… in place, a chip's Open / Remove…
+    attachOpen: (e) => { ui.attach = ui.attach && ui.attach.key === e.dataset.key ? null : { key: e.dataset.key, section: e.dataset.section || '', file: '' }; },
+    attachSection: (e) => { if (ui.attach) ui.attach.section = e.dataset.section || ''; },
+    attachBrowse: () => post({ type: 'browse', field: 'attach' }),
+    formFilesBrowse: () => post({ type: 'browse', field: 'formFiles' }),
+    formFileRemove: (e) => { ui.formFiles = (ui.formFiles || []).filter((f) => f !== e.dataset.path); askPreview(0); },
+    attachCancel: () => { ui.attach = null; },
+    attachAdd: (e) => { if (ui.attach) post({ type: 'attachFile', brief: e.dataset.ref, file: ui.attach.file, target: e.dataset.target }); ui.attach = null; },
+    fileChip: (e) => { const r = e.getBoundingClientRect(); ui.ctxMenu = { kind: 'attachment', d: Object.assign({}, e.dataset), x: r.left, y: r.bottom + 2 }; },
+    detachFile: (e) => post({ type: 'detachFile', brief: e.dataset.ref, file: e.dataset.path, target: ui.mode === 'component' ? 'component' : 'brief' }),
     role: (e) => post({ type: 'role', value: e.dataset.value }),
     addFolder: (e) => post({ type: 'openCommand', command: 'init', values: { package: e.dataset.package, force: 'true', answer: e.dataset.answer }, selected: ui.component }),
     log: () => post({ type: 'log' }),
@@ -4335,7 +4468,8 @@
         values.answer = settings.answer.join('\n');
         values.layer = settings.layer.join('\n');
       }
-      post({ type: 'form', command: ui.command, values, initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline });
+      post({ type: 'form', command: ui.command, values, initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline,
+        files: ['component add', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [] });
     },
     undoInit: () => {
       post({ type: 'form', command: 'init', values: { undo: 'true', dir: (ui.form.dir || '').trim() }, initAnswers: [], selected: '', baseline: {} });

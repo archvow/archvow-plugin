@@ -18,7 +18,8 @@
   "source": {
     "file": "specs/001-orders/plan.md",
     "section": "paying-an-invoice",
-    "hash": "28a31a2da9d0"
+    "hash": "28a31a2da9d0",
+    "attachments": []
   },
   "uses": [
     "invoice_model",

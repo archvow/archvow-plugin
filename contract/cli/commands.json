@@ -1723,6 +1723,78 @@
     },
     {
       "path": [
+        "brief",
+        "attach"
+      ],
+      "description": "Copy a file (up to 10 MB) to briefs/<brief>/ and link it from a section: the AI gets it with that section, and its changes count like the text's. For a component or a feature without a brief, archvow writes briefs/<feature>.md first.",
+      "json": true,
+      "parameters": [
+        {
+          "name": "brief",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "briefs/<file>.md[#<section>], a component id or a feature name",
+          "hidden": false,
+          "metavar": "TARGET"
+        },
+        {
+          "name": "file",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "an image (.png .jpg .jpeg .gif .webp .svg), a PDF, a document (.docx .xlsx .pptx .odt) or a text file (.txt .md: a brief of its own)",
+          "hidden": false,
+          "metavar": "FILE"
+        }
+      ]
+    },
+    {
+      "path": [
+        "brief",
+        "detach"
+      ],
+      "description": "Take a file's link out of a section, and the file once nothing links it (on a merge request, a file taken from what the spec was drawn from is a weakening, ARCH020).",
+      "json": true,
+      "parameters": [
+        {
+          "name": "brief",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "briefs/<file>.md, or briefs/<file>.md#<section>",
+          "hidden": false,
+          "metavar": "BRIEF"
+        },
+        {
+          "name": "file",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the file's name, or its path from the project root",
+          "hidden": false,
+          "metavar": "FILE"
+        }
+      ]
+    },
+    {
+      "path": [
         "hazard",
         "add"
       ],

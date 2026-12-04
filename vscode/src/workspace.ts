@@ -100,7 +100,7 @@ export interface State {
 }
 
 // welcome: the welcome page's result (Try it, Install), in the sidebar and in the editor tab (0.26.1: it was missing here)
-type Target = 'overview' | 'component' | 'command' | 'quick' | 'decision' | 'question' | 'safety' | 'data' | 'welcome';
+type Target = 'overview' | 'component' | 'command' | 'quick' | 'decision' | 'question' | 'safety' | 'data' | 'welcome' | 'brief';
 /** Which page sent a message: the sidebar or the editor tab. */
 type From = 'nav' | 'editor';
 
@@ -140,7 +140,7 @@ export class ArchvowProject {
   private readonly changed = new vscode.EventEmitter<void>();
   /** Fired when the state changes: the sidebar tree follows it. */
   readonly onDidChange = this.changed.event;
-  private pendingConfirmations = new Map<string, { args: string[]; stdin?: string; label: string; target: Target; then?: () => void }>();
+  private pendingConfirmations = new Map<string, { args: string[]; stdin?: string; label: string; target: Target; then?: (result: CliResult) => void }>();
   private refreshing = false;
   /** The last `workspace --json` answer's digest, and the CLI settings it came from (--since, 0.21.0). */
   private answered: { digest: string; by: string } | null = null;
@@ -867,6 +867,14 @@ export class ArchvowProject {
       case 'initCommand':
         return this.openCommand('init', {}, '');
       case 'browse': {
+        if (m.field === 'attach' || m.field === 'formFiles') {  // 1.7.2: a brief's file; 1.7.3: documents, text, several in a form
+          const many = m.field === 'formFiles';
+          const files = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, canSelectMany: many,
+            title: tr(fr, 'Choose documents or images', 'Choisir des documents ou des images'),
+            filters: { [tr(fr, 'Documents and images', 'Documents et images')]: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'pdf', 'docx', 'xlsx', 'pptx', 'odt', 'txt', 'md'] } });
+          if (files && files[0]) this.reply(from, { type: 'browsed', field: m.field, path: files[0].fsPath, paths: files.map((f) => f.fsPath) });
+          return;
+        }
         const template = m.field === 'template';  // 1.6.3: the folder of a company template
         const picked = await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
           title: template ? tr(fr, 'Choose the folder of a company template', "Choisir le dossier d'un modèle d'entreprise")
@@ -883,10 +891,10 @@ export class ArchvowProject {
         return this.runDirect(String(m.label), stringList(m.args), (m.target as Target) ?? 'overview');
       case 'form':
         return this.runForm(String(m.command), (m.values ?? {}) as Record<string, string>, stringList(m.initAnswers ?? []), String(m.selected ?? ''),
-          (m.baseline ?? {}) as Record<string, string>);
+          (m.baseline ?? {}) as Record<string, string>, stringList(m.files ?? []));
       case 'formPreview':
         return this.formPreview(String(m.command), (m.values ?? {}) as Record<string, string>, stringList(m.initAnswers ?? []),
-          String(m.selected ?? ''), (m.baseline ?? {}) as Record<string, string>);
+          String(m.selected ?? ''), (m.baseline ?? {}) as Record<string, string>, stringList(m.files ?? []));
       case 'inline':
         return this.inlineAction(m);
       case 'install':
@@ -962,6 +970,17 @@ export class ArchvowProject {
         return;
       case 'search':
         return this.search(String(m.name ?? ''));
+      case 'attachFile':  // 1.7.2: Add file… - archvow copies the file and links it; the page shows its result
+        if (!String(m.file ?? '')) return;
+        return this.execute('brief attach', ['brief', 'attach', String(m.brief), String(m.file)], m.target === 'component' ? 'component' : 'brief',
+          undefined, true);
+      case 'detachFile': {  // 1.7.2: a chip's Remove… - archvow takes the link out, and the file
+        const name = String(m.file ?? '').split('/').pop() ?? '';
+        this.confirm('brief detach', ['brief', 'detach', String(m.brief), name], m.target === 'component' ? 'component' : 'brief',
+          tr(fr, `Take ${name} out of ${m.brief}? Its link goes, and the file once nothing in the brief links it. What is drawn from the section changes (ARCH039).`,
+            `Retirer ${name} de ${m.brief} ? Son lien part, et le fichier quand plus rien dans le brief ne le cite. Ce qui est tiré de la section change (ARCH039).`));
+        return;
+      }
       case 'openBrief': {
         const where = locate(this.state.briefs, String(m.ref ?? ''));
         return this.openProjectFile(where.file, where.line);
@@ -1236,14 +1255,14 @@ export class ArchvowProject {
       && !this.commands.some((longer) => longer.path.length > c.path.length && longer.path.every((w, i) => args[i] === w)));
   }
 
-  private confirm(labelText: string, args: string[], target: Target, summary: string, stdin?: string, then?: () => void): void {
+  private confirm(labelText: string, args: string[], target: Target, summary: string, stdin?: string, then?: (result: CliResult) => void): void {
     const token = crypto.randomBytes(8).toString('hex');
     this.pendingConfirmations.set(token, { args, stdin, label: labelText, target, then });
     this.toEditor({ type: 'confirm', token, title: labelText, summary, target, command: preview(args) });
   }
 
   private async execute(labelText: string, args: string[], target: Target, stdin: string | undefined, change: boolean,
-    then?: () => void): Promise<void> {
+    then?: (result: CliResult) => void): Promise<void> {
     // 1.2.0: try says what to do about each finding in the page's language
     if (args[0] === 'try' && !args.includes('--language')) args = [...args, '--language', this.state.fr ? 'fr' : 'en'];
     const running = { type: 'running', target, label: labelText, args: ['archvow', ...args].join(' ') };
@@ -1269,7 +1288,7 @@ export class ArchvowProject {
       if (other === null) void vscode.window.showInformationMessage(tr(this.state.fr, 'Archvow initialized successfully.', 'Archvow initialisé avec succès.'));
       else await this.openInitialized(other);
     }
-    if (ok && then) then();
+    if (ok && then) then(result);
     else if (ok && change) await this.refreshAfter();
   }
 
@@ -1361,11 +1380,13 @@ export class ArchvowProject {
 
   /** The command line the form asks for, as it is typed: the live preview (design A), or what is still missing. */
   private formPreview(name: string, values: Record<string, string>, initAnswers: string[], selected: string,
-    baseline: Record<string, string>): void {
+    baseline: Record<string, string>, attached: string[] = []): void {
     const command = findCommand(this.commands, name);
     if (command === undefined) return;
     const plan = planForm(command, values, this.state.fr, { initAnswers, components: Object.keys(this.state.snapshots), selected, baseline });
-    const text = plan.kind === 'run' ? (name === 'init' ? preview(plan.args) : previewWithOutput(plan.args, plan.output)) : '';
+    const target = name === 'feature add' ? (values.name ?? '') : tr(this.state.fr, '<the new component>', '<le nouveau composant>');
+    const text = plan.kind === 'run' ? [name === 'init' ? preview(plan.args) : previewWithOutput(plan.args, plan.output),
+      ...attached.map((f) => preview(['brief', 'attach', target, f]))].join('\n') : '';
     // the files it writes: what is new, updated, removed, and the code a new component plans (0.15.0)
     const output = (values.output ?? '').trim();
     const initDir = path.resolve(this.root, (values.dir ?? '').trim() || '.');
@@ -1376,7 +1397,7 @@ export class ArchvowProject {
   }
 
   private async runForm(name: string, values: Record<string, string>, initAnswers: string[], selected: string,
-    baseline: Record<string, string> = {}): Promise<void> {
+    baseline: Record<string, string> = {}, files: string[] = []): Promise<void> {
     const fr = this.state.fr;
     const command = findCommand(this.commands, name);
     if (command === undefined) return;
@@ -1443,8 +1464,28 @@ export class ArchvowProject {
       this.confirm(name, args, 'command', preview(args));
       return;
     }
+    if (plan.mutating && files.length && (name === 'component add' || name === 'feature add')) {
+      // 1.7.3: Documents & images - after the component (archvow's --json gives its id) or the feature, one brief attach
+      // per file, in order; a refused one stops the next and says so in the result
+      this.confirm(name, args, 'command', [preview(args), ...files.map((f) => preview(['brief', 'attach', '<new>', f]))].join('\n'), stdin,
+        (result) => void this.attachAfterAdd(name === 'feature add' ? String(values.name ?? '') : String((parse(result.stdout) ?? {}).id ?? ''), files));
+      return;
+    }
     if (plan.mutating) this.confirm(name, args, 'command', preview(args), stdin);
     else await this.execute(name, args, 'command', stdin, false);
+  }
+
+  /** 1.7.3: the form's files, attached to what it just added; the page shows the last result. */
+  private async attachAfterAdd(target: string, files: string[]): Promise<void> {
+    for (const file of target ? files : []) {
+      const args = ['brief', 'attach', target, file];
+      const result = await this.cli.run(args, undefined, true);
+      if (result.exitCode !== 0 || result.startError !== undefined || result.timedOut) {
+        this.sendResult('command', 'brief attach', result);
+        break;
+      }
+    }
+    await this.refreshAfter();
   }
 
   /** changes / diff with Save to a file: archvow's report written to the project's file, then opened (0.15.0). */

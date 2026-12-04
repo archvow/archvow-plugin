@@ -74,6 +74,7 @@
       "Bash(archvow column:*)",
       "Bash(archvow dependency:*)",
       "Bash(archvow brief accept:*)",
+      "Bash(archvow brief detach:*)",
       "Bash(archvow example:*)",
       "Bash(archvow specify)",
       "Bash(archvow specify:*)",

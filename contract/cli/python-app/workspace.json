@@ -391,14 +391,14 @@
     },
     "templates": {
       "python-app": {
-        "version": "3.7.1",
+        "version": "3.7.3",
         "source": "archvow",
-        "digest": "7e3568187011"
+        "digest": "372264d202de"
       },
       "python-base": {
-        "version": "3.7.1",
+        "version": "3.7.3",
         "source": "archvow",
-        "digest": "3990dbead37c"
+        "digest": "1e13ef9d7325"
       }
     },
     "features": [
@@ -1983,14 +1983,16 @@
           {
             "section": "invoices-us-001",
             "items": [],
-            "changed": false
+            "changed": false,
+            "files": []
           },
           {
             "section": "paying-a-sent-invoice",
             "items": [
               "invoices_cli example US-001-pay-a-sent-invoice"
             ],
-            "changed": false
+            "changed": false,
+            "files": []
           }
         ]
       }
@@ -2002,7 +2004,7 @@
     "templates": [
       {
         "name": "python-app",
-        "version": "3.7.1",
+        "version": "3.7.3",
         "default": true,
         "chain": [
           "python-base",
@@ -2514,7 +2516,7 @@
       },
       {
         "name": "fastapi-service",
-        "version": "3.7.1",
+        "version": "3.7.3",
         "default": false,
         "chain": [
           "python-base",
@@ -3071,7 +3073,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.7.1",
+        "version": "3.7.3",
         "default": false,
         "chain": [
           "python-base",
@@ -3738,7 +3740,7 @@
       },
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.1",
+        "version": "3.7.3",
         "default": false,
         "chain": [
           "python-base",
@@ -4318,7 +4320,7 @@
     "project_templates": [
       {
         "name": "python-app",
-        "version": "3.7.1",
+        "version": "3.7.3",
         "description": "Python application or library, no framework imposed. Business rules live in a pure domain, files, databases and other services behind repositories and clients, each operation in a service, the command line in an entry point. src layout, pyproject.toml, ruff, pytest, mypy.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -4333,11 +4335,11 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "7e3568187011"
+        "digest": "372264d202de"
       },
       {
         "name": "python-base",
-        "version": "3.7.1",
+        "version": "3.7.3",
         "description": "Shared answers, guards and CI of the Python templates.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -4355,7 +4357,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "3990dbead37c"
+        "digest": "1e13ef9d7325"
       }
     ],
     "agents": [
@@ -4922,7 +4924,7 @@
   "templates": [
     {
       "name": "python-app",
-      "version": "3.7.1",
+      "version": "3.7.3",
       "description": "Python application or library, no framework imposed. Business rules live in a pure domain, files, databases and other services behind repositories and clients, each operation in a service, the command line in an entry point. src layout, pyproject.toml, ruff, pytest, mypy.",
       "archvow": ">=3.7,<4",
       "languages": [
@@ -4942,7 +4944,7 @@
     },
     {
       "name": "python-base",
-      "version": "3.7.1",
+      "version": "3.7.3",
       "description": "Shared answers, guards and CI of the Python templates.",
       "archvow": ">=3.7,<4",
       "languages": [

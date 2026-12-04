@@ -62,6 +62,7 @@ public final class WorkspaceTests {
         run("SafetyEditRegression", () -> SafetyEditRegression.main(NONE));
         run("FormsRegression", () -> FormsRegression.main(NONE));
         run("FeatureViewRegression", () -> FeatureViewRegression.main(NONE));
+        run("BriefFilesRegression", () -> BriefFilesRegression.main(NONE));
         run("FilePlanRegression", () -> FilePlanRegression.main(NONE));
         run("AiSkillsRegression", () -> AiSkillsRegression.main(NONE));
         run("SkillFormRegression", () -> SkillFormRegression.main(NONE));

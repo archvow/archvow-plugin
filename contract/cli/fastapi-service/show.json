@@ -607,14 +607,14 @@
   ],
   "templates": {
     "fastapi-service": {
-      "version": "3.7.1",
+      "version": "3.7.3",
       "source": "archvow",
-      "digest": "aa3dce0610d1"
+      "digest": "35d1f7c9a953"
     },
     "python-base": {
-      "version": "3.7.1",
+      "version": "3.7.3",
       "source": "archvow",
-      "digest": "3990dbead37c"
+      "digest": "1e13ef9d7325"
     }
   },
   "features": [

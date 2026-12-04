@@ -116,6 +116,21 @@ form). Its count is the sections not used plus the ones changed; More ▾ › Br
 opens it. **Add a briefs folder (architect)…** opens the init form prefilled. VS Code: `briefsView()`,
 `briefsDue()`; IntelliJ: `ArchvowBriefs.statusHtml`, `ArchvowBriefs.due`, links `DRAFT_LINK`, `ACCEPT_LINK`.
 
+**A section's files (1.7.2, archvow 3.7.2)**: the images and PDFs each section links (`files` of `brief show`) show
+under it - name, kind, "· changed" when the section changed since it was accepted, "· missing" - and a click
+offers Open and Remove… (asked first, then `brief detach`). **Add file…** on each brief's line, on the component's
+"Drawn from" (its section, no pick: `source.attachments` of `show <component>`) and next to the feature's brief
+(`brief_files` of `show <feature>`, with a pick) opens an area in place: the file (Browse…), the section, where it
+is copied and linked, the personal-data line, Add (`brief attach`) / Cancel. VS Code: `fileChips()`,
+`attachArea()`, `briefSections()`, the `attachment` menu, host `attachFile` / `detachFile`; IntelliJ:
+`ArchvowAttach` (its links `archvow-attach:`; Remove… asked in place), the panel its `Host`.
+
+**No brief, documents, forms (1.7.3, archvow 3.7.3)**: a component or a feature without a brief has "No brief yet ·
+Add file…" (the target is its name: `brief attach <component|feature>`); the kinds `document` and `brief` (a .txt/.md,
+row "a brief: linked from …"); "Documents & images" in the Add component and Add feature forms (VS Code `formFiles()`,
+the host's `attachAfterAdd`; IntelliJ `ArchvowFormFiles`, `addThenAttach`), the step "Adopt" (Existing code, `--file`),
+the Signature hint by type (`ArchvowComponentTypes.signatureHint`); the empty Briefs page says what to write first.
+
 ## Templates (1.0.0)
 
 A third row under Architecture and Checks, from `templates` of archvow 3.0's `workspace --json` (read with the
