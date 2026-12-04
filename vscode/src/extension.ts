@@ -173,7 +173,7 @@ function componentId(arg: unknown): string | null {
 /** What the sidebar says while archvow cannot start. */
 function placeholder(text: string): string {
   const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';"></head>
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';"></head>
 <body style="font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 8px 12px;"><p>${safe}</p>
 <button id="init" style="padding:7px 12px; color:var(--vscode-button-foreground);background:var(--vscode-button-background);border:0;cursor:pointer">Initialize Archvow…</button>
 <script>document.getElementById('init').addEventListener('click', () => acquireVsCodeApi().postMessage('initialize'));</script></body></html>`;

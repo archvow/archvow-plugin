@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "main",
   "type": "app",
   "layer": "p4_api",
@@ -55,6 +55,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "verified",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -116,7 +117,9 @@
       "guide_word": "missing",
       "question": "A dependency down or slow, or the resource does not exist: what must never happen?",
       "status": "answered",
-      "dismissed": "Builds the app only: it calls nothing that can be down"
+      "dismissed": "Builds the app only: it calls nothing that can be down",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 2,
@@ -138,7 +141,9 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     }
   ],
   "assumptions": [],

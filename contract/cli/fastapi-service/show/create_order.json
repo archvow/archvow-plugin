@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "create_order",
   "type": "service",
   "layer": "p3_services",
@@ -96,6 +96,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "verified",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -167,7 +168,9 @@
       "guide_word": "missing",
       "question": "A dependency down or slow, or the resource does not exist: what must never happen?",
       "status": "answered",
-      "dismissed": "No outside dependency: the repository is in memory, in the same process"
+      "dismissed": "No outside dependency: the repository is in memory, in the same process",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 2,
@@ -182,14 +185,18 @@
           "suggested": true,
           "prevented_by": []
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     },
     {
       "number": 3,
       "guide_word": "partial",
       "question": "A change half applied (saved here, not there; a failure mid-transaction): what must never happen?",
       "status": "answered",
-      "dismissed": "One write to one in-memory store: nothing is saved in two places"
+      "dismissed": "One write to one in-memory store: nothing is saved in two places",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 4,
@@ -211,7 +218,9 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     },
     {
       "number": 5,
@@ -234,7 +243,9 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     }
   ],
   "assumptions": [],

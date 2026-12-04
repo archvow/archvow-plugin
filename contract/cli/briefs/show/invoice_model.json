@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "invoice_model",
   "type": "model",
   "layer": "p1_domain",
@@ -65,6 +65,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "verified",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -162,14 +163,18 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     },
     {
       "number": 2,
       "guide_word": "exposed",
       "question": "Data exposed (secrets or personal data in a log, an output, an error message): what must never happen?",
       "status": "answered",
-      "dismissed": "Invoices hold no secret; the customer name is printed only to the person who runs the command"
+      "dismissed": "Invoices hold no secret; the customer name is printed only to the person who runs the command",
+      "state": "not_applicable",
+      "implemented": true
     }
   ],
   "assumptions": [],

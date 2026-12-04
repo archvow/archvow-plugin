@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "invoices_cli",
   "type": "cli",
   "layer": "p4_entrypoints",
@@ -80,6 +80,7 @@
   ],
   "rule_texts": {},
   "status": "tested",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -131,14 +132,18 @@
       "guide_word": "wrong",
       "question": "Wrong input (invalid values, out of range, a wrong format): what must never happen?",
       "status": "answered",
-      "dismissed": "argparse refuses bad arguments with exit code 2 (decision 1)"
+      "dismissed": "argparse refuses bad arguments with exit code 2 (decision 1)",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 2,
       "guide_word": "exposed",
       "question": "Data exposed (secrets or personal data in a log, an output, an error message): what must never happen?",
       "status": "answered",
-      "dismissed": "It prints only the invoice the user asked for, to that user"
+      "dismissed": "It prints only the invoice the user asked for, to that user",
+      "state": "not_applicable",
+      "implemented": true
     }
   ],
   "assumptions": [],

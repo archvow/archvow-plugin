@@ -195,6 +195,7 @@ test('Edit spec sends only what the person changed; nothing changed is said, not
   const same = planForm(edit, { component: 'clean_orders', ...baseline }, false, { baseline });
   assert.equal(same.kind, 'error');
   assert.match(same.kind === 'error' ? same.message : '', /^Nothing changed/);
+  assert.equal(same.kind === 'error' && same.unchanged, true, '1.7.3: the form may still attach its files alone');
   // from a diagnostic (no baseline): what it gives is sent as it is
   const fix = planForm(edit, { component: 'clean_orders', uses: 'config,orders_schema' }, false);
   assert.deepEqual(fix.kind === 'run' && fix.args, ['component', 'edit', 'clean_orders', '--uses', 'config,orders_schema', '--json']);

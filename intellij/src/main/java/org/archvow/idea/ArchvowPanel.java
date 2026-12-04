@@ -120,10 +120,9 @@ final class ArchvowPanel extends JPanel {
     private com.google.gson.JsonArray firstStepsJson = new com.google.gson.JsonArray();
     /** The whole workspace answer (1.1.0): what the walks read (ArchvowWalks). */
     private JsonObject workspaceJson;
-    /** 1.2.0: Draft with AI around the decision, question and safety fields. */
+    /** 1.2.0: Draft with AI around the decision and question fields. */
     private ArchvowDraftBox decisionDraft;
     private ArchvowDraftBox questionDraft;
-    private ArchvowDraftBox safetyDraft;
     /** 1.1.0: the strip of the walk under way, at the top of a component's page. */
     private final ArchvowWalkStrip walkStrip = new ArchvowWalkStrip();
     /** 1.1.0: the walk under way - Specify or Build - or null. */
@@ -183,6 +182,11 @@ final class ArchvowPanel extends JPanel {
     private final JEditorPane overviewResult = resultHtmlPane();
     private final JEditorPane commandResult = resultHtmlPane();
     private ArchvowInitQuestions initQuestions;
+    /** 1.7.3: Documents & images of the Add component / Add feature forms (null in the other forms). */
+    private ArchvowFormFiles formAttachments;
+    /** 1.7.3: the Signature field and its hint, following the type of step 1 (component add). */
+    private JComponent signatureField;
+    private ArchvowWrapLabel signatureHint;
 
     private final JEditorPane componentResult = resultHtmlPane();
     private JPanel componentResultCard;
@@ -244,6 +248,7 @@ final class ArchvowPanel extends JPanel {
         // "Uses ...  ·  Used by ..." under the component's name: each name opens that component (ArchvowLinks)
         componentDetails.addHyperlinkListener(event -> {
             if (event.getEventType() != HyperlinkEvent.EventType.ACTIVATED) return;
+            if (this.attach.handle(event.getDescription(), event, componentDetails)) return;
             String target = ArchvowLinks.component(event.getDescription());
             if (!target.isBlank()) showComponent(target);
             String brief = ArchvowBriefs.briefOf(event.getDescription());
@@ -277,7 +282,8 @@ final class ArchvowPanel extends JPanel {
         }
     }
     private final JTextPane decisionDetails = ArchvowDecisionView.create();
-    private final JTextPane safetyDetails = ArchvowSafetyView.create();
+    private ArchvowSafetyForm safetyForm;
+    private ArchvowDriftView driftView;
     private final JEditorPane questionDetails = htmlPane();
     private final JTextArea questionAnswer = new JTextArea(3, 30);
     private final JEditorPane questionInlineResult = resultHtmlPane();
@@ -285,15 +291,10 @@ final class ArchvowPanel extends JPanel {
     private final DefaultListModel<ArchvowItemCards.Card> questionModel = new DefaultListModel<>();
     private final JList<ArchvowItemCards.Card> questionList = new JList<>(questionModel);
     private final JTextArea decisionAnswer = new JTextArea(3, 30);
-    private final JTextArea safetyInput = new JTextArea(3, 30);
-    private final JComboBox<String> safetySeverity = new JComboBox<>(new String[] {"high", "critical", "medium", "low"});
     private final JButton decideInline = ArchvowSplitView.primary("");
     private final JButton proposeInline = new JButton();  // Save as a proposal (decision propose), beside Save answer
     private final JButton acceptInline = ArchvowSplitView.link("");
     private final JButton suggestedInline = ArchvowSplitView.link("");
-    private final JButton hazardInline = ArchvowSplitView.primary("");
-    private final JButton dismissInline = new JButton();
-    private final JLabel safetyInputLabel = new JLabel();
     private final JEditorPane decisionInlineResult = resultHtmlPane();
     private final JEditorPane safetyInlineResult = resultHtmlPane();
     private JPanel decisionInlineResultCard, safetyInlineResultCard;
@@ -307,19 +308,7 @@ final class ArchvowPanel extends JPanel {
     private ArchvowTasksView tasksView;
     private final JEditorPane dataInlineResult = resultHtmlPane();
     private JPanel dataInlineResultCard;
-    private final JButton safetySuggestedButton = new JButton();
-    private final JButton safetyInvariantButton = new JButton();
-    private final JButton changeHazardButton = new JButton();
-    private final JButton keepHazardButton = new JButton();
-    private final JButton removeHazardButton = new JButton();
-    private final JButton removeInvariantButton = new JButton();
-    private final JPanel safetySeverityBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-    /** What the Safety editor does now: "hazard" (declare), "change" (a recorded hazard), "invariant" (the one a hazard needs), "" (nothing). */
-    private String safetyMode = "";
-    /** The hazard being changed (its id), while the person changes it; null otherwise. */
-    private String changingHazard;
     /** archvow 1.18 gives a safety question's suggestion only while it is open: kept for its invariant (component:number). */
-    private final Map<String, String> rememberedInvariants = new java.util.HashMap<>();
     private final JTextPane rulesOnlyDetails = ArchvowDataView.create();
     private final JTextPane vowDetails = ArchvowVowViewer.create();
     /** The Spec view: the task the AI implements (archvow prompt) over the vow it is written from, both read only. */
@@ -350,14 +339,32 @@ final class ArchvowPanel extends JPanel {
     private final JButton keepAiHazardButton = new JButton();
     private final JPanel rulesAiActions = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 5, 2));
     private final JEditorPane briefsPane = htmlPane();
+    /** 1.7.2 (archvow 3.7.2): a brief section's files - Add file… in place, a file's Open / Remove… (ArchvowAttach). */
+    private final ArchvowAttach attach = new ArchvowAttach(new ArchvowAttach.Host() {
+        @Override public boolean french() { return ArchvowI18n.isFrench(project); }
+        @Override public String browse() {
+            return ArchvowChooser.choose(project, ArchvowChooser.Kind.FILE,
+                ArchvowI18n.text(project, "Choose an image or a PDF", "Choisir une image ou un PDF"), "");
+        }
+        @Override public void attach(String ref, String file) { runBriefFiles("brief attach", List.of("brief", "attach", ref, file)); }
+        @Override public void detach(String ref, String path) {
+            runBriefFiles("brief detach", List.of("brief", "detach", ref, path.substring(path.lastIndexOf('/') + 1)));
+        }
+        @Override public void openFile(String path) { openViolationFile(path, 0); }
+        @Override public void redraw() { renderBriefFiles(); }
+        @Override public List<String> sections(String brief) {
+            List<String> found = new ArrayList<>();
+            for (JsonObject f : ArchvowGrammar.objects(briefStatus, "files"))
+                if (brief.equals(ArchvowGrammar.str(f, "file"))) for (JsonObject r : ArchvowGrammar.objects(f, "sections")) found.add(ArchvowGrammar.str(r, "section"));
+            return found.isEmpty() ? List.of("") : found;
+        }
+    });
     /** 0.17.0: the line under the views (Show All · Open · To review, and where the work is when a view is done). */
     private final JPanel listFilterLine = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 10, 0));
     private int[] viewPending = new int[6];
     private int[] viewTotal = new int[6];
     /** "decision" / "question" after a save: once that item is answered, its view shows the next open one. */
     private String advance = "";
-    /** The safety answer field, its heading and buttons: shown for an open safety question only. */
-    private List<JComponent> safetyEditorParts = List.of();
     private final DefaultMutableTreeNode componentsRoot = new DefaultMutableTreeNode(new ArchvowTreeIcons.Node("Architecture", "architecture", ""));
     private final ArchvowComponentTree componentsTree = new ArchvowComponentTree(componentsRoot);
     private String componentFilter = "all";
@@ -390,8 +397,6 @@ final class ArchvowPanel extends JPanel {
     private final ArchvowFilePlanView formFiles = new ArchvowFilePlanView();
     private final JPanel formAlerts = new JPanel();
     private JButton formRunButton;
-    /** The selected safety question's decision says there is nothing to protect: Not applicable needs no reason. */
-    private boolean coveredNothing;
     /** Accept…, shown only for a component the AI created (origin ai). */
     private JButton aiAcceptButton;
     /** 0.17.3: under the title, as VS Code: the command as a chip, then what it does; the prefill note apart. */
@@ -930,6 +935,7 @@ final class ArchvowPanel extends JPanel {
                 @Override public void nextSteps(String feature) { executeDirect("next", List.of("next", "--feature", feature, "--json"), null, false); }
                 @Override public boolean offered(String command) { return ArchvowRole.offered(project, command); }
             });
+            featureView.attach(attach);
             detailHomeCards.add(featureView, "feature");
             detailHomeLayout.show(detailHomeCards, detailHomeMode);
             tabs.addTab("Result", detailHomeCards);
@@ -1686,6 +1692,7 @@ final class ArchvowPanel extends JPanel {
         briefsPane.addHyperlinkListener(event -> {
             if (event.getEventType() != HyperlinkEvent.EventType.ACTIVATED) return;
             String link = event.getDescription();
+            if (attach.handle(link, event, briefsPane)) return;
             String brief = ArchvowBriefs.briefOf(link);
             if (!brief.isBlank()) { openBrief(brief); return; }
             String draft = ArchvowBriefs.linkRef(link, ArchvowBriefs.DRAFT_LINK);
@@ -2315,62 +2322,37 @@ final class ArchvowPanel extends JPanel {
         safetyList.setFixedCellHeight(ArchvowItemCards.HEIGHT);
         safetyList.addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) showSafety(); });
         JPanel safetyScroll = cardsScroll(safetyList);
-        answerField(safetyInput);
-        JPanel safetyHeading = new JPanel(new BorderLayout(6, 0));
-        safetyInputLabel.setText(ArchvowI18n.text(project, "Hazard description or reason", "Hazard ou justification"));
-        safetyInputLabel.setFont(safetyInputLabel.getFont().deriveFont(Font.BOLD, 12f));
-        safetyHeading.add(safetyInputLabel, BorderLayout.WEST);
-        safetySeverityBox.add(new JLabel(ArchvowI18n.text(project, "Severity", "Sévérité")));
-        safetySeverityBox.add(safetySeverity);
-        safetyHeading.add(safetySeverityBox, BorderLayout.EAST);
-        JScrollPane safetyInputScroll = scroll(safetyInput);
-        safetyInputScroll.setPreferredSize(new Dimension(150, 96));
-        hazardInline.setText(ArchvowI18n.text(project, "Declare hazard", "Déclarer un hazard"));
-        dismissInline.setText(ArchvowI18n.text(project, "Not applicable", "Non applicable"));
-        hazardInline.addActionListener(e -> submitInlineSafety(false));
-        dismissInline.addActionListener(e -> submitInlineSafety(true));
-        safetySuggestedButton.setText(ArchvowI18n.text(project, "Use proposed hazard + invariant", "Utiliser hazard + invariant proposés"));
-        safetySuggestedButton.addActionListener(e -> submitSuggestedSafety());
-        safetyInvariantButton.setText(ArchvowI18n.text(project, "Add required invariant", "Ajouter l'invariant requis"));
-        safetyInvariantButton.addActionListener(e -> openSelectedSafetyInvariant());
-        JButton addInvariant = button(ArchvowI18n.text(project,"Add invariant…","Ajouter un invariant…"),
-            this::openAnySelectedSafetyInvariant);
-        removeHazardButton.setText(ArchvowI18n.text(project, "Remove hazard…", "Supprimer un hazard…"));
-        removeHazardButton.addActionListener(e -> removeSelectedSafetyArtifact(false));
-        removeInvariantButton.setText(ArchvowI18n.text(project, "Remove invariant…", "Supprimer un invariant…"));
-        removeInvariantButton.addActionListener(e -> removeSelectedSafetyArtifact(true));
-        changeHazardButton.setText(ArchvowI18n.text(project, "Change hazard", "Modifier le hazard"));
-        changeHazardButton.addActionListener(e -> startHazardChange());
-        keepHazardButton.setText(ArchvowI18n.text(project, "Keep it as it is", "Le garder tel quel"));
-        keepHazardButton.addActionListener(e -> { changingHazard = null; showSafety(); });
-        JButton safetyCancel = cancelButton(safetyInput, this::showSafety);
-        JPanel safetyActions = answerButtons(List.of(dismissInline, safetySuggestedButton, keepHazardButton), safetyCancel, hazardInline);
-        // what can be done on a question already answered: under the field, apart; the row wraps (a plain
-        // FlowLayout hid the buttons that did not fit on its one line)
-        JPanel safetyMore = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 5, 2));
+        // 1.7.1: the form - hazard above invariant, one button row, a question in place (ArchvowSafetyForm)
         keepAiHazardButton.setText(ArchvowI18n.text(project, "Keep the AI's hazard", "Garder le hazard de l'IA"));
         keepAiHazardButton.setToolTipText(ArchvowI18n.text(project, "Keep this hazard and the invariants the AI added to prevent it (archvow hazard accept)",
             "Garder ce hazard et les invariants que l'IA a ajoutés pour l'empêcher (archvow hazard accept)"));
         keepAiHazardButton.addActionListener(e -> keepAiHazard());
-        for (JButton more : List.of(keepAiHazardButton, changeHazardButton, removeHazardButton, addInvariant, removeInvariantButton, safetyInvariantButton))
-            safetyMore.add(more);
-        safetyMore.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, borderColor()),
-            BorderFactory.createEmptyBorder(4, 0, 0, 0)));
-        JPanel safetyButtons = new JPanel(new BorderLayout(0, 6));
-        safetyButtons.add(safetyActions, BorderLayout.NORTH);
-        safetyButtons.add(safetyMore, BorderLayout.SOUTH);
+        safetyForm = new ArchvowSafetyForm(new ArchvowSafetyForm.Host() {
+            @Override public boolean french() { return ArchvowI18n.isFrench(project); }
+            @Override public String component() { return selectedComponent == null ? "" : selectedComponent.id; }
+            @Override public JsonObject view() { return selectedView; }
+            @Override public void save(String label, List<List<String>> steps, String summary, String number) {
+                if (selectedComponent == null) return;
+                String componentId = selectedComponent.id;
+                requestConfirmation(label, summary, () -> runSafetySteps(steps, componentId, number), true);
+            }
+            @Override public String ask(String prompt, String initial) {
+                return (String) JOptionPane.showInputDialog(ArchvowPanel.this, prompt, "Archvow", JOptionPane.QUESTION_MESSAGE, null, null, initial);
+            }
+            @Override public void go(String item) { goToItem("", item); }
+            @Override public List<JButton> extra(JsonObject question) {
+                return waitingHazard(question).isEmpty() ? List.of() : List.of(keepAiHazardButton);
+            }
+            @Override public ArchvowDraftBox.Host draftHost(java.util.function.Supplier<String> ref) {
+                return ArchvowPanel.this.draftHost(ref);
+            }
+        });
         safetyConfirmSlot = new JPanel(new BorderLayout());
         safetyConfirmSlot.setOpaque(false);
-        safetyDraft = new ArchvowDraftBox(draftHost(() -> {
-            JsonObject row = selectedRecord("safety", safetyList.getSelectedIndex());
-            return row == null || "invariant".equals(safetyMode) ? null : "S" + ArchvowGrammar.str(row, "number");
-        }), safetyInput, safetyInputScroll);
-        safetyEditorParts = List.of(safetyHeading, safetyDraft, safetyActions);
-        JPanel safetyEditor = ArchvowAnswerEditor.create(safetyHeading, safetyDraft, safetyButtons, safetyConfirmSlot);
         safetyInlineResultCard = inlineResultCard(safetyInlineResult, () -> safetyInlineResultCard.setVisible(false));
         safetyInlineResultCard.setVisible(false);
         addComponentView(viewBar, detailCards, 2, ArchvowI18n.text(project, "Safety", "Sécurité"),
-            ArchvowSplitView.create(safetyList, safetyScroll, compactSections(answerHeading(safetyDetails), safetyEditor,
+            ArchvowSplitView.create(safetyList, safetyScroll, compactSections(safetyForm, safetyConfirmSlot,
                 safetyInlineResultCard)));
 
         assumptionList.setCellRenderer(new ArchvowItemCards.Renderer());
@@ -2408,6 +2390,14 @@ final class ArchvowPanel extends JPanel {
             @Override public void record(String component) { openCommand("example add", Map.of("component", component)); }
         });
         addComponentView(viewBar, detailCards, 8, ArchvowI18n.text(project, "Examples", "Exemples"), examplesView, 5);
+        // 1.7.1: Drift, view 9, right after Safety - shown only while the component drifts
+        driftView = new ArchvowDriftView(new ArchvowDriftView.Actions() {
+            @Override public boolean french() { return ArchvowI18n.isFrench(project); }
+            @Override public void go(String place, String item) { goToItem(place, item); }
+            @Override public void openFile(String file, int line) { openViolationFile(file, line); }
+        });
+        addComponentView(viewBar, detailCards, 9, ArchvowI18n.text(project, "Drift", "Dérive"), driftView.component(), 3);
+        viewBar.setShown(9, false);
         JComponent actionStrip = actions;
         componentActions = actionStrip;
         actionStrip.setPreferredSize(new Dimension(0, 39));
@@ -2636,7 +2626,7 @@ final class ArchvowPanel extends JPanel {
         });
         rowMenu(safetyList, () -> {
             JPopupMenu menu = new JPopupMenu();
-            addMenuItem(menu, fr ? "Répondre" : "Answer", safetyInput::requestFocusInWindow);
+            addMenuItem(menu, fr ? "Répondre" : "Answer", () -> safetyForm.focusHazard());
             menu.addSeparator();
             addMenuItem(menu, fr ? "Copier la question" : "Copy the question", () -> copyRowQuestion(safetyList, "safety"));
             return menu;
@@ -3338,7 +3328,14 @@ final class ArchvowPanel extends JPanel {
             }
         }
         formPreview.setText(ArchvowForms.commandLine(command, values, fr,
-            "init".equals(command.label) && initQuestions != null ? initQuestions.answers() : List.of()));
+            "init".equals(command.label) && initQuestions != null ? initQuestions.answers() : List.of())
+            + attachLines(command.label, values, fr));
+        if (signatureHint != null && signatureField != null) {  // 1.7.3: the type of step 1 decides (edit: the component's)
+            boolean edit = "component edit".equals(command.label);
+            String type = signatureType(edit, values);
+            signatureHint.setText(ArchvowComponentTypes.signatureHint(type, edit ? values.get("component") : values.get("name"), fr, edit));
+            signatureField.setEnabled(ArchvowComponentTypes.signatureOpen(type));
+        }
         if ("try".equals(command.label)) tryWhere.setText((fr ? "Copié dans  " : "Copied to  ")
             + ArchvowOverview.tryWhere(values.get("example"), values.get("dir"), System.getProperty("java.io.tmpdir"), fr));
         // the files it writes: what is new, updated, removed, and the code a new component plans
@@ -3470,12 +3467,6 @@ final class ArchvowPanel extends JPanel {
         acceptInline.setText(ArchvowI18n.text(project, "Accept the AI's proposal", "Accepter la proposition de l'IA"));
         suggestedInline.setText(ArchvowI18n.text(project, "Back to the suggestion", "Revenir à la suggestion"));
         refreshListFilter();
-        dismissInline.setText(ArchvowI18n.text(project, "Not applicable", "Non applicable"));
-        safetyInvariantButton.setText(ArchvowI18n.text(project, "Add required invariant", "Ajouter l'invariant requis"));
-        changeHazardButton.setText(ArchvowI18n.text(project, "Change hazard", "Modifier le hazard"));
-        keepHazardButton.setText(ArchvowI18n.text(project, "Keep it as it is", "Le garder tel quel"));
-        removeHazardButton.setText(ArchvowI18n.text(project, "Remove hazard…", "Supprimer un hazard…"));
-        removeInvariantButton.setText(ArchvowI18n.text(project, "Remove invariant…", "Supprimer un invariant…"));
         if (constructed) showSafety();  // its labels and buttons depend on the selected question
         assumptionAcceptButton.setText(ArchvowI18n.text(project, "Accept", "Accepter"));
         assumptionRejectButton.setText(ArchvowI18n.text(project, "Reject", "Rejeter"));
@@ -3531,6 +3522,9 @@ final class ArchvowPanel extends JPanel {
         fields.clear(); form.removeAll();
         formStageComponents.clear();
         templateSettings = null;
+        formAttachments = null;
+        signatureField = null;
+        signatureHint = null;
         String name = command.label;
         if (!name.equals(guidedCommand)) formStageIndex = 0;
         guidedCommand = name;
@@ -3645,6 +3639,19 @@ final class ArchvowPanel extends JPanel {
                     ? ArchvowI18n.text(project, "Choose a type: its name rule and its kinds follow.", "Choisis un type : sa règle de nom et ses sortes suivent.")
                     : ArchvowComponentTypes.nameHelp(text), false));
             }
+            if ("component add".equals(name) && "file".equals(param.name))
+                under.add(formHint(ArchvowI18n.text(project,
+                    "Only when the code is already written: archvow records the module where it is, instead of planning a new one. Leave empty for a new component.",
+                    "Seulement quand le code est déjà écrit : archvow enregistre le module là où il est, au lieu d'en prévoir un nouveau. Laisser vide pour un nouveau composant."), false));
+            boolean signatureRow = ("component add".equals(name) || "component edit".equals(name)) && "signature".equals(param.name);
+            if (signatureRow) {  // 1.7.3: follows the type (updatePreview); Edit spec: the component's type
+                boolean edit = "component edit".equals(name);
+                String type = signatureType(edit, values);
+                signatureField = control;
+                signatureHint = formHint(ArchvowComponentTypes.signatureHint(type, edit ? values.get("component") : values.get("name"), french, edit), false);
+                control.setEnabled(ArchvowComponentTypes.signatureOpen(type));
+                under.add(signatureHint);
+            }
             if (field != null && "note".equals(field.kind)) {
                 String note = ArchvowChoices.noteNow(field, values);
                 if (!note.isBlank()) under.add(formHint(note, false));
@@ -3652,7 +3659,7 @@ final class ArchvowPanel extends JPanel {
             Object empty = control.getClientProperty("archvow.empty");
             if (empty instanceof String why && !why.isBlank()) under.add(formWarning(why));
             String hint = ArchvowForms.hint(name, param.name, french);
-            String helpText = hint.isEmpty() ? param.help : hint;
+            String helpText = signatureRow ? "" : hint.isEmpty() ? param.help : hint;
             if (field != null && field.note != null && !"note".equals(field.kind))
                 helpText += (helpText.isBlank() ? "" : "  ·  ") + field.note;
             if ("component add".equals(name) && "ticket".equals(param.name))
@@ -3688,6 +3695,26 @@ final class ArchvowPanel extends JPanel {
                 List<Component> parts = formStageComponents.computeIfAbsent(stage, unused -> new ArrayList<>());
                 parts.add(labelText);
                 parts.add(cell);
+            }
+            if ((("component add".equals(name) || "component edit".equals(name)) && "source".equals(param.name)) || ("feature add".equals(name) && "brief".equals(param.name))) {
+                // 1.7.3: Documents & images, right after the brief: one brief attach per file once it is added
+                formAttachments = new ArchvowFormFiles(name, french, () -> ArchvowChooser.choose(project, ArchvowChooser.Kind.FILE,
+                    ArchvowI18n.text(project, "Choose a document or an image", "Choisir un document ou une image"), ""), this::updatePreview);
+                GridBagConstraints filesLabel = new GridBagConstraints();
+                filesLabel.gridx = 0; filesLabel.gridy = y; filesLabel.anchor = GridBagConstraints.NORTHWEST;
+                filesLabel.insets = new Insets(6, 4, 2, 9);
+                JComponent filesText = ArchvowCommandFormLayout.fieldLabel(ArchvowI18n.text(project, "Documents & images", "Documents et images"),
+                    "brief attach", false, mutedTextColor());
+                form.add(filesText, filesLabel);
+                GridBagConstraints filesEntry = new GridBagConstraints();
+                filesEntry.gridx = 1; filesEntry.gridy = y++; filesEntry.weightx = 1; filesEntry.fill = GridBagConstraints.HORIZONTAL;
+                filesEntry.insets = new Insets(3, 2, 3, 4);
+                form.add(formAttachments, filesEntry);
+                if (guided) {
+                    List<Component> parts = formStageComponents.computeIfAbsent(formStageOf.get(param.name), unused -> new ArrayList<>());
+                    parts.add(filesText);
+                    parts.add(formAttachments);
+                }
             }
             if (param.hidden && expertToggle != null) {
                 expertParts.add(labelText);
@@ -3949,6 +3976,7 @@ final class ArchvowPanel extends JPanel {
             case "Basics" -> "Essentiel";
             case "Architecture" -> "Architecture";
             case "Source & advanced" -> "Source et options";
+            case "Adopt" -> "Adopter";
             case "Identity & changes" -> "Identité et modifications";
             case "Advanced changes" -> "Modifications avancées";
             case "Template basics" -> "Création du modèle";
@@ -4054,6 +4082,26 @@ final class ArchvowPanel extends JPanel {
     }
 
     /** The line under a field: wraps at the form's width, cannot be focused (no caret in it). */
+    /** 1.7.3: the brief attach lines the form runs after the component or the feature, one per file. */
+    private String attachLines(String label, Map<String, String> values, boolean fr) {
+        if (formAttachments == null || formAttachments.files().isEmpty()) return "";
+        String target = "feature add".equals(label) ? values.getOrDefault("name", "") : "component edit".equals(label) ? values.getOrDefault("component", "").trim()
+            : fr ? "<le nouveau composant>" : "<the new component>";
+        StringBuilder out = new StringBuilder();
+        for (String f : formAttachments.files()) out.append('\n').append(ArchvowConfirmPanel.preview(List.of("brief", "attach", target, f)));
+        return out.toString();
+    }
+
+    /** 1.7.3: the type the Signature row follows - step 1's type, or for Edit spec the chosen component's. */
+    private String signatureType(boolean edit, Map<String, String> values) {
+        if (!edit) return values.get("type");
+        String id = values.getOrDefault("component", "").trim();
+        if (manifest != null) for (JsonObject container : ArchvowGrammar.objects(manifest, "containers"))
+            for (JsonObject c : ArchvowGrammar.objects(container, "components"))
+                if (id.equals(ArchvowGrammar.str(c, "id"))) return ArchvowGrammar.str(c, "type");
+        return "";
+    }
+
     private static ArchvowWrapLabel formHint(String text, boolean small) {
         ArchvowWrapLabel hint = new ArchvowWrapLabel();
         hint.setText(text);
@@ -4423,6 +4471,14 @@ final class ArchvowPanel extends JPanel {
                 }
             }
         }
+        List<String> attaching = formAttachments == null ? List.of() : formAttachments.files();
+        if (edit && changed == 0 && !attaching.isEmpty()) {  // 1.7.3: Edit spec with only Documents & images
+            String component = value("component").trim();
+            StringBuilder lines = new StringBuilder();
+            for (String f : attaching) lines.append(lines.length() == 0 ? "" : "\n").append(ArchvowConfirmPanel.preview(List.of("brief", "attach", component, f)));
+            requestConfirmation("brief attach", lines.toString(), () -> addThenAttach("brief attach", List.of("brief", "attach", component, attaching.get(0)), attaching.subList(1, attaching.size()), component), false);
+            return;
+        }
         if (edit && changed == 0) {
             message(ArchvowI18n.text(project, "Nothing changed: change a field first (a blank field keeps its value).",
                 "Rien n'a changé : modifie d'abord un champ (un champ vide garde sa valeur)."));
@@ -4475,10 +4531,42 @@ final class ArchvowPanel extends JPanel {
         }
         final String finalStdin = stdin;
         final List<String> prepared = List.copyOf(args);
+        if (mutating && !attaching.isEmpty() && ("component add".equals(command.label) || "component edit".equals(command.label) || "feature add".equals(command.label))) {
+            // the target when it is known already: the feature's name, or the component Edit spec changes
+            String known = "feature add".equals(command.label) ? value("name") : "component edit".equals(command.label) ? value("component").trim() : "";
+            StringBuilder lines = new StringBuilder(ArchvowConfirmPanel.preview(prepared));
+            for (String f : attaching) lines.append('\n').append(ArchvowConfirmPanel.preview(List.of("brief", "attach", known.isBlank() ? "<new>" : known, f)));
+            requestConfirmation(command.label, lines.toString(), () -> addThenAttach(command.label, prepared, attaching, known), false);
+            return;
+        }
         if (mutating) {
             requestConfirmation(command.label, ArchvowConfirmPanel.preview(prepared),
                 () -> executeDirect(command.label, prepared, finalStdin, true), false);
         } else executeDirect(command.label, prepared, finalStdin, false);
+    }
+
+    /**
+     * 1.7.3: Add component / Add feature with Documents & images - the command (its --json gives the component's id),
+     * then one brief attach per file, in order; a refused one stops the next and its answer shows in the result.
+     */
+    private void addThenAttach(String label, List<String> args, List<String> files, String known) {
+        commandResultCard.setVisible(true);
+        cli.executeAction(label, args, null, result -> {
+            storeCommandResult(commandResult, label, result);
+            if (!result.ok()) return;
+            JsonObject added = ArchvowGrammar.parseObject(result.stdout);
+            String target = !known.isBlank() ? known : added == null ? "" : ArchvowGrammar.str(added, "id");
+            attachNext(target, new ArrayList<>(files));
+        });
+    }
+
+    private void attachNext(String target, List<String> files) {
+        if (target.isBlank() || files.isEmpty()) { reload(false); return; }
+        String file = files.remove(0);
+        cli.executeAction("brief attach", List.of("brief", "attach", target, file), null, result -> {
+            if (!result.ok()) { storeCommandResult(commandResult, "brief attach", result); reload(false); return; }
+            attachNext(target, files);
+        });
     }
 
     /** changes / diff with Save to a file: archvow's report written to the project's file, then opened (0.15.0). */
@@ -5072,6 +5160,31 @@ final class ArchvowPanel extends JPanel {
         });
     }
 
+    /** Overview › Briefs: every brief section by section, with its files (1.7.2). */
+    private void renderBriefsPane() {
+        if (manifest == null) return;
+        String pkg = ArchvowGrammar.objects(manifest, "containers").isEmpty() ? "" : ArchvowGrammar.str(ArchvowGrammar.objects(manifest, "containers").get(0), "package");
+        briefsPane.setText("<html><body style='" + ArchvowHtml.size(1.0) + "'>" + ArchvowBriefs.statusHtml(briefStatus, pkg,
+            ArchvowI18n.isFrench(project), ArchvowRole.get(project), attach) + "</body></html>");
+        briefsPane.setCaretPosition(0);
+    }
+
+    /** 1.7.2: the three places a brief's files show, drawn again (Add file… opened, a file chosen, a refusal). */
+    private void renderBriefFiles() {
+        renderBriefsPane();
+        if (selectedView != null) renderComponent(selectedView);
+        renderFeature();
+    }
+
+    /** 1.7.2: archvow brief attach / detach; done: the area closes and the project is read again; refused: its line. */
+    private void runBriefFiles(String label, List<String> args) {
+        cli.executeAction(label, args, null, result -> {
+            if (!result.ok()) { attach.failed(result.output); return; }
+            attach.done();
+            reload(false);
+        });
+    }
+
     private void renderComponent(JsonObject data) {
         if (constructed && role == Role.DETAIL) SwingUtilities.invokeLater(this::afterSelectionChange);
         componentDetails.setText(buildComponentHtml(data));
@@ -5109,6 +5222,11 @@ final class ArchvowPanel extends JPanel {
             if (ArchvowItemCards.shown(card, originFilter)) safetyCards.add(card);
         }
         fill(safetyList, safetyModel, safetyCards, another);
+        // 1.7.1: the Drift tab, right after Safety, only while the component drifts
+        int drifting = driftView.show(data);
+        if (componentViewNav != null) componentViewNav.setShown(9, drifting > 0);
+        if (componentViewButtons.size() > 9) componentViewButtons.get(9).setText(ArchvowI18n.text(project, "Drift", "Dérive") + " · " + drifting);
+        if (drifting == 0 && componentViewNav != null && componentViewNav.activeIndex() == 9) selectComponentView(2);
         fill(assumptionList, assumptionModel, ArchvowGrammar.objects(data, "assumptions").stream()
             .map(a -> ArchvowItemCards.assumption(a, fr)).toList(), another);
         showAssumption();
@@ -5211,6 +5329,10 @@ final class ArchvowPanel extends JPanel {
                 : i == 4 ? aiView.count("rules") : 0;
             String label = names[i] + (pending[i] > 0 ? " · " + pending[i] + (i == 5 ? ArchvowI18n.text(project, " to build", " à construire") : "") :
                 total[i] > 0 ? " ✓" : "") + (ai > 0 ? "  ● " + ai : "");
+            // 1.7.1: a drift reason lives here (the Drift tab lists them all)
+            String place = i == 0 ? "decisions" : i == 2 ? "safety" : "";
+            if (!place.isEmpty() && ArchvowGrammar.objects(data, "drift").stream().anyMatch(r -> place.equals(ArchvowGrammar.str(r, "place"))))
+                label += "  ●";
             tab.setText(label);
             // 1.1.0: tasks are work to build, in the plain colour (not a warning); the rest is what a person decides
             if (i == 5) tab.setToolTipText(pending[i] > 0 ? ArchvowI18n.text(project,
@@ -5358,7 +5480,7 @@ final class ArchvowPanel extends JPanel {
         // one bar: decisions made, safety answered, tasks done, examples tested (0.12.0, ArchvowProgress)
         html.append(ArchvowProgress.html(data, fr, darkTheme()));
         if (!description.isBlank()) html.append("<p style='margin-top:6px'>").append(escape(description)).append("</p>");
-        html.append(ArchvowBriefs.drawnFromHtml(data, fr));
+        html.append(ArchvowBriefs.drawnFromHtml(data, fr, attach));
         html.append(ArchvowLinks.html(data, fr));
         html.append(ArchvowLinks.examplesHtml(data, fr));
         java.util.List<String> missing = new ArrayList<>();
@@ -5627,241 +5749,54 @@ final class ArchvowPanel extends JPanel {
         openCommand(command, Map.of("component", selectedComponent.id, "number", number));
     }
 
-    /** The CLI has hazard/invariant add + remove, not edit. Deletion is confirmed by submitForm. */
-    /** Additional invariants can be added even when a hazard is already protected. */
-    private void openAnySelectedSafetyInvariant() {
-        JsonObject row = selectedRecord("safety", safetyList.getSelectedIndex());
-        if (row == null || selectedComponent == null) return;
-        java.util.List<String> ids = new ArrayList<>();
-        for (JsonObject hazard : ArchvowGrammar.objects(row, "hazards")) {
-            String id = ArchvowGrammar.str(hazard, "id");
-            if (!id.isBlank()) ids.add(id);
-        }
-        if (ids.isEmpty()) {
-            message(ArchvowI18n.text(project,
-                "Declare a hazard before adding an invariant.",
-                "Déclare un hazard avant d'ajouter un invariant."));
-            return;
-        }
-        String selected = (String) JOptionPane.showInputDialog(this,
-            ArchvowI18n.text(project,"Protect which hazard?", "Quel hazard protéger ?"),
-            "Archvow", JOptionPane.QUESTION_MESSAGE, null, ids.toArray(new String[0]), ids.get(0));
-        if (selected == null) return;
-        Map<String,String> form = new LinkedHashMap<>();
-        form.put("component", selectedComponent.id);
-        form.put("prevents", selected);
-        String suggestion = ArchvowSafetyState.suggestedInvariant(row);
-        if (!suggestion.isBlank()) form.put("statement", suggestion);
-        openCommand("invariant add", form);
-    }
-
-    private void removeSelectedSafetyArtifact(boolean invariant) {
-        JsonObject row = selectedRecord("safety", safetyList.getSelectedIndex());
-        if (row == null || selectedComponent == null) return;
-        java.util.List<String> ids = new ArrayList<>();
-        for (JsonObject hazard : ArchvowGrammar.objects(row, "hazards")) {
-            if (!invariant) {
-                String id = ArchvowGrammar.str(hazard, "id");
-                if (!id.isBlank()) ids.add(id);
-            } else for (JsonObject guard : ArchvowGrammar.objects(hazard, "prevented_by")) {
-                String id = ArchvowGrammar.str(guard, "id");
-                if (!id.isBlank() && !ids.contains(id)) ids.add(id);
-            }
-        }
-        if (ids.isEmpty()) {
-            message(ArchvowI18n.text(project,
-                "No recorded item to remove. Use Add to create one.",
-                "Aucun élément enregistré à supprimer. Utilise Ajouter pour en créer un."));
-            return;
-        }
-        String chosen = (String) JOptionPane.showInputDialog(this,
-            ArchvowI18n.text(project,
-                invariant ? "Select the invariant to remove:" : "Select the hazard to remove:",
-                invariant ? "Choisis l'invariant à supprimer :" : "Choisis le hazard à supprimer :"),
-            "Archvow", JOptionPane.QUESTION_MESSAGE, null, ids.toArray(new String[0]), ids.get(0));
-        if (chosen == null) return;
-        // show --json gives the id with its component (clean_orders.H1): never prefix it twice
-        openCommand(invariant ? "invariant remove" : "hazard remove",
-            Map.of("id", ArchvowCommandPrefill.itemId(selectedComponent.id, chosen)));
-    }
-
     private void showSafety() {
-        if (safetyDraft != null) safetyDraft.follow();
-        JsonObject row = selectedRecord("safety", safetyList.getSelectedIndex());
-        boolean available = row != null;
-        ArchvowSafetyView.display(safetyDetails, row, aiView.hazards, ArchvowI18n.isFrench(project), darkTheme());
-        String aiHazard = row == null ? "" : waitingHazard(row);
-        keepAiHazardButton.setEnabled(!aiHazard.isEmpty());
-        keepAiHazardButton.setVisible(!aiHazard.isEmpty());
-        boolean open = available && "open".equalsIgnoreCase(ArchvowGrammar.str(row, "status"));
-        String unprotected = available ? ArchvowSafetyState.unprotectedHazard(row) : "";
-        java.util.List<JsonObject> hazards = available ? ArchvowGrammar.objects(row, "hazards") : java.util.List.of();
-        JsonObject changing = null;
-        for (JsonObject h : hazards) if (ArchvowGrammar.str(h, "id").equals(changingHazard)) changing = h;
-        if (changing == null) changingHazard = null;  // done, or another question: back to the normal view
-        String rememberKey = (selectedComponent == null ? "" : selectedComponent.id) + ":" + (available ? ArchvowGrammar.str(row, "number") : "");
-        String suggestedInvariant = available ? ArchvowSafetyState.suggestedInvariant(row) : "";
-        if (!suggestedInvariant.isBlank()) rememberedInvariants.put(rememberKey, suggestedInvariant);
-        else suggestedInvariant = rememberedInvariants.getOrDefault(rememberKey, "");
-        // one editor, three uses: declare the hazard; change a recorded one; write the invariant a high or
-        // critical hazard needs, right here, filled with the suggestion (no jump to the Commands form)
-        safetyMode = changing != null ? "change" : open ? "hazard" : !unprotected.isBlank() ? "invariant" : "";
-        boolean editing = !safetyMode.isEmpty();
-        for (JComponent part : safetyEditorParts) part.setVisible(editing);
-        safetySeverityBox.setVisible(!"invariant".equals(safetyMode));
-        safetyInput.setEnabled(editing);
-        safetySeverity.setEnabled(editing);
-        hazardInline.setEnabled(editing);
-        boolean declaring = "hazard".equals(safetyMode);
-        dismissInline.setVisible(declaring);
-        dismissInline.setEnabled(declaring);
-        keepHazardButton.setVisible("change".equals(safetyMode));
-        String proposedHazard = available ? ArchvowSafetyState.suggestedHazard(row) : "";
-        safetySuggestedButton.setVisible(declaring && !proposedHazard.isBlank());
-        safetySuggestedButton.setEnabled(declaring && !proposedHazard.isBlank());
-        boolean suggestsInvariant = available && !ArchvowSafetyState.suggestedInvariant(row).isBlank();
-        // archvow 1.19: a decision covers the question - one Confirm (hazard + the decision as its invariant),
-        // or, when it says there is nothing to protect, Confirm not applicable (the decision is the reason)
-        JsonObject covering = available && open ? ArchvowSafetyState.coveringDecision(row) : null;
-        coveredNothing = covering != null && !ArchvowSafetyState.notApplicable(row).isBlank();
-        String coveringNumber = covering == null ? "" : ArchvowGrammar.str(covering, "number");
-        safetySuggestedButton.setText(covering != null && !coveredNothing
-            ? ArchvowI18n.text(project, "Confirm (decision " + coveringNumber + ")", "Confirmer (décision " + coveringNumber + ")")
-            : suggestsInvariant ? ArchvowI18n.text(project,
-            "Use proposed hazard + invariant", "Utiliser hazard + invariant proposés") : ArchvowI18n.text(project,
-            "Use proposed hazard", "Utiliser le hazard proposé"));
-        if (coveredNothing) {
-            safetySuggestedButton.setVisible(false);
-            dismissInline.setText(ArchvowI18n.text(project, "Confirm not applicable (decision " + coveringNumber + ")",
-                "Confirmer non applicable (décision " + coveringNumber + ")"));
-        } else dismissInline.setText(ArchvowI18n.text(project, "Not applicable", "Non applicable"));
-        safetySuggestedButton.setToolTipText(available ? ArchvowSafetyState.preview(row, ArchvowI18n.isFrench(project)) : "");
-        switch (safetyMode) {
-            case "change" -> {
-                safetyInputLabel.setText(ArchvowI18n.text(project, "Change hazard ", "Modifier le hazard ") + changingHazard);
-                hazardInline.setText(ArchvowI18n.text(project, "Save the change", "Enregistrer la modification"));
-                safetySeverity.setSelectedItem(ArchvowGrammar.str(changing, "severity").toLowerCase(java.util.Locale.ROOT));
-                recorded(safetyInput, ArchvowGrammar.str(changing, "description"));
-            }
-            case "invariant" -> {
-                safetyInputLabel.setText(ArchvowI18n.text(project, "Invariant - what is always true, so that ", "Invariant - ce qui est toujours vrai, pour que ")
-                    + unprotected + ArchvowI18n.text(project, " cannot happen", " ne puisse pas arriver"));
-                hazardInline.setText(ArchvowI18n.text(project, "Add invariant", "Ajouter l'invariant"));
-                recorded(safetyInput, suggestedInvariant);
-            }
-            default -> {
-                safetyInputLabel.setText(ArchvowI18n.text(project, "Hazard description or reason", "Hazard ou justification"));
-                hazardInline.setText(ArchvowI18n.text(project, "Declare hazard", "Déclarer un hazard"));
-                recorded(safetyInput, open && !coveredNothing ? proposedHazard : "");
-            }
-        }
-        // archvow 1.19: hazard edit changes a hazard in place - same id, its invariants stay (and become to review)
-        boolean anyGuarded = false, anyFree = false, anyInvariant = false;
-        for (JsonObject h : hazards) {
-            boolean guarded = !ArchvowGrammar.objects(h, "prevented_by").isEmpty();
-            anyGuarded |= guarded;
-            anyFree |= !guarded;
-            anyInvariant |= guarded;
-        }
-        changeHazardButton.setVisible(!hazards.isEmpty() && changing == null);
-        changeHazardButton.setEnabled(anyFree || anyGuarded);
-        changeHazardButton.setToolTipText(anyGuarded ? ArchvowI18n.text(project,
-                "Change its words or severity: same id, its invariants stay and become to review (hazard edit)",
-                "Changer ses mots ou sa gravité : même id, ses invariants restent et deviennent à revoir (hazard edit)")
-            : ArchvowI18n.text(project, "Change its words or severity: same id (hazard edit)", "Changer ses mots ou sa gravité : même id (hazard edit)"));
-        removeHazardButton.setVisible(!hazards.isEmpty());
-        removeInvariantButton.setVisible(anyInvariant);
-        safetyInvariantButton.setVisible(false);  // replaced by the invariant field above
+        safetyForm.show(selectedRecord("safety", safetyList.getSelectedIndex()));
         if (safetyInlineResultCard != null) safetyInlineResultCard.setVisible(false);
-        safetyInput.revalidate();
     }
 
-    /** Change hazard: the field takes its text and severity; saving removes it and records it again. */
-    private void startHazardChange() {
-        JsonObject row = selectedRecord("safety", safetyList.getSelectedIndex());
-        if (row == null || selectedComponent == null) return;
-        java.util.List<String> free = new ArrayList<>();  // every recorded hazard: hazard edit keeps its invariants
-        for (JsonObject h : ArchvowGrammar.objects(row, "hazards")) free.add(ArchvowGrammar.str(h, "id"));
-        if (free.isEmpty()) return;
-        String chosen = free.size() == 1 ? free.get(0) : (String) JOptionPane.showInputDialog(this,
-            ArchvowI18n.text(project, "Select the hazard to change:", "Choisis le hazard à modifier :"),
-            "Archvow", JOptionPane.QUESTION_MESSAGE, null, free.toArray(new String[0]), free.get(0));
-        if (chosen == null) return;
-        changingHazard = chosen;
-        showSafety();
-        safetyInput.requestFocusInWindow();
+    /** 1.7.1: the commands of one Save, run in order (a hazard, then its invariant); the panel updates after the last. */
+    private void runSafetySteps(List<List<String>> steps, String componentId, String number) {
+        List<String> first = steps.get(0);
+        String label = first.get(0) + " " + first.get(1);
+        if (steps.size() == 1) { runInlineComponentAction(label, first, componentId, number, true); return; }
+        safetyInlineResultCard.setVisible(true);
+        cli.executeAction(label, first, null, result -> {
+            if (result.ok()) runSafetySteps(steps.subList(1, steps.size()), componentId, number);
+            else storeCommandResult(safetyInlineResult, label, result);
+        });
     }
 
-    private void submitHazardChange(JsonObject row) {
-        String componentId = selectedComponent.id;
-        String number = ArchvowGrammar.str(row, "number");
-        String word = ArchvowGrammar.str(row, "guide_word");
-        if (word.isBlank()) word = "S" + number;
-        String description = safetyInput.getText().trim();
-        String severity = String.valueOf(safetySeverity.getSelectedItem());
-        if (description.isBlank()) {
-            message(ArchvowI18n.text(project, "Write what must never happen.", "Écris ce qui ne doit jamais arriver.")); return;
+    /** 1.7.1: a place of the component (decisions, safety, assumptions, tests, code) or one of its items
+     *  ("decision 2", "rule R1", "invariant <c>.INV3", "<c> decision 2"). */
+    private void goToItem(String place, String item) {
+        java.util.regex.Matcher decision = java.util.regex.Pattern.compile("(?:^|\\s)decision (\\d+)$").matcher(item == null ? "" : item);
+        String id = item == null ? "" : item.replaceFirst("^(hazard|invariant|rule) ", "");
+        if (decision.find()) {
+            selectComponentView(0);
+            for (int i = 0; i < decisionsModel.size(); i++)
+                if (decisionsModel.get(i).number().equals(decision.group(1))) decisionsList.setSelectedIndex(i);
+            return;
         }
-        List<String> edit;
-        try { edit = withDraft(ArchvowInlineCommands.editHazard(componentId, changingHazard, description, severity), safetyDraft, description); }
-        catch (IllegalArgumentException ex) { message(ex.getMessage()); return; }
-        String summary = "S" + number + " — " + ArchvowGrammar.str(row, "question") + "\n\n"
-            + ArchvowI18n.text(project, "Change " + edit.get(2) + " to (" + severity + "): " + description
-                    + "\nSame id; the invariants that protect it become to review.",
-                "Modifier " + edit.get(2) + " en (" + severity + ") : " + description
-                    + "\nMême id ; les invariants qui le protègent deviennent à revoir.") + draftLine(safetyDraft, description);
-        requestConfirmation("hazard edit", summary, () -> {
-            changingHazard = null;
-            safetyDraft.saved();
-            runInlineComponentAction("hazard edit", edit, componentId, number, true);
-        }, true);
-    }
-
-    private void submitInlineInvariant(JsonObject row) {
-        String componentId = selectedComponent.id;
-        String number = ArchvowGrammar.str(row, "number");
-        String hazard = ArchvowSafetyState.unprotectedHazard(row);
-        List<String> args;
-        try { args = ArchvowInlineCommands.invariant(componentId, safetyInput.getText(), hazard); }
-        catch (IllegalArgumentException ex) {
-            message(ArchvowI18n.text(project, "Write what is always true.", "Écris ce qui est toujours vrai.")); return;
+        if (id.matches("R\\d+")) { selectComponentView(4); return; }
+        List<JsonObject> rows = selectedView == null ? List.of() : ArchvowGrammar.objects(selectedView, "safety");
+        for (JsonObject q : rows) {
+            for (JsonObject h : ArchvowGrammar.objects(q, "hazards")) {
+                boolean here = ArchvowGrammar.str(h, "id").equals(id);
+                for (JsonObject g : ArchvowGrammar.objects(h, "prevented_by")) here |= ArchvowGrammar.str(g, "id").equals(id);
+                if (!here) continue;
+                selectComponentView(2);
+                int at = ArchvowItemCards.indexOf(java.util.Collections.list(safetyModel.elements()), ArchvowGrammar.str(q, "number"), -1);
+                if (at >= 0) safetyList.setSelectedIndex(at);
+                return;
+            }
         }
-        requestConfirmation("invariant add", "S" + number + " — " + ArchvowGrammar.str(row, "question") + "\n\n"
-                + ArchvowI18n.text(project, "Add this invariant, protecting " + hazard + "?", "Ajouter cet invariant, qui protège " + hazard + " ?")
-                + "\n\n" + args.get(3),
-            () -> runInlineComponentAction("invariant add", args, componentId, number, true), true);
-    }
-
-    private void submitSuggestedSafety() {
-        JsonObject row = selectedRecord("safety", safetyList.getSelectedIndex());
-        if (row == null || selectedComponent == null || ArchvowSafetyState.suggestedHazard(row).isBlank()) return;
-        String word = ArchvowGrammar.str(row, "guide_word");
-        if (word.isBlank()) { message(ArchvowI18n.text(project, "Safety guide word unavailable.", "Guide word de sécurité indisponible.")); return; }
-        String proposal = ArchvowSafetyState.preview(row, ArchvowI18n.isFrench(project));
-        if (ArchvowSafetyState.suggestedInvariant(row).isBlank()) proposal += "\n" + ArchvowI18n.text(project,
-            "No invariant suggestion: a high-severity hazard will still need an invariant.",
-            "Aucun invariant suggéré : un hazard élevé nécessitera encore un invariant.");
-        // Without a description, archvow records the template's suggestion.
-        // At high severity it also records the suggested invariant when one exists.
-        String componentId = selectedComponent.id;
-        String number = ArchvowGrammar.str(row, "number");
-        requestConfirmation("hazard add", proposal + "\n" + ArchvowI18n.text(project,
-            "Accept the suggested hazard and applicable invariant?", "Accepter le hazard suggéré et son invariant éventuel ?"),
-            () -> runInlineComponentAction("hazard add",
-                ArchvowInlineCommands.hazard(componentId, word, "high", ""), componentId, number, true), true);
-    }
-
-    private void openSelectedSafetyInvariant() {
-        JsonObject row = selectedRecord("safety", safetyList.getSelectedIndex());
-        if (selectedComponent == null || row == null) return;
-        String id = ArchvowSafetyState.unprotectedHazard(row);
-        if (id.isBlank()) return;
-        Map<String, String> values = new java.util.LinkedHashMap<>();
-        values.put("component", selectedComponent.id);
-        values.put("prevents", id);
-        String suggestion = ArchvowSafetyState.suggestedInvariant(row);
-        if (!suggestion.isBlank()) values.put("statement", suggestion);
-        openCommand("invariant add", values);
+        switch (place == null ? "" : place) {
+            case "decisions" -> selectComponentView(0);
+            case "safety" -> selectComponentView(2);
+            case "assumptions" -> selectComponentView(3);
+            case "tests", "code" -> openCode();
+            default -> { }
+        }
     }
 
     private void fillSuggestedAnswer() {
@@ -5961,41 +5896,6 @@ final class ArchvowPanel extends JPanel {
                 "Cette action modifie la spécification Archvow. Confirmer ?") + drafted;
         requestConfirmation(action, confirmation,
             () -> { if ("decision make".equals(action)) decisionDraft.saved(); runInlineComponentAction(action, args, id, number, false); }, true);
-    }
-
-    private void submitInlineSafety(boolean dismiss) {
-        JsonObject row = selectedRecord("safety", safetyList.getSelectedIndex());
-        if (row == null || selectedComponent == null) return;
-        if (!dismiss && "invariant".equals(safetyMode)) { submitInlineInvariant(row); return; }
-        if (!dismiss && "change".equals(safetyMode)) { submitHazardChange(row); return; }
-        if (!"open".equalsIgnoreCase(ArchvowGrammar.str(row, "status"))) return;
-        String id = selectedComponent.id;
-        String number = ArchvowGrammar.str(row, "number");
-        String word = ArchvowGrammar.str(row, "guide_word");
-        if (word.isBlank()) word = "S" + number;
-        String description = safetyInput.getText().trim();
-        if (dismiss && description.isBlank() && !coveredNothing) {
-            message(ArchvowI18n.text(project, "Explain why this hazard is not applicable.",
-                "Justifie pourquoi ce hazard n'est pas applicable.")); return;
-        }
-        List<String> args;
-        try {
-            args = dismiss ? ArchvowInlineCommands.dismiss(id, word, description)
-                : withDraft(ArchvowInlineCommands.hazard(id, word, String.valueOf(safetySeverity.getSelectedItem()), description), safetyDraft, description);
-        } catch (IllegalArgumentException ex) { message(ex.getMessage()); return; }
-        String drafted = dismiss ? "" : draftLine(safetyDraft, description);
-        String confirmation = "S" + number + " — " + ArchvowGrammar.str(row,"question") + "\n\n"
-            + (dismiss ? (description.isBlank() ? ArchvowSafetyState.notApplicable(row) + "\n" : "")
-                       + ArchvowI18n.text(project, "Mark as not applicable?", "Déclarer non applicable ?")
-                       : ArchvowI18n.text(project, "Declare this hazard?", "Déclarer ce hazard ?"));
-        if (!dismiss && ("critical".equalsIgnoreCase(String.valueOf(safetySeverity.getSelectedItem()))
-            || "high".equalsIgnoreCase(String.valueOf(safetySeverity.getSelectedItem())))
-            && !description.isBlank()) confirmation += "\n\n" + ArchvowI18n.text(project,
-            "Important: this high/critical hazard will stay pending until an invariant is added.",
-            "Important : ce hazard élevé/critique restera en attente jusqu'à l'ajout d'un invariant.");
-        String name = dismiss ? "hazard dismiss" : "hazard add";
-        requestConfirmation(name, confirmation + drafted,
-            () -> { if (!dismiss) safetyDraft.saved(); runInlineComponentAction(name, args, id, number, true); }, true);
     }
 
     private void runInlineComponentAction(String label, List<String> args, String componentId,
@@ -6150,7 +6050,7 @@ final class ArchvowPanel extends JPanel {
                 selectComponentView(2);
                 safetyList.setSelectedIndex(i);
                 showSafety();
-                safetyInput.requestFocusInWindow();
+                safetyForm.focusHazard();
                 return;
             }
         }
@@ -6589,9 +6489,7 @@ final class ArchvowPanel extends JPanel {
         briefFolders.setText(ArchvowBriefs.foldersLine(declared, ArchvowBriefs.files(project.getBasePath(), declared).size(), frBriefs)
             + (due > 0 ? " · " + (frBriefs ? due + " section" + (due == 1 ? "" : "s") + " à regarder →" : due + " section" + (due == 1 ? "" : "s") + " to look at →") : ""));
         briefFolders.setCursor(Cursor.getPredefinedCursor(due > 0 ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
-        String pkg = ArchvowGrammar.objects(manifest, "containers").isEmpty() ? "" : ArchvowGrammar.str(ArchvowGrammar.objects(manifest, "containers").get(0), "package");
-        briefsPane.setText("<html><body style='" + ArchvowHtml.size(1.0) + "'>" + ArchvowBriefs.statusHtml(briefStatus, pkg, frBriefs, ArchvowRole.get(project)) + "</body></html>");
-        briefsPane.setCaretPosition(0);
+        renderBriefsPane();
         List<JsonObject> statuses = ArchvowGrammar.objects(check, "components");
         rebuildQuickModels(statuses);
         // Native Swing table: the declared component inventory is always visible,

@@ -31,7 +31,7 @@ qu'archvow ne leur dise : ils lisent ce que la CLI affiche et lancent la CLI pou
 | L'espace de travail (les deux rôles) | `ArchvowPanel` |
 | Lancer la CLI | `ArchvowCli`, `ArchvowProcessCommand`, `ArchvowInterpreter`, `ArchvowWsl`, `ArchvowVersion`, `ArchvowCompat`, `ArchvowRunLog`, `ArchvowSettings`, `ArchvowSettingsConfigurable` |
 | Overview | `ArchvowArchitectureView`, `ArchvowChecksView`, `ArchvowResultFormatter`, `ArchvowRuleDocs`, `ArchvowBranchAdvice`, `ArchvowProjectReadiness` |
-| Un composant | `ArchvowSplitView`, `ArchvowItemCards`, `ArchvowDecisionView`, `ArchvowSafetyView`, `ArchvowSafetyState`, `ArchvowDataView`, `ArchvowAnswerEditor`, `ArchvowConfirmPanel`, `ArchvowInlineCommands`, `ArchvowLinks`, `ArchvowVowViewer`, `ArchvowTaskPrompt` |
+| Un composant | `ArchvowSplitView`, `ArchvowItemCards`, `ArchvowDecisionView`, `ArchvowSafetyForm`, `ArchvowSafetyState`, `ArchvowDriftView`, `ArchvowDataView`, `ArchvowAnswerEditor`, `ArchvowConfirmPanel`, `ArchvowInlineCommands`, `ArchvowLinks`, `ArchvowVowViewer`, `ArchvowTaskPrompt` |
 | Les commandes | `ArchvowGrammar`, `ArchvowCommandPrefill`, `ArchvowInitCatalog`, `ArchvowInitQuestions`, `ArchvowComponentTypes`, `ArchvowIssueAction` |
 | Relire quand un vow change | `ArchvowVowWatcher` |
 | Apparence | `ArchvowMotion`, `ArchvowNavigationTabs`, `ArchvowCompactViews`, `ArchvowOverflowBar`, `ArchvowUiIcons`, `ArchvowStatusPalette`, `ArchvowHtml`, `ArchvowTextDialog`, `ArchvowWrapLabel`, `ArchvowI18n` |

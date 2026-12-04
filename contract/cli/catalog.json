@@ -1,9 +1,9 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "templates": [
     {
       "name": "fastapi-service",
-      "version": "3.6.0",
+      "version": "3.7.4",
       "default": false,
       "chain": [
         "python-base",
@@ -560,7 +560,7 @@
     },
     {
       "name": "langgraph-agent",
-      "version": "3.6.0",
+      "version": "3.7.4",
       "default": false,
       "chain": [
         "python-base",
@@ -1227,7 +1227,7 @@
     },
     {
       "name": "pyspark-pipeline",
-      "version": "3.6.0",
+      "version": "3.7.4",
       "default": false,
       "chain": [
         "python-base",
@@ -1805,7 +1805,7 @@
     },
     {
       "name": "python-app",
-      "version": "3.6.0",
+      "version": "3.7.4",
       "default": true,
       "chain": [
         "python-base",

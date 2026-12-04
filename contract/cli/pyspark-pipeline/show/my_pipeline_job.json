@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "my_pipeline_job",
   "type": "job",
   "layer": "p3_jobs",
@@ -43,6 +43,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "planned",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -112,7 +113,9 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "not_verified",
+      "implemented": false
     },
     {
       "number": 2,
@@ -127,7 +130,9 @@
           "suggested": true,
           "prevented_by": []
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": false
     },
     {
       "number": 3,
@@ -142,7 +147,9 @@
           "suggested": true,
           "prevented_by": []
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": false
     }
   ],
   "assumptions": [],

@@ -313,6 +313,10 @@ ce fichier s'appliquent dans tous les cas, avec ou sans skill.
 7. Si vous avez dû supposer quoi que ce soit, dites-le dans votre réponse et enregistrez-le :
    `archvow assumption add <composant> "<hypothèse>"`. La CI échoue tant qu'une personne ne l'a pas
    acceptée.
+   Si un hazard, un invariant ou une décision ne peut pas tenir, ou contredit un autre élément, ne le
+   contournez pas dans le code et ne vous arrêtez pas : mettez-le en question - `archvow invariant
+   question <composant> INV<n> "<pourquoi>" [--conflicts-with <élément>]` (ou `hazard question`,
+   `decision question`) - dites-le, et continuez le reste ; sa tâche attend les architectes.
 8. Le lancer : après chaque implémentation, lancez `archvow next` et terminez votre réponse par
    sa ligne de lancement - `Try it locally: ...` avec une vraie valeur à la place de chaque
    `<...>`, ou `Not ready to run yet: ...` telle quelle. Un point d'entrée accepte un argument
@@ -362,7 +366,7 @@ Quand vous modifiez un fichier qu'un autre a écrit, gardez son `@author` et ajo
 
 ## Jamais
 11. Ne modifiez jamais `.archvow/` à la main (seulement par les commandes archvow ci-dessus qui vous
-    reviennent - `question add`, `assumption add`{% if mode != 'strict' %}, `component add`, `hazard add`, `invariant add`, `rule add`{% endif %} - en commitant ce qu'elles changent), ni ce fichier, `CLAUDE.md`,
+    reviennent - `question add`, `assumption add`, `hazard question`, `invariant question`, `decision question`{% if mode != 'strict' %}, `component add`, `hazard add`, `invariant add`, `rule add`{% endif %} - en commitant ce qu'elles changent), ni ce fichier, `CLAUDE.md`,
     `ruff.toml`, `.githooks/` ou
     {% if ci_tool == 'gitlab' %}`.gitlab-ci.yml`{% elif ci_tool == 'github' %}`.github/workflows/`{% elif ci_tool == 'jenkins' %}`Jenkinsfile`{% else %}la configuration de la CI{% endif %}{% if platform == 'gitlab' %}, `.gitlab/`{% elif platform == 'github' %}, `.github/`{% endif %} ; n'ajoutez jamais de `# noqa`,
     de `# type: ignore` ni d'exemption ; ne supprimez, ne sautez (skip) et n'affaiblissez jamais un

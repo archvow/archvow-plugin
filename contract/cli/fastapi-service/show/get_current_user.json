@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "get_current_user",
   "type": "dependency",
   "layer": "p0_common",
@@ -28,6 +28,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "tested",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -67,14 +68,18 @@
       "guide_word": "missing",
       "question": "A dependency down or slow, or the resource does not exist: what must never happen?",
       "status": "answered",
-      "dismissed": "Reads a request header only: it calls nothing that can be down"
+      "dismissed": "Reads a request header only: it calls nothing that can be down",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 2,
       "guide_word": "exposed",
       "question": "Data exposed (a user sees or changes data that is not theirs; secrets or personal data in a response or a log): what must never happen?",
       "status": "answered",
-      "dismissed": "Gives the customer id to its own request only, logs nothing and reads no secret"
+      "dismissed": "Gives the customer id to its own request only, logs nothing and reads no secret",
+      "state": "not_applicable",
+      "implemented": true
     }
   ],
   "assumptions": [],

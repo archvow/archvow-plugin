@@ -322,3 +322,13 @@ test('1.5.0: in a project the init form has Undo archvow init (its list, then th
   assert.match(page, /const does = undo \? ui\.preview\.does : pair\(entry\.does\);/);
   assert.match(page, /if \(ui\.preview && ui\.preview\.mode === 'undo'\) askPreview\(0\);  \/\/ the pane shows init's files again/);
 });
+
+test('1.7.1: no style="..." in the page\'s HTML - the CSP drops it (the table of columns came out in one column)', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
+  const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
+  assert.match(host, /style-src \$\{webview\.cspSource\};/, 'the CSP allows no inline style');
+  assert.doesNotMatch(page, / style="/, 'a style written in HTML is dropped: use data-style');
+  assert.match(page, /<div class="smart-grid" data-style="grid-template-columns:\$\{cols\}">/);
+  assert.match(page, /app\.innerHTML = page\(\) \+ contextMenu\(\);\n\s*applyStyles\(app\);/);
+  assert.match(page, /e\.style\.cssText = e\.dataset\.style/);
+});

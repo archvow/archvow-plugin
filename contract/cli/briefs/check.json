@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "ok": true,
   "errors": 0,
   "warnings": 1,
@@ -14,7 +14,7 @@
       "title": "A brief changed after the spec was drawn from it",
       "guide": {
         "language": "en",
-        "meaning": "a brief section changed (or disappeared) after components, questions, rules or business examples were drawn from it with `--from`",
+        "meaning": "a brief section changed (its text or its files: images, PDFs) or disappeared after components, questions, rules or business examples were drawn from it with `--from`",
         "fix": "review what the message names, then `archvow brief accept <brief>#<section>`",
         "who": "A person, here or in their own terminal - not an AI agent: it decides or changes the spec.",
         "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
@@ -108,7 +108,9 @@
       "invariants_verified": 0,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 0
+      "hazards": 0,
+      "drift": [],
+      "implemented": true
     },
     {
       "container": "invoicing",
@@ -121,7 +123,9 @@
       "invariants_verified": 0,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 0
+      "hazards": 0,
+      "drift": [],
+      "implemented": true
     },
     {
       "container": "invoicing",
@@ -134,7 +138,9 @@
       "invariants_verified": 1,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 1
+      "hazards": 1,
+      "drift": [],
+      "implemented": true
     },
     {
       "container": "invoicing",
@@ -147,7 +153,9 @@
       "invariants_verified": 0,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 0
+      "hazards": 0,
+      "drift": [],
+      "implemented": true
     },
     {
       "container": "invoicing",
@@ -160,7 +168,9 @@
       "invariants_verified": 1,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 1
+      "hazards": 1,
+      "drift": [],
+      "implemented": true
     },
     {
       "container": "invoicing",
@@ -173,7 +183,9 @@
       "invariants_verified": 1,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 1
+      "hazards": 1,
+      "drift": [],
+      "implemented": true
     },
     {
       "container": "invoicing",
@@ -186,7 +198,9 @@
       "invariants_verified": 0,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 0
+      "hazards": 0,
+      "drift": [],
+      "implemented": true
     }
   ],
   "invariants": [

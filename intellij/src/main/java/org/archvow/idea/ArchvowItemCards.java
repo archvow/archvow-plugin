@@ -23,12 +23,16 @@ final class ArchvowItemCards {
     /** One item: its number, its question (or text), open or not, what was recorded, and where it came from
      *  (0.16.0: the origin tag - Template, Project, Brief, AI - and whether a person must still keep it). */
     record Card(String number, String title, boolean open, String state, String answer, String by, String note,
-                ArchvowAiSkills.Origin origin) {
+                ArchvowAiSkills.Origin origin, String tone) {
         Card(String number, String title, boolean open, String state, String answer, String by, String note) {
-            this(number, title, open, state, answer, by, note, null);
+            this(number, title, open, state, answer, by, note, null, "");
+        }
+        Card(String number, String title, boolean open, String state, String answer, String by, String note,
+             ArchvowAiSkills.Origin origin) {
+            this(number, title, open, state, answer, by, note, origin, "");
         }
         boolean toReview() { return origin != null && origin.toReview(); }
-        Card withOrigin(ArchvowAiSkills.Origin o) { return new Card(number, title, open, state, answer, by, note, o); }
+        Card withOrigin(ArchvowAiSkills.Origin o) { return new Card(number, title, open, state, answer, by, note, o, tone); }
         @Override public String toString() { return number + " · " + title; }
     }
 
@@ -96,8 +100,11 @@ final class ArchvowItemCards {
             recorded = "Hazard " + ArchvowGrammar.str(h, "id") + " · "
                 + ArchvowGrammar.str(h, "severity") + ": " + ArchvowGrammar.str(h, "description");
         }
+        // 1.7.1: archvow's own word for it (Open, Not applicable, Not verified, Verified, Questioned), coloured by tone
+        if (!dismissed.isBlank()) recorded = dismissed;
+        else if (!hazards.isEmpty()) recorded = ArchvowGrammar.str(hazards.get(0), "description");
         return new Card("S" + ArchvowGrammar.str(q, "number"), ArchvowGrammar.str(q, "question"), open,
-            ArchvowSafetyState.status(q), recorded, "", open ? recorded : "");
+            ArchvowSafetyState.word(q, french), recorded, "", open ? recorded : "", null, ArchvowSafetyState.tone(q));
     }
 
     static Card assumption(JsonObject a, boolean french) {
@@ -168,10 +175,13 @@ final class ArchvowItemCards {
             int width = Math.max(120, list.getWidth() - 30);
             String number = card == null ? "" : card.number();
             String text = card == null ? "" : card.title();
-            title.setText(fit(title, number + " · " + text, width));
+            title.setText(fit(title, number.isEmpty() ? text : number + " · " + text, width));
             title.setToolTipText(text);
             title.setForeground(selected && !dark ? new Color(23, 51, 93) : list.getForeground());
-            if (card != null && card.open()) {
+            if (card != null && !card.tone().isEmpty()) {
+                status.setText(fit(status, card.state() + (card.answer().isBlank() ? "" : " · " + card.answer()), width));
+                status.setForeground(ArchvowSafetyState.color(card.tone(), dark));
+            } else if (card != null && card.open()) {
                 status.setText(fit(status, "● " + card.state() + (card.note().isBlank() ? "" : " · " + card.note()), width));
                 status.setForeground(amber);
             } else {

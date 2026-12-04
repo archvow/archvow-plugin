@@ -262,7 +262,7 @@ final class ArchvowForms {
         if ("component add".equals(command)) {
             if (Set.of("type", "name", "description", "feature").contains(parameter)) return "Basics";
             if (Set.of("kind", "ticket", "uses", "container", "group").contains(parameter)) return "Architecture";
-            return "Source & advanced";
+            return "file".equals(parameter) ? "Adopt" : "Source & advanced";  // 1.7.3: existing code apart, as VS Code
         }
         if ("component edit".equals(command)) return Set.of("component", "description", "ticket", "uses").contains(parameter)
             ? "Identity & changes" : "Advanced changes";
