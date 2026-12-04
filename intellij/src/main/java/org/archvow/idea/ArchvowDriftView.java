@@ -113,12 +113,19 @@ final class ArchvowDriftView {
                 c.gridy = n;
                 c.gridx = 0;
                 c.weightx = 0;
+                c.fill = GridBagConstraints.NONE;
                 JLabel name = new JLabel(rows.get(n)[0]);
                 name.setForeground(UIManager.getColor("Label.disabledForeground"));
                 grid.add(name, c);
+                // the value takes the rest of the width and wraps between words (an html label shrank to a
+                // narrow column and cut words: "ibpc_reade / r")
                 c.gridx = 1;
                 c.weightx = 1;
-                grid.add(new JLabel("<html>" + escape(rows.get(n)[1]) + "</html>"), c);
+                c.fill = GridBagConstraints.HORIZONTAL;
+                ArchvowWrapLabel value = new ArchvowWrapLabel();
+                value.setOpaque(false);
+                value.setText(rows.get(n)[1]);
+                grid.add(value, c);
             }
             add(grid);
         }

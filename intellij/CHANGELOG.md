@@ -22,6 +22,8 @@ Works with archvow >=3.7.1,<4. Built on archvow 3.7.1 (contract 3.4): safety dri
 - Not applicable… asks its reason (a decision that says there is nothing to protect fills it in).
 - **Draft with AI stays on the hazard field** (✦ drafts it with the project's assistant, ▾ another one), as in
   Decisions and Questions; Save records it (`--drafted-with`).
+- **Fixed:** the Drift tab's Questioned / By / Closed by values were squeezed into a narrow column that cut words
+  ("ibpc_reade / r"); they now take the width left by their names and wrap between words.
 - The contract, its examples and the compatibility cases are archvow 3.7.1's.
 
 ## 1.7.0 - 2026-12-02

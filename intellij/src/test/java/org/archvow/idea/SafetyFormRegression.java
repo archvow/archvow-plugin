@@ -99,6 +99,14 @@ public final class SafetyFormRegression {
             check(drift.rows().equals(List.of("INV1 contradicts decision 2: no unique key | Safety · ARCH064",
                 "imports p3 from p2 | src/x/ibpc_reader.py:12 · ARCH005")), "rows " + drift.rows());
             check(drift.buttons().equals(List.of("Go to Safety", "Go to decision 2")), "buttons " + drift.buttons());
+            // the questioned grid: each value takes the width left by its name, never a narrow column
+            javax.swing.JComponent page = drift.component();
+            page.setSize(1100, 700);
+            for (int pass = 0; pass < 3; pass++) layout(page);
+            List<ArchvowWrapLabel> values = new java.util.ArrayList<>();
+            collect(page, values);
+            check(!values.isEmpty(), "grid values");
+            for (ArchvowWrapLabel v : values) check(v.getWidth() > 250, "a value " + v.getWidth() + " px wide: " + v.getText());
         });
         System.out.println("OK: the Safety form (states, pre-filled, questioned in place, Question it…) and the Drift tab");
     }
@@ -120,6 +128,16 @@ public final class SafetyFormRegression {
             if (c instanceof java.awt.Container inner && find(inner, text)) return true;
         }
         return false;
+    }
+
+    private static void layout(java.awt.Component c) {
+        c.doLayout();
+        if (c instanceof java.awt.Container inner) for (java.awt.Component child : inner.getComponents()) layout(child);
+    }
+
+    private static void collect(java.awt.Component c, List<ArchvowWrapLabel> found) {
+        if (c instanceof ArchvowWrapLabel w) found.add(w);
+        if (c instanceof java.awt.Container inner) for (java.awt.Component child : inner.getComponents()) collect(child, found);
     }
 
     private static void check(boolean condition, String what) {
