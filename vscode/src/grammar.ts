@@ -300,6 +300,25 @@ export const inline = {
   invariant: (component: string, statement: string, hazard: string): string[] =>
     ['invariant', 'add', required(component, 'component'), required(statement, 'invariant'), '--prevents',
       itemId(component, required(hazard, 'hazard')), '--json'],
+  /** 1.7.1: an invariant for the component's one unprotected hazard (just recorded), or decision N as its invariant. */
+  invariantFor: (component: string, statement: string, decision: string): string[] => decision
+    ? ['invariant', 'add', required(component, 'component'), '--from-decision', decision, '--json']
+    : ['invariant', 'add', required(component, 'component'), required(statement, 'invariant'), '--json'],
+  editInvariant: (component: string, id: string, words: string): string[] =>
+    ['invariant', 'edit', itemId(component, required(id, 'invariant')), required(words, 'invariant'), '--json'],
+  removeInvariant: (component: string, id: string): string[] =>
+    ['invariant', 'remove', itemId(component, required(id, 'invariant')), '--yes', '--json'],
+  /** `hazard remove <component> S<n> --yes`: a "not applicable" undone, the question is open again. */
+  reopen: (component: string, number: string): string[] =>
+    ['hazard', 'remove', required(component, 'component'), 'S' + required(number, 'safety question'), '--yes', '--json'],
+  /** 1.7.1 (archvow 3.7.1): `<kind> question <id> "why" [--conflicts-with x]` - a decision is `<component> <n>`. */
+  question: (kind: string, component: string, id: string, why: string, conflicts: string): string[] => [
+    kind, 'question', ...(kind === 'decision' ? [required(component, 'component'), required(id, 'decision')] : [itemId(component, required(id, kind))]),
+    required(why, 'why'), ...((conflicts ?? '').trim() ? ['--conflicts-with', conflicts.trim()] : []), '--json'],
+  /** `<kind> accept <id> --because "..."`: a questioned item stays as it is. */
+  keep: (kind: string, component: string, id: string, because: string): string[] => [
+    kind, 'accept', ...(kind === 'decision' ? [required(component, 'component'), required(id, 'decision')] : [itemId(component, required(id, kind))]),
+    '--because', required(because, 'reason'), '--json'],
 };
 
 // ------------------------------------------------------------------ task prompts

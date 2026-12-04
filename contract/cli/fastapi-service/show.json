@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "schema_version": 2,
   "system": {
     "name": "orders_api",
@@ -607,14 +607,14 @@
   ],
   "templates": {
     "fastapi-service": {
-      "version": "3.6.0",
+      "version": "3.7.1",
       "source": "archvow",
-      "digest": "21647bf003f8"
+      "digest": "aa3dce0610d1"
     },
     "python-base": {
-      "version": "3.6.0",
+      "version": "3.7.1",
       "source": "archvow",
-      "digest": "e6042545a287"
+      "digest": "3990dbead37c"
     }
   },
   "features": [

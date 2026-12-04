@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "digest": "<digest>",
   "project": {
     "schema_version": 2,
@@ -609,14 +609,14 @@
     ],
     "templates": {
       "fastapi-service": {
-        "version": "3.6.0",
+        "version": "3.7.1",
         "source": "archvow",
-        "digest": "21647bf003f8"
+        "digest": "aa3dce0610d1"
       },
       "python-base": {
-        "version": "3.6.0",
+        "version": "3.7.1",
         "source": "archvow",
-        "digest": "e6042545a287"
+        "digest": "3990dbead37c"
       }
     },
     "features": [
@@ -1151,6 +1151,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "tested",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1190,14 +1191,18 @@
           "guide_word": "missing",
           "question": "A dependency down or slow, or the resource does not exist: what must never happen?",
           "status": "answered",
-          "dismissed": "Reads a request header only: it calls nothing that can be down"
+          "dismissed": "Reads a request header only: it calls nothing that can be down",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 2,
           "guide_word": "exposed",
           "question": "Data exposed (a user sees or changes data that is not theirs; secrets or personal data in a response or a log): what must never happen?",
           "status": "answered",
-          "dismissed": "Gives the customer id to its own request only, logs nothing and reads no secret"
+          "dismissed": "Gives the customer id to its own request only, logs nothing and reads no secret",
+          "state": "not_applicable",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -1223,6 +1228,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "implemented",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1276,6 +1282,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "implemented",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1367,6 +1374,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "verified",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1438,14 +1446,18 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         },
         {
           "number": 2,
           "guide_word": "exposed",
           "question": "Data exposed (a user sees or changes data that is not theirs; secrets or personal data in a response or a log): what must never happen?",
           "status": "answered",
-          "dismissed": "Holds only the amount: no personal data, no secret"
+          "dismissed": "Holds only the amount: no personal data, no secret",
+          "state": "not_applicable",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -1510,6 +1522,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "verified",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1598,14 +1611,18 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         },
         {
           "number": 2,
           "guide_word": "exposed",
           "question": "Data exposed (a user sees or changes data that is not theirs; secrets or personal data in a response or a log): what must never happen?",
           "status": "answered",
-          "dismissed": "orders hold no personal data beyond the customer id"
+          "dismissed": "orders hold no personal data beyond the customer id",
+          "state": "not_applicable",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -1644,6 +1661,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "tested",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1683,7 +1701,9 @@
           "guide_word": "exposed",
           "question": "Data exposed (a user sees or changes data that is not theirs; secrets or personal data in a response or a log): what must never happen?",
           "status": "answered",
-          "dismissed": "Its message names nothing but the fact that no order was found"
+          "dismissed": "Its message names nothing but the fact that no order was found",
+          "state": "not_applicable",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -1758,6 +1778,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "verified",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1844,28 +1865,36 @@
           "guide_word": "missing",
           "question": "A dependency down or slow, or the resource does not exist: what must never happen?",
           "status": "answered",
-          "dismissed": "In memory, in the process: no outside store to be down, one write per change, no cache or replica"
+          "dismissed": "In memory, in the process: no outside store to be down, one write per change, no cache or replica",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 2,
           "guide_word": "more",
           "question": "Too much (unbounded results, duplicated records, a flood of requests): what must never happen?",
           "status": "answered",
-          "dismissed": "No list query: each call reads or saves one order"
+          "dismissed": "No list query: each call reads or saves one order",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 3,
           "guide_word": "partial",
           "question": "A change half applied (saved here, not there; a failure mid-transaction): what must never happen?",
           "status": "answered",
-          "dismissed": "In memory, in the process: no outside store to be down, one write per change, no cache or replica"
+          "dismissed": "In memory, in the process: no outside store to be down, one write per change, no cache or replica",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 4,
           "guide_word": "stale",
           "question": "Old data shown as current (a cache, a replica, a read that misses the last write): what must never happen?",
           "status": "answered",
-          "dismissed": "In memory, in the process: no outside store to be down, one write per change, no cache or replica"
+          "dismissed": "In memory, in the process: no outside store to be down, one write per change, no cache or replica",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 5,
@@ -1880,7 +1909,9 @@
               "suggested": true,
               "prevented_by": []
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         },
         {
           "number": 6,
@@ -1902,7 +1933,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -2072,6 +2105,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "verified",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -2143,7 +2177,9 @@
           "guide_word": "missing",
           "question": "A dependency down or slow, or the resource does not exist: what must never happen?",
           "status": "answered",
-          "dismissed": "No outside dependency: the repository is in memory, in the same process"
+          "dismissed": "No outside dependency: the repository is in memory, in the same process",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 2,
@@ -2158,14 +2194,18 @@
               "suggested": true,
               "prevented_by": []
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         },
         {
           "number": 3,
           "guide_word": "partial",
           "question": "A change half applied (saved here, not there; a failure mid-transaction): what must never happen?",
           "status": "answered",
-          "dismissed": "One write to one in-memory store: nothing is saved in two places"
+          "dismissed": "One write to one in-memory store: nothing is saved in two places",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 4,
@@ -2187,7 +2227,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         },
         {
           "number": 5,
@@ -2210,7 +2252,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -2365,6 +2409,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "verified",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -2444,28 +2489,36 @@
               "suggested": true,
               "prevented_by": []
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         },
         {
           "number": 2,
           "guide_word": "repeated",
           "question": "Sent twice (a client retries or submits twice): what must never happen?",
           "status": "answered",
-          "dismissed": "Reads only: repeating it, stopping it halfway or running it twice at once changes nothing"
+          "dismissed": "Reads only: repeating it, stopping it halfway or running it twice at once changes nothing",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 3,
           "guide_word": "partial",
           "question": "A change half applied (saved here, not there; a failure mid-transaction): what must never happen?",
           "status": "answered",
-          "dismissed": "Reads only: repeating it, stopping it halfway or running it twice at once changes nothing"
+          "dismissed": "Reads only: repeating it, stopping it halfway or running it twice at once changes nothing",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 4,
           "guide_word": "concurrent",
           "question": "Two requests change the same data at the same time (lost update, negative stock): what must never happen?",
           "status": "answered",
-          "dismissed": "Reads only: repeating it, stopping it halfway or running it twice at once changes nothing"
+          "dismissed": "Reads only: repeating it, stopping it halfway or running it twice at once changes nothing",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 5,
@@ -2488,7 +2541,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -2551,6 +2606,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "verified",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -2612,7 +2668,9 @@
           "guide_word": "missing",
           "question": "A dependency down or slow, or the resource does not exist: what must never happen?",
           "status": "answered",
-          "dismissed": "Builds the app only: it calls nothing that can be down"
+          "dismissed": "Builds the app only: it calls nothing that can be down",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 2,
@@ -2634,7 +2692,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -2775,6 +2835,7 @@
         "orders_router.INV1": "a customer only ever reads their own orders"
       },
       "status": "verified",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -2884,14 +2945,18 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         },
         {
           "number": 2,
           "guide_word": "more",
           "question": "Too much (unbounded results, duplicated records, a flood of requests): what must never happen?",
           "status": "answered",
-          "dismissed": "No route returns a list; each answer is one order"
+          "dismissed": "No route returns a list; each answer is one order",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 3,
@@ -2914,7 +2979,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         },
         {
           "number": 4,
@@ -2929,7 +2996,9 @@
               "suggested": true,
               "prevented_by": []
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -3144,7 +3213,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 0
+        "hazards": 0,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "orders_api",
@@ -3157,7 +3228,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 0
+        "hazards": 0,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "orders_api",
@@ -3170,7 +3243,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 0
+        "hazards": 0,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "orders_api",
@@ -3183,7 +3258,9 @@
         "invariants_verified": 1,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 1
+        "hazards": 1,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "orders_api",
@@ -3196,7 +3273,9 @@
         "invariants_verified": 1,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 1
+        "hazards": 1,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "orders_api",
@@ -3209,7 +3288,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 0
+        "hazards": 0,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "orders_api",
@@ -3222,7 +3303,9 @@
         "invariants_verified": 1,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 2
+        "hazards": 2,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "orders_api",
@@ -3235,7 +3318,9 @@
         "invariants_verified": 3,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 4
+        "hazards": 4,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "orders_api",
@@ -3248,7 +3333,9 @@
         "invariants_verified": 1,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 2
+        "hazards": 2,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "orders_api",
@@ -3261,7 +3348,9 @@
         "invariants_verified": 1,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 1
+        "hazards": 1,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "orders_api",
@@ -3274,7 +3363,9 @@
         "invariants_verified": 2,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 3
+        "hazards": 3,
+        "drift": [],
+        "implemented": true
       }
     ],
     "invariants": [
@@ -3428,7 +3519,7 @@
     "templates": [
       {
         "name": "fastapi-service",
-        "version": "3.6.0",
+        "version": "3.7.1",
         "default": false,
         "chain": [
           "python-base",
@@ -3985,7 +4076,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.6.0",
+        "version": "3.7.1",
         "default": false,
         "chain": [
           "python-base",
@@ -4652,7 +4743,7 @@
       },
       {
         "name": "pyspark-pipeline",
-        "version": "3.6.0",
+        "version": "3.7.1",
         "default": false,
         "chain": [
           "python-base",
@@ -5230,7 +5321,7 @@
       },
       {
         "name": "python-app",
-        "version": "3.6.0",
+        "version": "3.7.1",
         "default": true,
         "chain": [
           "python-base",
@@ -5744,9 +5835,9 @@
     "project_templates": [
       {
         "name": "fastapi-service",
-        "version": "3.6.0",
+        "version": "3.7.1",
         "description": "FastAPI web service. Business rules live in a pure domain, the database and other services behind repositories and clients, each operation in a service, and HTTP only in the API layer.",
-        "archvow": ">=3.6,<4",
+        "archvow": ">=3.7,<4",
         "languages": [
           "en",
           "fr"
@@ -5759,13 +5850,13 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "21647bf003f8"
+        "digest": "aa3dce0610d1"
       },
       {
         "name": "python-base",
-        "version": "3.6.0",
+        "version": "3.7.1",
         "description": "Shared answers, guards and CI of the Python templates.",
-        "archvow": ">=3.6,<4",
+        "archvow": ">=3.7,<4",
         "languages": [
           "en",
           "fr"
@@ -5781,7 +5872,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "e6042545a287"
+        "digest": "3990dbead37c"
       }
     ],
     "agents": [
@@ -6348,9 +6439,9 @@
   "templates": [
     {
       "name": "fastapi-service",
-      "version": "3.6.0",
+      "version": "3.7.1",
       "description": "FastAPI web service. Business rules live in a pure domain, the database and other services behind repositories and clients, each operation in a service, and HTTP only in the API layer.",
-      "archvow": ">=3.6,<4",
+      "archvow": ">=3.7,<4",
       "languages": [
         "en",
         "fr"
@@ -6368,9 +6459,9 @@
     },
     {
       "name": "python-base",
-      "version": "3.6.0",
+      "version": "3.7.1",
       "description": "Shared answers, guards and CI of the Python templates.",
-      "archvow": ">=3.6,<4",
+      "archvow": ">=3.7,<4",
       "languages": [
         "en",
         "fr"

@@ -5,8 +5,8 @@
 # Python), ci_java (CI needs Java), rules_label (how CI names its rules), ruff_select; install_command and
 # cov_option come from the engine.
 name: python-base
-version: 3.6.0                  # archvow's templates carry its version
-archvow: ">=3.6,<4"
+version: 3.7.1                  # archvow's templates carry its version
+archvow: ">=3.7,<4"
 languages: [en, fr]
 abstract: true
 language: python
@@ -444,7 +444,8 @@ component_types:
 # for every component; each must end as a hazard or a dismissal.
 # ---------------------------------------------------------------------------------------
 # Suggested answers to the safety questions (archvow show): `hazard add <component> S<number>
-# <severity>` without text takes the hazard, and for critical or high its invariant too.
+# <severity> "..."` starts from them; nothing is written for you. A component type overrides the ones
+# that do not fit it (a reader reports, it does not transform).
 safety_suggestions:
   missing:
     hazard: "a missing input, file or dependency is processed as if everything were there"

@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "mark_paid",
   "type": "service",
   "layer": "p3_services",
@@ -73,6 +73,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "verified",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -157,7 +158,9 @@
       "guide_word": "missing",
       "question": "Something missing (an input, a file, a setting, a dependency down): what must never happen?",
       "status": "answered",
-      "dismissed": "InvoiceNotFoundError (decision 2)"
+      "dismissed": "InvoiceNotFoundError (decision 2)",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 2,
@@ -179,28 +182,36 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     },
     {
       "number": 3,
       "guide_word": "partial",
       "question": "Half done (a file half written, a change saved here and not there, a crash in the middle): what must never happen?",
       "status": "answered",
-      "dismissed": "One save, written completely or not at all (invoices_repository.INV1)"
+      "dismissed": "One save, written completely or not at all (invoices_repository.INV1)",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 4,
       "guide_word": "concurrent",
       "question": "Two runs at the same time (two processes, two users): what must never happen?",
       "status": "answered",
-      "dismissed": "Two runs write the same paid invoice (decision 3)"
+      "dismissed": "Two runs write the same paid invoice (decision 3)",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 5,
       "guide_word": "exposed",
       "question": "Data exposed (secrets or personal data in a log, an output, an error message): what must never happen?",
       "status": "answered",
-      "dismissed": "Nothing is logged or printed here"
+      "dismissed": "Nothing is logged or printed here",
+      "state": "not_applicable",
+      "implemented": true
     }
   ],
   "assumptions": [],

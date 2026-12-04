@@ -1098,3 +1098,17 @@ button.file-open:hover code { text-decoration: underline; }
 /* 1.4.2: what can still be done at a step (+ Feature, + Component, Build the N specified): a quiet link */
 .first-step > .step-also { flex: none; align-self: center; white-space: nowrap; }
 .init-buttons { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-right: auto; }
+
+/* 1.7.1: the safety form - archvow's five states, a questioned item (purple), the Drift tab */
+.tone-grey { color: var(--vscode-descriptionForeground); } .tone-purple { color: #b48ee8; }
+.chip.state-grey { color: var(--vscode-descriptionForeground); } .chip.state-good { color: var(--vscode-testing-iconPassed, #2ea043); }
+.chip.state-warn { color: var(--vscode-editorWarning-foreground, #b07e24); } .chip.state-purple { color: #b48ee8; }
+.safety-field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.safety-field.questioned .answer-field { border-color: #8f6bc4; }
+.questioned-line { font-size: .9em; color: #b48ee8; background: rgba(143, 107, 196, .12); border-radius: 0 0 6px 6px; padding: 4px 10px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.questioned-line button.link { color: var(--vscode-textLink-foreground); }
+.ask-area { border: 1px solid #8f6bc4; border-radius: 0 0 6px 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: rgba(143, 107, 196, .08); }
+.safety-buttons { margin-top: 8px; gap: 8px; }
+.tab.drift-tab { color: var(--vscode-errorForeground); border-color: var(--vscode-errorForeground); }
+.drift-dot { color: var(--vscode-errorForeground); margin-left: 4px; font-size: .8em; }
+.drift-grid { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 6px 12px; margin: 8px 0; }

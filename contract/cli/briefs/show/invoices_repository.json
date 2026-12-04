@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "invoices_repository",
   "type": "repository",
   "layer": "p2_io",
@@ -66,6 +66,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "verified",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -156,14 +157,18 @@
       "guide_word": "missing",
       "question": "Something missing (an input, a file, a setting, a dependency down): what must never happen?",
       "status": "answered",
-      "dismissed": "A missing file is reported as None, the service raises InvoiceNotFoundError (decision 2)"
+      "dismissed": "A missing file is reported as None, the service raises InvoiceNotFoundError (decision 2)",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 2,
       "guide_word": "more",
       "question": "Too much (duplicates, an unbounded list, a huge file): what must never happen?",
       "status": "answered",
-      "dismissed": "It reads one invoice at a time, by number"
+      "dismissed": "It reads one invoice at a time, by number",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 3,
@@ -185,28 +190,36 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     },
     {
       "number": 4,
       "guide_word": "stale",
       "question": "Old data used as current (a cache, an old file): what must never happen?",
       "status": "answered",
-      "dismissed": "Nothing is cached: every call reads the file"
+      "dismissed": "Nothing is cached: every call reads the file",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 5,
       "guide_word": "concurrent",
       "question": "Two runs at the same time (two processes, two users): what must never happen?",
       "status": "answered",
-      "dismissed": "Concurrent writes give the same paid invoice (decision 4)"
+      "dismissed": "Concurrent writes give the same paid invoice (decision 4)",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 6,
       "guide_word": "exposed",
       "question": "Data exposed (secrets or personal data in a log, an output, an error message): what must never happen?",
       "status": "answered",
-      "dismissed": "Files stay in the data folder; nothing is logged"
+      "dismissed": "Files stay in the data folder; nothing is logged",
+      "state": "not_applicable",
+      "implemented": true
     }
   ],
   "assumptions": [],

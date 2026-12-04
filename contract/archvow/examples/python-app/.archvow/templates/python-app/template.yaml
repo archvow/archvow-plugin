@@ -1,6 +1,6 @@
 name: python-app
-version: 3.6.0                  # archvow's templates carry its version
-archvow: ">=3.6,<4"
+version: 3.7.1                  # archvow's templates carry its version
+archvow: ">=3.7,<4"
 languages: [en, fr]
 default: true                   # the template `archvow init` uses without -t
 extends: python-base
@@ -138,7 +138,7 @@ help_examples:
     archvow show send_invoice             # its questions, rules, safety questions S1, S2...
     archvow show send_invoice INV1        # one of its hazards (H1) or invariants (INV1); a rule: archvow show R1
   hazard add: |
-    archvow hazard add send_invoice S1 critical      # the suggestion of question S1, and its invariant
+    archvow hazard add send_invoice S1 critical "An invoice is sent while its customer record is missing"
     archvow hazard add send_invoice repeated high "An invoice is sent twice"
     archvow hazard add invoices_repository partial high "An invoice file is half written"
   hazard remove: |
@@ -212,6 +212,10 @@ component_types:
       - {id: same_record, question: "Two runs write the same record at the same moment: the last one wins, the second one is refused, or the second one waits (a lock)?", suggested: "The second one is refused"}
 
   client:
+    safety_suggestions:   # this type's own (3.7.1): the template's general ones do not fit it
+      wrong:
+        hazard: "an unexpected answer from the other system is used as if it were valid"
+        invariant: "every answer from the other system is checked before it is used; an unexpected one gives a clear error"
     layer: p2_io
     test: integration
     description: Talks to one other system (an HTTP API, a mail server, a message broker...).

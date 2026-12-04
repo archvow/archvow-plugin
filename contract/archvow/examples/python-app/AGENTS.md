@@ -182,6 +182,10 @@ apply in every case, with or without a skill.
    `logging.getLogger(__name__)`.
 7. If you had to assume anything, say so in your answer and record it:
    `archvow assumption add <component> "<assumption>"`. CI fails until a human accepts it.
+   If a hazard, an invariant or a decision cannot hold, or contradicts another item, do not code
+   around it and do not stop: question it - `archvow invariant question <component> INV<n> "<why>"
+   [--conflicts-with <item>]` (or `hazard question`, `decision question`) - say so, and go on with the
+   rest; its task waits for the architects.
 8. Keep the program runnable: after every implementation, run `archvow next` and end your answer
    with its run line - `Try it locally: python -m ...` with real values in place of each `<...>`,
    or `Not ready to run yet: ...` as it is. The run line is for a laptop only: the deployment keeps
@@ -214,7 +218,7 @@ When you change a file someone else wrote, keep its `@author` and add your name 
 
 ## Never
 11. Never edit `.archvow/` by hand (only through the archvow commands above that are yours to run -
-    `question add`, `assumption add` - and commit what they change), nor this file, `CLAUDE.md`, `ruff.toml`, `.githooks/` or
+    `question add`, `assumption add`, `hazard question`, `invariant question`, `decision question` - and commit what they change), nor this file, `CLAUDE.md`, `ruff.toml`, `.githooks/` or
     `.gitlab-ci.yml`, `.gitlab/`; never add `# noqa`,
     `# type: ignore` or suppressions; never delete, skip or weaken a test, nor change the files of
     `tests/examples/` (except `actual/`, which your example tests write). When a marked test

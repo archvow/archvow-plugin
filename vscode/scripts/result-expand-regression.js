@@ -37,7 +37,7 @@ for (const target of targets) {
   ui.resultHeight[target] = 320; // a prior manual drag must be restored on Reduce
   const before = resultCard(target);
   assert.match(before, /class="card result"/, `${target}: normal inline result`);
-  assert.match(before, /style="height:320px;max-height:none"/, `${target}: manual height preserved`);
+  assert.match(before, /data-style="height:320px;max-height:none"/, `${target}: manual height preserved`);
   actions.expandResult({ dataset: { target } });
   const full = resultCard(target);
   assert.match(full, /class="card result result-expanded"/, `${target}: full editor class`);
@@ -50,7 +50,7 @@ for (const target of targets) {
   assert.equal(ui.resultHeight[target], 320, `${target}: expanding does not alter resize state`);
   actions.expandResult({ dataset: { target } });
   assert.match(resultCard(target), /class="card result"/, `${target}: Reduce returns inline`);
-  assert.match(resultCard(target), /style="height:320px;max-height:none"/, `${target}: restores prior size`);
+  assert.match(resultCard(target), /data-style="height:320px;max-height:none"/, `${target}: restores prior size`);
 }
 actions.expandResult({ dataset: { target: 'component' } });
 layoutExpandedResult();

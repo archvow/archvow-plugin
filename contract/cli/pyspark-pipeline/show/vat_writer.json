@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "vat_writer",
   "type": "writer",
   "kind": "files",
@@ -70,6 +70,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "planned",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -173,7 +174,9 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "not_verified",
+      "implemented": false
     },
     {
       "number": 2,
@@ -196,14 +199,18 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "not_verified",
+      "implemented": false
     },
     {
       "number": 3,
       "guide_word": "exposed",
       "question": "Data exposed (personal or secret data written where it must not be): what must never happen?",
       "status": "answered",
-      "dismissed": "no personal data: every column of vat_schema is classified none"
+      "dismissed": "no personal data: every column of vat_schema is classified none",
+      "state": "not_applicable",
+      "implemented": false
     }
   ],
   "assumptions": [],

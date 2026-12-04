@@ -1504,22 +1504,96 @@ export class ArchvowProject {
           summary = `${m.key} — ${m.question ?? ''}\n\n${tr(fr, 'Answer', 'Réponse')}: ${answer}`;
           break;
         }
-        case 'hazard add':
-        case 'hazard dismiss':
-        case 'hazard suggested': {
+        case 'hazard dismiss': {
+          // 1.7.1: the field holds the hazard's words; the reason is asked here (a decision may give it)
+          target = 'safety';
+          const reason = m.covered === true ? '' : await vscode.window.showInputBox({ prompt: tr(fr,
+            `S${m.number}: why can't it happen here?`, `S${m.number} : pourquoi ça ne peut pas arriver ici ?`), value: String(m.reason ?? ''), ignoreFocusOut: true });
+          if (reason === undefined) return;
+          if (!reason.trim() && m.covered !== true) throw new Error(tr(fr, 'Explain why this hazard is not applicable.', 'Justifie pourquoi ce hazard n\'est pas applicable.'));
+          args = inline.dismiss(component, String(m.word ?? ''), reason);
+          summary = `S${m.number} — ${m.question ?? ''}\n\n` + tr(fr, 'Not applicable: ', 'Non applicable : ') + (reason || String(m.preview ?? ''));
+          break;
+        }
+        case 'hazard reopen': {
+          target = 'safety';
+          args = inline.reopen(component, String(m.number ?? ''));
+          summary = `S${m.number} — ${m.question ?? ''}\n\n` + tr(fr, 'Undo "not applicable": the question is open again.', 'Annuler « non applicable » : la question est de nouveau ouverte.');
+          break;
+        }
+        case 'safety save': {
+          // 1.7.1: one Save for the form - the hazard (added or changed), then its invariant (added or changed)
+          target = 'safety';
+          const text = String(m.text ?? '').trim();
+          const statement = String(m.statement ?? '').trim();
+          const severity = String(m.severity ?? 'high');
+          const steps: string[][] = [];
+          const lines: string[] = [];
+          if (!m.hazard) {
+            if (!text) throw new Error(tr(fr, 'Write what must never happen.', 'Écris ce qui ne doit jamais arriver.'));
+            steps.push(inline.hazard(component, String(m.word ?? ''), severity, text));
+            lines.push(tr(fr, `Hazard (${severity}): `, `Hazard (${severity}) : `) + text);
+          } else if (text !== String(m.oldText ?? '').trim() || severity !== String(m.oldSeverity ?? '')) {
+            if (!text) throw new Error(tr(fr, 'Write what must never happen.', 'Écris ce qui ne doit jamais arriver.'));
+            steps.push(inline.editHazard(component, String(m.hazard), text === String(m.oldText ?? '').trim() ? '' : text,
+              severity === String(m.oldSeverity ?? '') ? '' : severity));
+            lines.push(tr(fr, `Change ${m.hazard} (${severity}): `, `Modifier ${m.hazard} (${severity}) : `) + text);
+          }
+          if (statement && !m.invariant) {
+            steps.push(inline.invariantFor(component, statement, String(m.decision ?? '')));
+            lines.push(m.decision ? tr(fr, `Invariant: decision ${m.decision}`, `Invariant : décision ${m.decision}`) : tr(fr, 'Invariant: ', 'Invariant : ') + statement);
+          } else if (statement && m.invariant && !m.fromDecision && statement !== String(m.oldStatement ?? '').trim()) {
+            steps.push(inline.editInvariant(component, String(m.invariant), statement));
+            lines.push(tr(fr, `Change ${m.invariant}: `, `Modifier ${m.invariant} : `) + statement);
+          }
+          if (!steps.length) throw new Error(tr(fr, 'Nothing changed.', 'Rien n\'a changé.'));
+          // 1.2.0, kept in 1.7.1: the hazard started as an AI draft - archvow records it (--drafted-with)
+          const drafted = m.drafted !== null && typeof m.drafted === 'object' ? m.drafted as Json : null;
+          if (drafted !== null && typeof drafted.tool === 'string' && drafted.tool && steps[0][0] === 'hazard') {
+            steps[0].push('--drafted-with', drafted.tool, ...(drafted.unchanged === true ? ['--unchanged'] : []));
+            lines.push(tr(fr, `From ${String(drafted.title || drafted.tool)}'s draft${drafted.unchanged === true ? ', unchanged' : ', edited'}: saved as your answer.`,
+              `Depuis le brouillon de ${String(drafted.title || drafted.tool)}${drafted.unchanged === true ? ', inchangé' : ', modifié'} : enregistré comme ta réponse.`));
+          }
+          const [first, ...rest] = steps;
+          const chain = (next: string[][]): void => {
+            if (!next.length) { void this.reloadComponent(component); return; }
+            void this.execute(next[0][0] + ' ' + next[0][1], next[0], 'safety', undefined, false, () => chain(next.slice(1)));
+          };
+          this.confirm(first[0] + ' ' + first[1], first, target, `S${m.number} — ${m.question ?? ''}\n\n${lines.join('\n')}`, undefined, () => chain(rest));
+          return;
+        }
+        case 'question item': {
+          target = 'safety';
+          const kind = String(m.kind ?? 'invariant');
+          if (!String(m.why ?? '').trim()) throw new Error(tr(fr, 'Say why it cannot hold.', 'Dis pourquoi il ne peut pas tenir.'));
+          args = inline.question(kind, component, String(m.id ?? ''), String(m.why ?? ''), String(m.conflicts ?? ''));
+          summary = `S${m.number} — ${m.question ?? ''}\n\n` + tr(fr, `Question ${m.id}: `, `Mettre en question ${m.id} : `) + String(m.why ?? '')
+            + (m.conflicts ? '\n' + tr(fr, 'Contradicts: ', 'Contredit : ') + String(m.conflicts) : '') + '\n\n'
+            + tr(fr, "Its task waits until the architects (or the feature's owners) answer.", 'Sa tâche attend la réponse des architectes (ou des propriétaires de la fonctionnalité).');
+          break;
+        }
+        case 'keep': {
+          target = 'safety';
+          const kind = String(m.kind ?? 'invariant');
+          const because = await vscode.window.showInputBox({ prompt: tr(fr, `Keep ${m.id} as it is: why does it hold?`, `Garder ${m.id} tel quel : pourquoi tient-il ?`), ignoreFocusOut: true });
+          if (because === undefined) return;
+          args = inline.keep(kind, component, String(m.id ?? ''), because);
+          summary = tr(fr, `Keep ${m.id}, because: `, `Garder ${m.id}, car : `) + because;
+          break;
+        }
+        case 'invariant remove': {
+          target = 'safety';
+          args = inline.removeInvariant(component, String(m.id ?? ''));
+          summary = `S${m.number} — ${m.question ?? ''}\n\n` + tr(fr, `Remove the invariant ${args[2]}?`, `Supprimer l'invariant ${args[2]} ?`);
+          break;
+        }
+        case 'hazard add': {
           target = 'safety';
           const word = String(m.word ?? '');
           const description = String(m.text ?? '').trim();
-          const severity = action === 'hazard suggested' ? 'high' : String(m.severity ?? 'high');
-          if (action === 'hazard dismiss' && !description && m.covered !== true) {
-            throw new Error(tr(fr, 'Explain why this hazard is not applicable.', 'Justifie pourquoi ce hazard n\'est pas applicable.'));
-          }
-          args = action === 'hazard dismiss' ? inline.dismiss(component, word, description)
-            : inline.hazard(component, word, severity, action === 'hazard suggested' ? '' : description);
-          summary = `S${m.number} — ${m.question ?? ''}\n\n` + (action === 'hazard dismiss' ? (description ? '' : String(m.preview ?? '') + '\n')
-            + tr(fr, 'Mark as not applicable?', 'Déclarer non applicable ?')
-            : action === 'hazard suggested' ? String(m.preview ?? '') + '\n' + tr(fr, 'Accept the suggested hazard and applicable invariant?',
-              'Accepter le hazard suggéré et son invariant éventuel ?') : tr(fr, 'Declare this hazard?', 'Déclarer ce hazard ?'));
+          const severity = String(m.severity ?? 'high');
+          args = inline.hazard(component, word, severity, description);
+          summary = `S${m.number} — ${m.question ?? ''}\n\n` + tr(fr, 'Declare this hazard?', 'Déclarer ce hazard ?');
           if (action === 'hazard add' && ['critical', 'high'].includes(severity) && description) {
             summary += '\n\n' + tr(fr, 'Important: this high/critical hazard will stay pending until an invariant is added.',
               "Important : ce hazard élevé/critique restera en attente jusqu'à l'ajout d'un invariant.");

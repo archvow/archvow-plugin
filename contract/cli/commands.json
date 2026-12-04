@@ -1225,9 +1225,73 @@
     {
       "path": [
         "decision",
+        "question"
+      ],
+      "description": "Say why a decision cannot hold (or what it contradicts): its task waits for the architects (the AI may run it).",
+      "json": true,
+      "parameters": [
+        {
+          "name": "id",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the component (then <number>)",
+          "hidden": false,
+          "metavar": "WHAT"
+        },
+        {
+          "name": "more",
+          "flags": [],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": true,
+          "choices": [],
+          "help": "with a component: its decision <number>",
+          "hidden": false,
+          "metavar": "<number>"
+        },
+        {
+          "name": "why",
+          "flags": [],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": true,
+          "choices": [],
+          "help": "why it cannot hold, in plain words (what in the data, the brief or the spec says so)",
+          "hidden": false,
+          "metavar": "why"
+        },
+        {
+          "name": "conflicts_with",
+          "flags": [
+            "--conflicts-with"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "what it contradicts: a decision's number (3), a rule (R1), a hazard (H1) or an invariant (INV3) of the same component, or another's (<component>.INV3)",
+          "hidden": false,
+          "metavar": "ITEM"
+        }
+      ]
+    },
+    {
+      "path": [
+        "decision",
         "accept"
       ],
-      "description": "Accept what the AI proposed: it becomes a decision (a person, never the AI).",
+      "description": "Accept what the AI proposed: it becomes a decision - or keep a questioned decision, with --because (a person, never the AI).",
       "json": true,
       "parameters": [
         {
@@ -1255,6 +1319,21 @@
           "help": "the question's number in archvow show",
           "hidden": false,
           "metavar": "number"
+        },
+        {
+          "name": "because",
+          "flags": [
+            "--because"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the item is questioned and stays as it is: why it holds (it answers the question)",
+          "hidden": false,
+          "metavar": "REASON"
         }
       ]
     },
@@ -1703,7 +1782,7 @@
           "multiToken": false,
           "optionalValue": true,
           "choices": [],
-          "help": "what must never happen, in plain words (default: the suggestion archvow show shows; for critical or high, its invariant is added too - the decision that covers the question, when one does)",
+          "help": "what must never happen to this component, in plain words (archvow show gives the template's suggestion to start from; it is never written for you)",
           "hidden": false,
           "metavar": "description"
         },
@@ -1905,9 +1984,73 @@
     {
       "path": [
         "hazard",
+        "question"
+      ],
+      "description": "Say why a hazard cannot hold (or what it contradicts): its task waits for the architects (the AI may run it).",
+      "json": true,
+      "parameters": [
+        {
+          "name": "id",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the component (then H<n>), or the id <component>.H1",
+          "hidden": false,
+          "metavar": "WHAT"
+        },
+        {
+          "name": "more",
+          "flags": [],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": true,
+          "choices": [],
+          "help": "with a component: its hazard H<n>",
+          "hidden": false,
+          "metavar": "H<n>"
+        },
+        {
+          "name": "why",
+          "flags": [],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": true,
+          "choices": [],
+          "help": "why it cannot hold, in plain words (what in the data, the brief or the spec says so)",
+          "hidden": false,
+          "metavar": "why"
+        },
+        {
+          "name": "conflicts_with",
+          "flags": [
+            "--conflicts-with"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "what it contradicts: a decision's number (3), a rule (R1), a hazard (H1) or an invariant (INV3) of the same component, or another's (<component>.INV3)",
+          "hidden": false,
+          "metavar": "ITEM"
+        }
+      ]
+    },
+    {
+      "path": [
+        "hazard",
         "accept"
       ],
-      "description": "Keep a hazard the AI added, with the invariants it added to prevent it (a person, never the AI).",
+      "description": "Keep a hazard the AI added, with the invariants it added to prevent it - or a questioned hazard, with --because (a person, never the AI).",
       "json": true,
       "parameters": [
         {
@@ -1935,6 +2078,21 @@
           "help": "with a component: its hazard H<n>",
           "hidden": false,
           "metavar": "H<n>"
+        },
+        {
+          "name": "because",
+          "flags": [
+            "--because"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the item is questioned and stays as it is: why it holds (it answers the question)",
+          "hidden": false,
+          "metavar": "REASON"
         }
       ]
     },
@@ -2190,6 +2348,121 @@
           "help": "",
           "hidden": true,
           "metavar": "METHOD"
+        }
+      ]
+    },
+    {
+      "path": [
+        "invariant",
+        "question"
+      ],
+      "description": "Say why an invariant cannot hold (or what it contradicts): its task waits for the architects (the AI may run it).",
+      "json": true,
+      "parameters": [
+        {
+          "name": "id",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the component (then INV<n>), or the id <component>.INV1",
+          "hidden": false,
+          "metavar": "WHAT"
+        },
+        {
+          "name": "more",
+          "flags": [],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": true,
+          "choices": [],
+          "help": "with a component: its invariant INV<n>",
+          "hidden": false,
+          "metavar": "INV<n>"
+        },
+        {
+          "name": "why",
+          "flags": [],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": true,
+          "choices": [],
+          "help": "why it cannot hold, in plain words (what in the data, the brief or the spec says so)",
+          "hidden": false,
+          "metavar": "why"
+        },
+        {
+          "name": "conflicts_with",
+          "flags": [
+            "--conflicts-with"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "what it contradicts: a decision's number (3), a rule (R1), a hazard (H1) or an invariant (INV3) of the same component, or another's (<component>.INV3)",
+          "hidden": false,
+          "metavar": "ITEM"
+        }
+      ]
+    },
+    {
+      "path": [
+        "invariant",
+        "accept"
+      ],
+      "description": "Keep a questioned invariant as it is, and say why (a person, never the AI).",
+      "json": true,
+      "parameters": [
+        {
+          "name": "id",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the component (then INV<n>), or the id <component>.INV1",
+          "hidden": false,
+          "metavar": "WHAT"
+        },
+        {
+          "name": "more",
+          "flags": [],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": true,
+          "choices": [],
+          "help": "with a component: its invariant INV<n>",
+          "hidden": false,
+          "metavar": "INV<n>"
+        },
+        {
+          "name": "because",
+          "flags": [
+            "--because"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the item is questioned and stays as it is: why it holds (it answers the question)",
+          "hidden": false,
+          "metavar": "REASON"
         }
       ]
     },

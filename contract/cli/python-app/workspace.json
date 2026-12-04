@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "digest": "<digest>",
   "project": {
     "schema_version": 2,
@@ -391,14 +391,14 @@
     },
     "templates": {
       "python-app": {
-        "version": "3.6.0",
+        "version": "3.7.1",
         "source": "archvow",
-        "digest": "e4be3ee04185"
+        "digest": "7e3568187011"
       },
       "python-base": {
-        "version": "3.6.0",
+        "version": "3.7.1",
         "source": "archvow",
-        "digest": "e6042545a287"
+        "digest": "3990dbead37c"
       }
     },
     "features": [
@@ -673,6 +673,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "implemented",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -730,6 +731,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "implemented",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -824,6 +826,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "verified",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -921,14 +924,18 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         },
         {
           "number": 2,
           "guide_word": "exposed",
           "question": "Data exposed (secrets or personal data in a log, an output, an error message): what must never happen?",
           "status": "answered",
-          "dismissed": "Invoices hold no secret; the customer name is printed only to the person who runs the command"
+          "dismissed": "Invoices hold no secret; the customer name is printed only to the person who runs the command",
+          "state": "not_applicable",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -967,6 +974,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "tested",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1006,7 +1014,9 @@
           "guide_word": "exposed",
           "question": "Data exposed (secrets or personal data in a log, an output, an error message): what must never happen?",
           "status": "answered",
-          "dismissed": "Its message is fixed and names only the invoice number the user typed"
+          "dismissed": "Its message is fixed and names only the invoice number the user typed",
+          "state": "not_applicable",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -1080,6 +1090,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "verified",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1170,14 +1181,18 @@
           "guide_word": "missing",
           "question": "Something missing (an input, a file, a setting, a dependency down): what must never happen?",
           "status": "answered",
-          "dismissed": "A missing file is reported as None, the service raises InvoiceNotFoundError (decision 2)"
+          "dismissed": "A missing file is reported as None, the service raises InvoiceNotFoundError (decision 2)",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 2,
           "guide_word": "more",
           "question": "Too much (duplicates, an unbounded list, a huge file): what must never happen?",
           "status": "answered",
-          "dismissed": "It reads one invoice at a time, by number"
+          "dismissed": "It reads one invoice at a time, by number",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 3,
@@ -1199,28 +1214,36 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         },
         {
           "number": 4,
           "guide_word": "stale",
           "question": "Old data used as current (a cache, an old file): what must never happen?",
           "status": "answered",
-          "dismissed": "Nothing is cached: every call reads the file"
+          "dismissed": "Nothing is cached: every call reads the file",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 5,
           "guide_word": "concurrent",
           "question": "Two runs at the same time (two processes, two users): what must never happen?",
           "status": "answered",
-          "dismissed": "Concurrent writes give the same paid invoice (decision 4)"
+          "dismissed": "Concurrent writes give the same paid invoice (decision 4)",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 6,
           "guide_word": "exposed",
           "question": "Data exposed (secrets or personal data in a log, an output, an error message): what must never happen?",
           "status": "answered",
-          "dismissed": "Files stay in the data folder; nothing is logged"
+          "dismissed": "Files stay in the data folder; nothing is logged",
+          "state": "not_applicable",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -1362,6 +1385,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "verified",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1446,7 +1470,9 @@
           "guide_word": "missing",
           "question": "Something missing (an input, a file, a setting, a dependency down): what must never happen?",
           "status": "answered",
-          "dismissed": "InvoiceNotFoundError (decision 2)"
+          "dismissed": "InvoiceNotFoundError (decision 2)",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 2,
@@ -1468,28 +1494,36 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": true
         },
         {
           "number": 3,
           "guide_word": "partial",
           "question": "Half done (a file half written, a change saved here and not there, a crash in the middle): what must never happen?",
           "status": "answered",
-          "dismissed": "One save, written completely or not at all (invoices_repository.INV1)"
+          "dismissed": "One save, written completely or not at all (invoices_repository.INV1)",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 4,
           "guide_word": "concurrent",
           "question": "Two runs at the same time (two processes, two users): what must never happen?",
           "status": "answered",
-          "dismissed": "Two runs write the same paid invoice (decision 3)"
+          "dismissed": "Two runs write the same paid invoice (decision 3)",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 5,
           "guide_word": "exposed",
           "question": "Data exposed (secrets or personal data in a log, an output, an error message): what must never happen?",
           "status": "answered",
-          "dismissed": "Nothing is logged or printed here"
+          "dismissed": "Nothing is logged or printed here",
+          "state": "not_applicable",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -1645,6 +1679,7 @@
       ],
       "rule_texts": {},
       "status": "tested",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1696,14 +1731,18 @@
           "guide_word": "wrong",
           "question": "Wrong input (invalid values, out of range, a wrong format): what must never happen?",
           "status": "answered",
-          "dismissed": "argparse refuses bad arguments with exit code 2 (decision 1)"
+          "dismissed": "argparse refuses bad arguments with exit code 2 (decision 1)",
+          "state": "not_applicable",
+          "implemented": true
         },
         {
           "number": 2,
           "guide_word": "exposed",
           "question": "Data exposed (secrets or personal data in a log, an output, an error message): what must never happen?",
           "status": "answered",
-          "dismissed": "It prints only the invoice the user asked for, to that user"
+          "dismissed": "It prints only the invoice the user asked for, to that user",
+          "state": "not_applicable",
+          "implemented": true
         }
       ],
       "assumptions": [],
@@ -1794,7 +1833,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 0
+        "hazards": 0,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "invoicing",
@@ -1807,7 +1848,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 0
+        "hazards": 0,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "invoicing",
@@ -1820,7 +1863,9 @@
         "invariants_verified": 1,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 1
+        "hazards": 1,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "invoicing",
@@ -1833,7 +1878,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 0
+        "hazards": 0,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "invoicing",
@@ -1846,7 +1893,9 @@
         "invariants_verified": 1,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 1
+        "hazards": 1,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "invoicing",
@@ -1859,7 +1908,9 @@
         "invariants_verified": 1,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 1
+        "hazards": 1,
+        "drift": [],
+        "implemented": true
       },
       {
         "container": "invoicing",
@@ -1872,7 +1923,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 0
+        "hazards": 0,
+        "drift": [],
+        "implemented": true
       }
     ],
     "invariants": [
@@ -1949,7 +2002,7 @@
     "templates": [
       {
         "name": "python-app",
-        "version": "3.6.0",
+        "version": "3.7.1",
         "default": true,
         "chain": [
           "python-base",
@@ -2461,7 +2514,7 @@
       },
       {
         "name": "fastapi-service",
-        "version": "3.6.0",
+        "version": "3.7.1",
         "default": false,
         "chain": [
           "python-base",
@@ -3018,7 +3071,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.6.0",
+        "version": "3.7.1",
         "default": false,
         "chain": [
           "python-base",
@@ -3685,7 +3738,7 @@
       },
       {
         "name": "pyspark-pipeline",
-        "version": "3.6.0",
+        "version": "3.7.1",
         "default": false,
         "chain": [
           "python-base",
@@ -4265,9 +4318,9 @@
     "project_templates": [
       {
         "name": "python-app",
-        "version": "3.6.0",
+        "version": "3.7.1",
         "description": "Python application or library, no framework imposed. Business rules live in a pure domain, files, databases and other services behind repositories and clients, each operation in a service, the command line in an entry point. src layout, pyproject.toml, ruff, pytest, mypy.",
-        "archvow": ">=3.6,<4",
+        "archvow": ">=3.7,<4",
         "languages": [
           "en",
           "fr"
@@ -4280,13 +4333,13 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "e4be3ee04185"
+        "digest": "7e3568187011"
       },
       {
         "name": "python-base",
-        "version": "3.6.0",
+        "version": "3.7.1",
         "description": "Shared answers, guards and CI of the Python templates.",
-        "archvow": ">=3.6,<4",
+        "archvow": ">=3.7,<4",
         "languages": [
           "en",
           "fr"
@@ -4302,7 +4355,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "e6042545a287"
+        "digest": "3990dbead37c"
       }
     ],
     "agents": [
@@ -4869,9 +4922,9 @@
   "templates": [
     {
       "name": "python-app",
-      "version": "3.6.0",
+      "version": "3.7.1",
       "description": "Python application or library, no framework imposed. Business rules live in a pure domain, files, databases and other services behind repositories and clients, each operation in a service, the command line in an entry point. src layout, pyproject.toml, ruff, pytest, mypy.",
-      "archvow": ">=3.6,<4",
+      "archvow": ">=3.7,<4",
       "languages": [
         "en",
         "fr"
@@ -4889,9 +4942,9 @@
     },
     {
       "name": "python-base",
-      "version": "3.6.0",
+      "version": "3.7.1",
       "description": "Shared answers, guards and CI of the Python templates.",
-      "archvow": ">=3.6,<4",
+      "archvow": ">=3.7,<4",
       "languages": [
         "en",
         "fr"

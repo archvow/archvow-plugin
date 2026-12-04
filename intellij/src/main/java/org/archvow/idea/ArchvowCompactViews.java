@@ -26,6 +26,8 @@ final class ArchvowCompactViews extends JPanel {
     private int forcedLimit = -1; // regression-test seam only
     private boolean french;
     private boolean updating;
+    /** 1.7.1: views not shown now (Drift, while the component does not drift), by view index. */
+    private final java.util.Set<Integer> hidden = new java.util.HashSet<>();
 
     ArchvowCompactViews(IntConsumer selection) { this(selection, false); }
 
@@ -71,6 +73,11 @@ final class ArchvowCompactViews extends JPanel {
     }
 
     void setFrench(boolean value) { french = value; refresh(); }
+
+    /** Show or hide the view {@code index} (its button and its place in More). */
+    void setShown(int index, boolean shown) {
+        if (shown ? hidden.remove(index) : hidden.add(index)) refresh();
+    }
     int activeIndex() { return activeIndex; }
     int visiblePrimaryCount() { return visibleLimit; }
     boolean hasHorizontalScroller() { return false; }
@@ -82,6 +89,8 @@ final class ArchvowCompactViews extends JPanel {
         if (updating) return;
         updating = true;
         try {
+            List<JToggleButton> views = new ArrayList<>();  // the ones shown now, in their order
+            for (int i = 0; i < this.views.size(); i++) if (!hidden.contains(indexes.get(i))) views.add(this.views.get(i));
             int count = views.size();
             more.setText(french ? "Plus ▾" : "More ▾");
             ArchvowUiIcons.decorate(more);
@@ -106,7 +115,7 @@ final class ArchvowCompactViews extends JPanel {
             visibleLimit = count;
             removeAll();
             for (int i = 0; i < count; i++) add(views.get(i));
-            int active = position(activeIndex);
+            int active = this.views.isEmpty() ? -1 : views.indexOf(this.views.get(Math.min(position(activeIndex), this.views.size() - 1)));
             for (int i = 0; i < views.size(); i++) {
                 JToggleButton button = views.get(i);
                 button.setSelected(i == active);
@@ -128,10 +137,11 @@ final class ArchvowCompactViews extends JPanel {
 
     private void populateMenu() {
         menu.removeAll();
-        int active = position(activeIndex);
-        for (int i = visibleLimit; i < views.size(); i++) {
+        int shown = -1;
+        for (int i = 0; i < views.size(); i++) {
             final int index = indexes.get(i);
-            JMenuItem item = new JMenuItem((i == active ? "✓  " : "   ") + views.get(i).getText());
+            if (hidden.contains(index) || ++shown < visibleLimit) continue;
+            JMenuItem item = new JMenuItem((index == activeIndex ? "✓  " : "   ") + views.get(i).getText());
             item.addActionListener(e -> selection.accept(index));
             menu.add(item);
         }

@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.7.1 - 2026-12-03
+
+Works with archvow >=3.7.1,<4. Built on archvow 3.7.1 (contract 3.4): safety drift and clarity.
+
+- **The Safety form**: the hazard above its invariant, then what verifies it, and one row of buttons - Save (when
+  something changed), Not applicable…, Question it…, Remove…. It replaces Change hazard, Remove hazard…, Add
+  invariant… and Remove invariant…. The list shows archvow's own word for each question: Open, Not applicable, Not
+  verified, Verified, Questioned; "Not verified" is grey before the code exists and amber after (a drift reason).
+- **An open question opens pre-filled** with the template's text for that component type, with a grey line saying
+  so: nothing is written until Save, which records the hazard and its invariant (decision N as its invariant when
+  the decision covers it). "Use proposed hazard + invariant" is gone (archvow no longer writes a suggestion for you).
+- **Question it…** opens under the invariant: why it cannot hold, what it contradicts (optional: a decision or a
+  rule), and what happens next. Once saved, a purple line under the item says what it contradicts (a link), why,
+  who, that its task waits, and the architects' answers: Edit, Remove, Keep, because….
+- **The Drift tab**, right after Safety, only while the component drifts: the reasons on the left (a code finding,
+  a decision still to make, a questioned item...), the selected one on the right with the way to its place ("Go to
+  Safety", "Go to decision 2", "Open <file>"). Decisions and Safety carry a dot when a reason lives there.
+- Not applicable… asks its reason (a decision that says there is nothing to protect fills it in).
+- **Draft with AI stays on the hazard field** (✦ drafts it with the project's assistant, ▾ another one), as in
+  Decisions and Questions; Save records it (`--drafted-with`).
+- The contract, its examples and the compatibility cases are archvow 3.7.1's.
+- **Fixed: "Answer with a table" laid out in one column** (Column, Type, Notes and each field one under the other):
+  the page's security policy drops styles written in its HTML, so the table lost its columns. The same hit the split
+  sizes, the progress bars, a result's kept height and the context menu's place. They are now set through the page
+  (`data-style`), and the table shows one row per column, as in IntelliJ. The "Initialize Archvow" page keeps its own
+  styles too.
+
 ## 1.7.0 - 2026-12-02
 
 Works with archvow >=3.6.0,<4. Built on archvow 3.6.0 (contract 3.3): owners per feature.

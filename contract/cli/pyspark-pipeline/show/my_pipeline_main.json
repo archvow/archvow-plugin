@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "my_pipeline_main",
   "type": "entrypoint",
   "layer": "p4_entrypoints",
@@ -26,6 +26,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "planned",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -70,10 +71,12 @@
           "id": "my_pipeline_main.H1",
           "severity": "medium",
           "description": "a null, negative or out-of-range value reaches the output",
-          "suggested": true,
+          "suggested": false,
           "prevented_by": []
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": false
     }
   ],
   "assumptions": [],

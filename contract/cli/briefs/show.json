@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "schema_version": 2,
   "system": {
     "name": "invoicing",
@@ -394,14 +394,14 @@
   },
   "templates": {
     "python-app": {
-      "version": "3.6.0",
+      "version": "3.7.1",
       "source": "archvow",
-      "digest": "e4be3ee04185"
+      "digest": "7e3568187011"
     },
     "python-base": {
-      "version": "3.6.0",
+      "version": "3.7.1",
       "source": "archvow",
-      "digest": "e6042545a287"
+      "digest": "3990dbead37c"
     }
   },
   "features": [

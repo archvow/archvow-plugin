@@ -1,6 +1,6 @@
 name: fastapi-service
-version: 3.6.0                  # archvow's templates carry its version
-archvow: ">=3.6,<4"
+version: 3.7.1                  # archvow's templates carry its version
+archvow: ">=3.7,<4"
 languages: [en, fr]
 extends: python-base
 # What it does not take from python-base's shared guidance: a Pydantic model is validated, not frozen.
@@ -141,7 +141,8 @@ roles: {purpose: [router], store: [repository], share: [client], run: [app]}
 # every applicable question for every component; each must end as a hazard or a dismissal.
 # ---------------------------------------------------------------------------------------
 # Suggested answers to the safety questions (archvow show): `hazard add <component> S<number>
-# <severity>` without text takes the hazard, and for critical or high its invariant too.
+# <severity> "..."` starts from them; nothing is written for you. A component type overrides the ones
+# that do not fit it (a reader reports, it does not transform).
 safety_suggestions:
   missing:
     hazard: "a request fails badly when a dependency is down or the resource does not exist"
@@ -219,7 +220,6 @@ help_examples:
     archvow show orders_router            # its questions, rules, safety questions S1, S2...
     archvow show orders_router INV1       # one of its hazards (H1) or invariants (INV1); a rule: archvow show R1
   hazard add: |
-    archvow hazard add orders_router S1 critical      # the suggestion of question S1, and its invariant
     archvow hazard add orders_router S1 critical "A customer reads another customer's order"
     archvow hazard add create_order repeated high "A retried POST creates two orders"
     archvow hazard add orders_repository concurrent high "Two updates of one order: one is lost"
@@ -283,6 +283,10 @@ component_types:
     test: none
 
   utility:
+    safety_suggestions:   # this type's own (3.7.1): the template's general ones do not fit it
+      wrong:
+        hazard: "a helper gives a wrong result for an edge input (null, empty, zero, a boundary)"
+        invariant: "the helper's result is defined for every input it accepts, and it refuses the others with a clear error"
     layer: p0_common
     test: unit
     examples: true   # business examples: archvow example add <component> <name>
@@ -333,6 +337,10 @@ component_types:
       - {id: never_shown, question: "Which fields must never appear in a response or a log (passwords, internal ids, personal data) - e.g. password_hash, iban - or none?"}
 
   error:
+    safety_suggestions:   # this type's own (3.7.1): the template's general ones do not fit it
+      exposed:
+        hazard: "an error message shows internal details (a stack trace, a query, a secret) to the caller"
+        invariant: "an error sent to a caller says what went wrong in its own words, never internal details"
     layer: p1_domain
     test: unit
     description: A domain error - raised by services and the domain, mapped to an HTTP status by the app.
@@ -348,6 +356,10 @@ component_types:
       - {id: message, question: "What does its message say - and never say (internal ids, personal data, whether the resource exists) - e.g. \"Order not found\", without the id?", suggested: "A short fixed message, without ids or personal data"}
 
   logic:
+    safety_suggestions:   # this type's own (3.7.1): the template's general ones do not fit it
+      wrong:
+        hazard: "the rule gives a wrong result for an edge case (zero, empty, a boundary)"
+        invariant: "the rule's result is defined for every input it accepts, and it refuses the others"
     layer: p1_domain
     test: unit
     examples: true   # business examples: archvow example add <component> <name>
@@ -385,6 +397,10 @@ component_types:
       - {id: many_rows, question: "Which queries can return many rows, and what is their maximum - e.g. list_orders, at most 100?"}
 
   client:
+    safety_suggestions:   # this type's own (3.7.1): the template's general ones do not fit it
+      wrong:
+        hazard: "an unexpected answer from the other system is used as if it were valid"
+        invariant: "every answer from the other system is checked before it is used; an unexpected one gives a clear error"
     layer: p2_io
     test: integration
     description: Calls one other service (HTTP API, message broker...).

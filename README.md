@@ -42,7 +42,7 @@ English by default, French as a setting. Every change runs an archvow command, a
 ## Build and test
 
 ```bash
-./build.sh            # both, after their tests -> dist/archvow-intellij-1.7.0.zip, dist/archvow-1.7.0.vsix
+./build.sh            # both, after their tests -> dist/archvow-intellij-1.7.1.zip, dist/archvow-1.7.1.vsix
 ./build.sh intellij   # or one of them
 ./build.sh vscode
 ```
@@ -114,11 +114,11 @@ both together.
 
 ## Versions
 
-Both plugins have the same version (1.7.0), their own, not archvow's: from 1.0.0 they evolve on their own
-versioning. **They work with archvow >=3.6.0,<4** - one value, `contract/archvow-range.txt`, said here, on both
-Marketplace pages and in the header of the tool window (`archvow 3.6.0 ✓ · this plugin 1.7.0 works with
-archvow >=3.6.0,<4`, with the plugin's own version since 1.6.6); the release test checks they all say it. They read `.vow` format 1, speak archvow's contract 3.3
-(`contract/cli/contract.txt`) and are tested with, and install, the archvow CLI 3.6.0
+Both plugins have the same version (1.7.1), their own, not archvow's: from 1.0.0 they evolve on their own
+versioning. **They work with archvow >=3.7.1,<4** - one value, `contract/archvow-range.txt`, said here, on both
+Marketplace pages and in the header of the tool window (`archvow 3.7.1 ✓ · this plugin 1.7.1 works with
+archvow >=3.7.1,<4`, with the plugin's own version since 1.6.6); the release test checks they all say it. They read `.vow` format 1, speak archvow's contract 3.4
+(`contract/cli/contract.txt`) and are tested with, and install, the archvow CLI 3.7.1
 (`contract/cli/version.txt`, the version the contract was recorded from). An installed archvow outside the range
 is said, with what to do: older - Install archvow, or, when the project pins an older archvow, how its architects
 upgrade the project (the plugin never installs over a pin); newer - update the plugin; none - the exact install

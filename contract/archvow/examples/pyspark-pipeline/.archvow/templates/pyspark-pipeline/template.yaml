@@ -1,6 +1,6 @@
 name: pyspark-pipeline
-version: 3.6.0                  # archvow's templates carry its version
-archvow: ">=3.6,<4"
+version: 3.7.1                  # archvow's templates carry its version
+archvow: ">=3.7,<4"
 languages: [en, fr]
 extends: python-base
 # What it does not take from python-base's shared guidance: the domain is DataFrames (schemas and
@@ -170,7 +170,8 @@ roles: {purpose: [job], store: [writer], run: [job, entrypoint]}
 # applicable question for every component; each must end as a hazard or a dismissal.
 # ---------------------------------------------------------------------------------------
 # Suggested answers to the safety questions (archvow show): `hazard add <component> S<number>
-# <severity>` without text takes the hazard, and for critical or high its invariant too.
+# <severity> "..."` starts from them; nothing is written for you. A component type overrides the ones
+# that do not fit it (a reader reports, it does not transform).
 safety_suggestions:
   missing:
     hazard: "an absent, empty or late input is processed as if it were complete"
@@ -282,7 +283,6 @@ help_examples:
     archvow hazard dismiss sales_schema S2 "the input holds no personal data"
     archvow hazard remove revenue_writer.H1
   hazard add: |
-    archvow hazard add clean_sales S3 high            # the suggestion of question S3, and its invariant
     archvow hazard add clean_sales S3 high "A valid input row is dropped"
     archvow hazard add revenue_writer S1 critical "Downstream reads a half-written output"
     archvow hazard add system stale high "Yesterday's output is published as today's"
@@ -358,6 +358,10 @@ component_types:
     test: none
 
   utility:
+    safety_suggestions:   # this type's own (3.7.1): the template's general ones do not fit it
+      wrong:
+        hazard: "a helper gives a wrong result for an edge input (null, empty, zero, a boundary)"
+        invariant: "the helper's result is defined for every input it accepts, and it refuses the others with a clear error"
     layer: p0_common
     test: unit
     examples: true   # business examples: archvow example add <component> <name>
@@ -374,6 +378,13 @@ component_types:
       - {id: invalid_input, question: "What must happen with invalid input (raise which exception, or return what) - e.g. raise ValueError(\"amount must be >= 0\"), or return None?"}
 
   schema:
+    safety_suggestions:   # this type's own (3.7.1): the template's general ones do not fit it
+      wrong:
+        hazard: "a column's name or type in the schema differs from the data it describes"
+        invariant: "the schema's columns and types are the data's, and a change is a new version of the schema"
+      exposed:
+        hazard: "a personal or secret column of the schema is not classified, so nothing stops it reaching an output"
+        invariant: "every personal or secret column of the schema is classified (archvow column set)"
     layer: p1_domain
     test: unit
     description: Explicit StructType contract for a dataset.
@@ -417,6 +428,13 @@ component_types:
       - {id: extra_columns, question: "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?", suggested: "Drop them: select only the schema's columns"}
 
   reader:
+    safety_suggestions:   # this type's own (3.7.1): the template's general ones do not fit it
+      more:
+        hazard: "the same input is read twice (a file delivered twice, two paths that overlap)"
+        invariant: "each input file or partition is read once per run"
+      wrong:
+        hazard: "a value that does not match the schema is read silently (as a null, or as another type)"
+        invariant: "every row read matches the schema, or the reader reports it as its decision says - it never changes a value"
     layer: p2_io
     requires_uses: [schema]   # the columns it works on are a schema component (ARCH019)
     test: integration
@@ -625,6 +643,10 @@ component_types:
       - "End to end with golden files: the business examples of the spec (archvow example add: tests/examples/<component>/<example>/input/ and expected/, locked, with an optional scenario.feature saying it in Given/When/Then words), and one test per example in tests/integration/ that runs the job on input/ and compares the result with expected/ (sorted, same columns and types). Read them as they are, never change them: no example yet means a person records one first."
 
   entrypoint:
+    safety_suggestions:   # this type's own (3.7.1): the template's general ones do not fit it
+      wrong:
+        hazard: "a wrong or missing argument (a date, a path) runs the job on the wrong data"
+        invariant: "the arguments are checked before the job starts: a missing or invalid one stops it with a clear error"
     layer: p4_entrypoints
     test: unit
     requirements:

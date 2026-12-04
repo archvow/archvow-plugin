@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "ok": true,
   "errors": 0,
   "warnings": 1,
@@ -108,7 +108,9 @@
       "invariants_verified": 0,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 0
+      "hazards": 0,
+      "drift": [],
+      "implemented": true
     },
     {
       "container": "invoicing",
@@ -121,7 +123,9 @@
       "invariants_verified": 0,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 0
+      "hazards": 0,
+      "drift": [],
+      "implemented": true
     },
     {
       "container": "invoicing",
@@ -134,7 +138,9 @@
       "invariants_verified": 1,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 1
+      "hazards": 1,
+      "drift": [],
+      "implemented": true
     },
     {
       "container": "invoicing",
@@ -147,7 +153,9 @@
       "invariants_verified": 0,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 0
+      "hazards": 0,
+      "drift": [],
+      "implemented": true
     },
     {
       "container": "invoicing",
@@ -160,7 +168,9 @@
       "invariants_verified": 1,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 1
+      "hazards": 1,
+      "drift": [],
+      "implemented": true
     },
     {
       "container": "invoicing",
@@ -173,7 +183,9 @@
       "invariants_verified": 1,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 1
+      "hazards": 1,
+      "drift": [],
+      "implemented": true
     },
     {
       "container": "invoicing",
@@ -186,7 +198,9 @@
       "invariants_verified": 0,
       "open_questions": 0,
       "pending_assumptions": 0,
-      "hazards": 0
+      "hazards": 0,
+      "drift": [],
+      "implemented": true
     }
   ],
   "invariants": [
