@@ -26699,7 +26699,7 @@
   "message": "briefs/orders.md#cleaning changed after clean_orders, R1 were drawn from it -> review them, then: archvow brief accept briefs/orders.md#cleaning",
   "guide": {
    "code": "ARCH039",
-   "meaning": "a brief section changed (or disappeared) after components, questions, rules or business examples were drawn from it with `--from`",
+   "meaning": "a brief section changed (its text or its files: images, PDFs) or disappeared after components, questions, rules or business examples were drawn from it with `--from`",
    "todo": "review what the message names, then `archvow brief accept <brief>#<section>`",
    "who": "A person, here or in their own terminal - not an AI agent: it decides or changes the spec.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
@@ -26725,7 +26725,7 @@
   "message": "briefs/orders.md#cleaning changed after clean_orders, R1 were drawn from it -> review them, then: archvow brief accept briefs/orders.md#cleaning",
   "guide": {
    "code": "ARCH039",
-   "meaning": "une section d'un brief a changé (ou disparu) après qu'on en a tiré des composants, questions, règles ou exemples métier avec `--from`",
+   "meaning": "une section d'un brief a changé (son texte ou ses fichiers : images, PDF) ou disparu après qu'on en a tiré des composants, questions, règles ou exemples métier avec `--from`",
    "todo": "relire ce que le message nomme, puis `archvow brief accept <brief>#<section>`",
    "who": "Une personne, ici ou dans son propre terminal - pas un agent IA : cela décide ou change la spec.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
@@ -26751,7 +26751,7 @@
   "message": "briefs/orders.md#zero-amounts changed after clean_orders example FATTRIB-014-zero-amount was drawn from it -> review them, then: archvow brief accept briefs/orders.md#zero-amounts",
   "guide": {
    "code": "ARCH039",
-   "meaning": "a brief section changed (or disappeared) after components, questions, rules or business examples were drawn from it with `--from`",
+   "meaning": "a brief section changed (its text or its files: images, PDFs) or disappeared after components, questions, rules or business examples were drawn from it with `--from`",
    "todo": "review what the message names, then `archvow brief accept <brief>#<section>`",
    "who": "A person, here or in their own terminal - not an AI agent: it decides or changes the spec.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
@@ -26777,7 +26777,7 @@
   "message": "briefs/orders.md#zero-amounts changed after clean_orders example FATTRIB-014-zero-amount was drawn from it -> review them, then: archvow brief accept briefs/orders.md#zero-amounts",
   "guide": {
    "code": "ARCH039",
-   "meaning": "une section d'un brief a changé (ou disparu) après qu'on en a tiré des composants, questions, règles ou exemples métier avec `--from`",
+   "meaning": "une section d'un brief a changé (son texte ou ses fichiers : images, PDF) ou disparu après qu'on en a tiré des composants, questions, règles ou exemples métier avec `--from`",
    "todo": "relire ce que le message nomme, puis `archvow brief accept <brief>#<section>`",
    "who": "Une personne, ici ou dans son propre terminal - pas un agent IA : cela décide ou change la spec.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
@@ -26803,7 +26803,7 @@
   "message": "briefs/orders.md: no section #input-files (sections: #orders, #inputs, #cleaning, #cleaning-2) - orders_reader question 5 was drawn from it",
   "guide": {
    "code": "ARCH039",
-   "meaning": "a brief section changed (or disappeared) after components, questions, rules or business examples were drawn from it with `--from`",
+   "meaning": "a brief section changed (its text or its files: images, PDFs) or disappeared after components, questions, rules or business examples were drawn from it with `--from`",
    "todo": "review what the message names, then `archvow brief accept <brief>#<section>`",
    "who": "A person, here or in their own terminal - not an AI agent: it decides or changes the spec.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
@@ -26821,7 +26821,7 @@
   "message": "briefs/orders.md: no section #input-files (sections: #orders, #inputs, #cleaning, #cleaning-2) - orders_reader question 5 was drawn from it",
   "guide": {
    "code": "ARCH039",
-   "meaning": "une section d'un brief a changé (ou disparu) après qu'on en a tiré des composants, questions, règles ou exemples métier avec `--from`",
+   "meaning": "une section d'un brief a changé (son texte ou ses fichiers : images, PDF) ou disparu après qu'on en a tiré des composants, questions, règles ou exemples métier avec `--from`",
    "todo": "relire ce que le message nomme, puis `archvow brief accept <brief>#<section>`",
    "who": "Une personne, ici ou dans son propre terminal - pas un agent IA : cela décide ou change la spec.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
@@ -26839,7 +26839,7 @@
   "message": "orders_reader is drawn from specs/001-orders/plan.md, outside the briefs folders (briefs) -> an architect adds it: archvow init sales --force -a briefs=briefs,specs",
   "guide": {
    "code": "ARCH039",
-   "meaning": "a brief section changed (or disappeared) after components, questions, rules or business examples were drawn from it with `--from`",
+   "meaning": "a brief section changed (its text or its files: images, PDFs) or disappeared after components, questions, rules or business examples were drawn from it with `--from`",
    "todo": "review what the message names, then `archvow brief accept <brief>#<section>`",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
@@ -26867,7 +26867,7 @@
   "message": "orders_reader is drawn from specs/001-orders/plan.md, outside the briefs folders (briefs) -> an architect adds it: archvow init sales --force -a briefs=briefs,specs",
   "guide": {
    "code": "ARCH039",
-   "meaning": "une section d'un brief a changé (ou disparu) après qu'on en a tiré des composants, questions, règles ou exemples métier avec `--from`",
+   "meaning": "une section d'un brief a changé (son texte ou ses fichiers : images, PDF) ou disparu après qu'on en a tiré des composants, questions, règles ou exemples métier avec `--from`",
    "todo": "relire ce que le message nomme, puis `archvow brief accept <brief>#<section>`",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",

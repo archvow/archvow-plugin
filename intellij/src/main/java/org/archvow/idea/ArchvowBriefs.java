@@ -1,5 +1,6 @@
 package org.archvow.idea;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -161,11 +162,26 @@ final class ArchvowBriefs {
     }
 
     /** "Drawn from: <link>" for the component's head; "" when it is drawn from no brief. */
-    static String drawnFromHtml(JsonObject view, boolean french) {
+    static String drawnFromHtml(JsonObject view, boolean french) { return drawnFromHtml(view, french, null); }
+
+    /** 1.7.2: with the section's files and Add file… for that section (no pick), opened in place under it. */
+    static String drawnFromHtml(JsonObject view, boolean french, ArchvowAttach attach) {
         String ref = drawnFrom(view);
-        if (ref.isEmpty()) return "";
+        if (ref.isEmpty()) {  // 1.7.3: no brief yet - Add file… writes its section in the feature's brief
+            String id = view == null ? "" : text(view, "component");
+            if (attach == null || id.isEmpty()) return "";
+            return "<p style='color:#6B7280'>" + (french ? "Pas encore de brief" : "No brief yet") + " ·" + attach.addLinkNoBrief("component:" + id, id) + "</p>"
+                + attach.area("component:" + id, id, List.of(), "", true, true);
+        }
+        String file = ref.contains("#") ? ref.substring(0, ref.indexOf('#')) : ref;
+        String section = ref.contains("#") ? ref.substring(ref.indexOf('#') + 1) : "";
+        JsonObject source = view.getAsJsonObject("source");
+        JsonArray files = source.has("attachments") && source.get("attachments").isJsonArray() ? source.getAsJsonArray("attachments") : null;
+        String extra = attach == null ? "" : (files == null || files.isEmpty() ? "" : " &nbsp;" + attach.chips(files, ref, true))
+            + attach.addLink("component:" + ref, file, section);
         return "<p style='color:#6B7280'>" + (french ? "Tiré de" : "Drawn from") + ": <a href='" + BRIEF_LINK
-            + URLEncoder.encode(ref, StandardCharsets.UTF_8) + "'>" + escape(ref) + "</a></p>";
+            + URLEncoder.encode(ref, StandardCharsets.UTF_8) + "'>" + escape(ref) + "</a>" + extra + "</p>"
+            + (attach == null ? "" : attach.area("component:" + ref, file, List.of(), section, true));
     }
 
     /** The brief a {@code brief:} link opens, or "". */
@@ -246,7 +262,10 @@ final class ArchvowBriefs {
      */
     static String statusHtml(JsonObject status, String pkg, boolean french) { return statusHtml(status, pkg, french, ""); }
 
-    static String statusHtml(JsonObject status, String pkg, boolean french, String role) {
+    static String statusHtml(JsonObject status, String pkg, boolean french, String role) { return statusHtml(status, pkg, french, role, null); }
+
+    /** 1.7.2: each section's files under it, Add file… on each brief's line (archvow 3.7.2 brief show {@code files}). */
+    static String statusHtml(JsonObject status, String pkg, boolean french, String role, ArchvowAttach attach) {
         if (status == null) return "<p style='color:#6B7280'>" + escape(french
             ? "Cet archvow ne sait pas lister les briefs section par section (archvow 1.20 ou plus récent le fait)."
             : "This archvow cannot list the briefs section by section (archvow 1.20 or later does).") + "</p>";
@@ -262,13 +281,21 @@ final class ArchvowBriefs {
             any = true;
             JsonObject f = fe.getAsJsonObject();
             String file = text(f, "file");
+            if (!text(f, "linked_from").isEmpty()) {  // 1.7.3: a text file linked from a section is a brief read with it
+                out.append("<p><b>").append(escape(file)).append("</b> &nbsp;<span style='color:#6B7280'>")
+                    .append(escape((french ? "un brief : lié depuis " : "a brief: linked from ") + text(f, "linked_from"))).append("</span></p>");
+                continue;
+            }
             List<JsonObject> rows = new ArrayList<>();
             if (f.has("sections") && f.get("sections").isJsonArray())
                 for (JsonElement r : f.getAsJsonArray("sections")) if (r.isJsonObject()) rows.add(r.getAsJsonObject());
             long used = rows.stream().filter(r -> r.has("items") && r.getAsJsonArray("items").size() > 0).count();
             out.append("<p><b>").append(escape(file)).append("</b> &nbsp;<span style='color:#6B7280'>")
                 .append(french ? used + " sections utilisées sur " + rows.size() : used + " of " + rows.size() + " sections used")
-                .append("</span></p><table cellpadding='2'>");
+                .append("</span>").append(attach == null ? "" : attach.addLink("briefs:" + file, file, rows.isEmpty() ? "" : text(rows.get(0), "section")))
+                .append("</p>");
+            if (attach != null) out.append(attach.area("briefs:" + file, file, rows.stream().map(r -> text(r, "section")).toList(), null, false));
+            out.append("<table cellpadding='2'>");
             for (JsonObject r : rows) {
                 String section = text(r, "section");
                 String ref = section.isEmpty() ? file : file + "#" + section;
@@ -288,16 +315,21 @@ final class ArchvowBriefs {
                 else out.append("<tr><td style='color:#B0761A'><b>○</b></td><td>").append(open).append("</td><td style='color:#6B7280'>")
                     .append(french ? "pas encore utilisée" : "not used yet").append("</td><td><a href='").append(DRAFT_LINK).append(code)
                     .append("'>").append(french ? "Rédiger avec l'IA…" : "Draft with AI…").append("</a></td></tr>");
+                JsonArray files = r.has("files") && r.get("files").isJsonArray() ? r.getAsJsonArray("files") : null;
+                if (attach != null && files != null && !files.isEmpty())
+                    out.append("<tr><td></td><td colspan='3'>").append(attach.chips(files, ref, !items.isEmpty())).append("</td></tr>");
             }
             out.append("</table>");
         }
-        if (!any) out.append("<p style='color:#6B7280'>").append(escape(french ? "Aucun fichier .md ou .txt dans les dossiers de briefs pour le moment."
-            : "No .md or .txt file in the briefs folders yet.")).append("</p>");
-        out.append("<p style='color:#6B7280'>").append(escape(french ? "✓ utilisée par la spec · ○ pas encore utilisée · ! changée depuis son acceptation (ARCH039)"
-            : "✓ used by the spec · ○ not used yet · ! changed since accepted (ARCH039)")).append("</p>");
+        String first = folders.isEmpty() ? "briefs" : folders.get(0);
+        if (!any) out.append("<p style='color:#6B7280'>").append(escape(french
+            ? "Pas encore de brief : écris-en un dans " + first + "/ (un fichier .md avec des titres), puis Ajouter un fichier… apparaît sur sa ligne. Un composant ou une fonctionnalité sans brief a aussi Ajouter un fichier… sur sa page."
+            : "No brief yet: write one in " + first + "/ (a .md file with headings), then Add file… appears on its line. A component or a feature without a brief also has Add file… on its page.")).append("</p>");
+        out.append("<p style='color:#6B7280'>").append(escape(french ? "✓ utilisée par la spec · ○ pas encore utilisée · ! changée depuis son acceptation (ARCH039, ses fichiers compris) · un fichier d'une section est rangé dans briefs/<brief>/, lié depuis la section"
+            : "✓ used by the spec · ○ not used yet · ! changed since accepted (ARCH039, its files included) · a file of a section is kept in briefs/<brief>/, linked from the section")).append("</p>");
         if (ArchvowRole.offered(role, "init")) out.append("<p><a href='").append(INIT_LINK).append(URLEncoder.encode(pkg == null ? "" : pkg, StandardCharsets.UTF_8)).append("|")
             .append(URLEncoder.encode("briefs=" + String.join(",", folders) + ",", StandardCharsets.UTF_8)).append("'>")
-            .append(french ? "Ajouter un dossier de briefs (architecte)…" : "Add a briefs folder (architect)…").append("</a></p>");
+            .append(french ? "Changer les dossiers de briefs (architecte)…" : "Change briefs folders (architect)…").append("</a></p>");
         return out.toString();
     }
 

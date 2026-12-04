@@ -57,6 +57,10 @@ final class ArchvowFeatureView extends JPanel {
     private final JButton remove = new JButton("Remove…");
     private String feature = "";
     private String ownersNow = "";
+    /** 1.7.2: the brief's files and Add file… (the panel's; null in the headless tests that do not need it). */
+    private ArchvowAttach attach;
+
+    void attach(ArchvowAttach attach) { this.attach = attach; }
 
     ArchvowFeatureView(Actions actions) {
         super(new BorderLayout(0, 8));
@@ -68,6 +72,7 @@ final class ArchvowFeatureView extends JPanel {
         page.addHyperlinkListener(e -> {
             if (e.getEventType() != HyperlinkEvent.EventType.ACTIVATED || e.getDescription() == null) return;
             String target = e.getDescription();
+            if (attach != null && attach.handle(target, e, page)) return;  // 1.7.2: the brief's files
             int colon = target.indexOf(':');
             if (colon < 0) return;
             String kind = target.substring(0, colon);
@@ -148,7 +153,7 @@ final class ArchvowFeatureView extends JPanel {
         specify.setText(french ? "Spécifier" : "Specify");
         specify.setToolTipText(french ? "Répondre à ce qui reste ouvert, composant après composant" : "Answer what is still open, component after component");
         applyState(state, french);
-        page.setText(html(view, spec, pending, openItems, french));
+        page.setText(html(view, spec, pending, openItems, french, attach));
         page.setCaretPosition(0);
     }
 
@@ -257,6 +262,12 @@ final class ArchvowFeatureView extends JPanel {
 
     /** The page: head, progress, map, components by layer, what is open. Plain Java: no IntelliJ needed. */
     static String html(JsonObject view, JsonObject spec, Map<String, Integer> pending, Map<String, String> openItems, boolean fr) {
+        return html(view, spec, pending, openItems, fr, null);
+    }
+
+    /** 1.7.2: with the brief's files (show --json {@code brief_files}) and Add file… in place, with a section pick. */
+    static String html(JsonObject view, JsonObject spec, Map<String, Integer> pending, Map<String, String> openItems, boolean fr,
+                       ArchvowAttach attach) {
         if (view == null) return ArchvowHtml.body(null, null) + esc(fr ? "Choisis une fonctionnalité dans la fenêtre Archvow." : "Choose a feature in the Archvow tool window.") + "</body></html>";
         String name = ArchvowGrammar.str(view, "feature");
         List<JsonObject> comps = components(view);
@@ -283,11 +294,19 @@ final class ArchvowFeatureView extends JPanel {
             meta.add("<span style='color:#d29922'>" + esc(fr ? "ajoutée par " + by + " : une personne l'accepte (ARCH043 jusque-là)"
                 : "added by " + by + ": a person accepts it (ARCH043 until then)") + "</span>");
         }
-        if (!brief.isEmpty()) meta.add("brief " + link("file", brief, brief));
+        com.google.gson.JsonArray briefFiles = view.has("brief_files") && view.get("brief_files").isJsonArray() ? view.getAsJsonArray("brief_files") : null;
+        List<String> sections = attach == null || brief.isEmpty() ? List.of() : attach.sections(brief);
+        if (brief.isEmpty() && attach != null && !"shared".equals(name))  // 1.7.3: Add file… writes its brief
+            meta.add((fr ? "pas de brief" : "no brief") + attach.addLinkNoBrief("feature:" + name, name));
+        if (!brief.isEmpty()) meta.add("brief " + link("file", brief, brief)
+            + (attach == null ? "" : (briefFiles == null || briefFiles.isEmpty() ? "" : " &nbsp;" + attach.chips(briefFiles, brief, true))
+                + attach.addLink("feature:" + name, brief, sections.isEmpty() ? "" : sections.get(0))));
         if (!tickets.isEmpty()) meta.add("tickets " + esc(String.join(", ", tickets)));
         List<String> who = owners(view);  // 1.7.0: who approves its spec (CODEOWNERS)
         meta.add(esc((fr ? "approuvée par " : "approved by ") + (who.isEmpty() ? (fr ? "les architectes" : "the architects") : String.join(" ", who))));
         out.append("<p style='color:#8c8c8c'>").append(String.join(" · ", meta)).append("</p>");
+        if (attach != null && !brief.isEmpty()) out.append(attach.area("feature:" + name, brief, sections, null, false));
+        if (attach != null && brief.isEmpty()) out.append(attach.area("feature:" + name, name, List.of(), "", false, true));
         String description = ArchvowGrammar.str(view, "description");
         if (!description.isEmpty()) out.append("<p>").append(esc(description)).append("</p>");
         out.append("<p style='color:#8c8c8c'>").append(esc(fr ? verified + " composants vérifiés sur " + comps.size()

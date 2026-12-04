@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "orders_reader",
   "type": "reader",
   "kind": "files",
@@ -63,6 +63,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "planned",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -148,14 +149,18 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "not_verified",
+      "implemented": false
     },
     {
       "number": 2,
       "guide_word": "more",
       "question": "Too many rows (duplicates, a join that multiplies rows, a file delivered twice): what must never happen?",
       "status": "answered",
-      "dismissed": "a file delivered twice gives duplicate order_ids, which clean_orders removes (its decision 7)"
+      "dismissed": "a file delivered twice gives duplicate order_ids, which clean_orders removes (its decision 7)",
+      "state": "not_applicable",
+      "implemented": false
     },
     {
       "number": 3,
@@ -167,7 +172,7 @@
           "id": "orders_reader.H2",
           "severity": "high",
           "description": "a null, negative or out-of-range value reaches the output",
-          "suggested": true,
+          "suggested": false,
           "prevented_by": [
             {
               "id": "orders_reader.INV2",
@@ -178,7 +183,9 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "not_verified",
+      "implemented": false
     },
     {
       "number": 4,
@@ -193,7 +200,9 @@
           "suggested": true,
           "prevented_by": []
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": false
     }
   ],
   "assumptions": [],

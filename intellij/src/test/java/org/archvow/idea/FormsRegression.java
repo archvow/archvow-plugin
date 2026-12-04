@@ -69,7 +69,7 @@ public final class FormsRegression {
             && column.containsValue("Main settings (continued)#2"), "column set: five per step " + column);
         check(!panel.contains("\"More options\"") && panel.contains("ArchvowForms.stages(name, ArchvowForms.ordered(command))"), "no More options toggle");
         for (String piece : List.of("ArchvowForms.ordered(command)", "ArchvowForms.commandLine(", "showFormAlerts(result)",
-                "\"Spec\", specPanel()", "ArchvowSafetyState.coveringDecision(row)", "ArchvowInlineCommands.editHazard(", "decisionChoices", "\"component accept\""))
+                "\"Spec\", specPanel()", "new ArchvowSafetyForm(", "new ArchvowDriftView(", "decisionChoices", "\"component accept\""))
             check(panel.contains(piece), "panel: " + piece);
         check(!panel.contains("\"Full vow\""), "no Full vow");
         System.out.println("OK: design A forms (labels, order, steps as VS Code, preview, refusal), Spec view, covered questions, choices, AI components");

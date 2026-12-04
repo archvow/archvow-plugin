@@ -22,7 +22,8 @@ layers:
     must_never: ["appeler la base de données ou un autre service directement (passer par un service)", "contenir de règles métier"]
 
 # Suggested answers to the safety questions (archvow show): `hazard add <component> S<number>
-# <severity>` without text takes the hazard, and for critical or high its invariant too.
+# <severity> "..."` starts from them; nothing is written for you. A component type overrides the ones
+# that do not fit it (a reader reports, it does not transform).
 safety_suggestions:
   missing:
     hazard: "une requête échoue mal quand une dépendance est en panne ou que la ressource n'existe pas"
@@ -71,6 +72,10 @@ component_types:
   foundation:
     description: Module de fondation fourni par le template.
   utility:
+    safety_suggestions:
+      wrong:
+        hazard: "un utilitaire donne un résultat faux pour une entrée limite (null, vide, zéro, une borne)"
+        invariant: "le résultat de l'utilitaire est défini pour toute entrée qu'il accepte, et il refuse les autres avec une erreur claire"
     description: Un petit utilitaire que toutes les couches peuvent utiliser (pas de règle métier, pas d'E/S au-delà de ce qu'il dit).
     edge_cases:
       - {id: contract, question: "Que prend-il et que renvoie-t-il exactement - par ex. format_amount(Decimal(\"9.9\")) -> \"9.90\" ?"}
@@ -87,11 +92,19 @@ component_types:
       - {id: valid_values, question: "Quelles valeurs sont valides pour chaque champ (bornes, formats, longueurs, états autorisés) - par ex. montant > 0, devise sur 3 lettres, statut NOUVEAU ou PAYE ?"}
       - {id: never_shown, question: "Quels champs ne doivent jamais apparaître dans une réponse ou un journal (mots de passe, identifiants internes, données personnelles) - par ex. hash_mot_de_passe, iban - ou aucun ?"}
   error:
+    safety_suggestions:
+      exposed:
+        hazard: "un message d'erreur montre des détails internes (une pile d'appels, une requête, un secret) à l'appelant"
+        invariant: "une erreur envoyée à un appelant dit ce qui ne va pas avec ses propres mots, jamais de détails internes"
     description: Une erreur métier - levée par les services et le domaine, traduite en statut HTTP par l'app.
     edge_cases:
       - {id: code, question: "En quel statut HTTP l'app la traduit-elle (404, 409, 422...) - par ex. CommandeIntrouvable -> 404 ?"}
       - {id: message, question: "Que dit son message - et que ne dit-il jamais (identifiants internes, données personnelles, existence de la ressource) - par ex. \"Commande introuvable\", sans l'id ?", suggested: "Un message court et fixe, sans identifiant ni donnée personnelle"}
   logic:
+    safety_suggestions:
+      wrong:
+        hazard: "la règle donne un résultat faux pour un cas limite (zéro, vide, une borne)"
+        invariant: "le résultat de la règle est défini pour toute entrée qu'elle accepte, et elle refuse les autres"
     description: Une règle métier pure - une fonction de ses entrées, sans E/S.
     edge_cases:
       - {id: computes, question: "Que calcule ou décide-t-elle exactement (la formule, la règle) - par ex. total = somme(prix * quantité) - remise ?"}
@@ -105,6 +118,10 @@ component_types:
       - {id: same_record, question: "Deux utilisateurs modifient le même enregistrement au même moment (par ex. deux agents modifient la commande 42) : le dernier gagne, le second est refusé (contrôle de version), ou le second attend (verrou) ?", suggested: "Le second est refusé (contrôle de version, 409)"}
       - {id: many_rows, question: "Quelles requêtes peuvent renvoyer beaucoup de lignes, et quel est leur maximum - par ex. list_commandes, 100 au plus ?"}
   client:
+    safety_suggestions:
+      wrong:
+        hazard: "une réponse inattendue de l'autre système est utilisée comme si elle était valide"
+        invariant: "chaque réponse de l'autre système est vérifiée avant d'être utilisée ; une réponse inattendue donne une erreur claire"
     description: Appelle un autre service (API HTTP, file de messages...).
     edge_cases:
       - {id: timeout, question: "Combien de temps attend-il une réponse avant d'abandonner (en secondes) - par ex. 5 ?", suggested: "5 secondes"}

@@ -23,7 +23,8 @@ layers:
     must_never: ["contenir de logique du pipeline"]
 
 # Suggested answers to the safety questions (archvow show): `hazard add <component> S<number>
-# <severity>` without text takes the hazard, and for critical or high its invariant too.
+# <severity> "..."` starts from them; nothing is written for you. A component type overrides the ones
+# that do not fit it (a reader reports, it does not transform).
 safety_suggestions:
   missing:
     hazard: "une entrée absente, vide ou en retard est traitée comme si elle était complète"
@@ -72,10 +73,21 @@ component_types:
   foundation:
     description: Module de fondation fourni par le template.
   utility:
+    safety_suggestions:
+      wrong:
+        hazard: "un utilitaire donne un résultat faux pour une entrée limite (null, vide, zéro, une borne)"
+        invariant: "le résultat de l'utilitaire est défini pour toute entrée qu'il accepte, et il refuse les autres avec une erreur claire"
     description: Fonction utilitaire ou constantes partagées (pas d'action Spark, pas d'E/S).
     edge_cases:
       - {id: invalid_input, question: "Que doit-il se passer pour une entrée invalide (quelle exception lever, ou que renvoyer) - par ex. lever ValueError(\"montant doit être >= 0\"), ou renvoyer None ?"}
   schema:
+    safety_suggestions:
+      wrong:
+        hazard: "le nom ou le type d'une colonne du schéma diffère des données qu'il décrit"
+        invariant: "les colonnes et les types du schéma sont ceux des données, et un changement est une nouvelle version du schéma"
+      exposed:
+        hazard: "une colonne personnelle ou secrète du schéma n'est pas classée, donc rien ne l'empêche d'atteindre une sortie"
+        invariant: "chaque colonne personnelle ou secrète du schéma est classée (archvow column set)"
     description: Contrat StructType explicite d'un jeu de données.
     edge_cases:
       - {id: nullable, question: "Quelles colonnes peuvent être nulles, et lesquelles ne doivent jamais l'être - par ex. id et date_effet jamais nulles, commentaire nullable ?"}
@@ -95,6 +107,13 @@ component_types:
       - {id: out_of_range, question: "Valeurs négatives ou hors limites (par ex. montant = -5) : les garder, les remplacer par la limite la plus proche, supprimer la ligne, ou arrêter le job ?", choices: ["Les garder", "Les remplacer par la limite la plus proche", "Supprimer la ligne", "Arrêter le job, en nommant la valeur"]}
       - {id: extra_columns, question: "Colonnes d'entrée en trop, absentes du schéma (par ex. une colonne ajoutée en amont) : les supprimer en silence ou échouer ?", suggested: "Les supprimer : ne sélectionner que les colonnes du schéma"}
   reader:
+    safety_suggestions:
+      more:
+        hazard: "la même entrée est lue deux fois (un fichier livré deux fois, deux chemins qui se recouvrent)"
+        invariant: "chaque fichier ou partition d'entrée est lu une seule fois par run"
+      wrong:
+        hazard: "une valeur qui ne respecte pas le schéma est lue en silence (comme un null, ou dans un autre type)"
+        invariant: "chaque ligne lue respecte le schéma, ou le lecteur la signale comme le dit sa décision - il ne change jamais une valeur"
     description: Lit un jeu de données et applique son schéma.
     edge_cases:
       - {id: missing_path, question: "Le chemin n'existe pas ou est vide (par ex. le fichier du jour n'a pas été livré) : échouer ou renvoyer un DataFrame vide ?", suggested: "Échouer avec une erreur qui nomme le chemin"}
@@ -231,6 +250,10 @@ component_types:
     test_hints:
       - "De bout en bout avec des fichiers de référence : les exemples métier de la spec (archvow example add : tests/examples/<composant>/<exemple>/input/ et expected/, verrouillés, avec un scenario.feature facultatif qui le dit en Given/When/Then), et un test par exemple dans tests/integration/ qui lance le job sur input/ et compare le résultat à expected/ (trié, mêmes colonnes et types). Lus tels quels, jamais modifiés : sans exemple, une personne en enregistre un d'abord."
   entrypoint:
+    safety_suggestions:
+      wrong:
+        hazard: "un argument faux ou absent (une date, un chemin) lance le job sur les mauvaises données"
+        invariant: "les arguments sont vérifiés avant le démarrage du job : un argument absent ou invalide l'arrête avec une erreur claire"
     description: Point d'entrée du processus qui lit les arguments et lance un job.
     requirements:
       - "Terminer le fichier par `if __name__ == \"__main__\": raise SystemExit(main())` : entrypoint.sh le lance avec spark-submit."

@@ -57,6 +57,53 @@ final class ArchvowInlineCommands {
             ArchvowCommandPrefill.itemId(component.trim(), required(hazard, "hazard")), "--json");
     }
 
+    /** 1.7.1: an invariant for the component's one unprotected hazard (just recorded), or decision N as its invariant. */
+    static List<String> invariantFor(String component, String statement, String decision) {
+        if (decision != null && !decision.isBlank())
+            return List.of("invariant", "add", required(component, "component"), "--from-decision", decision.trim(), "--json");
+        return List.of("invariant", "add", required(component, "component"), required(statement, "invariant"), "--json");
+    }
+
+    static List<String> editInvariant(String component, String id, String words) {
+        return List.of("invariant", "edit", ArchvowCommandPrefill.itemId(required(component, "component"), required(id, "invariant")),
+            required(words, "invariant"), "--json");
+    }
+
+    static List<String> removeInvariant(String component, String id) {
+        return List.of("invariant", "remove", ArchvowCommandPrefill.itemId(required(component, "component"), required(id, "invariant")),
+            "--yes", "--json");
+    }
+
+    /** {@code hazard remove <component> S<n> --yes}: a "not applicable" undone, the question is open again. */
+    static List<String> reopen(String component, String number) {
+        return List.of("hazard", "remove", required(component, "component"), "S" + required(number, "safety question"), "--yes", "--json");
+    }
+
+    /** 1.7.1 (archvow 3.7.1): {@code <kind> question <id> "why" [--conflicts-with x]}; a decision is {@code <component> <n>}. */
+    static List<String> question(String kind, String component, String id, String why, String conflicts) {
+        List<String> args = new java.util.ArrayList<>(List.of(kind, "question"));
+        args.addAll(itemOf(kind, component, id));
+        args.add(required(why, "why"));
+        if (conflicts != null && !conflicts.isBlank()) { args.add("--conflicts-with"); args.add(conflicts.trim()); }
+        args.add("--json");
+        return List.copyOf(args);
+    }
+
+    /** {@code <kind> accept <id> --because "..."}: a questioned item stays as it is. */
+    static List<String> keep(String kind, String component, String id, String because) {
+        List<String> args = new java.util.ArrayList<>(List.of(kind, "accept"));
+        args.addAll(itemOf(kind, component, id));
+        args.add("--because");
+        args.add(required(because, "reason"));
+        args.add("--json");
+        return List.copyOf(args);
+    }
+
+    private static List<String> itemOf(String kind, String component, String id) {
+        return "decision".equals(kind) ? List.of(required(component, "component"), required(id, "decision"))
+            : List.of(ArchvowCommandPrefill.itemId(required(component, "component"), required(id, kind)));
+    }
+
     private static String required(String value, String name) {
         if (value == null || value.isBlank()) throw new IllegalArgumentException("Missing " + name);
         return value.trim();

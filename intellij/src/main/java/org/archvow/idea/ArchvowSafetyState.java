@@ -26,6 +26,45 @@ final class ArchvowSafetyState {
         if (!unprotectedHazard(question).isBlank()) return "NEEDS INVARIANT";
         return "RESOLVED";
     }
+    /** 1.7.1 (archvow 3.7.1): the question's state as archvow says it - open, not_applicable, not_verified, verified,
+     *  questioned (an older archvow: worked out from its status). */
+    static String state(JsonObject question) {
+        String state = ArchvowGrammar.str(question, "state");
+        if (!state.isBlank()) return state;
+        if (pending(question)) return "open";
+        return ArchvowGrammar.str(question, "dismissed").isBlank() ? "not_verified" : "not_applicable";
+    }
+
+    static String word(JsonObject question, boolean fr) {
+        return switch (state(question)) {
+            case "not_applicable" -> fr ? "Non applicable" : "Not applicable";
+            case "not_verified" -> fr ? "Non vérifié" : "Not verified";
+            case "verified" -> fr ? "Vérifié" : "Verified";
+            case "questioned" -> fr ? "Mis en question" : "Questioned";
+            default -> fr ? "Ouvert" : "Open";
+        };
+    }
+
+    /** grey, warn, good or purple: "Not verified" is grey before the code exists (expected), amber after (a drift). */
+    static String tone(JsonObject question) {
+        return switch (state(question)) {
+            case "verified" -> "good";
+            case "questioned" -> "purple";
+            case "not_verified" -> ArchvowGrammar.flag(question, "implemented") ? "warn" : "grey";
+            default -> "grey";
+        };
+    }
+
+    static java.awt.Color color(String tone, boolean dark) {
+        return switch (tone) {
+            case "good" -> dark ? new java.awt.Color(96, 207, 143) : new java.awt.Color(24, 132, 80);
+            case "warn" -> dark ? new java.awt.Color(235, 181, 90) : new java.awt.Color(176, 118, 26);
+            case "purple" -> dark ? new java.awt.Color(205, 178, 245) : new java.awt.Color(118, 74, 188);
+            case "bad" -> dark ? new java.awt.Color(255, 154, 164) : new java.awt.Color(190, 40, 52);
+            default -> dark ? new java.awt.Color(150, 158, 170) : new java.awt.Color(100, 110, 124);
+        };
+    }
+
     static String suggestedHazard(JsonObject question) {
         return suggestion(question, "hazard");
     }

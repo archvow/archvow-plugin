@@ -1,5 +1,77 @@
 # Changelog
 
+## 1.7.4 - 2026-12-04
+
+Works with archvow >=3.7.4,<4. Built on archvow 3.7.4 (contract 3.4): faster on big projects.
+
+- **Faster refreshes with archvow 3.7.4**: archvow keeps what check found in `.archvow/cache.local/` and reuses it
+  when nothing changed (on 1000 components, `workspace --json` 3.0 s -> 1.5 s). Nothing changes in the plugin: it
+  watches only the vows (`.archvow/**/*.vow`), so the cache's files never start a refresh - a test says it.
+- The contract, its examples and the compatibility cases are archvow 3.7.4's.
+
+## 1.7.3 - 2026-12-04
+
+Works with archvow >=3.7.3,<4. Built on archvow 3.7.3 (contract 3.4): files for features and components.
+
+- **A component or a feature without a brief has Add file… too**: the component page says "No brief yet · Add
+  file…", the feature page "no brief · Add file…". archvow writes the feature's brief (`briefs/<feature>.md`, only
+  headings and links), a section for the component, and draws the component from it.
+- **More kinds of files**: Word, Excel, PowerPoint documents; a `.txt` or `.md` becomes a brief of its own, shown on the
+  Briefs page as "a brief: linked from …".
+- **The Add component and Add feature forms get "Documents & images"** (after "Drawn from a brief" / "Brief"): the
+  files chosen with Browse…; after the component or the feature, one `brief attach` per file, with one confirmation.
+- **Add component: "Existing file" moves to a step of its own, "Adopt", as "Existing code"** - only for code already
+  written; the other steps and fields stay.
+- **The Signature hint follows the type of step 1**: open with the template's default, greyed when the template fixes
+  it, "choose the type first" before (it said "listed below" with nothing below).
+- **Edit spec (component edit) does the same**: its Signature follows the component's type (greyed for a reader, whose
+  template fixes it), and "Advanced changes" gets "Documents & images"; with only files chosen, the form runs the
+  `brief attach` lines alone.
+- **The empty Briefs page says what to make first**; "Add a briefs folder (architect)…" is now "Change briefs folders
+  (architect)…".
+- The contract, its examples and the compatibility cases are archvow 3.7.3's.
+
+## 1.7.2 - 2026-12-04
+
+Works with archvow >=3.7.2,<4. Built on archvow 3.7.2 (contract 3.4): brief files.
+
+- **A brief section's files** (images, PDFs) show under the section on the Briefs page, on the component's "Drawn
+  from" line and next to the feature's brief: name, kind, "· changed" when the section changed since it was accepted
+  (ARCH039), "· missing" when the brief links a file that is not there. A click on one: Open, Remove….
+- **Add file…** on each brief's line, on "Drawn from" (that section) and next to the feature's brief opens an area
+  in place: the file (Browse…), the section when it is not given, where it is copied and linked, that the AI gets it
+  with that section, and that archvow cannot look inside images or PDFs for real personal data. Add runs `archvow
+  brief attach`; Remove… runs `archvow brief detach` once confirmed. No form changed.
+- Draft with AI… on a section lists its files in the prompt (archvow's), to open before drafting.
+- The contract, its examples and the compatibility cases are archvow 3.7.2's.
+
+## 1.7.1 - 2026-12-03
+
+Works with archvow >=3.7.1,<4. Built on archvow 3.7.1 (contract 3.4): safety drift and clarity.
+
+- **The Safety form**: the hazard above its invariant, then what verifies it, and one row of buttons - Save (when
+  something changed), Not applicable…, Question it…, Remove…. It replaces Change hazard, Remove hazard…, Add
+  invariant… and Remove invariant…. The list shows archvow's own word for each question: Open, Not applicable, Not
+  verified, Verified, Questioned; "Not verified" is grey before the code exists and amber after (a drift reason).
+- **An open question opens pre-filled** with the template's text for that component type, with a grey line saying
+  so: nothing is written until Save, which records the hazard and its invariant (decision N as its invariant when
+  the decision covers it). "Use proposed hazard + invariant" is gone (archvow no longer writes a suggestion for you).
+- **Question it…** opens under the invariant: why it cannot hold, what it contradicts (optional: a decision or a
+  rule), and what happens next. Once saved, a purple line under the item says what it contradicts (a link), why,
+  who, that its task waits, and the architects' answers: Edit, Remove, Keep, because….
+- **The Drift tab**, right after Safety, only while the component drifts: the reasons on the left (a code finding,
+  a decision still to make, a questioned item...), the selected one on the right with the way to its place ("Go to
+  Safety", "Go to decision 2", "Open <file>"). Decisions and Safety carry a dot when a reason lives there.
+- Not applicable… asks its reason (a decision that says there is nothing to protect fills it in).
+- **Draft with AI stays on the hazard field** (✦ drafts it with the project's assistant, ▾ another one), as in
+  Decisions and Questions; Save records it (`--drafted-with`).
+- The contract, its examples and the compatibility cases are archvow 3.7.1's.
+- **Fixed: "Answer with a table" laid out in one column** (Column, Type, Notes and each field one under the other):
+  the page's security policy drops styles written in its HTML, so the table lost its columns. The same hit the split
+  sizes, the progress bars, a result's kept height and the context menu's place. They are now set through the page
+  (`data-style`), and the table shows one row per column, as in IntelliJ. The "Initialize Archvow" page keeps its own
+  styles too.
+
 ## 1.7.0 - 2026-12-02
 
 Works with archvow >=3.6.0,<4. Built on archvow 3.6.0 (contract 3.3): owners per feature.

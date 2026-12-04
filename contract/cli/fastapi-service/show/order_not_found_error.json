@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "order_not_found_error",
   "type": "error",
   "layer": "p1_domain",
@@ -31,6 +31,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "tested",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -70,7 +71,9 @@
       "guide_word": "exposed",
       "question": "Data exposed (a user sees or changes data that is not theirs; secrets or personal data in a response or a log): what must never happen?",
       "status": "answered",
-      "dismissed": "Its message names nothing but the fact that no order was found"
+      "dismissed": "Its message names nothing but the fact that no order was found",
+      "state": "not_applicable",
+      "implemented": true
     }
   ],
   "assumptions": [],

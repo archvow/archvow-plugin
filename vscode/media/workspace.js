@@ -28,6 +28,8 @@
     agentOther: {},
     /** The open right-click menu (1.1.0): { kind, d, x, y }. */
     ctxMenu: null,
+    attach: null,  // 1.7.2: Add file… open in place: { key, section, file }
+    formFiles: [],  // 1.7.3: Documents & images of the Add component / Add feature forms
     /** Draft with AI (1.2.0): the draft in a box, by its key - {tool, title, text, before}; the tool drafting it;
      *  the open ▾ menu's key; the tool chosen last (kept by the webview). */
     aiDraft: {}, aiDrafting: {}, aiMenuKey: '', aiTool: keptTool, aiError: {},
@@ -46,7 +48,7 @@
     /** 0.18.0: the output file shown per example (Examples view); the search (show <name> --json), its
      *  group filter and selected hit, and the text typed in the sidebar's find field. */
     exampleFile: {}, search: null, searchName: '', searchGroup: '', searchSel: 0, findText: '',
-    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, results: {}, raw: {}, confirm: null,
+    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null,
     /** The Spec view: the task the AI implements (archvow prompt) or the vow, and the tasks read. */
     specPart: 'card', cards: {},
     /** The editor tab: the component (and its view) a command was opened from, for Back; null without. */
@@ -362,6 +364,8 @@
         ui.back = null;
         break;
       case 'browsed':
+        if (m.field === 'attach') { if (ui.attach) ui.attach.file = m.path; break; }
+        if (m.field === 'formFiles') { ui.formFiles = [...(ui.formFiles || []), ...(m.paths || [m.path])].filter((x, i, all) => x && all.indexOf(x) === i); askPreview(0); break; }
         ui.form[m.field] = m.path;
         if (ui.command === 'init' && m.field === 'dir') followFolder();
         if (ui.command === 'init' && m.field === 'template') post({ type: 'catalog', template: m.path });  // as typed (focusout)
@@ -387,7 +391,7 @@
           }
         }
         const files = document.getElementById('form-files');
-        if (files) files.innerHTML = filesBlock(ui.preview.files);
+        if (files) { files.innerHTML = filesBlock(ui.preview.files); applyStyles(files); }
         return;
       }
       default:
@@ -423,6 +427,7 @@
     const previousSteps = document.querySelector('.guided-command-column .guided-steps');
     const previousStepScroll = previousSteps ? previousSteps.scrollLeft : 0;
     app.innerHTML = page() + contextMenu();
+    applyStyles(app);
     layoutExpandedResult();
     revealResult();
     if (!NAV) {
@@ -445,6 +450,13 @@
         try { again.setSelectionRange(focus.start, focus.end); } catch (e) { /* not a text field */ }
       }
     }
+  }
+
+  /** The page's CSP (style-src without 'unsafe-inline') drops every style attribute written in HTML: the table of columns
+   *  came out as one column, the split, the bars and the context menu lost their sizes. Styles go in data-style and are
+   *  set here through the DOM, which the CSP allows. */
+  function applyStyles(root) {
+    if (root && typeof root.querySelectorAll === 'function') root.querySelectorAll('[data-style]').forEach((e) => { e.style.cssText = e.dataset.style; });
   }
 
   /** Full results cover the editor webview, not their narrow component/form column.
@@ -779,7 +791,7 @@
   ${btn(t('Raw output', 'Sortie brute'), 'raw', attrs({ target }), r.running || !r.raw, raw ? 'on' : 'secondary')}
   ${btn(t('Copy', 'Copier'), 'copyResult', attrs({ target }), r.running || !r.raw, 'secondary')}
   ${btn('×', 'closeResult', attrs({ target }) + ` title="${esc(t('Close result', 'Fermer le résultat'))}"`, false, 'icon')}</span></div>
-  <div class="card-body" data-scroll="result-${target}" data-body="${esc(target)}" title="${esc(r.args || '')}"${height ? ` style="height:${height}px;max-height:none"` : ''}>${body}${r.running ? '' : addFolderButton(r.raw)}</div>
+  <div class="card-body" data-scroll="result-${target}" data-body="${esc(target)}" title="${esc(r.args || '')}"${height ? ` data-style="height:${height}px;max-height:none"` : ''}>${body}${r.running ? '' : addFolderButton(r.raw)}</div>
   <div class="grip" data-grip="${esc(target)}" title="${esc(t('Drag to make the result taller or shorter', 'Tirer pour agrandir ou réduire le résultat'))}"></div></div>`;
   }
 
@@ -819,22 +831,106 @@
     const folders = Array.isArray(b.folders) ? b.folders.map(String) : [];
     const pkg = str(list(S.spec, 'containers')[0], 'package');
     const rows = files.map((f) => {
+      if (str(f, 'linked_from')) return `<div class="brief-file"><div class="row brief-head"><b class="grow">${esc(str(f, 'file'))}</b><span class="muted small">${esc(t('a brief: linked from ', 'un brief : lié depuis ') + str(f, 'linked_from'))}</span></div></div>`;
       const sections = list(f, 'sections');
       const used = sections.filter((r) => list(r, 'items').length || (Array.isArray(r.items) && r.items.length)).length;
-      return `<div class="brief-file"><div class="row brief-head"><b class="grow">${esc(str(f, 'file'))}</b><span class="muted small">${esc(t(`${used} of ${sections.length} sections used`, `${used} sections utilisées sur ${sections.length}`))}</span></div>
+      const file = str(f, 'file');
+      const key = 'briefs:' + file;
+      const add = file.endsWith('.md') ? btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key, brief: file, section: str(sections[0], 'section') }), false, 'secondary small') : '';
+      return `<div class="brief-file"><div class="row brief-head"><b class="grow">${esc(file)}</b><span class="muted small">${esc(t(`${used} of ${sections.length} sections used`, `${used} sections utilisées sur ${sections.length}`))}</span>${add}</div>
+  ${attachArea(key, file, sections.map((r) => str(r, 'section')), undefined, false)}
   ${sections.map((r) => {
     const items = Array.isArray(r.items) ? r.items.map(String) : [];
     const ref = str(f, 'file') + (str(r, 'section') ? '#' + str(r, 'section') : '');
+    return briefSection(r, ref, items) + (list(r, 'files').length ? `<div class="brief-files">${fileChips(list(r, 'files'), ref, items.length > 0)}</div>` : '');
+  }).join('')}</div>`;
+    }).join('');
+    return `<div class="card briefs-card"><div class="card-head"><h3>Briefs</h3><span class="muted small">${esc(t('folders: ', 'dossiers : ') + folders.map((x) => x + '/').join(', '))}</span></div>
+  ${rows || `<p class="muted">${esc(t('No brief yet: write one in ' + (folders[0] || 'briefs') + '/ (a .md file with headings), then Add file… appears on its line. A component or a feature without a brief also has Add file… on its page.',
+    'Pas encore de brief : écris-en un dans ' + (folders[0] || 'briefs') + '/ (un fichier .md avec des titres), puis Ajouter un fichier… apparaît sur sa ligne. Un composant ou une fonctionnalité sans brief a aussi Ajouter un fichier… sur sa page.'))}</p>`}
+  <p class="muted small">${esc(t('✓ used by the spec · ○ not used yet · ! changed since accepted (ARCH039, its files included) · a file of a section is kept in briefs/<brief>/, linked from the section', '✓ utilisée par la spec · ○ pas encore utilisée · ! changée depuis son acceptation (ARCH039, ses fichiers compris) · un fichier d\'une section est rangé dans briefs/<brief>/, lié depuis la section'))}</p>
+  <div class="row wrap">${btn(t('✓ Accept brief…', '✓ Accepter un brief…'), 'openCommand', attrs({ command: 'brief accept' }), false, 'secondary small')}${offered('init') ? btn(t('Change briefs folders (architect)…', 'Changer les dossiers de briefs (architecte)…'), 'addFolder', attrs({ package: pkg, answer: 'briefs=' + folders.join(',') + ',' }), false, 'secondary small') : ''}</div></div>${confirmation('brief')}${resultCard('brief')}`;
+  }
+
+  /** One section of a brief: ✓ used, ○ not used yet (Draft with AI…), ! changed since (Review…, Accept change…). */
+  function briefSection(r, ref, items) {
     const name = str(r, 'section') ? '#' + str(r, 'section') : t('(the whole file)', '(tout le fichier)');
     if (r.changed) return `<div class="brief-sec changed"><span class="st warn">!</span><button class="link" data-a="openBrief" data-ref="${esc(ref)}">${esc(name)}</button><span class="muted small grow">${esc(t('changed since: ', 'changé depuis : ') + items.join(', '))}</span>${btn(t('Review…', 'Relire…'), 'openBrief', attrs({ ref }), false, 'secondary small')}${btn(t('Accept change…', 'Accepter le changement…'), 'openCommand', attrs({ command: 'brief accept', brief: ref }), false, 'small')}</div>`;
     if (items.length) return `<div class="brief-sec"><span class="st good">✓</span><button class="link" data-a="openBrief" data-ref="${esc(ref)}">${esc(name)}</button><span class="muted small grow">${esc(items.join(', '))}</span></div>`;
     return `<div class="brief-sec"><span class="st open">○</span><button class="link" data-a="openBrief" data-ref="${esc(ref)}">${esc(name)}</button><span class="muted small grow">${esc(t('not used yet', 'pas encore utilisée'))}</span>${btn(t('Draft with AI…', "Rédiger avec l'IA…"), 'openSkill', attrs({ skill: 'draft-spec', brief: ref }), false, 'secondary small')}</div>`;
-  }).join('')}</div>`;
+  }
+
+  /**
+   * 1.7.2 (archvow 3.7.2): a brief section's files (images, PDFs) as chips; a click opens Open / Remove…. "· changed"
+   * when an item drawn from the section recorded another state (ARCH039), "· missing" when the brief links nothing there.
+   */
+  function fileChips(files, ref, used) {
+    return files.map((f) => {
+      const path = str(f, 'path');
+      const note = f.missing ? t(' · missing', ' · absent') : f.changed && used ? t(' · changed', ' · changé') : '';
+      return `<button type="button" class="file-chip${note ? ' changed' : ''}" data-a="fileChip" data-path="${esc(path)}" data-ref="${esc(ref || str(f, 'ref'))}" title="${esc(path + t(' · click: Open, Remove…', ' · clic : Ouvrir, Retirer…'))}">${icon('document')}<span>${esc(path.split('/').pop())}</span><span class="muted">${esc(str(f, 'kind') || fileKind(path))}</span>${note ? `<span class="tone-warn">${esc(note)}</span>` : ''}</button>`;
     }).join('');
-    return `<div class="card briefs-card"><div class="card-head"><h3>Briefs</h3><span class="muted small">${esc(t('folders: ', 'dossiers : ') + folders.map((x) => x + '/').join(', '))}</span></div>
-  ${rows || `<p class="muted">${esc(t('No .md or .txt file in the briefs folders yet.', 'Aucun fichier .md ou .txt dans les dossiers de briefs pour le moment.'))}</p>`}
-  <p class="muted small">${esc(t('✓ used by the spec · ○ not used yet · ! changed since accepted (ARCH039)', '✓ utilisée par la spec · ○ pas encore utilisée · ! changée depuis son acceptation (ARCH039)'))}</p>
-  <div class="row wrap">${btn(t('✓ Accept brief…', '✓ Accepter un brief…'), 'openCommand', attrs({ command: 'brief accept' }), false, 'secondary small')}${offered('init') ? btn(t('Add a briefs folder (architect)…', 'Ajouter un dossier de briefs (architecte)…'), 'addFolder', attrs({ package: pkg, answer: 'briefs=' + folders.join(',') + ',' }), false, 'secondary small') : ''}</div></div>`;
+  }
+
+  /**
+   * 1.7.2: Add file… in place, under the line it was opened from (the Briefs page, the component's "Drawn from",
+   * the feature's brief): the file, the section when it is not given, what happens, the personal-data line, Add /
+   * Cancel. Add runs archvow brief attach; the plugin writes nothing itself.
+   */
+  function attachArea(key, brief, sections, fixed, forComponent, noBrief) {
+    const a = ui.attach;
+    if (!a || a.key !== key) return '';
+    const section = fixed !== undefined ? fixed : a.section;
+    const pick = fixed !== undefined ? '' : `<div class="row wrap attach-row"><span class="muted small attach-label">${esc(t('For section', 'Pour la section'))}</span>${sections.map((x) =>
+      `<button type="button" class="chip-feature${x === section ? ' current' : ''}" data-a="attachSection" data-section="${esc(x)}">${esc(x ? '#' + x : t('(the whole file)', '(tout le fichier)'))}</button>`).join('')}</div>`;
+    const name = a.file ? a.file.split(/[\\/]/).pop() : '';
+    const dest = brief.replace(/\.md$/, '') + '/' + (name || '…');
+    const under = section ? '#' + section : t('the end', 'la fin');
+    const kinds = t(' Images, PDF, Word, Excel, PowerPoint, or a .txt or .md (a brief of its own), up to 10 MB.', ' Images, PDF, Word, Excel, PowerPoint, ou un .txt ou .md (un brief à part entière), 10 Mo au plus.');
+    const said = noBrief && forComponent
+      ? t(`No brief yet: archvow adds a section ## ${brief} to its feature's brief (or creates briefs/<feature>.md), copies the file next to it, links it there and draws ${brief} from it. The AI gets it with this component's tasks.`,
+        `Pas encore de brief : archvow ajoute une section ## ${brief} au brief de sa fonctionnalité (ou crée briefs/<fonctionnalité>.md), copie le fichier à côté, l'y lie et en tire ${brief}. L'IA le reçoit avec les tâches de ce composant.`) + kinds
+      : noBrief ? t(`No brief yet: archvow creates briefs/${brief}.md with # ${brief}, copies the file next to it, links it under the heading and makes it the feature's brief. The AI gets it with the task of every component of ${brief}.`,
+        `Pas encore de brief : archvow crée briefs/${brief}.md avec # ${brief}, copie le fichier à côté, le lie sous le titre et en fait le brief de la fonctionnalité. L'IA le reçoit avec la tâche de chaque composant de ${brief}.`) + kinds
+      : t(`Copied to ${dest} and linked under ${under} of ${brief}. The AI gets it with that section${forComponent ? ", and with this component's tasks" : ''}.`,
+        `Copié dans ${dest} et lié sous ${under} de ${brief}. L'IA le reçoit avec cette section${forComponent ? ', et avec les tâches de ce composant' : ''}.`) + kinds;
+    const ref = brief + (section ? '#' + section : '');
+    return `<div class="attach-area"><div class="row wrap attach-row"><span class="muted small attach-label">${esc(t('File', 'Fichier'))}</span><span class="${name ? 'mono' : 'muted'} grow">${esc(a.file || t('no file chosen', 'aucun fichier choisi'))}</span>${btn(t('Browse…', 'Parcourir…'), 'attachBrowse', '', false, 'secondary small')}</div>
+  ${pick}<p class="muted small">${esc(said)}</p>
+  <p class="tone-warn small">${esc(t('archvow cannot look inside images, PDFs or Office files for real personal data: add only anonymised ones.', "archvow ne peut pas regarder dans les images, les PDF ou les fichiers Office s'il y a de vraies données personnelles : n'ajoute que des fichiers anonymisés."))}</p>
+  <div class="row">${btn(t('Add', 'Ajouter'), 'attachAdd', attrs({ ref, target: forComponent ? 'component' : 'brief' }), !a.file || section === undefined)}${btn(t('Cancel', 'Annuler'), 'attachCancel', '', false, 'secondary')}</div></div>`;
+  }
+
+  /** The kind archvow gives a file (archvow 3.7.3 briefs.KINDS): image, PDF, document, brief (a text file). */
+  function fileKind(path) {
+    const ext = (/\.[^.\\/]+$/.exec(path) || [''])[0].toLowerCase();
+    return ext === '.pdf' ? 'PDF' : ['.docx', '.xlsx', '.pptx', '.odt'].includes(ext) ? 'document' : ['.txt', '.md'].includes(ext) ? 'brief'
+      : ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg'].includes(ext) ? 'image' : '';
+  }
+
+  /**
+   * 1.7.3: Documents & images of the Add component / Add feature forms - the files chosen (name, kind, ×), the Browse…
+   * of the init form, what archvow will do with them; after the component or the feature, one brief attach per file.
+   */
+  function formFiles(name) {
+    const chips = (ui.formFiles || []).map((f) => `<span class="file-chip">${icon('document')}<span>${esc(f.split(/[\\/]/).pop())}</span><span class="muted">${esc(t(fileKind(f), fileKind(f)))}</span><button type="button" class="link" data-a="formFileRemove" data-path="${esc(f)}" aria-label="${esc(t('Remove ', 'Retirer ') + f)}">×</button></span>`).join('');
+    const where = name === 'feature add'
+      ? t('With a brief: they go under its first heading. Empty: archvow creates briefs/<feature>.md, links them there and makes it the feature\'s brief. Every component\'s task gets them.',
+        'Avec un brief : ils vont sous son premier titre. Vide : archvow crée briefs/<fonctionnalité>.md, les y lie et en fait le brief de la fonctionnalité. La tâche de chaque composant les reçoit.')
+      : t('With "Drawn from a brief": they go into that section. Empty: archvow adds a section for the component to its feature\'s brief (or creates briefs/<feature>.md) and draws the component from it.',
+        'Avec « Tiré d\'un brief » : ils vont dans cette section. Vide : archvow ajoute une section pour le composant au brief de sa fonctionnalité (ou crée briefs/<fonctionnalité>.md) et en tire le composant.');
+    return `<div class="field form-files"><label>${esc(t('Documents & images', 'Documents et images'))} <code class="flag">brief attach</code></label><div>
+  <div class="row wrap">${chips}${btn(t('Browse…', 'Parcourir…'), 'formFilesBrowse', '', false, 'secondary')}</div>
+  <div class="muted small">${esc(t('Images, PDF, and Word, Excel, PowerPoint documents (.docx .xlsx .pptx .odt), up to 10 MB each, for the AI. A .txt or .md becomes a brief: archvow reads it and checks it like any brief. ',
+    'Images, PDF, et documents Word, Excel, PowerPoint (.docx .xlsx .pptx .odt), 10 Mo au plus chacun, pour l\'IA. Un .txt ou un .md devient un brief : archvow le lit et le vérifie comme tout brief. ') + where)}</div>
+  <div class="tone-warn small">${esc(t('archvow cannot look inside images, PDFs or Office files for real personal data: add only anonymised ones.', "archvow ne peut pas regarder dans les images, les PDF ou les fichiers Office s'il y a de vraies données personnelles : n'ajoute que des fichiers anonymisés."))}</div></div></div>`;
+  }
+
+  /** The sections of a brief, from archvow brief show ('' for a brief without any). */
+  function briefSections(brief) {
+    const f = list(S && S.briefStatus, 'files').find((x) => str(x, 'file') === brief);
+    const found = f ? list(f, 'sections').map((r) => str(r, 'section')) : [];
+    return found.length ? found : [''];
   }
 
   /** The project's commands (0.25.0): Next and Check named, the others in More - the same in IntelliJ. */
@@ -1026,7 +1122,7 @@
       <button class="link" data-a="openComponents">${esc(t('Open Components for details', 'Voir les composants en détail'))} →</button></div>
       <p class="arch-count">${S.rows.length} ${esc(t('components', 'composants'))}</p>
       <div class="items-done"><span>${esc(t('Items done', 'Éléments faits'))}</span><b>${esc(t(`${done} of ${total}`, `${done} sur ${total}`))}</b></div>
-      <div class="items-bar" role="img" aria-label="${esc(label)}">${pct ? `<div style="width:${pct}%"></div>` : ''}</div>
+      <div class="items-bar" role="img" aria-label="${esc(label)}">${pct ? `<div data-style="width:${pct}%"></div>` : ''}</div>
       ${o.itemsOpen && !o.firstSteps ? `<p class="muted small">${esc(t(`${o.itemsOpen} open: decisions, questions and tasks. Check findings count in Checks.`,
         `${o.itemsOpen} ouverts : décisions, questions et tâches. Les constats des contrôles comptent dans Contrôles.`))}</p>` : ''}
       ${(W().ready || []).length ? `<p class="ready-line"><button class="link" data-a="walk" ${attrs({ kind: 'build', scope: 'feature', value: (W().featureOf || {})[W().ready[0]] || '' })} title="${esc(W().ready.join(', '))}">${esc(t(`Ready to build: ${W().ready.length} → Build`, `Prêts à construire : ${W().ready.length} → Construire`))}</button></p>` : ''}
@@ -1270,7 +1366,10 @@
     const addedBy = str(f, 'created_by') || t('an AI agent', 'un agent IA');
     const meta = [`${comps.length} ${t(comps.length === 1 ? 'component' : 'components', comps.length === 1 ? 'composant' : 'composants')}`,
       byAi ? `<span class="to-review">${esc(t(`added by ${addedBy}: a person accepts it (ARCH043 until then)`, `ajoutée par ${addedBy} : une personne l'accepte (ARCH043 jusque-là)`))}</span>` : '',
-      str(f, 'brief') ? `brief <button class="link" data-a="openFile" data-file="${esc(str(f, 'brief'))}" data-line="0">${esc(str(f, 'brief'))}</button>` : '',
+      str(f, 'brief') ? `brief <button class="link" data-a="openFile" data-file="${esc(str(f, 'brief'))}" data-line="0">${esc(str(f, 'brief'))}</button>`
+        + fileChips(list(f, 'brief_files').map((x) => ({ ...x, ref: str(f, 'brief') + (str(x, 'section') ? '#' + str(x, 'section') : '') })), '', true)
+        + (str(f, 'brief').endsWith('.md') ? ' ' + btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key: 'feature:' + name, brief: str(f, 'brief'), section: briefSections(str(f, 'brief'))[0] }), false, 'secondary small') : '')
+        : name !== 'shared' ? `${esc(t('no brief', 'pas de brief'))} ${btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key: 'feature:' + name, brief: name, section: '' }), false, 'secondary small')}` : '',
       tickets.length ? `${esc(t('tickets', 'tickets'))} ${esc(tickets.join(', '))}` : '',
       // 1.7.0 (archvow 3.6): who approves its spec - its owners in CODEOWNERS, else the architects
       `<span title="${esc(t('Who approves changes to its spec and its components\' vows (CODEOWNERS)', 'Qui approuve les changements de sa spec et des vows de ses composants (CODEOWNERS)'))}">${esc(t('approved by', 'approuvée par'))} ${esc(names(f, 'owners').join(' ') || t('the architects', 'les architectes'))}</span>`].filter(Boolean).join(' · ');
@@ -1335,12 +1434,13 @@
       : `<p class="muted small tone-good">${esc(t('Nothing open: every decision is made.', 'Rien d\'ouvert : chaque décision est prise.'))}</p>`}</div>`;
     return `<div class="feature-head"><h2>${esc(name)}${open ? `<span class="component-state warn">${esc(t(`${open} open`, `${open} ouvert${open > 1 ? 's' : ''}`))}</span>` : ''}</h2>
   <p class="meta muted">${meta}</p>
+  ${str(f, 'brief') ? attachArea('feature:' + name, str(f, 'brief'), briefSections(str(f, 'brief')), undefined, false) : attachArea('feature:' + name, name, [], '', false, true)}
   ${str(f, 'description') ? `<p class="description">${esc(str(f, 'description'))}</p>` : ''}
   <div class="progress-line"><div class="progress-track"><div class="progress-fill p${fill}"></div></div><span class="muted small">${esc(t(`${verified} of ${comps.length} components verified`, `${verified} composants vérifiés sur ${comps.length}`))}</span></div>
   ${uses.length || usedBy.length ? `<p class="links muted small">${uses.length ? `${esc(t('Uses', 'Utilise'))} ${pairs(f.uses)}` : ''}${uses.length && usedBy.length ? '  ·  ' : ''}${usedBy.length ? `${esc(t('Used by', 'Utilisée par'))} ${pairs(f.used_by)}` : ''}</p>` : ''}</div>
 <div class="row wrap actions">${actions}</div>${stateLine}
 <div class="feature-body"><section class="feature-main"><h3>${esc(t('Components, by layer', 'Composants, par couche'))}</h3>${table}${featureFiles(name, comps)}</section>
-<aside class="feature-side">${map}${openCard}</aside></div>`;
+<aside class="feature-side">${map}${openCard}</aside></div>${confirmation('brief')}${resultCard('brief')}`;
   }
 
   /** A feature's files (0.24.1): its vow, its components' vows, their code and tests, as one tree. */
@@ -1351,9 +1451,10 @@
     return `<h3 class="feature-files-head">${esc(t('Where it is', 'Où elle est'))}</h3><div class="feature-files">${filesBlock(unique, t('Its vows, its code and its tests', 'Ses vows, son code et ses tests'))}</div>`;
   }
 
-  const VIEWS = () => [t('Decisions', 'Décisions'), 'Questions', t('Safety', 'Sécurité'), t('Assumptions', 'Hypothèses'), t('Rules', 'Règles'), t('Tasks', 'Tâches'), 'Spec', t('Other', 'Autres'), t('Examples', 'Exemples')];
-  /** The order of the view chips (0.18.0): Examples (view 8) right after Rules, as IntelliJ shows it. */
-  const VIEW_ORDER = [0, 1, 2, 3, 4, 8, 5, 6, 7];
+  const VIEWS = () => [t('Decisions', 'Décisions'), 'Questions', t('Safety', 'Sécurité'), t('Assumptions', 'Hypothèses'), t('Rules', 'Règles'), t('Tasks', 'Tâches'), 'Spec', t('Other', 'Autres'), t('Examples', 'Exemples'), t('Drift', 'Dérive')];
+  /** The order of the view chips (0.18.0): Examples (view 8) right after Rules, as IntelliJ shows it; 1.7.1: Drift
+   *  (view 9) right after Safety, only while the component drifts. */
+  const VIEW_ORDER = [0, 1, 2, 9, 3, 4, 8, 5, 6, 7];
 
   function componentDetail() {
     // 0.17.2 (the user's order): AI, Add, Edit spec, Open code - what you ask the AI first, the one filled button
@@ -1374,8 +1475,14 @@
     const localOtherResolved = S.work.otherResolved.filter((item) => isLocalOther(item)).length;
     const aiCount = (i) => (!ai ? 0 : i === 0 ? ai.toReview.decisions : i === 2 ? ai.toReview.safety : i === 3 ? ai.toReview.assumptions : i === 4 ? ai.toReview.rules : 0);
     const ex = exampleCounts(view);
-    const viewBar = VIEW_ORDER.map((i) => {  // every view always shows, Examples too (before Tasks)
+    const drift = list(view, 'drift');
+    if (ui.view === 9 && !drift.length) ui.view = 2;
+    const driftDot = (place) => drift.some((r) => str(r, 'place') === place) ? '<span class="drift-dot">●</span>' : '';
+    const viewBar = VIEW_ORDER.map((i) => {  // every view always shows, Examples too (before Tasks); Drift only while drifting
       const name = names[i];
+      if (i === 9) {
+        return drift.length ? `<button class="tab drift-tab ${ui.view === 9 ? 'current' : ''}" data-a="view" data-i="9" title="${esc(t('Why this component drifts, place by place', 'Pourquoi ce composant dérive, endroit par endroit'))}">${esc(name + ' · ' + drift.length)}</button>` : '';
+      }
       const label = i < 6 ? name + (counts.pending[i] > 0 ? ' · ' + counts.pending[i] + (i === 5 ? t(' to build', ' à construire') : '') : counts.total[i] > 0 ? ' ✓' : '')
         : i === 7 ? name + (localOtherPending ? ' · ' + localOtherPending : localOtherResolved ? ' ✓' : '')
         : i === 8 ? name + (!ex.total ? '' : ' ' + ex.total + (ex.failing ? ' · ' + ex.failing + ' ✖' : ex.passing === ex.total ? ' ✓' : '')) : name;
@@ -1387,7 +1494,7 @@
         : i === 8 ? t(`Business examples: ${ex.passing} passing, ${ex.failing} failing, ${ex.total - ex.passing - ex.failing} without a passing run`,
           `Exemples métier : ${ex.passing} réussis, ${ex.failing} en échec, ${ex.total - ex.passing - ex.failing} sans lancement réussi`) : '';
       const pendingTab = (i < 5 && counts.pending[i] > 0) || (i === 7 && localOtherPending > 0) || (i === 8 && ex.failing > 0);  // tasks: to build, not a warning
-      return `<button class="tab ${ui.view === i ? 'current' : ''} ${pendingTab ? 'has-pending' : ''}${i === 8 ? ' examples-tab' : ''}" data-a="view" data-i="${i}" title="${esc(tip)}">${esc(label)}${aiDot(dot)}</button>`;
+      return `<button class="tab ${ui.view === i ? 'current' : ''} ${pendingTab ? 'has-pending' : ''}${i === 8 ? ' examples-tab' : ''}" data-a="view" data-i="${i}" title="${esc(tip)}">${esc(label)}${aiDot(dot)}${i === 0 ? driftDot('decisions') : i === 2 ? driftDot('safety') : ''}</button>`;
     }).join('');
     const listBar = listFilter(counts, aiCount, localOtherPending);
     let body;
@@ -1395,6 +1502,7 @@
     else if (!ui.component) body = `<p class="muted">${esc(t('Select a component in the Archvow sidebar.', 'Sélectionne un composant dans le panneau Archvow.'))}</p>`;
     else if (!view) body = `<p class="muted">${esc(t('Loading', 'Chargement'))}: ${esc(ui.component)}…</p>`;
     else if (ui.view === 8) body = examplesView(view);
+    else if (ui.view === 9) body = driftView(view);
     else body = [decisionsView, questionsView, safetyView, assumptionsView, rulesView, tasksView, vowView][ui.view](view, d);
     // A component's 'Others' belongs to this component; global diagnostics are in Check & Gates.
     const waiting = ai ? ai.toReview.total - ai.toReview.component : 0;
@@ -1637,7 +1745,7 @@
     // 1.2.0: a bar between the two, dragged (or ← → when focused); double-click: half and half again. Where it
     // is left is kept in the page's state for the project, the same for every view.
     const tip = t('Drag to resize · double-click: half and half', 'Glisser pour redimensionner · double-clic : moitié-moitié');
-    return `<div class="split" style="--split-left:${esc(splitSize.left)};--split-top:${esc(splitSize.top)}"><div class="split-list">${left}</div>`
+    return `<div class="split" data-style="--split-left:${esc(splitSize.left)};--split-top:${esc(splitSize.top)}"><div class="split-list">${left}</div>`
       + `<div class="split-bar" data-drag="split" role="separator" tabindex="0" aria-orientation="vertical" title="${esc(tip)}" aria-label="${esc(tip)}"><i></i></div>`
       + `<aside class="split-answer">${right}</aside></div>`;
   }
@@ -1649,7 +1757,7 @@
     return `<ul class="cards" data-scroll="cards-${kind}">${shown.map(([row, i, c]) => {
       const key = label(row, i);
       return `<li class="item-card ${ui.sel[kind] === key ? 'selected' : ''} ${c.open ? 'open' : 'done'}${c.origin && c.origin.toReview ? ' ai-wait' : ''}" data-a="sel" data-kind="${kind}" data-key="${esc(key)}"${['decision', 'question', 'safety'].includes(kind) ? ` data-menu="${kind}" data-text="${esc(c.title)}" data-number="${esc(c.number)}"` : ''}>
-  <div class="card-q" title="${esc(c.title)}"><b>${esc(c.number)}</b>${c.origin ? ' ' + originTag(c.origin) : ''} · ${esc(c.title)}</div>
+  <div class="card-q" title="${esc(c.title)}">${c.number ? `<b>${esc(c.number)}</b>${c.origin ? ' ' + originTag(c.origin) : ''} · ` : ''}${esc(c.title)}${c.chip ? ' ' + c.chip : ''}</div>
   ${c.open ? `<div class="card-open">● ${esc(c.state || t('Open', 'Ouvert'))}</div>${c.note ? `<div class="card-note">${esc(short(c.note, 160))}</div>` : ''}`
     : `<div class="card-a" title="${esc(c.answer || '')}">${esc(short(c.answer || c.state || t('Resolved', 'Traité'), 220))}</div>`}
   ${c.by ? `<div class="card-by muted">${esc(c.by)}${c.drafted ? ` · <span class="drafted-mark">${esc(c.drafted)}</span>` : ''}</div>` : ''}</li>`;
@@ -1879,9 +1987,18 @@
   function drawnFrom(view) {
     const src = view && typeof view.source === 'object' && view.source ? view.source : null;
     const file = src ? str(src, 'file') : '';
-    if (!file) return '';
+    if (!file) {  // 1.7.3: no brief yet - Add file… writes its section in the feature's brief
+      const id = str(view, 'component');
+      if (!id) return '';
+      return `<div class="drawn-from muted small row wrap">${esc(t('No brief yet', 'Pas encore de brief'))} · ${btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key: 'component:' + id, brief: id, section: '' }), false, 'secondary small')}</div>
+  ${attachArea('component:' + id, id, [], '', true, true)}`;
+    }
     const ref = str(src, 'section') ? `${file}#${str(src, 'section')}` : file;
-    return `<p class="drawn-from muted small">${esc(t('Drawn from', 'Tiré de'))}: <span class="link" data-a="openBrief" data-ref="${esc(ref)}" title="${esc(t('Open the brief at this heading', 'Ouvrir la brief à ce titre'))}">${esc(ref)}</span></p>`;
+    // 1.7.2: the section's files, and Add file… for that section (no pick)
+    const key = 'component:' + ref;
+    const add = file.endsWith('.md') ? btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key, brief: file, section: str(src, 'section') }), false, 'secondary small') : '';
+    return `<div class="drawn-from muted small row wrap">${esc(t('Drawn from', 'Tiré de'))}: <span class="link" data-a="openBrief" data-ref="${esc(ref)}" title="${esc(t('Open the brief at this heading', 'Ouvrir la brief à ce titre'))}">${esc(ref)}</span>${fileChips(list(src, 'attachments'), ref, true)}${add}</div>
+  ${attachArea(key, file, [], str(src, 'section'), true)}`;
   }
 
   /** archvow's way to add a briefs folder (its refusal of --from, ARCH039): "archvow init <pkg> --force -a briefs=a,b". */
@@ -2153,7 +2270,7 @@
     return `<details class="card smart-answer"${ui.smartExpanded === key ? ' open' : ''} data-smart-key="${esc(key)}"><summary>${esc(t('Answer with a table (optional)', 'Répondre avec un tableau (facultatif)'))}</summary>
       <p class="muted small">${esc(t('One row per column: what is not known stays Unknown. The table writes your answer below as you edit it.', 'Une ligne par colonne : ce qui n’est pas connu reste Inconnu. Le tableau écrit ta réponse ci-dessous au fil des modifications.'))}</p>
       <datalist id="archvow-type-suggestions">${['string','integer','long','float','double','decimal','boolean','date','timestamp'].map((type) => `<option value="${type}">`).join('')}</datalist>
-      <div class="smart-grid" style="grid-template-columns:${cols}">${heads.map((h) => `<div class="smart-head">${esc(h)}</div>`).join('')}
+      <div class="smart-grid" data-style="grid-template-columns:${cols}">${heads.map((h) => `<div class="smart-head">${esc(h)}</div>`).join('')}
       ${rows.map((r, i) => smartLine([[heads[0], field(i, 'name', r.name, `placeholder="${esc(t('column', 'colonne'))}"`), 'wide'],
         ...(asks.type ? [[t('Type', 'Type'), field(i, 'type', r.type, `list="archvow-type-suggestions" placeholder="${esc(t('Unknown', 'Inconnu'))}"`)]] : []),
         ...(asks.nullable ? [[t('Nullable?', 'Nullable ?'), smartSegments('column', key, i, 'nullable', r.nullable, [['no', t('Never null', 'Jamais nul')], ['yes', 'Nullable'], ['unknown', t('Unknown', 'Inconnu')]]), 'wide']] : []),
@@ -2213,7 +2330,7 @@
     return `<details class="card smart-answer"${ui.smartExpanded === key ? ' open' : ''} data-smart-key="${esc(key)}"><summary>${esc(t('Answer with a table (optional)', 'Répondre avec un tableau (facultatif)'))}</summary>
       <p class="muted small">${esc(t('One row per parameter: Required, or a default. The table writes your answer below as you edit it.', 'Une ligne par paramètre : Obligatoire, ou une valeur par défaut. Le tableau écrit ta réponse ci-dessous au fil des modifications.'))}</p>
       <datalist id="archvow-param-types">${types.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
-      <div class="smart-grid" style="grid-template-columns:minmax(110px,1.1fr) minmax(70px,.6fr) auto minmax(110px,1fr) minmax(90px,1fr) 28px">
+      <div class="smart-grid" data-style="grid-template-columns:minmax(110px,1.1fr) minmax(70px,.6fr) auto minmax(110px,1fr) minmax(90px,1fr) 28px">
       ${[t('Parameter', 'Paramètre'), t('Type', 'Type'), t('Required', 'Obligatoire'), t('Default', 'Défaut'), t('Notes', 'Notes'), ''].map((h) => `<div class="smart-head">${esc(h)}</div>`).join('')}
       ${rows.map((r, i) => smartLine([[t('Parameter', 'Paramètre'), field(i, 'name', r.name, 'placeholder="input_path"'), 'wide'],
         [t('Type', 'Type'), field(i, 'type', r.type, 'list="archvow-param-types"')],
@@ -2304,109 +2421,197 @@
 
   const open0 = (row) => str(row, 'status').toLowerCase() === 'open';
 
+  /** 1.7.1: Save shows once a field of the safety form differs from what is recorded (no redraw while typing). */
+  function watchSave() {
+    for (const b of document.querySelectorAll('[data-save-watch]')) {
+      const changed = String(b.dataset.saveWatch).split(' ').some((key) => {
+        const el = document.querySelector(`textarea[data-key="${CSS.escape(key)}"]`);
+        return el && el.value.trim() !== (el.dataset.initial || '').trim();
+      });
+      const sel = document.querySelector('select[data-change="severity"]');
+      const severity = sel && sel.dataset.initial && sel.value !== sel.dataset.initial;
+      if (b.dataset.always !== '1') b.hidden = !(changed || severity);
+    }
+  }
+
+  /** 1.7.1 (archvow 3.7.1): a safety question in archvow's words - Open, Not applicable, Not verified, Verified,
+   *  Questioned. "Not verified" is grey before the code exists (expected) and amber after (a drift reason). */
+  const SAFETY_STATES = () => ({ open: t('Open', 'Ouvert'), not_applicable: t('Not applicable', 'Non applicable'),
+    not_verified: t('Not verified', 'Non vérifié'), verified: t('Verified', 'Vérifié'), questioned: t('Questioned', 'Mis en question') });
+  function safetyState(r) {
+    const state = str(r, 'state') || (open0(r) ? 'open' : 'not_verified');
+    const tone = state === 'verified' ? 'good' : state === 'questioned' ? 'purple'
+      : state === 'not_verified' && r.implemented === true ? 'warn' : 'grey';
+    return { state, tone, word: SAFETY_STATES()[state] || state };
+  }
+
+  /** The line under a questioned item: what it contradicts (a link), why, who, the task that waits, and the
+   *  architects' three answers. A kept item says why it was kept. */
+  function questionedLine(item, kind, ref, key) {
+    const q = item && item.questioned;
+    if (q && typeof q === 'object') {
+      const conflict = str(q, 'conflicts_with');
+      const go = conflict ? `<b>${esc(t('Contradicts', 'Contredit'))}</b> ${btn(conflict + ' ›', 'driftGo', attrs({ item: conflict }), false, 'link')} · ` : '';
+      return `<div class="questioned-line">${go}“${esc(str(q, 'why'))}” · ${esc(str(q, 'added_by') || str(q, 'by'))} · ${esc(t('its task waits', 'sa tâche attend'))}
+  ${btn(t('Edit', 'Modifier'), 'focusField', attrs({ key }), false, 'link')}${btn(t('Remove', 'Supprimer'), kind === 'invariant' ? 'invariantRemove' : 'hazardRemove', attrs({ id: ref }), false, 'link')}${btn(t('Keep, because…', 'Garder, car…'), 'keepItem', attrs({ kind, id: ref }), false, 'link')}
+  <span class="muted">${esc(t("(the spec's owners)", '(les propriétaires de la spec)'))}</span></div>`;
+    }
+    const kept = item && item.kept;
+    return kept && typeof kept === 'object'
+      ? `<div class="kept-line muted small">${esc(t('Kept after a question (“', 'Gardé après une question (« ') + str(kept, 'question') + t('”): ', ' ») : ') + str(kept, 'because'))}</div>` : '';
+  }
+
+  /** One field of the form: its label left, what goes with it right, the text, and the line under it. */
+  function safetyField(key, label, right, initial, placeholder, below, cls = '', withAi = false) {
+    const field = `<textarea class="answer-field" rows="2" data-input="draft" data-key="${esc(key)}" data-keep="${esc(key)}" data-initial="${esc(initial)}" placeholder="${esc(placeholder)}">${esc(draft(key, initial))}</textarea>`;
+    if (!withAi) return `<div class="safety-field ${cls}"><div class="row answer-label"><span>${esc(label)}</span>${right}</div>${field}${below}</div>`;
+    // the hazard field keeps Draft with AI (1.2.0): ✦ drafts it with the project's assistant, ▾ another one
+    const ai = ui.aiDraft[key];
+    const tag = ai ? ` <span class="ai-draft-tag">${esc(t('AI draft · ', 'Brouillon IA · ') + ai.title)}</span>` : '';
+    const problem = ui.aiError[key] ? `<p class="tone-bad small">${esc(ui.aiError[key])}</p>` : '';
+    const note = ai ? `<p class="ai-draft-note small">${esc(t('Read it and change what is wrong: when you save, it is your answer.', "Relis-le et corrige ce qui ne va pas : quand tu enregistres, c'est ta réponse."))}</p>` : '';
+    return `<div class="safety-field ${cls}"><div class="row answer-label"><span>${esc(label)}${tag}</span>${right}</div>`
+      + `<div class="answer-box${ai ? ' has-draft' : ''}${ui.aiDrafting[key] ? ' drafting' : ''}">${field}${draftCorner(key, false)}</div>${problem}${note}${below}</div>`;
+  }
+
   function safetyView(view, d) {
     const rows = list(view, 'safety');
     const label = (r) => 'S' + str(r, 'number');
     const statusOf = (r, i) => (d && d.safety[i] ? d.safety[i].status : str(r, 'status'));
-    const isOpen = (r, i) => statusOf(r, i) !== 'RESOLVED';
+    const isOpen = (r, i) => statusOf(r, i) !== 'RESOLVED' || safetyState(r).state === 'questioned';
     const row = current('safety', rows, label, isOpen);
     const recorded = (r) => {
       const hazard = list(r, 'hazards')[0];
       if (str(r, 'dismissed')) return t('Not applicable: ', 'Non applicable : ') + str(r, 'dismissed');
-      return hazard ? `Hazard ${str(hazard, 'id')} · ${str(hazard, 'severity')}: ${str(hazard, 'description')}` : '';
+      return hazard ? str(hazard, 'description') : t('not answered yet', 'pas encore répondu');
     };
     const ai = aiOf();
     const hazardOrigin = (h) => (ai && ai.hazards[str(h, 'id')]) || null;
-    // the card's tag: the first hazard's origin (the AI's when one of its hazards waits for a person)
     const safetyOrigin = (r, i) => {
       const hz = list(r, 'hazards');
       const waiting = hz.map(hazardOrigin).find((o) => o && o.toReview);
       return waiting || (hz.length ? hazardOrigin(hz[0]) : null) || { tag: '', toReview: !!(ai && ai.safety[i]) };
     };
-    const left = cards('safety', rows, label, (r, i) => ({ number: label(r), title: str(r, 'question'), open: isOpen(r, i),
-      state: isOpen(r, i) ? statusOf(r, i) : '', answer: recorded(r), note: isOpen(r, i) ? recorded(r) : '', origin: safetyOrigin(r, i) }));
+    const left = cards('safety', rows, label, (r, i) => {
+      const s = safetyState(r);
+      return { number: label(r), title: str(r, 'question'), open: false, answer: recorded(r), origin: safetyOrigin(r, i),
+        chip: `<span class="chip state-${esc(s.tone)}">${esc(s.word)}</span>` };
+    });
     let right = `<p class="muted">${esc(t('Select a safety question to see details.', 'Choisis une question de sécurité pour afficher les détails.'))}</p>`;
     if (row) {
-      const i = rows.indexOf(row);
-      const status = statusOf(row, i);
-      const pending = status !== 'RESOLVED';
+      const s = safetyState(row);
+      const number = str(row, 'number');
       const suggestion = row.suggestion || {};
-      const hazards = list(row, 'hazards');
-      // archvow 1.18 gives the suggestion only while the question is open: remember it for the invariant
-      const remembered = `${ui.component}:${str(row, 'number')}`;
-      if (str(suggestion, 'invariant')) ui.suggested[remembered] = str(suggestion, 'invariant');
-      let block = `<p class="answer-q">${esc(str(row, 'question'))}</p>`;
-      if (str(suggestion, 'hazard')) block += `<p class="hint"><b>${esc(t('Proposed hazard', 'Hazard proposé'))}</b> ${esc(str(suggestion, 'hazard'))}</p>`;
-      if (str(suggestion, 'invariant') && !suggestion.decision) block += `<p class="hint"><b>${esc(t('Proposed invariant', 'Invariant proposé'))}</b> ${esc(str(suggestion, 'invariant'))}</p>`;
-      // archvow 1.19: a decision already answers the question - Confirm records it as that decision
       const decision = suggestion.decision && typeof suggestion.decision === 'object' ? suggestion.decision : null;
-      const covered = decision && open0(row) ? (str(suggestion, 'not_applicable')
-        ? `<div class="alert good"><b>${esc(t(`Decision ${str(decision, 'number')} says there is nothing to protect`, `La décision ${str(decision, 'number')} dit qu'il n'y a rien à protéger`))}</b>
-  <div>${esc(str(decision, 'answer'))}</div><div class="row end">${btn(t('Confirm not applicable', 'Confirmer non applicable'), 'safety', attrs({ action: 'hazard dismiss', covered: '1',
-    preview: t('Reason: ', 'Raison : ') + str(suggestion, 'not_applicable') }))}</div></div>`
-        : `<div class="alert good"><b>${esc(t(`Covered by decision ${str(decision, 'number')}`, `Couvert par la décision ${str(decision, 'number')}`))}</b>
-  <div>${esc(str(decision, 'answer'))}</div><div class="muted small">${esc(t('Confirm records the hazard and an invariant that is this decision: no words copied, its test marked decision(' + str(decision, 'number') + ') proves it.',
-    "Confirmer enregistre le hazard et un invariant qui est cette décision : aucun mot recopié, son test marqué decision(" + str(decision, 'number') + ') le prouve.'))}</div>
-  <div class="row end">${btn(t('Confirm', 'Confirmer'), 'safety', attrs({ action: 'hazard suggested', covered: '1', preview: t('Hazard: ', 'Hazard : ') + str(suggestion, 'hazard') + '\n' + t('Invariant: decision ', 'Invariant : décision ') + str(decision, 'number') + ' - ' + str(decision, 'answer') }))}</div></div>`) : '';
-      block += covered;
-      if (!hazards.length && !str(suggestion, 'hazard') && str(row, 'status').toLowerCase() === 'open') {
-        block += `<p class="tone-warn"><b>${esc(t('No hazard recorded yet. Declare one or mark the question not applicable.', "Aucun hazard déclaré. Déclare un hazard ou indique que la question ne s'applique pas."))}</b></p>`;
-      }
-      for (const h of hazards) {
-        const guards = list(h, 'prevented_by');
-        // Change = remove + add again: safe only while no invariant points to it (archvow keeps no link otherwise)
-        const changeTip = guards.length ? t('Change its words or severity: same id, its invariants stay and become to review (hazard edit)',
-          'Changer ses mots ou sa gravité : même id, ses invariants restent et deviennent à revoir (hazard edit)')
-          : t('Change its words or severity: same id (hazard edit)', 'Changer ses mots ou sa gravité : même id (hazard edit)');
-        const ho = hazardOrigin(h);
-        const keep = ho && ho.toReview ? btn(t('Keep', 'Garder'), 'openCommand', attrs({ command: 'hazard accept', id: str(h, 'id') })
-          + ` title="${esc(t('Keep this hazard and the invariants the AI added to prevent it (archvow hazard accept)', "Garder ce hazard et les invariants que l'IA a ajoutés pour l'empêcher (archvow hazard accept)"))}"`, false, 'small') : '';
-        block += `<div class="recorded ${ho && ho.toReview ? 'ai-wait' : ''}"><div class="row hazard-head"><p class="grow"><b>Hazard ${esc(str(h, 'id'))} · ${esc(str(h, 'severity'))}</b>${ho && ho.tag ? ' ' + originTag(ho) : ''}${draftedWord(h) ? ` <span class="drafted-mark small">${esc(draftedWord(h))}</span>` : ''}<br>${esc(str(h, 'description'))}</p>`
-          + `<span class="row">${keep}${btn(t('Change', 'Modifier'), 'hazardChange', attrs({ id: str(h, 'id'), text: str(h, 'description'), severity: str(h, 'severity') }) + ` title="${esc(changeTip)}"`, false, 'secondary small')}`
-          + `${btn(t('Remove', 'Supprimer'), 'hazardRemove', attrs({ id: str(h, 'id') }) + ` title="${esc(t('Remove this hazard (asks first)', 'Supprimer ce hazard (demande avant)'))}"`, false, 'secondary small')}</span></div>`;
-        if (ho && ho.why) block += `<p class="muted small">${esc(t('Why: ', 'Pourquoi : ') + ho.why)}</p>`;
-        for (const g of guards) {
-          block += `<p class="tone-good">↳ <b>Invariant ${esc(str(g, 'id'))}</b>${g.to_accept === true ? ` <span class="to-review">${esc(originWord('to_review'))}</span>` : ''} <span class="body">${esc(str(g, 'statement'))}</span>${g.tested === false ? ` <span class="muted">[${esc(t('test not verified', 'test non vérifié'))}]</span>` : ''}</p>`;
+      const hazard = list(row, 'hazards')[0] || null;
+      const guard = hazard ? list(hazard, 'prevented_by')[0] || null : null;
+      const open = !hazard && !str(row, 'dismissed');
+      const hkey = `s:${ui.component}:${number}`;
+      const ikey = `i:${ui.component}:${number}`;
+      const qkey = `q:${ui.component}:${number}`;
+      const severity = ui.severity[hkey] || (hazard ? str(hazard, 'severity') : 'high');
+      const hazardText = hazard ? str(hazard, 'description') : str(suggestion, 'hazard');
+      const covering = decision && !str(suggestion, 'not_applicable') ? str(suggestion, 'invariant') : '';
+      const invariantText = guard ? str(guard, 'statement') : covering || str(suggestion, 'invariant');
+      let form = `<p class="answer-q">${esc(str(row, 'question'))}</p>`;
+      const ho = hazard ? hazardOrigin(hazard) : null;
+      if (ho && ho.tag) form += `<p class="small">${originTag(ho)}${ho.why ? ' ' + esc(t('Why: ', 'Pourquoi : ') + ho.why) : ''}</p>`;
+      if (str(row, 'dismissed')) {
+        form += `<div class="recorded"><p><b>${esc(t('Not applicable', 'Non applicable'))}:</b> ${esc(str(row, 'dismissed'))}</p></div>`;
+      } else {
+        if (open && (hazardText || invariantText)) {
+          form += `<p class="muted small">${esc(t(`Pre-filled with the template's text for a ${str(view, 'type')}. Change it to fit ${ui.component}: nothing is written until you save.`,
+            `Prérempli avec le texte du modèle pour un ${str(view, 'type')}. Adapte-le à ${ui.component} : rien n'est écrit avant d'enregistrer.`))}</p>`;
         }
-        if (!guards.length && ['high', 'critical'].includes(str(h, 'severity').toLowerCase())) {
-          block += `<p class="tone-warn"><b>ARCH030 — ${esc(t('An invariant is required before this hazard can be considered protected.', 'Un invariant est obligatoire pour que ce hazard soit considéré protégé.'))}</b></p>`;
+        const select = `<label class="small">${esc(t('severity', 'gravité'))} <select data-change="severity" data-key="${esc(hkey)}" data-initial="${esc(hazard ? str(hazard, 'severity') : '')}">${['critical', 'high', 'medium', 'low'].map((v) => `<option ${v === severity ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
+        form += safetyField(hkey, t('Must never happen', 'Ne doit jamais arriver'), select, hazardText,
+          t('What must never happen to this component', 'Ce qui ne doit jamais arriver à ce composant'),
+          hazard ? questionedLine(hazard, 'hazard', str(hazard, 'id'), hkey) : '', hazard && hazard.questioned ? 'questioned' : '', true);
+        const asking = ui.asking[qkey] ? safetyAsk(qkey, guard ? 'invariant' : 'hazard') : '';
+        const fromDecision = guard && guard.from_decision ? ` <span class="muted small">${esc(t(`(decision ${guard.from_decision})`, `(décision ${guard.from_decision})`))}</span>` : '';
+        form += safetyField(ikey, t("Always true, so it can't happen", "Toujours vrai, donc ça ne peut pas arriver"), fromDecision, invariantText,
+          t('What is always true in the code', 'Ce qui est toujours vrai dans le code'),
+          asking || (guard ? questionedLine(guard, 'invariant', str(guard, 'id'), ikey) : ''), (guard && guard.questioned) || asking ? 'questioned' : '');
+        if (guard) {
+          form += `<p class="small muted">${guard.tested === true ? esc(t('Verified by its marked test', 'Vérifié par son test marqué'))
+            : `<span class="${s.tone === 'warn' ? 'tone-warn' : ''}">${esc(t('Not verified: no marked test yet', 'Non vérifié : pas encore de test marqué'))}</span>`}</p>`;
         }
-        block += '</div>';
       }
-      if (str(row, 'dismissed')) block += `<div class="recorded"><p><b>${esc(t('Not applicable', 'Non applicable'))}:</b> ${esc(str(row, 'dismissed'))}</p></div>`;
-      const open = str(row, 'status').toLowerCase() === 'open';
-      const missing = d && d.safety[i] ? d.safety[i].unprotected : '';
-      const key = `s:${ui.component}:${str(row, 'number')}`;
-      const severity = ui.severity[key] || 'high';
-      const proposed = !!str(suggestion, 'hazard') && !suggestion.decision;  // covered: Confirm above does it
-      // a change that is done (or a hazard that is gone): back to the normal view
-      if (ui.changing[key] && !hazards.some((h) => str(h, 'id') === ui.changing[key])) { delete ui.changing[key]; delete ui.drafts[key]; }
-      const changing = ui.changing[key] || '';
-      const editor = open || changing ? `<div class="row answer-label"><span>${esc(changing ? t('Change hazard ', 'Modifier le hazard ') + changing
-          : t('Hazard description or reason', 'Hazard ou justification'))}</span>
-  <label>${esc(t('Severity', 'Sévérité'))} <select data-change="severity" data-key="${esc(key)}">${['critical', 'high', 'medium', 'low'].map((s) => `<option ${s === severity ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>`
-        + (changing
-          ? answerEditor(key, '', t('What must never happen', 'Ce qui ne doit jamais arriver'),
-            btn(t('Keep it as it is', 'Le garder tel quel'), 'cancelChange', attrs({ key }), false, 'secondary'),
-            btn(t('Save the change', 'Enregistrer la modification'), 'safety', attrs({ action: 'hazard change' })), 'safety')
-          : answerEditor(key, str(suggestion, 'hazard'), t('What must never happen, or why it cannot', "Ce qui ne doit jamais arriver, ou pourquoi c'est impossible"),
-            btn(t('Not applicable', 'Non applicable'), 'safety', attrs({ action: 'hazard dismiss' }), false, 'secondary')
-            + (proposed ? btn(str(suggestion, 'invariant') ? t('Use proposed hazard + invariant', 'Utiliser hazard + invariant proposés') : t('Use proposed hazard', 'Utiliser le hazard proposé'),
-              'safety', attrs({ action: 'hazard suggested' }) + ` title="${esc(d && d.safety[i] ? d.safety[i].preview : '')}"`, false, 'secondary') : ''),
-            btn(t('Declare hazard', 'Déclarer un hazard'), 'safety', attrs({ action: 'hazard add' })), 'safety')) : '';
-      // a high or critical hazard without its invariant: the invariant is written right here, filled with the suggestion
-      const ikey = `i:${ui.component}:${str(row, 'number')}`;
-      const invariantEditor = missing && !changing ? `<div class="row answer-label"><span>${esc(t('Invariant - what is always true, so that ', 'Invariant - ce qui est toujours vrai, pour que ')
-          + missing + t(' cannot happen', ' ne puisse pas arriver'))}</span></div>`
-        + answerEditor(ikey, str(suggestion, 'invariant') || ui.suggested[remembered] || '', t('What is always true in the code', 'Ce qui est toujours vrai dans le code'), '',
-          btn(t('Add invariant', "Ajouter l'invariant"), 'invariantInline', attrs({ hazard: missing })), 'safety') : '';
-      const more = `<div class="row wrap more">
-  ${btn(t('Add invariant…', 'Ajouter un invariant…'), 'choose', attrs({ purpose: 'invariant add' }), false, 'secondary small')}
-  ${btn(t('Remove invariant…', 'Supprimer un invariant…'), 'choose', attrs({ purpose: 'invariant remove' }), false, 'secondary small')}</div>`;
-      right = answerHead(`${t('Safety', 'Sécurité')} S${str(row, 'number')}${str(row, 'guide_word') ? ' · ' + str(row, 'guide_word') : ''}`, status, !pending)
-        + block + editor + invariantEditor + more + confirmation('safety') + resultCard('safety');
+      const keep = ho && ho.toReview ? btn(t('Keep', 'Garder'), 'openCommand', attrs({ command: 'hazard accept', id: str(hazard, 'id') }), false, 'secondary') : '';
+      const edited = (hkey in ui.drafts && ui.drafts[hkey] !== hazardText) || (ikey in ui.drafts && ui.drafts[ikey] !== invariantText);
+      const buttons = str(row, 'dismissed')
+        ? btn(t('Remove…', 'Supprimer…'), 'safety', attrs({ action: 'hazard reopen' }), false, 'secondary')
+        : `${btn(t('Save', 'Enregistrer'), 'safetySave', attrs({ 'save-watch': `${hkey} ${ikey}`, always: open ? '1' : '0' }) + (open || edited ? '' : ' hidden'))}`
+          + btn(t('Not applicable…', 'Non applicable…'), 'safety', attrs({ action: 'hazard dismiss' }), false, 'secondary')
+          + (hazard && !ui.asking[qkey] ? btn(t('Question it…', 'Le mettre en question…'), 'askQuestion', attrs({ key: qkey }), false, 'secondary') : '')
+          + (hazard ? btn(t('Remove…', 'Supprimer…'), 'hazardRemove', attrs({ id: str(hazard, 'id') }), false, 'secondary') : '')
+          + (open ? btn(t('Cancel', 'Annuler'), 'cancelSafety', attrs({ keys: `${hkey} ${ikey}` }), false, 'secondary') : '') + keep;
+      right = answerHead(`${t('Safety', 'Sécurité')} S${number}${str(row, 'guide_word') ? ' · ' + str(row, 'guide_word') : ''}`, s.word,
+        s.tone === 'grey' ? 'grey' : s.tone) + form + `<div class="row wrap safety-buttons">${buttons}</div>` + confirmation('safety') + resultCard('safety');
     }
     return split(left, rows.length ? right : '');
+  }
+
+  /** "Question it…": why the item cannot hold, and what it contradicts (optional), under the field. */
+  function safetyAsk(key, kind) {
+    const view = snapshot();
+    const decisions = list(view, 'decisions').filter((x) => str(x, 'answer'));
+    const options = [`<option value="">${esc(t('nothing else in the spec', 'rien d\'autre dans la spec'))}</option>`]
+      .concat(decisions.map((x) => `<option value="${esc(str(x, 'number'))}" ${ui.asking[key + ':with'] === str(x, 'number') ? 'selected' : ''}>${esc(t('decision ', 'décision ') + str(x, 'number') + ' · ' + short(str(x, 'answer'), 60))}</option>`))
+      .concat(list(view, 'rules').map((r) => `<option value="${esc(str(r, 'id'))}" ${ui.asking[key + ':with'] === str(r, 'id') ? 'selected' : ''}>${esc(t('rule ', 'règle ') + str(r, 'id') + ' · ' + short(str(r, 'text'), 60))}</option>`));
+    return `<div class="ask-area"><label class="small">${esc(kind === 'invariant' ? t("Why can't this invariant hold?", 'Pourquoi cet invariant ne peut-il pas tenir ?')
+      : t("Why can't this hazard hold?", 'Pourquoi ce hazard ne peut-il pas tenir ?'))}</label>
+  <textarea class="answer-field" rows="2" data-input="draft" data-key="${esc(key)}" data-keep="${esc(key)}">${esc(draft(key, ''))}</textarea>
+  <label class="small">${esc(t('Conflicts with (optional)', 'En conflit avec (facultatif)'))} <select data-change="askWith" data-key="${esc(key)}">${options.join('')}</select></label>
+  <span class="muted small">${esc(t(`Saved as a question on this ${kind}. The architects (or the feature's owners) check it: if you are right, they change or remove it; if not, they keep it and say why. Its task waits until then.`,
+    `Enregistré comme une question sur ce ${kind}. Les architectes (ou les propriétaires de la fonctionnalité) la regardent : si tu as raison, ils le changent ou le suppriment ; sinon, ils le gardent et disent pourquoi. Sa tâche attend d'ici là.`))}</span>
+  <div class="row">${btn(t('Save', 'Enregistrer'), 'saveQuestion', attrs({ key, kind }))}${btn(t('Cancel', 'Annuler'), 'cancelQuestion', attrs({ key }), false, 'secondary')}</div></div>`;
+  }
+
+  /** 1.7.1: the Drift tab - why the component drifts, one reason per place; each one leads to its place. */
+  function driftView(view) {
+    const reasons = list(view, 'drift');
+    const label = (r, i) => 'R' + (i + 1);
+    const placeWord = { code: t('Code', 'Code'), decisions: t('Decisions', 'Décisions'), assumptions: t('Assumptions', 'Hypothèses'),
+      tests: t('Tests', 'Tests'), safety: t('Safety', 'Sécurité') };
+    const sub = (r) => [str(r, 'file') ? `${str(r, 'file')}:${str(r, 'line')}` : placeWord[str(r, 'place')] || str(r, 'place'), str(r, 'code')].filter((x) => x).join(' · ');
+    const row = current('drift', reasons, label, () => true);
+    const left = cards('drift', reasons, label, (r) => ({ number: '', title: str(r, 'text'), open: false, answer: sub(r) }));
+    let right = '';
+    if (row) {
+      const i = reasons.indexOf(row);
+      const item = str(row, 'item');
+      const conflict = str(row, 'conflicts_with');
+      let detail = `<p class="answer-q">${esc(str(row, 'text'))}</p>`;
+      if (str(row, 'code') === 'ARCH064') {
+        const asked = driftAsked(view, item);
+        detail += `<div class="drift-grid"><span class="muted">${esc(t('Questioned', 'Mis en question'))}</span><span>${esc(item)}</span>`
+          + (conflict ? `<span class="muted">${esc(t('Contradicts', 'Contredit'))}</span><span>${esc(conflict)}</span>` : '')
+          + (asked ? `<span class="muted">${esc(t('By', 'Par'))}</span><span>${esc((str(asked, 'added_by') || str(asked, 'by')) + ' · ' + str(asked, 'on'))}</span>` : '')
+          + `<span class="muted">${esc(t('Closed by', 'Fermé par'))}</span><span>${esc(t("the spec's owners: the feature's owners, or the architects (on a one-person project, you)",
+            'les propriétaires de la spec : ceux de la fonctionnalité, ou les architectes (sur un projet d\'une personne, toi)'))}</span></div>`;
+      }
+      const go = str(row, 'file') ? btn(t('Open ', 'Ouvrir ') + str(row, 'file'), 'openFile', attrs({ file: str(row, 'file'), line: str(row, 'line') }), false, 'secondary')
+        : btn(t('Go to ', 'Aller à ') + (placeWord[str(row, 'place')] || str(row, 'place')), 'driftGo', attrs({ place: str(row, 'place'), item }), false, 'secondary');
+      const other = conflict ? btn(t('Go to ', 'Aller à ') + conflict, 'driftGo', attrs({ item: conflict }), false, 'secondary') : '';
+      right = answerHead(`${t('Drift', 'Dérive')} · ${i + 1} ${t('of', 'sur')} ${reasons.length}`, '', 'bad') + detail
+        + `<div class="row wrap">${go}${other}</div><p class="muted small">${esc(t('Each reason is also marked where it lives: the dot on its tab, the chip in the list, the line under the field.',
+          'Chaque raison est aussi marquée là où elle se trouve : le point sur son onglet, la pastille dans la liste, la ligne sous le champ.'))}</p>`;
+    }
+    return split(left, right);
+  }
+
+  /** The question an ARCH064 reason is about, from the component's items. */
+  function driftAsked(view, item) {
+    const decision = /^(\S+) decision (\d+)$/.exec(item);
+    if (decision) return (list(view, 'decisions').find((x) => str(x, 'number') === decision[2]) || {}).questioned || null;
+    for (const q of list(view, 'safety')) {
+      for (const h of list(q, 'hazards')) {
+        if (str(h, 'id') === item) return h.questioned || null;
+        for (const g of list(h, 'prevented_by')) if (str(g, 'id') === item) return g.questioned || null;
+      }
+    }
+    return null;
   }
 
   function assumptionsView(view) {
@@ -2632,6 +2837,7 @@
   function setCommand(name, values, help) {
     ui.command = name;
     ui.form = Object.assign({}, values);
+    ui.formFiles = [];
     ui.autoPackage = '';
     if (name === 'init') followFolder();
     ui.formSections = {};
@@ -2792,7 +2998,8 @@
     if (NAV || !ui.command) return;
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => post({ type: 'formPreview', command: ui.command, values: Object.assign({}, ui.form),
-      initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline }), delay);
+      initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline,
+      files: ['component add', 'component edit', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [] }), delay);
   }
 
   /** A few fixed values (severity, verify, criticality...): one button each, the chosen one pressed. */
@@ -2836,6 +3043,23 @@
       const def = I.types[value];
       control += `<div class="muted small">${esc(def ? `${value} — ${def.description}${def.hint ? ' | ' + t('Name', 'Nom') + ': ' + def.hint : ''}${def.pattern ? ' | name_pattern: ' + def.pattern : ''}`
         : t('Choose a type: its name rule and its kinds follow.', 'Choisis un type : sa règle de nom et ses sortes suivent.'))}</div>`;
+    }
+    if (['component add', 'component edit'].includes(name) && p.name === 'signature') {  // 1.7.3: the hint follows the type
+      const edit = name === 'component edit';  // edit: the type of the component chosen in step 1
+      const own = (ui.form.component || '').trim();
+      const type = edit ? str(list(S && S.spec, 'containers').flatMap((c) => list(c, 'components')).find((c) => str(c, 'id') === own), 'type') : ui.form.type || '';
+      const def = I.types[type];
+      const fn = def && def.symbol ? def.symbol.replace('{name}', (edit ? own : ui.form.name) || '<name>') : '';
+      if (!def || !def.overridable) control = control.replace('<input ', `<input disabled placeholder="${esc(def ? fn + def.signature : '')}" `);
+      return `<div class="field"><label>${esc(fieldLabel(name, p.name))} <code class="flag">--signature</code></label><div>${control}<div class="muted small">${esc(!def
+        ? edit ? t('Choose the component first (step 1): some types let you change their function\'s signature.', 'Choisis d\'abord le composant (étape 1) : certains types laissent changer la signature de leur fonction.')
+          : t('Choose the type first (step 1): some types let you change their function\'s signature.', 'Choisis d\'abord le type (étape 1) : certains types laissent changer la signature de leur fonction.')
+        : def.overridable ? edit ? t(`Changes the parameters of ${fn}, the public function of a ${type}. The template's: ${def.signature || '()'}.`,
+          `Change les paramètres de ${fn}, la fonction publique d'un ${type}. Celle du modèle : ${def.signature || '()'}.`)
+          : t(`Changes the parameters of ${fn}, the public function of a ${type}. Leave empty to keep the template's: ${def.signature || '()'}.`,
+            `Change les paramètres de ${fn}, la fonction publique d'un ${type}. Laisser vide pour garder celle du modèle : ${def.signature || '()'}.`)
+        : t(`A ${type}'s public function, ${fn}, is set by the template: its signature cannot change here.`,
+          `La fonction publique d'un ${type}, ${fn}, est fixée par le modèle : sa signature ne change pas ici.`))}</div></div></div>`;
     }
     if ((name === 'init' || name === 'try') && p.name === 'dir') control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'dir' }), false, 'secondary')}</div>`;
     if (name === 'try' && p.name === 'example') control += `<div class="try-where"><span class="muted small">${esc(t('Copied to', 'Copié dans'))}</span> <code id="try-where">${esc(tryWhere())}</code></div>`;
@@ -2891,10 +3115,12 @@
     } else if (name === 'component add') {
       stages.push(stage('Basics', 'Essentiel', ['type', 'name', 'description', 'feature']));
       stages.push(stage('Architecture', 'Architecture', ['kind', 'ticket', 'uses', 'container', 'group']));
-      stages.push(stage('Source & advanced', 'Source et options', ['signature', 'route', 'source', 'file']));
+      // 1.7.3: Documents & images after the brief; the existing code apart, in its own step (Adopt)
+      stages.push(stage('Source & advanced', 'Source et options', ['signature', 'route', 'source'], 'files'));
+      stages.push(stage('Adopt', 'Adopter', ['file'], 'adopt'));
     } else if (name === 'component edit') {
       stages.push(stage('Identity & changes', 'Identité et modifications', ['component', 'description', 'ticket', 'uses']));
-      stages.push(stage('Advanced changes', 'Modifications avancées', ['signature', 'group', 'route', 'source']));
+      stages.push(stage('Advanced changes', 'Modifications avancées', ['signature', 'group', 'route', 'source'], 'files'));  // 1.7.3: + Documents & images
     } else if (name === 'template new') {
       stages.push(stage('Template basics', 'Création du modèle', ['name', 'extends', 'dir', 'description'], 'template-basics'));
       stages.push(stage('Other options', 'Autres options', ['allowed_paths', 'verbatim_folders', 'no_input'], 'template-layers'));
@@ -2916,6 +3142,7 @@
       stages.push(stage('Additional settings', 'Paramètres complémentaires', remaining.slice(i, i + 5)));
     const expert = possible.filter((p) => p.hidden).map((p) => p.name);
     for (let i = 0; i < expert.length; i += 5) stages.push(stage('Expert checks', 'Contrôles experts', expert.slice(i, i + 5)));
+    if (name === 'feature add') { const own = stages.find((s) => s.names.includes('brief')); if (own) own.extra = 'files'; }
     const result = stages.filter((s) => s.names.length || (s.questions && s.questions.length) || s.extra);
     // A parameterless/read-only command stays a single direct form.
     if (result.length <= 1 && name !== 'init' && name !== 'template new') return result;
@@ -2948,6 +3175,9 @@
     if (stage.extra === 'template-basics') html += templateWizard([], true, false);
     if (stage.extra === 'template-layers') html += templateWizard([], false, true);
     if (stage.extra === 'template-answers') html += templateWizard(stage.questions || [], false, false);
+    if (stage.extra === 'files') html += formFiles(name);
+    if (stage.extra === 'adopt') html = `<p class="muted small">${esc(t('Only when the code is already written: archvow records the module where it is, instead of planning a new one. Leave empty for a new component.',
+      "Seulement quand le code est déjà écrit : archvow enregistre le module là où il est, au lieu d'en prévoir un nouveau. Laisser vide pour un nouveau composant."))}</p>` + html;
     if (['decision make', 'decision propose', 'decision accept', 'question remove'].includes(name)
       && stage.names.some((n) => ['component', 'number', 'question'].includes(n))) html += questionPreview(name);
     return html || `<p class="muted small">${esc(t('No parameters for this step.', 'Aucun paramètre pour cette étape.'))}</p>`;
@@ -3100,6 +3330,9 @@
     const item = (label, a, attrs, removal) => ({ label, a, attrs: attrs || {}, removal });
     const sep = 'sep';
     switch (kind) {
+      case 'attachment':  // 1.7.2: a brief section's file
+        return { head: d.path, items: [item(t('Open', 'Ouvrir'), 'openFile', { file: d.path }),
+          item(t('Remove…', 'Retirer…'), 'detachFile', { path: d.path, ref: d.ref }, true)] };
       case 'file':
         return { head: d.path, items: [item(t('Open', 'Ouvrir'), 'openFile', { file: d.path }),
           item(t('Show in the explorer', "Afficher dans l'explorateur"), 'revealFile', { file: d.path }),
@@ -3155,7 +3388,7 @@
       : `<button type="button" role="menuitem" class="${i.removal ? 'ctx-remove' : ''}" data-a="${esc(i.a)}" ${attrs(i.attrs)}>${esc(i.label)}</button>`).join('');
     const left = Math.max(4, Math.min(x, window.innerWidth - 240));
     const top = Math.max(4, Math.min(y, window.innerHeight - 24 * menu.items.length - 40));
-    return `<div class="ctx-menu" role="menu" style="left:${left}px;top:${top}px">${menu.head ? `<div class="ctx-head">${esc(menu.head)}</div>` : ''}${body}</div>`;
+    return `<div class="ctx-menu" role="menu" data-style="left:${left}px;top:${top}px">${menu.head ? `<div class="ctx-head">${esc(menu.head)}</div>` : ''}${body}</div>`;
   }
 
   function filesBlock(rows, heading, clickable) {
@@ -3839,6 +4072,16 @@
     refresh: () => post({ type: 'refresh' }),
     install: () => post({ type: 'install' }),
     openBrief: (e) => post({ type: 'openBrief', ref: e.dataset.ref }),
+    // 1.7.2: a brief section's files - Add file… in place, a chip's Open / Remove…
+    attachOpen: (e) => { ui.attach = ui.attach && ui.attach.key === e.dataset.key ? null : { key: e.dataset.key, section: e.dataset.section || '', file: '' }; },
+    attachSection: (e) => { if (ui.attach) ui.attach.section = e.dataset.section || ''; },
+    attachBrowse: () => post({ type: 'browse', field: 'attach' }),
+    formFilesBrowse: () => post({ type: 'browse', field: 'formFiles' }),
+    formFileRemove: (e) => { ui.formFiles = (ui.formFiles || []).filter((f) => f !== e.dataset.path); askPreview(0); },
+    attachCancel: () => { ui.attach = null; },
+    attachAdd: (e) => { if (ui.attach) post({ type: 'attachFile', brief: e.dataset.ref, file: ui.attach.file, target: e.dataset.target }); ui.attach = null; },
+    fileChip: (e) => { const r = e.getBoundingClientRect(); ui.ctxMenu = { kind: 'attachment', d: Object.assign({}, e.dataset), x: r.left, y: r.bottom + 2 }; },
+    detachFile: (e) => post({ type: 'detachFile', brief: e.dataset.ref, file: e.dataset.path, target: ui.mode === 'component' ? 'component' : 'brief' }),
     role: (e) => post({ type: 'role', value: e.dataset.value }),
     addFolder: (e) => post({ type: 'openCommand', command: 'init', values: { package: e.dataset.package, force: 'true', answer: e.dataset.answer }, selected: ui.component }),
     log: () => post({ type: 'log' }),
@@ -4115,11 +4358,72 @@
       post({ type: 'inline', action: e.dataset.action, component: ui.component, number: str(row, 'number'),
         word: str(row, 'guide_word') || 'S' + str(row, 'number'), text: draft(key, str(suggestion, 'hazard')), severity: ui.severity[key] || 'high',
         question: str(row, 'question'), preview: e.dataset.covered ? e.dataset.preview : d && d.safety[i] ? d.safety[i].preview : '', hazard: ui.changing[key] || '',
+        reason: str(suggestion, 'not_applicable'),
         drafted: ['hazard add', 'hazard change'].includes(e.dataset.action) ? draftedOf(key, draft(key, str(suggestion, 'hazard'))) : null,
         ...(e.dataset.covered ? { covered: true, text: '' } : {}) });
       if (['hazard add', 'hazard change'].includes(e.dataset.action)) delete ui.aiDraft[key];
     },
     useChoice: (e) => { ui.drafts[e.dataset.key] = e.dataset.value; },
+    safetySave: () => {
+      const row = selectedRow('safety');
+      if (!row) return;
+      const n = str(row, 'number');
+      const hazard = list(row, 'hazards')[0] || null;
+      const guard = hazard ? list(hazard, 'prevented_by')[0] || null : null;
+      const field = (key) => { const el = document.querySelector(`textarea[data-key="${CSS.escape(key)}"]`); return el ? el.value : ''; };
+      const initial = (key) => { const el = document.querySelector(`textarea[data-key="${CSS.escape(key)}"]`); return el ? el.dataset.initial || '' : ''; };
+      const hkey = `s:${ui.component}:${n}`;
+      const ikey = `i:${ui.component}:${n}`;
+      const decision = row.suggestion && row.suggestion.decision;
+      post({ type: 'inline', action: 'safety save', component: ui.component, number: n, question: str(row, 'question'),
+        word: str(row, 'guide_word') || 'S' + n, hazard: hazard ? str(hazard, 'id') : '', invariant: guard ? str(guard, 'id') : '',
+        fromDecision: guard && guard.from_decision ? String(guard.from_decision) : '',
+        text: field(hkey), severity: ui.severity[hkey] || (hazard ? str(hazard, 'severity') : 'high'), oldSeverity: hazard ? str(hazard, 'severity') : '',
+        statement: field(ikey), oldText: initial(hkey), oldStatement: initial(ikey),
+        decision: !guard && decision && field(ikey).trim() === initial(ikey).trim() && !str(row.suggestion, 'not_applicable') ? String(decision.number) : '',
+        drafted: draftedOf(hkey, field(hkey)) });
+      delete ui.aiDraft[hkey];
+    },
+    cancelSafety: (e) => { for (const key of String(e.dataset.keys || '').split(' ')) { delete ui.drafts[key]; delete ui.aiDraft[key]; } },
+    askQuestion: (e) => { ui.asking[e.dataset.key] = true; },
+    cancelQuestion: (e) => { delete ui.asking[e.dataset.key]; delete ui.asking[e.dataset.key + ':with']; delete ui.drafts[e.dataset.key]; },
+    saveQuestion: (e) => {
+      const row = selectedRow('safety');
+      if (!row) return;
+      const hazard = list(row, 'hazards')[0] || null;
+      const guard = hazard ? list(hazard, 'prevented_by')[0] || null : null;
+      const key = e.dataset.key;
+      post({ type: 'inline', action: 'question item', kind: e.dataset.kind, component: ui.component, number: str(row, 'number'), question: str(row, 'question'),
+        id: e.dataset.kind === 'invariant' && guard ? str(guard, 'id') : hazard ? str(hazard, 'id') : '', why: draft(key, ''), conflicts: ui.asking[key + ':with'] || '' });
+      delete ui.asking[key];
+    },
+    keepItem: (e) => {
+      const row = selectedRow('safety');
+      post({ type: 'inline', action: 'keep', kind: e.dataset.kind, component: ui.component, id: e.dataset.id,
+        number: row ? str(row, 'number') : '', question: row ? str(row, 'question') : '' });
+    },
+    invariantRemove: (e) => {
+      const row = selectedRow('safety');
+      post({ type: 'inline', action: 'invariant remove', component: ui.component, id: e.dataset.id,
+        number: row ? str(row, 'number') : '', question: row ? str(row, 'question') : '' });
+    },
+    focusField: (e) => { setTimeout(() => { const el = document.querySelector(`textarea[data-key="${CSS.escape(e.dataset.key)}"]`); if (el) el.focus(); }, 0); },
+    driftGo: (e) => {
+      // a place (decisions, safety...) or an item: "decision 2", "invariant <c>.INV3", "<c> decision 2", "<c>.INV2"
+      const view = snapshot();
+      const item = String(e.dataset.item || '');
+      const decision = /(?:^|\s)decision (\d+)$/.exec(item);
+      const id = item.replace(/^(hazard|invariant|rule) /, '');
+      if (decision) { ui.view = 0; ui.sel.decision = 'D' + decision[1]; return; }
+      if (/^R\d+$/.test(id)) { ui.view = 4; return; }
+      const q = list(view, 'safety').find((x) => list(x, 'hazards').some((h) => str(h, 'id') === id || list(h, 'prevented_by').some((g) => str(g, 'id') === id)));
+      if (q) { ui.view = 2; ui.sel.safety = 'S' + str(q, 'number'); return; }
+      const place = e.dataset.place;
+      if (place === 'decisions') ui.view = 0;
+      else if (place === 'safety') ui.view = 2;
+      else if (place === 'assumptions') ui.view = 3;
+      else if (place === 'tests' || place === 'code') post({ type: 'openCode', component: ui.component });
+    },
     hazardChange: (e) => {
       const row = selectedRow('safety');
       if (!row) return;
@@ -4170,7 +4474,8 @@
         values.answer = settings.answer.join('\n');
         values.layer = settings.layer.join('\n');
       }
-      post({ type: 'form', command: ui.command, values, initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline });
+      post({ type: 'form', command: ui.command, values, initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline,
+        files: ['component add', 'component edit', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [] });
     },
     undoInit: () => {
       post({ type: 'form', command: 'init', values: { undo: 'true', dir: (ui.form.dir || '').trim() }, initAnswers: [], selected: '', baseline: {} });
@@ -4359,6 +4664,7 @@
         return;
       case 'draft': {
         ui.drafts[e.dataset.key] = e.value;
+        watchSave();
         // 1.1.0: typed by hand in a field a table writes - the table stops writing over it
         if (ui.smartRows[e.dataset.key] || ui.paramRows[e.dataset.key]) {
           ui.byHand[e.dataset.key] = true;
@@ -4487,7 +4793,8 @@
       case 'language': post({ type: 'language', mode: e.value }); return;
       case 'role': post({ type: 'role', value: e.value }); return;
       case 'tryExample': ui.tryExample = e.value; return;
-      case 'severity': ui.severity[e.dataset.key] = e.value; return;
+      case 'severity': ui.severity[e.dataset.key] = e.value; watchSave(); return;
+      case 'askWith': ui.asking[e.dataset.key + ':with'] = e.value; return;
       case 'form':
         ui.form[e.dataset.name] = e.value;
         if (ui.command === 'init' && e.dataset.name === 'template') post({ type: 'catalog', template: e.value });

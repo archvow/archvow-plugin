@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "orders_router",
   "type": "router",
   "layer": "p4_api",
@@ -128,6 +128,7 @@
     "orders_router.INV1": "a customer only ever reads their own orders"
   },
   "status": "verified",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -237,14 +238,18 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     },
     {
       "number": 2,
       "guide_word": "more",
       "question": "Too much (unbounded results, duplicated records, a flood of requests): what must never happen?",
       "status": "answered",
-      "dismissed": "No route returns a list; each answer is one order"
+      "dismissed": "No route returns a list; each answer is one order",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 3,
@@ -267,7 +272,9 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     },
     {
       "number": 4,
@@ -282,7 +289,9 @@
           "suggested": true,
           "prevented_by": []
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     }
   ],
   "assumptions": [],

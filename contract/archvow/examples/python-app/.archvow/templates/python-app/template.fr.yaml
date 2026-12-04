@@ -22,7 +22,8 @@ layers:
     must_never: ["appeler un repository ou un client directement (passer par un service)", "contenir de règles métier"]
 
 # Suggested answers to the safety questions (archvow show): `hazard add <component> S<number>
-# <severity>` without text takes the hazard, and for critical or high its invariant too.
+# <severity> "..."` starts from them; nothing is written for you. A component type overrides the ones
+# that do not fit it (a reader reports, it does not transform).
 test_kinds:
   unit: >-
     Purs et rapides : de simples objets Python, ni fichiers, ni base de données, ni réseau. Lancés à chaque commit.
@@ -40,6 +41,10 @@ component_types:
       - {id: crash_write, question: "Un plantage pendant l'écriture (par ex. disque plein après la moitié d'un fichier) : comment un lecteur ne voit-il jamais un enregistrement à moitié écrit - écrire dans un fichier temporaire puis le renommer, ou une transaction ?", suggested: "Écrire dans un fichier temporaire à côté, puis le renommer"}
       - {id: same_record, question: "Deux exécutions écrivent le même enregistrement au même moment : la dernière gagne, la seconde est refusée, ou la seconde attend (un verrou) ?", suggested: "La seconde est refusée"}
   client:
+    safety_suggestions:
+      wrong:
+        hazard: "une réponse inattendue de l'autre système est utilisée comme si elle était valide"
+        invariant: "chaque réponse de l'autre système est vérifiée avant d'être utilisée ; une réponse inattendue donne une erreur claire"
     description: Parle à un autre système (une API HTTP, un serveur de mail, une file de messages...).
     edge_cases:
       - {id: timeout, question: "Combien de temps attend-il une réponse avant d'abandonner (en secondes) - par ex. 10 ?", suggested: "10 secondes"}

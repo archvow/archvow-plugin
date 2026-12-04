@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "order_totals",
   "type": "transformation",
   "layer": "p1_domain",
@@ -18,6 +18,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "planned",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -132,7 +133,9 @@
       "suggestion": {
         "hazard": "an absent, empty or late input is processed as if it were complete",
         "invariant": "an absent or empty input stops the job with a clear error"
-      }
+      },
+      "state": "open",
+      "implemented": false
     },
     {
       "number": 2,
@@ -142,7 +145,9 @@
       "suggestion": {
         "hazard": "rows are counted twice (duplicates, a join that multiplies rows, a file delivered twice)",
         "invariant": "the output has at most one row per key"
-      }
+      },
+      "state": "open",
+      "implemented": false
     },
     {
       "number": 3,
@@ -152,7 +157,9 @@
       "suggestion": {
         "hazard": "a valid row is silently dropped",
         "invariant": "every valid input row appears in the output"
-      }
+      },
+      "state": "open",
+      "implemented": false
     },
     {
       "number": 4,
@@ -162,7 +169,9 @@
       "suggestion": {
         "hazard": "a null, negative or out-of-range value reaches the output",
         "invariant": "every output value has its type and is within its allowed range"
-      }
+      },
+      "state": "open",
+      "implemented": false
     },
     {
       "number": 5,
@@ -172,7 +181,9 @@
       "suggestion": {
         "hazard": "personal or secret data is written where it must not be",
         "invariant": "personal and secret columns never reach the output"
-      }
+      },
+      "state": "open",
+      "implemented": false
     }
   ],
   "assumptions": [],

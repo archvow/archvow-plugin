@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "get_order",
   "type": "service",
   "layer": "p3_services",
@@ -74,6 +74,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "verified",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -153,28 +154,36 @@
           "suggested": true,
           "prevented_by": []
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     },
     {
       "number": 2,
       "guide_word": "repeated",
       "question": "Sent twice (a client retries or submits twice): what must never happen?",
       "status": "answered",
-      "dismissed": "Reads only: repeating it, stopping it halfway or running it twice at once changes nothing"
+      "dismissed": "Reads only: repeating it, stopping it halfway or running it twice at once changes nothing",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 3,
       "guide_word": "partial",
       "question": "A change half applied (saved here, not there; a failure mid-transaction): what must never happen?",
       "status": "answered",
-      "dismissed": "Reads only: repeating it, stopping it halfway or running it twice at once changes nothing"
+      "dismissed": "Reads only: repeating it, stopping it halfway or running it twice at once changes nothing",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 4,
       "guide_word": "concurrent",
       "question": "Two requests change the same data at the same time (lost update, negative stock): what must never happen?",
       "status": "answered",
-      "dismissed": "Reads only: repeating it, stopping it halfway or running it twice at once changes nothing"
+      "dismissed": "Reads only: repeating it, stopping it halfway or running it twice at once changes nothing",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 5,
@@ -197,7 +206,9 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     }
   ],
   "assumptions": [],

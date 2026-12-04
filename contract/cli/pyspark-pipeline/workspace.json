@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "digest": "<digest>",
   "project": {
     "schema_version": 2,
@@ -717,14 +717,14 @@
     ],
     "templates": {
       "pyspark-pipeline": {
-        "version": "3.6.0",
+        "version": "3.7.4",
         "source": "archvow",
-        "digest": "9dbb30b7589d"
+        "digest": "a5c723e6bd44"
       },
       "python-base": {
-        "version": "3.6.0",
+        "version": "3.7.4",
         "source": "archvow",
-        "digest": "e6042545a287"
+        "digest": "785fad402008"
       }
     },
     "features": [
@@ -1256,6 +1256,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "planned",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1313,6 +1314,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "planned",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1360,6 +1362,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "planned",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1551,6 +1554,7 @@
         "clean_orders.INV1": "every order_id of an input row with amount >= 0 appears in the output"
       },
       "status": "planned",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -1688,7 +1692,9 @@
               "suggested": true,
               "prevented_by": []
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": false
         },
         {
           "number": 2,
@@ -1711,7 +1717,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "not_verified",
+          "implemented": false
         },
         {
           "number": 3,
@@ -1733,7 +1741,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "not_verified",
+          "implemented": false
         },
         {
           "number": 4,
@@ -1756,14 +1766,18 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "not_verified",
+          "implemented": false
         },
         {
           "number": 5,
           "guide_word": "exposed",
           "question": "Data exposed (personal or secret data written where it must not be): what must never happen?",
           "status": "answered",
-          "dismissed": "no personal data: every column of orders_schema is classified none"
+          "dismissed": "no personal data: every column of orders_schema is classified none",
+          "state": "not_applicable",
+          "implemented": false
         }
       ],
       "assumptions": [],
@@ -2030,6 +2044,7 @@
         "compute_vat.INV1": "vat = amount * 0.2 for every row"
       },
       "status": "planned",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -2172,7 +2187,9 @@
               "suggested": true,
               "prevented_by": []
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": false
         },
         {
           "number": 2,
@@ -2187,7 +2204,9 @@
               "suggested": true,
               "prevented_by": []
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": false
         },
         {
           "number": 3,
@@ -2210,7 +2229,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "not_verified",
+          "implemented": false
         },
         {
           "number": 4,
@@ -2232,14 +2253,18 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "not_verified",
+          "implemented": false
         },
         {
           "number": 5,
           "guide_word": "exposed",
           "question": "Data exposed (personal or secret data written where it must not be): what must never happen?",
           "status": "answered",
-          "dismissed": "no personal data: every column of orders_schema is classified none"
+          "dismissed": "no personal data: every column of orders_schema is classified none",
+          "state": "not_applicable",
+          "implemented": false
         }
       ],
       "assumptions": [],
@@ -2388,6 +2413,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "planned",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -2502,7 +2528,9 @@
           "suggestion": {
             "hazard": "an absent, empty or late input is processed as if it were complete",
             "invariant": "an absent or empty input stops the job with a clear error"
-          }
+          },
+          "state": "open",
+          "implemented": false
         },
         {
           "number": 2,
@@ -2512,7 +2540,9 @@
           "suggestion": {
             "hazard": "rows are counted twice (duplicates, a join that multiplies rows, a file delivered twice)",
             "invariant": "the output has at most one row per key"
-          }
+          },
+          "state": "open",
+          "implemented": false
         },
         {
           "number": 3,
@@ -2522,7 +2552,9 @@
           "suggestion": {
             "hazard": "a valid row is silently dropped",
             "invariant": "every valid input row appears in the output"
-          }
+          },
+          "state": "open",
+          "implemented": false
         },
         {
           "number": 4,
@@ -2532,7 +2564,9 @@
           "suggestion": {
             "hazard": "a null, negative or out-of-range value reaches the output",
             "invariant": "every output value has its type and is within its allowed range"
-          }
+          },
+          "state": "open",
+          "implemented": false
         },
         {
           "number": 5,
@@ -2542,7 +2576,9 @@
           "suggestion": {
             "hazard": "personal or secret data is written where it must not be",
             "invariant": "personal and secret columns never reach the output"
-          }
+          },
+          "state": "open",
+          "implemented": false
         }
       ],
       "assumptions": [],
@@ -2679,6 +2715,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "planned",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -2744,7 +2781,7 @@
               "id": "orders_schema.H1",
               "severity": "high",
               "description": "a null, negative or out-of-range value reaches the output",
-              "suggested": true,
+              "suggested": false,
               "prevented_by": [
                 {
                   "id": "orders_schema.INV1",
@@ -2755,14 +2792,18 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "not_verified",
+          "implemented": false
         },
         {
           "number": 2,
           "guide_word": "exposed",
           "question": "Data exposed (personal or secret data written where it must not be): what must never happen?",
           "status": "answered",
-          "dismissed": "the input holds no personal data"
+          "dismissed": "the input holds no personal data",
+          "state": "not_applicable",
+          "implemented": false
         }
       ],
       "assumptions": [],
@@ -2813,6 +2854,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "planned",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -2883,7 +2925,7 @@
               "id": "vat_schema.H1",
               "severity": "high",
               "description": "a null, negative or out-of-range value reaches the output",
-              "suggested": true,
+              "suggested": false,
               "prevented_by": [
                 {
                   "id": "vat_schema.INV1",
@@ -2894,14 +2936,18 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "not_verified",
+          "implemented": false
         },
         {
           "number": 2,
           "guide_word": "exposed",
           "question": "Data exposed (personal or secret data written where it must not be): what must never happen?",
           "status": "answered",
-          "dismissed": "the output holds no personal data"
+          "dismissed": "the output holds no personal data",
+          "state": "not_applicable",
+          "implemented": false
         }
       ],
       "assumptions": [],
@@ -2972,6 +3018,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "planned",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -3057,14 +3104,18 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "not_verified",
+          "implemented": false
         },
         {
           "number": 2,
           "guide_word": "more",
           "question": "Too many rows (duplicates, a join that multiplies rows, a file delivered twice): what must never happen?",
           "status": "answered",
-          "dismissed": "a file delivered twice gives duplicate order_ids, which clean_orders removes (its decision 7)"
+          "dismissed": "a file delivered twice gives duplicate order_ids, which clean_orders removes (its decision 7)",
+          "state": "not_applicable",
+          "implemented": false
         },
         {
           "number": 3,
@@ -3076,7 +3127,7 @@
               "id": "orders_reader.H2",
               "severity": "high",
               "description": "a null, negative or out-of-range value reaches the output",
-              "suggested": true,
+              "suggested": false,
               "prevented_by": [
                 {
                   "id": "orders_reader.INV2",
@@ -3087,7 +3138,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "not_verified",
+          "implemented": false
         },
         {
           "number": 4,
@@ -3102,7 +3155,9 @@
               "suggested": true,
               "prevented_by": []
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": false
         }
       ],
       "assumptions": [],
@@ -3180,6 +3235,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "planned",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -3283,7 +3339,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "not_verified",
+          "implemented": false
         },
         {
           "number": 2,
@@ -3306,14 +3364,18 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "not_verified",
+          "implemented": false
         },
         {
           "number": 3,
           "guide_word": "exposed",
           "question": "Data exposed (personal or secret data written where it must not be): what must never happen?",
           "status": "answered",
-          "dismissed": "no personal data: every column of vat_schema is classified none"
+          "dismissed": "no personal data: every column of vat_schema is classified none",
+          "state": "not_applicable",
+          "implemented": false
         }
       ],
       "assumptions": [],
@@ -3430,6 +3492,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "planned",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -3499,7 +3562,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "state": "not_verified",
+          "implemented": false
         },
         {
           "number": 2,
@@ -3514,7 +3579,9 @@
               "suggested": true,
               "prevented_by": []
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": false
         },
         {
           "number": 3,
@@ -3529,7 +3596,9 @@
               "suggested": true,
               "prevented_by": []
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": false
         }
       ],
       "assumptions": [],
@@ -3563,6 +3632,7 @@
       "examples": [],
       "rule_texts": {},
       "status": "planned",
+      "drift": [],
       "decisions": [
         {
           "number": 1,
@@ -3607,10 +3677,12 @@
               "id": "my_pipeline_main.H1",
               "severity": "medium",
               "description": "a null, negative or out-of-range value reaches the output",
-              "suggested": true,
+              "suggested": false,
               "prevented_by": []
             }
-          ]
+          ],
+          "state": "verified",
+          "implemented": false
         }
       ],
       "assumptions": [],
@@ -3629,21 +3701,21 @@
       "type": "foundation",
       "readiness": "ready",
       "invariants": 0,
-      "tokens": 572
+      "tokens": 727
     },
     {
       "component": "logging_setup",
       "type": "foundation",
       "readiness": "ready",
       "invariants": 0,
-      "tokens": 622
+      "tokens": 783
     },
     {
       "component": "spark",
       "type": "foundation",
       "readiness": "ready",
       "invariants": 0,
-      "tokens": 552
+      "tokens": 706
     },
     {
       "component": "clean_orders",
@@ -3655,7 +3727,7 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 1977
+      "tokens": 2137
     },
     {
       "component": "compute_vat",
@@ -3667,7 +3739,7 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 1731
+      "tokens": 1890
     },
     {
       "component": "order_totals",
@@ -3680,28 +3752,28 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 1287
+      "tokens": 1446
     },
     {
       "component": "orders_schema",
       "type": "schema",
       "readiness": "ready",
       "invariants": 1,
-      "tokens": 861
+      "tokens": 1022
     },
     {
       "component": "vat_schema",
       "type": "schema",
       "readiness": "ready",
       "invariants": 1,
-      "tokens": 868
+      "tokens": 1026
     },
     {
       "component": "orders_reader",
       "type": "reader",
       "readiness": "waiting for orders_schema",
       "invariants": 2,
-      "tokens": 1013
+      "tokens": 1174
     },
     {
       "component": "vat_writer",
@@ -3713,21 +3785,21 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 1058
+      "tokens": 1216
     },
     {
       "component": "my_pipeline_job",
       "type": "job",
       "readiness": "waiting for orders_reader, clean_orders, compute_vat, vat_writer",
       "invariants": 1,
-      "tokens": 1096
+      "tokens": 1258
     },
     {
       "component": "my_pipeline_main",
       "type": "entrypoint",
       "readiness": "waiting for my_pipeline_job",
       "invariants": 0,
-      "tokens": 780
+      "tokens": 943
     }
   ],
   "check": {
@@ -3976,7 +4048,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 0
+        "hazards": 0,
+        "drift": [],
+        "implemented": false
       },
       {
         "container": "my_pipeline",
@@ -3989,7 +4063,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 0
+        "hazards": 0,
+        "drift": [],
+        "implemented": false
       },
       {
         "container": "my_pipeline",
@@ -4002,7 +4078,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 0
+        "hazards": 0,
+        "drift": [],
+        "implemented": false
       },
       {
         "container": "my_pipeline",
@@ -4015,7 +4093,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 4
+        "hazards": 4,
+        "drift": [],
+        "implemented": false
       },
       {
         "container": "my_pipeline",
@@ -4028,7 +4108,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 4
+        "hazards": 4,
+        "drift": [],
+        "implemented": false
       },
       {
         "container": "my_pipeline",
@@ -4041,7 +4123,9 @@
         "invariants_verified": 0,
         "open_questions": 9,
         "pending_assumptions": 0,
-        "hazards": 0
+        "hazards": 0,
+        "drift": [],
+        "implemented": false
       },
       {
         "container": "my_pipeline",
@@ -4054,7 +4138,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 1
+        "hazards": 1,
+        "drift": [],
+        "implemented": false
       },
       {
         "container": "my_pipeline",
@@ -4067,7 +4153,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 1
+        "hazards": 1,
+        "drift": [],
+        "implemented": false
       },
       {
         "container": "my_pipeline",
@@ -4080,7 +4168,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 3
+        "hazards": 3,
+        "drift": [],
+        "implemented": false
       },
       {
         "container": "my_pipeline",
@@ -4093,7 +4183,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 2
+        "hazards": 2,
+        "drift": [],
+        "implemented": false
       },
       {
         "container": "my_pipeline",
@@ -4106,7 +4198,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 3
+        "hazards": 3,
+        "drift": [],
+        "implemented": false
       },
       {
         "container": "my_pipeline",
@@ -4119,7 +4213,9 @@
         "invariants_verified": 0,
         "open_questions": 0,
         "pending_assumptions": 0,
-        "hazards": 1
+        "hazards": 1,
+        "drift": [],
+        "implemented": false
       }
     ],
     "invariants": [
@@ -4254,7 +4350,8 @@
           {
             "section": "orders-us-002",
             "items": [],
-            "changed": false
+            "changed": false,
+            "files": []
           },
           {
             "section": "cleaning",
@@ -4262,14 +4359,16 @@
               "clean_orders example US-002-negative-amount",
               "clean_orders example US-002-zero-amount-kept"
             ],
-            "changed": false
+            "changed": false,
+            "files": []
           },
           {
             "section": "vat",
             "items": [
               "compute_vat example US-002-vat-20"
             ],
-            "changed": false
+            "changed": false,
+            "files": []
           }
         ]
       }
@@ -4281,7 +4380,7 @@
     "templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.6.0",
+        "version": "3.7.4",
         "default": false,
         "chain": [
           "python-base",
@@ -4859,7 +4958,7 @@
       },
       {
         "name": "fastapi-service",
-        "version": "3.6.0",
+        "version": "3.7.4",
         "default": false,
         "chain": [
           "python-base",
@@ -5416,7 +5515,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.6.0",
+        "version": "3.7.4",
         "default": false,
         "chain": [
           "python-base",
@@ -6083,7 +6182,7 @@
       },
       {
         "name": "python-app",
-        "version": "3.6.0",
+        "version": "3.7.4",
         "default": true,
         "chain": [
           "python-base",
@@ -6597,9 +6696,9 @@
     "project_templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.6.0",
+        "version": "3.7.4",
         "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
-        "archvow": ">=3.6,<4",
+        "archvow": ">=3.7,<4",
         "languages": [
           "en",
           "fr"
@@ -6612,13 +6711,13 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "9dbb30b7589d"
+        "digest": "a5c723e6bd44"
       },
       {
         "name": "python-base",
-        "version": "3.6.0",
+        "version": "3.7.4",
         "description": "Shared answers, guards and CI of the Python templates.",
-        "archvow": ">=3.6,<4",
+        "archvow": ">=3.7,<4",
         "languages": [
           "en",
           "fr"
@@ -6634,7 +6733,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "e6042545a287"
+        "digest": "785fad402008"
       }
     ],
     "agents": [
@@ -7201,9 +7300,9 @@
   "templates": [
     {
       "name": "pyspark-pipeline",
-      "version": "3.6.0",
+      "version": "3.7.4",
       "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
-      "archvow": ">=3.6,<4",
+      "archvow": ">=3.7,<4",
       "languages": [
         "en",
         "fr"
@@ -7221,9 +7320,9 @@
     },
     {
       "name": "python-base",
-      "version": "3.6.0",
+      "version": "3.7.4",
       "description": "Shared answers, guards and CI of the Python templates.",
-      "archvow": ">=3.6,<4",
+      "archvow": ">=3.7,<4",
       "languages": [
         "en",
         "fr"

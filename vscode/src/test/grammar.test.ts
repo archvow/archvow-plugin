@@ -140,7 +140,7 @@ test('design A (0.14.0): forms.json names what exists, refusals and doubts show 
   assert.match(host, /case 'formPreview':/);
   assert.match(host, /planForm\(command, values, this\.state\.fr/);
   // the Spec view: the card and the vow in one place; covered questions, choices, AI components
-  for (const piece of ["'Spec'", "data-a=\"specPart\"", "action: 'hazard suggested', covered: '1'", "action: 'hazard dismiss', covered: '1'", "'useChoice'", 'function createdByAi(', "command: 'component accept'"]) {
+  for (const piece of ["'Spec'", "data-a=\"specPart\"", "'safetySave'", "action: 'hazard dismiss'", "function driftView(", "action: 'question item'", "'useChoice'", 'function createdByAi(', "command: 'component accept'"]) {
     assert.ok(page.includes(piece), piece);
   }
   assert.ok(!page.includes("'Full vow'"));

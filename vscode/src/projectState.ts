@@ -42,14 +42,18 @@ export function derive(view: Json, fr = false): Derived {
 }
 
 /** The component types a template lets people add (component add), from the catalog. */
-export function componentTypes(catalog: Json | null): Record<string, { description: string; hint: string; pattern: string }> {
-  const types: Record<string, { description: string; hint: string; pattern: string }> = {};
+export function componentTypes(catalog: Json | null): Record<string, { description: string; hint: string; pattern: string;
+  overridable: boolean; symbol: string; signature: string }> {
+  const types: Record<string, { description: string; hint: string; pattern: string; overridable: boolean; symbol: string; signature: string }> = {};
   for (const template of objects(catalog, 'templates')) {
     const declared = template.component_types;
     if (declared === null || typeof declared !== 'object') continue;
     for (const [name, definition] of Object.entries(declared as Record<string, Json>)) {
       if (definition && definition.addable === true && !(name in types)) {
-        types[name] = { description: str(definition, 'description'), hint: str(definition, 'name_hint'), pattern: str(definition, 'name_pattern') };
+        // 1.7.3: the first symbol, whose signature --signature changes when the type allows it (the form's hint)
+        const first = Array.isArray(definition.symbols) && definition.symbols.length ? definition.symbols[0] as Json : {};
+        types[name] = { description: str(definition, 'description'), hint: str(definition, 'name_hint'), pattern: str(definition, 'name_pattern'),
+          overridable: definition.signature_overridable === true, symbol: str(first, 'name'), signature: str(first, 'signature') };
       }
     }
   }

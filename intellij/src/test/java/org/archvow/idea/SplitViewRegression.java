@@ -165,7 +165,8 @@ public final class SplitViewRegression {
         JsonObject safety = json("{\"number\":2,\"guide_word\":\"more\",\"question\":\"Too many rows: what must never happen?\","
             + "\"status\":\"dismissed\",\"dismissed\":\"one file a day, keyed\"}");
         ArchvowItemCards.Card s2 = ArchvowItemCards.safety(safety, false);
-        check(s2.number().equals("S2") && !s2.open() && s2.answer().equals("Not applicable: one file a day, keyed"), "safety: " + s2);
+        check(s2.number().equals("S2") && !s2.open() && s2.answer().equals("one file a day, keyed")
+            && s2.state().equals("Not applicable"), "safety: " + s2);  // 1.7.1: archvow's word, then what was recorded
         ArchvowItemCards.Card a1 = ArchvowItemCards.assumption(json("{\"number\":1,\"text\":\"UTF-8 files\",\"status\":\"open\"}"), true);
         check(a1.number().equals("A1") && a1.open() && a1.state().equals("À examiner"), "assumption: " + a1);
 

@@ -1,5 +1,5 @@
 {
-  "contract": "3.3",
+  "contract": "3.4",
   "component": "orders_repository",
   "type": "repository",
   "layer": "p2_io",
@@ -67,6 +67,7 @@
   "examples": [],
   "rule_texts": {},
   "status": "verified",
+  "drift": [],
   "decisions": [
     {
       "number": 1,
@@ -153,28 +154,36 @@
       "guide_word": "missing",
       "question": "A dependency down or slow, or the resource does not exist: what must never happen?",
       "status": "answered",
-      "dismissed": "In memory, in the process: no outside store to be down, one write per change, no cache or replica"
+      "dismissed": "In memory, in the process: no outside store to be down, one write per change, no cache or replica",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 2,
       "guide_word": "more",
       "question": "Too much (unbounded results, duplicated records, a flood of requests): what must never happen?",
       "status": "answered",
-      "dismissed": "No list query: each call reads or saves one order"
+      "dismissed": "No list query: each call reads or saves one order",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 3,
       "guide_word": "partial",
       "question": "A change half applied (saved here, not there; a failure mid-transaction): what must never happen?",
       "status": "answered",
-      "dismissed": "In memory, in the process: no outside store to be down, one write per change, no cache or replica"
+      "dismissed": "In memory, in the process: no outside store to be down, one write per change, no cache or replica",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 4,
       "guide_word": "stale",
       "question": "Old data shown as current (a cache, a replica, a read that misses the last write): what must never happen?",
       "status": "answered",
-      "dismissed": "In memory, in the process: no outside store to be down, one write per change, no cache or replica"
+      "dismissed": "In memory, in the process: no outside store to be down, one write per change, no cache or replica",
+      "state": "not_applicable",
+      "implemented": true
     },
     {
       "number": 5,
@@ -189,7 +198,9 @@
           "suggested": true,
           "prevented_by": []
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     },
     {
       "number": 6,
@@ -211,7 +222,9 @@
             }
           ]
         }
-      ]
+      ],
+      "state": "verified",
+      "implemented": true
     }
   ],
   "assumptions": [],
