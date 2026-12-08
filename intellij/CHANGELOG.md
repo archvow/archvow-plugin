@@ -10,6 +10,13 @@ Works with archvow >=3.7.4,<4. Built on archvow 3.7.4 (contract 3.4): faster on 
   when nothing changed (on 1000 components, `workspace --json` 3.0 s -> 1.5 s). Nothing changes in the plugin: it
   watches only the vows (`.archvow/**/*.vow`), so the cache's files never start a refresh - a test says it.
 - The contract, its examples and the compatibility cases are archvow 3.7.4's.
+- **Briefs to pick in more forms**: Add feature's Brief (its files), and brief accept / detach / attach (files and
+  headings; attach also a component or a feature) offer the briefs as "Drawn from a brief" does - typing stays allowed.
+- **Existing code to pick** (Add component, Adopt): the files archvow found without a component (ARCH001), and
+  Browse… to choose any file of the project (written from the project's root).
+- **Existing code says what archvow will do**: with nothing to adopt, one line instead of an empty list ("No code
+  without a component in src/<package>/: archvow adopts only code inside its package."); a file outside the package
+  is said to be refused, with why, before the form runs; Browse… opens in the package folder.
 
 ## 1.7.3 - 2026-12-04
 

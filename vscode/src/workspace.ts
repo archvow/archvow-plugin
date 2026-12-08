@@ -875,6 +875,12 @@ export class ArchvowProject {
           if (files && files[0]) this.reply(from, { type: 'browsed', field: m.field, path: files[0].fsPath, paths: files.map((f) => f.fsPath) });
           return;
         }
+        if (m.field === 'file') {  // 1.7.4: Existing code - a file of the project, given from its root
+          const code = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+            defaultUri: vscode.Uri.file(path.join(this.root, String(m.folder ?? ''))), title: tr(fr, 'Choose the existing code', 'Choisir le code existant') });
+          if (code && code[0]) this.reply(from, { type: 'browsed', field: 'file', path: path.relative(this.root, code[0].fsPath).split(path.sep).join('/') });
+          return;
+        }
         const template = m.field === 'template';  // 1.6.3: the folder of a company template
         const picked = await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
           title: template ? tr(fr, 'Choose the folder of a company template', "Choisir le dossier d'un modèle d'entreprise")

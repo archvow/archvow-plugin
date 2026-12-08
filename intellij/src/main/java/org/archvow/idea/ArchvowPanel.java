@@ -187,6 +187,7 @@ final class ArchvowPanel extends JPanel {
     /** 1.7.3: the Signature field and its hint, following the type of step 1 (component add). */
     private JComponent signatureField;
     private ArchvowWrapLabel signatureHint;
+    private ArchvowWrapLabel codeWhereHint;  // 1.7.4: under Existing code
 
     private final JEditorPane componentResult = resultHtmlPane();
     private JPanel componentResultCard;
@@ -3330,6 +3331,7 @@ final class ArchvowPanel extends JPanel {
         formPreview.setText(ArchvowForms.commandLine(command, values, fr,
             "init".equals(command.label) && initQuestions != null ? initQuestions.answers() : List.of())
             + attachLines(command.label, values, fr));
+        if (codeWhereHint != null) codeWhereHint.setText(codeWhere(values.getOrDefault("file", ""), packages(manifest), unadopted(check).isEmpty(), fr));
         if (signatureHint != null && signatureField != null) {  // 1.7.3: the type of step 1 decides (edit: the component's)
             boolean edit = "component edit".equals(command.label);
             String type = signatureType(edit, values);
@@ -3525,6 +3527,7 @@ final class ArchvowPanel extends JPanel {
         formAttachments = null;
         signatureField = null;
         signatureHint = null;
+        codeWhereHint = null;
         String name = command.label;
         if (!name.equals(guidedCommand)) formStageIndex = 0;
         guidedCommand = name;
@@ -3587,15 +3590,23 @@ final class ArchvowPanel extends JPanel {
                 control = checkbox;
             } else if (field != null && !"note".equals(field.kind)) {
                 control = choiceControl(name, param.name, field, text, values);
-            } else if (param.flags.contains("--from")) {
+            } else if (param.flags.contains("--from") || ArchvowBriefs.isTarget(name, param.name)) {
                 // the brief files of the declared folders and their headings (archvow's slugs); free text allowed
                 JComboBox<String> combo = new JComboBox<>();
                 combo.setEditable(true);
                 combo.addItem("");
                 List<String> declared = ArchvowBriefs.folders(manifest);
-                for (String choice : ArchvowBriefs.choices(ArchvowBriefs.files(project.getBasePath(), declared))) combo.addItem(choice);
+                for (String choice : ArchvowBriefs.fieldChoices(name, ArchvowBriefs.files(project.getBasePath(), declared),
+                        componentIdsOf(manifest), featureNamesOf(manifest))) combo.addItem(choice);
                 combo.setSelectedItem(text);
                 combo.setToolTipText(ArchvowBriefs.foldersLine(declared, combo.getItemCount() - 1, ArchvowI18n.isFrench(project)));
+                control = combo;
+            } else if ("component add".equals(name) && "file".equals(param.name)) {
+                // 1.7.4: Existing code - the files archvow found without a component (ARCH001); free text allowed
+                JComboBox<String> combo = new JComboBox<>();
+                combo.setEditable(true);
+                for (String file : unadopted(check)) combo.addItem(file);  // no blank row: the line under it says when none
+                combo.setSelectedItem(text);
                 control = combo;
             } else if (!param.choices.isEmpty() && param.choices.size() <= 4 && !param.hidden) {
                 control = new ArchvowSegmented(param.choices, text, param.required);  // design A: one button per value
@@ -3652,6 +3663,10 @@ final class ArchvowPanel extends JPanel {
                 control.setEnabled(ArchvowComponentTypes.signatureOpen(type));
                 under.add(signatureHint);
             }
+            if ("component add".equals(name) && "file".equals(param.name)) {  // 1.7.4: nothing to adopt, or a file it will refuse
+                codeWhereHint = formHint(codeWhere(text, packages(manifest), unadopted(check).isEmpty(), french), false);
+                under.add(codeWhereHint);
+            }
             if (field != null && "note".equals(field.kind)) {
                 String note = ArchvowChoices.noteNow(field, values);
                 if (!note.isBlank()) under.add(formHint(note, false));
@@ -3674,6 +3689,23 @@ final class ArchvowPanel extends JPanel {
                 under.add(tryWhere);
             }
             if (under.getComponentCount() > 0) cell.add(under, BorderLayout.SOUTH);
+            if ("component add".equals(name) && "file".equals(param.name) && control instanceof JComboBox<?> code) {
+                JButton browse = button(ArchvowI18n.text(project, "Browse…", "Parcourir…"), () -> {  // 1.7.4: from the project root
+                    List<String> inside = packages(manifest);
+                    String chosen = ArchvowChooser.choose(project, ArchvowChooser.Kind.FILE, ArchvowI18n.text(project,
+                        "Choose the existing code", "Choisir le code existant"), project.getBasePath() == null ? ""
+                        : inside.isEmpty() ? project.getBasePath() : Path.of(project.getBasePath(), inside.get(0)).toString());
+                    if (chosen != null && project.getBasePath() != null && Path.of(chosen).startsWith(Path.of(project.getBasePath())))
+                        code.setSelectedItem(Path.of(project.getBasePath()).relativize(Path.of(chosen)).toString().replace('\\', '/'));
+                    else if (chosen != null) code.setSelectedItem(chosen);
+                    updatePreview();
+                });
+                JPanel codePicker = new JPanel(new BorderLayout(5, 0));
+                codePicker.add(control, BorderLayout.CENTER);
+                codePicker.add(browse, BorderLayout.EAST);
+                cell.remove(control);
+                cell.add(codePicker, BorderLayout.CENTER);
+            }
             if (("init".equals(name) || "try".equals(name)) && "dir".equals(param.name) && control instanceof JTextField pathField) {
                 JButton browse = button(ArchvowI18n.text(project, "Browse…", "Parcourir…"), () -> {
                     // the IDE's chooser (0.25.1): native and in the IDE's theme, never Swing's over a dark IDE
@@ -4090,6 +4122,54 @@ final class ArchvowPanel extends JPanel {
         StringBuilder out = new StringBuilder();
         for (String f : formAttachments.files()) out.append('\n').append(ArchvowConfirmPanel.preview(List.of("brief", "attach", target, f)));
         return out.toString();
+    }
+
+    /** 1.7.4: the files archvow found without a component (its ARCH001 findings), each once. */
+    static List<String> unadopted(JsonObject check) {
+        List<String> out = new ArrayList<>();
+        if (check != null) for (JsonObject v : ArchvowGrammar.objects(check, "violations")) {
+            String file = ArchvowGrammar.str(v, "file");
+            if ("ARCH001".equals(ArchvowGrammar.str(v, "code")) && !file.isBlank() && !out.contains(file)) out.add(file);
+        }
+        return out;
+    }
+
+    /** The package folders archvow checks (a container's path), e.g. src/orders. */
+    static List<String> packages(JsonObject manifest) {
+        List<String> out = new ArrayList<>();
+        if (manifest != null) for (JsonObject c : ArchvowGrammar.objects(manifest, "containers")) {
+            String p = ArchvowGrammar.str(c, "path");
+            if (!p.isBlank()) out.add(p);
+        }
+        return out;
+    }
+
+    /** 1.7.4: under Existing code - nothing to adopt, or a file archvow will refuse (outside its package); "" when fine. */
+    static String codeWhere(String value, List<String> packages, boolean noneToAdopt, boolean fr) {
+        String where = packages.isEmpty() ? "src/<package>/" : String.join(", ", packages.stream().map(p -> p + "/").toList());
+        String file = value == null ? "" : value.trim().replace('\\', '/');
+        if (file.startsWith("./")) file = file.substring(2);
+        final String f = file;
+        if (!f.isEmpty() && packages.stream().noneMatch(p -> f.startsWith(p.replaceAll("/$", "") + "/")))
+            return fr ? "archvow le refusera : " + f + " n'est pas dans " + where + ", le paquet qu'il vérifie. Déplace d'abord son code là."
+                : "archvow will refuse it: " + f + " is not inside " + where + ", the package it checks. Move its code there first.";
+        if (f.isEmpty() && noneToAdopt)
+            return fr ? "Aucun code sans composant dans " + where + " : archvow n'adopte que le code de son paquet."
+                : "No code without a component in " + where + ": archvow adopts only code inside its package.";
+        return "";
+    }
+
+    private static List<String> componentIdsOf(JsonObject manifest) {
+        List<String> out = new ArrayList<>();
+        if (manifest != null) for (JsonObject container : ArchvowGrammar.objects(manifest, "containers"))
+            for (JsonObject c : ArchvowGrammar.objects(container, "components")) out.add(ArchvowGrammar.str(c, "id"));
+        return out;
+    }
+
+    private static List<String> featureNamesOf(JsonObject manifest) {
+        List<String> out = new ArrayList<>();
+        if (manifest != null) for (JsonObject f : ArchvowGrammar.objects(manifest, "features")) out.add(ArchvowGrammar.str(f, "name"));
+        return out;
     }
 
     /** 1.7.3: the type the Signature row follows - step 1's type, or for Edit spec the chosen component's. */

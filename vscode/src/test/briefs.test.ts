@@ -75,7 +75,7 @@ test('"Drawn from", the refusal and ARCH039 as archvow 1.18 prints them (contrac
 test('the page: the --from picker, Drawn from, Add this folder, Review; no briefs folder duplication in Overview', () => {
   const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
   const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
-  assert.match(page, /p\.flags\.includes\('--from'\)\) \{\n\s+control = briefField\(/);
+  assert.match(page, /p\.flags\.includes\('--from'\) \|\| briefTarget\(name, p\.name\)\) \{\n\s+control = briefField\(/);
   assert.match(page, /\$\{drawnFrom\(view\)\}\$\{links\(view\)\}/);
   assert.match(page, /\$\{r\.running \? '' : addFolderButton\(r\.raw\)\}/);
   assert.doesNotMatch(page, /\$\{branchWarning\}\$\{briefFolders\(\)\}/, 'Overview should not duplicate brief folders');

@@ -1975,9 +1975,38 @@
     const b = (S && S.briefs) || { folders: [], files: [] };
     return b.files.flatMap((f) => [f.file, ...f.sections.map((x) => `${f.file}#${x.slug}`)]);
   }
-  function briefField(name, value, id) {
+  /** 1.7.4: the other fields that name a brief - feature add --brief, brief accept / detach / attach - offer them too. */
+  function briefTarget(command, param) {
+    return param === 'brief' && ['feature add', 'brief accept', 'brief detach', 'brief attach'].includes(command);
+  }
+  /** What a brief field offers: a feature's brief is a file; brief attach also takes a component or a feature. */
+  function briefOptions(command) {
     const b = (S && S.briefs) || { folders: [], files: [] };
-    const options = briefChoices().map((c) => `<option value="${esc(c)}">`).join('');
+    if (command === 'feature add') return b.files.map((f) => f.file);
+    return command === 'brief attach' ? [...briefChoices(), ...componentIds(), ...featureNames()] : briefChoices();
+  }
+  /** 1.7.4: the files archvow found without a component (ARCH001), for Existing code. */
+  function unadopted() {
+    return list(S && S.check, 'violations').filter((v) => str(v, 'code') === 'ARCH001' && str(v, 'file'))
+      .map((v) => str(v, 'file')).filter((f, i, all) => all.indexOf(f) === i);
+  }
+  /** The package folders archvow checks (a container's path), e.g. src/orders. */
+  function packages() {
+    return list(S && S.spec, 'containers').map((c) => str(c, 'path')).filter(Boolean);
+  }
+  /** 1.7.4: under Existing code - nothing to adopt, or a file archvow will refuse (outside its package); "" when fine. */
+  function codeWhere(value) {
+    const where = packages().map((p) => p + '/').join(', ') || 'src/<package>/';
+    const file = (value || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+    if (file && !packages().some((p) => file.startsWith(p.replace(/\/$/, '') + '/')))
+      return t(`archvow will refuse it: ${file} is not inside ${where}, the package it checks. Move its code there first.`,
+        `archvow le refusera : ${file} n'est pas dans ${where}, le paquet qu'il vérifie. Déplace d'abord son code là.`);
+    return !file && !unadopted().length ? t(`No code without a component in ${where}: archvow adopts only code inside its package.`,
+      `Aucun code sans composant dans ${where} : archvow n'adopte que le code de son paquet.`) : '';
+  }
+  function briefField(name, value, id, choices) {
+    const b = (S && S.briefs) || { folders: [], files: [] };
+    const options = (choices || briefChoices()).map((c) => `<option value="${esc(c)}">`).join('');
     const where = b.folders.length ? b.folders.map((f) => f + '/').join(', ') : t('none declared', 'aucun déclaré');
     return `<input list="brief-choices" data-input="form" data-name="${esc(name)}" data-keep="${id}" value="${esc(value)}"><datalist id="brief-choices">${options}</datalist>
   <div class="muted small">${esc(t('Brief folders', 'Dossiers de briefs'))}: ${esc(where)}${b.files.length ? '' : '  ·  ' + esc(t('no .md or .txt file in them yet', 'aucun fichier .md ou .txt pour le moment'))}</div>`;
@@ -3026,8 +3055,10 @@
       control = `<label class="check"><input type="checkbox" data-change="formBool" data-name="${esc(p.name)}" ${value === 'true' ? 'checked' : ''}> ${esc(p.help || '')}</label>`;
     } else if (p.name === 'uses' && ['component add', 'component edit'].includes(name)) {
       control = usesPicker(value);
-    } else if (p.flags.includes('--from')) {
-      control = briefField(p.name, value, id);
+    } else if (p.flags.includes('--from') || briefTarget(name, p.name)) {
+      control = briefField(p.name, value, id, briefOptions(name));
+    } else if (name === 'component add' && p.name === 'file') {  // 1.7.4: the code archvow found without a component
+      control = `<input list="code-choices" data-input="form" data-name="file" data-keep="${id}" value="${esc(value)}"><datalist id="code-choices">${unadopted().map((f) => `<option value="${esc(f)}">`).join('')}</datalist>`;
     } else if (p.choices.length && p.choices.length <= 4) {
       control = segmented(p, value);
     } else if (p.choices.length) {
@@ -3061,6 +3092,7 @@
         : t(`A ${type}'s public function, ${fn}, is set by the template: its signature cannot change here.`,
           `La fonction publique d'un ${type}, ${fn}, est fixée par le modèle : sa signature ne change pas ici.`))}</div></div></div>`;
     }
+    if (name === 'component add' && p.name === 'file') control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'file', folder: packages()[0] || '' }), false, 'secondary')}</div><div id="code-where" class="muted small">${esc(codeWhere(value))}</div>`;
     if ((name === 'init' || name === 'try') && p.name === 'dir') control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'dir' }), false, 'secondary')}</div>`;
     if (name === 'try' && p.name === 'example') control += `<div class="try-where"><span class="muted small">${esc(t('Copied to', 'Copié dans'))}</span> <code id="try-where">${esc(tryWhere())}</code></div>`;
     let help = pair((formEntry(name).hints || {})[p.name]) || (p.boolean ? '' : p.help);
@@ -4485,7 +4517,7 @@
       ui.resultExpanded[target] = !ui.resultExpanded[target];
     },
     loadQuestion: () => post({ type: 'loadQuestion', component: (ui.form.component || '').trim() }),
-    browse: (e) => post({ type: 'browse', field: e.dataset.field }),
+    browse: (e) => post({ type: 'browse', field: e.dataset.field, folder: e.dataset.folder || '' }),
     reloadCatalog: () => post({ type: 'catalog', template: ui.form.template || '', force: true }),
     confirm: () => {
       if (ui.confirm) post({ type: 'confirmed', token: ui.confirm.token });
@@ -4719,6 +4751,7 @@
           if (pkg) pkg.value = ui.form.package;
         }
         if (ui.command === 'try' && document.getElementById('try-where')) document.getElementById('try-where').textContent = tryWhere();
+        if (ui.command === 'component add' && e.dataset.name === 'file' && document.getElementById('code-where')) document.getElementById('code-where').textContent = codeWhere(e.value);
         askPreview();
         refreshCommandStepIndicators();
         if (['component', 'question', 'number', 'type', 'extends'].includes(e.dataset.name)

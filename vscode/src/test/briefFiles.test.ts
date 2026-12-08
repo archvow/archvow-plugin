@@ -114,3 +114,19 @@ test('1.7.3: Edit spec gets Documents & images too, and its Signature follows th
   const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
   assert.match(host, /Edit spec with only Documents & images/);
 });
+
+test('1.7.4: feature add --brief and brief accept / detach / attach offer the briefs; Existing code offers the files without a component', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /\['feature add', 'brief accept', 'brief detach', 'brief attach'\]\.includes\(command\)/);
+  assert.match(page, /if \(command === 'feature add'\) return b\.files\.map\(\(f\) => f\.file\)/, 'a feature\'s brief is a file');
+  assert.match(page, /str\(v, 'code'\) === 'ARCH001'/, 'Existing code: what archvow found without a component');
+  const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
+  assert.match(host, /m\.field === 'file'.*\n.*showOpenDialog/, 'a file, given from the project root');
+});
+
+test('1.7.4: Existing code says when there is nothing to adopt, and when archvow will refuse a file outside its package', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /No code without a component in \$\{where\}: archvow adopts only code inside its package\./);
+  assert.match(page, /archvow will refuse it: \$\{file\} is not inside \$\{where\}, the package it checks\./);
+  assert.match(page, /attrs\(\{ field: 'file', folder: packages\(\)\[0\] \|\| '' \}\)/, 'Browse… opens in the package');
+});

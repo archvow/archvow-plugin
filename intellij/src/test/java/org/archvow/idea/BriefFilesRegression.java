@@ -124,6 +124,20 @@ public final class BriefFilesRegression {
         // 1.7.3: Edit spec - Documents & images too, the Signature hint following the chosen component's type
         check(ArchvowComponentTypes.signatureHint("", "", false, true).startsWith("Choose the component first"), "no component");
         check(ArchvowFormFiles.hint("component edit", false).contains("Drawn from a brief"), "the edit hint");
+        // 1.7.4: feature add --brief and brief accept / detach / attach offer the briefs; Existing code the files without a component
+        java.util.List<ArchvowBriefs.Brief> listed = ArchvowBriefs.files(null, java.util.List.of());
+        check(ArchvowBriefs.isTarget("feature add", "brief") && ArchvowBriefs.isTarget("brief attach", "brief")
+            && !ArchvowBriefs.isTarget("feature add", "name"), "the brief fields");
+        check(ArchvowBriefs.fieldChoices("brief attach", listed, java.util.List.of("clean_orders"), java.util.List.of("orders"))
+            .equals(java.util.List.of("clean_orders", "orders")), "brief attach: a component or a feature too");
+        com.google.gson.JsonObject report = com.google.gson.JsonParser.parseString(
+            "{\"violations\":[{\"code\":\"ARCH001\",\"file\":\"src/x/a.py\"},{\"code\":\"ARCH002\",\"file\":\"src/x/b.py\"},"
+            + "{\"code\":\"ARCH001\",\"file\":\"src/x/a.py\"}]}").getAsJsonObject();
+        check(ArchvowPanel.unadopted(report).equals(java.util.List.of("src/x/a.py")), "Existing code: ARCH001's files, once");
+        java.util.List<String> pkg = java.util.List.of("src/x");
+        check(ArchvowPanel.codeWhere("", pkg, true, false).equals("No code without a component in src/x/: archvow adopts only code inside its package."), "nothing to adopt");
+        check(ArchvowPanel.codeWhere("scripts/spark_helper.py", pkg, false, false).startsWith("archvow will refuse it: scripts/spark_helper.py is not inside src/x/"), "outside the package");
+        check(ArchvowPanel.codeWhere("src/x/p1/a.py", pkg, false, false).isEmpty() && ArchvowPanel.codeWhere("", pkg, false, false).isEmpty(), "fine: nothing said");
         System.out.println("BriefFilesRegression OK");
     }
 }
