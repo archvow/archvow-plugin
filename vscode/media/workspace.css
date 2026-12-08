@@ -705,7 +705,7 @@ pre.around .here { font-weight: 700; background: color-mix(in srgb, var(--vscode
 .component-state.tone-warn { color: var(--vscode-editorWarning-foreground, #b07e24); }
 .component-state.tone-good { color: var(--vscode-testing-iconPassed, #2ea043); }
 .component-state.muted { color: var(--vscode-descriptionForeground); }
-.component-head h2 .component-state { font-size: .48em; }
+.component-head h2 .component-state { font-size: .48em; margin-left: 0; }  /* 1.7.4: next to the name, as IntelliJ */
 .ai-skills-tab .command-group { margin-top: 6px; }
 @media (max-width: 340px) { .top { align-items: flex-start; } .top-search .search-field input { width: 58px; } .project-action { min-width: 30px; padding: 3px 7px; } }
 

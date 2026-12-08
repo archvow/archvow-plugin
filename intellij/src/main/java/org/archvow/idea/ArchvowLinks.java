@@ -14,6 +14,8 @@ import java.util.List;
  */
 final class ArchvowLinks {
     static final String SCHEME = "component:";
+    /** 1.7.4: "In the feature <name>" under a component's head opens the feature's page. */
+    static final String FEATURE = "feature:";
 
     private ArchvowLinks() {}
 
@@ -82,6 +84,10 @@ final class ArchvowLinks {
     /** The component a link opens ("component:clean_orders" -> "clean_orders"), or "" for another link. */
     static String component(String link) {
         return link != null && link.startsWith(SCHEME) ? link.substring(SCHEME.length()) : "";
+    }
+
+    static String feature(String link) {
+        return link != null && link.startsWith(FEATURE) ? link.substring(FEATURE.length()) : "";
     }
 
     /** A file's path from the project root, with / ("src/x/y.py"), or "" when it is outside the project. */

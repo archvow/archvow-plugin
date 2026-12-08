@@ -17,6 +17,11 @@ Works with archvow >=3.7.4,<4. Built on archvow 3.7.4 (contract 3.4): faster on 
 - **Existing code says what archvow will do**: with nothing to adopt, one line instead of an empty list ("No code
   without a component in src/<package>/: archvow adopts only code inside its package."); a file outside the package
   is said to be refused, with why, before the form runs; Browse… opens in the package folder.
+- **Both IDEs show a component the same way**: IntelliJ counts a component's open items as VS Code does - decisions,
+  questions and tasks, never check findings (it said 3 where VS Code said 1); its head names the feature ("feature
+  ibpc · …" and "In the feature ibpc", a link) and has Move… next to Edit spec; its tree, by feature, shows each
+  component's layer (p2), each feature's number of components, open items and ⊕, and All / Pending / Resolved with
+  their counts. VS Code keeps the state and open-items badges next to the name, as IntelliJ.
 
 ## 1.7.3 - 2026-12-04
 

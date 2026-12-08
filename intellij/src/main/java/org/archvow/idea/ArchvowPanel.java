@@ -252,6 +252,8 @@ final class ArchvowPanel extends JPanel {
             if (this.attach.handle(event.getDescription(), event, componentDetails)) return;
             String target = ArchvowLinks.component(event.getDescription());
             if (!target.isBlank()) showComponent(target);
+            String feature = ArchvowLinks.feature(event.getDescription());
+            if (!feature.isBlank()) showFeature(feature);
             String brief = ArchvowBriefs.briefOf(event.getDescription());
             if (!brief.isBlank()) openBrief(brief);
         });
@@ -2210,6 +2212,10 @@ final class ArchvowPanel extends JPanel {
             () -> withComponent(c -> openCommand("component edit", Map.of("component", c.id)))),
             "Change the description, ticket, signature, uses, group or brief (archvow component edit). Decisions, questions and hazards stay as they are: review the ones the change touches.",
             "Changer la description, le ticket, la signature, les dépendances, le groupe ou la brief (archvow component edit). Les décisions, questions et hazards restent tels quels : revoir ceux que le changement touche."));
+        actions.addAction(tip(button(ArchvowI18n.text(project, "Move…", "Déplacer…"),  // 1.7.4: as VS Code, next to Edit spec
+            () -> withComponent(c -> openCommand("component move", Map.of("component", c.id)))),
+            "Move it to another feature (archvow component move): its vow moves; its id, file and tests stay.",
+            "Le déplacer vers une autre fonctionnalité (archvow component move) : son vow bouge ; son id, son fichier et ses tests restent."));
         actions.addAction(tip(button(ArchvowI18n.text(project, "Open code", "Ouvrir le code"), this::openCode),
             "Open this component's Python file (and its test). Change the code there; save, then Check.",
             "Ouvrir le fichier Python de ce composant (et son test). Modifier le code là ; enregistrer, puis Vérifier."));
@@ -2708,6 +2714,9 @@ final class ArchvowPanel extends JPanel {
                 // 0.17.4: the ⊕ at the right of a layer, as VS Code's: its Add menu
                 String plus = SwingUtilities.isLeftMouseButton(e) ? componentsTree.addLayerAt(e.getPoint()) : "";
                 if (!plus.isEmpty()) { menu(e, plus); return; }
+                // 1.7.4: the ⊕ of a feature, as VS Code's: add a component to it
+                String feature = SwingUtilities.isLeftMouseButton(e) ? componentsTree.addFeatureAt(e.getPoint()) : "";
+                if (!feature.isEmpty()) { openCommand("component add", Map.of("feature", feature)); return; }
                 if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) {
                     TreePath path = componentsTree.getPathForLocation(e.getX(), e.getY());
                     if (path != null && path.getLastPathComponent() instanceof DefaultMutableTreeNode node && node.isLeaf()
@@ -2717,6 +2726,7 @@ final class ArchvowPanel extends JPanel {
         });
         componentsTree.setToolTipText(ArchvowI18n.text(project, "Right-click a layer to add a component to it", "Clic droit sur une couche pour y ajouter un composant"));
         componentsTree.addTip = layer -> ArchvowI18n.text(project, "Add a component to " + layer, "Ajouter un composant à " + layer);
+        componentsTree.addFeatureTip = name -> ArchvowI18n.text(project, "Add a component to " + name, "Ajouter un composant à " + name);
         componentsTree.componentTip = (open, build) -> open > 0
             ? ArchvowI18n.text(project, open + " to decide", open + " à décider")
             : build > 0 ? ArchvowI18n.text(project, "Nothing to decide · ready to build: " + build + (build == 1 ? " task" : " tasks"),
@@ -3472,9 +3482,7 @@ final class ArchvowPanel extends JPanel {
         if (constructed) showSafety();  // its labels and buttons depend on the selected question
         assumptionAcceptButton.setText(ArchvowI18n.text(project, "Accept", "Accepter"));
         assumptionRejectButton.setText(ArchvowI18n.text(project, "Reject", "Rejeter"));
-        if (allComponentsFilter != null) allComponentsFilter.setText(ArchvowI18n.text(project, "All", "Tous"));
-        if (pendingComponentsFilter != null) pendingComponentsFilter.setText(ArchvowI18n.text(project, "Pending", "En attente"));
-        if (resolvedComponentsFilter != null) resolvedComponentsFilter.setText(ArchvowI18n.text(project, "Resolved", "Traités"));
+        refreshFilterWords();
         languageLabel.setText(ArchvowI18n.text(project, "Language", "Langue"));
         for (Runnable refresh : languageRefreshers) refresh.run();
         refreshOverviewTabTitles();
@@ -5142,6 +5150,8 @@ final class ArchvowPanel extends JPanel {
         String previous = selectedComponent == null ? null : selectedComponent.id;
         rebuilding = true;
         componentsRoot.removeAllChildren();
+        componentsTree.putClientProperty(ArchvowComponentTree.LAYER_TAGS, Map.of());  // by layer: no layer tag, no feature row
+        componentsTree.putClientProperty(ArchvowComponentTree.FEATURE_SIZES, Map.of());
         if (groupByFeature) {
             buildFeatureTree();
             ((DefaultTreeModel) componentsTree.getModel()).reload();
@@ -5186,6 +5196,15 @@ final class ArchvowPanel extends JPanel {
 
     /** By feature (0.24.0): each feature - what the product does first, by name, then shared - with its components. */
     private void buildFeatureTree() {
+        Map<String, String> tags = new LinkedHashMap<>();  // 1.7.4: each component's layer, as VS Code's p2 / p0
+        Map<String, Integer> sizes = new LinkedHashMap<>();  // and each feature's number of components
+        for (JsonObject container : ArchvowGrammar.objects(manifest, "containers"))
+            for (JsonObject component : ArchvowGrammar.objects(container, "components")) {
+                tags.put(ArchvowGrammar.str(component, "id"), ArchvowGrammar.str(component, "layer").split("_")[0]);
+                sizes.merge(ArchvowGrammar.str(component, "feature"), 1, Integer::sum);
+            }
+        componentsTree.putClientProperty(ArchvowComponentTree.LAYER_TAGS, Map.copyOf(tags));
+        componentsTree.putClientProperty(ArchvowComponentTree.FEATURE_SIZES, Map.copyOf(sizes));
         List<String> names = new ArrayList<>();
         for (JsonObject f : ArchvowGrammar.objects(manifest, "features")) names.add(ArchvowGrammar.str(f, "name"));
         names.sort((a, b) -> "shared".equals(a) ? 1 : "shared".equals(b) ? -1 : a.compareTo(b));
@@ -5528,7 +5547,9 @@ final class ArchvowPanel extends JPanel {
                     : ArchvowI18n.text(project, "open items", "éléments ouverts")) + "&nbsp;</span>"
             : "<span style='color:" + (darkTheme() ? "#74D5A7" : "#0F8451") + "'>✓ " + escape(ArchvowI18n.text(project, "resolved", "traité")) + "</span>";
         java.util.List<String> meta = new ArrayList<>();
-        for (String part : List.of(ArchvowGrammar.str(data, "type"),
+        String feature = ArchvowGrammar.str(entry, "feature");  // 1.7.4: as VS Code's meta and "In the feature"
+        for (String part : List.of(feature.isBlank() ? "" : ArchvowI18n.text(project, "feature ", "fonctionnalité ") + feature,
+                ArchvowGrammar.str(data, "type"),
                 ArchvowGrammar.str(data, "layer").isBlank() ? ArchvowGrammar.str(entry, "layer") : ArchvowGrammar.str(data, "layer"),
                 ArchvowGrammar.str(entry, "module").isBlank() ? "" : "module " + ArchvowGrammar.str(entry, "module"),
                 ArchvowGrammar.str(entry, "spec").isBlank() ? "" : "ticket " + ArchvowGrammar.str(entry, "spec"),
@@ -5560,6 +5581,9 @@ final class ArchvowPanel extends JPanel {
         // one bar: decisions made, safety answered, tasks done, examples tested (0.12.0, ArchvowProgress)
         html.append(ArchvowProgress.html(data, fr, darkTheme()));
         if (!description.isBlank()) html.append("<p style='margin-top:6px'>").append(escape(description)).append("</p>");
+        if (!feature.isBlank()) html.append("<p style='color:").append(mutedHex()).append("'>").append(escape(ArchvowI18n.text(project,
+            "In the feature", "Dans la fonctionnalité"))).append(" <a href='").append(ArchvowLinks.FEATURE).append(escape(feature)).append("'>")
+            .append(escape(feature)).append("</a></p>");
         html.append(ArchvowBriefs.drawnFromHtml(data, fr, attach));
         html.append(ArchvowLinks.html(data, fr));
         html.append(ArchvowLinks.examplesHtml(data, fr));
@@ -6964,21 +6988,39 @@ final class ArchvowPanel extends JPanel {
     private void updateComponentStatusColors() {
         pendingByComponent.clear();
         resolvedByComponent.clear();
+        // 1.7.4: decisions, questions and tasks - never check findings (they carry a guide), as VS Code counts them
         for (int i = 0; i < pendingModel.size(); i++) {
             QuickItem item = pendingModel.get(i);
-            if (!item.componentId.isBlank())
+            if (!item.componentId.isBlank() && item.guide == null)
                 pendingByComponent.merge(item.componentId, 1, Integer::sum);
         }
         for (int i = 0; i < resolvedModel.size(); i++) {
             QuickItem item = resolvedModel.get(i);
-            if (!item.componentId.isBlank())
+            if (!item.componentId.isBlank() && item.guide == null)
                 resolvedByComponent.merge(item.componentId, 1, Integer::sum);
         }
         componentsTree.putClientProperty("archvow.pendingCounts", Map.copyOf(pendingByComponent));
         componentsTree.putClientProperty(ArchvowComponentTree.TO_BUILD, Map.copyOf(toBuildByComponent));
         componentsTree.putClientProperty("archvow.resolvedCounts", Map.copyOf(resolvedByComponent));
         componentsTree.repaint();
+        refreshFilterWords();
         updateComponentPendingExplanation();
+    }
+
+    /** 1.7.4: All, Pending, Resolved with how many components each shows (VS Code's filterWords). */
+    private void refreshFilterWords() {
+        if (allComponentsFilter == null) return;
+        int all = 0, pending = 0, resolved = 0;
+        for (JsonObject container : ArchvowGrammar.objects(manifest, "containers"))
+            for (JsonObject c : ArchvowGrammar.objects(container, "components")) {
+                String id = ArchvowGrammar.str(c, "id");
+                all++;
+                if (pendingByComponent.getOrDefault(id, 0) > 0) pending++;
+                if (resolvedByComponent.getOrDefault(id, 0) > 0) resolved++;
+            }
+        allComponentsFilter.setText(ArchvowI18n.text(project, "All", "Tous") + "  " + all);
+        pendingComponentsFilter.setText(ArchvowI18n.text(project, "Pending", "En attente") + "  " + pending);
+        resolvedComponentsFilter.setText(ArchvowI18n.text(project, "Resolved", "Traités") + "  " + resolved);
     }
 
     /** Explain why the component total can exceed the Rules & data count. */

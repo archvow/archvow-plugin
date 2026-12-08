@@ -25,6 +25,8 @@ final class ArchvowComponentTree extends JTree {
     static final String RESOLVED = "archvow.resolvedCounts";
     /** 1.1.0: the tasks still to build per component - never in the badge (that is what a person decides), in the tooltip. */
     static final String TO_BUILD = "archvow.toBuildCounts";
+    /** 1.7.4, by feature as VS Code's: each component's layer tag (p2), each feature's number of components. */
+    static final String LAYER_TAGS = "archvow.layerTags", FEATURE_SIZES = "archvow.featureSizes";
     /** The words of a component's tooltip: "Nothing to decide · ready to build: 2 tasks" (set by the panel). */
     java.util.function.BiFunction<Integer, Integer, String> componentTip = (open, build) ->
         open > 0 ? open + " to decide" : build > 0 ? "Nothing to decide · ready to build: " + build + (build == 1 ? " task" : " tasks") : "Nothing to decide";
@@ -33,6 +35,7 @@ final class ArchvowComponentTree extends JTree {
 
     /** The ⊕'s tooltip for a layer (in the IDE's language), set by the panel. */
     Function<String, String> addTip = layer -> "Add a component to " + layer;
+    Function<String, String> addFeatureTip = name -> "Add a component to " + name;
 
     ArchvowComponentTree(TreeNode root) { super(root); }
 
@@ -43,6 +46,12 @@ final class ArchvowComponentTree extends JTree {
         String text = user.toString();
         int dot = text.indexOf("  ·  ");
         return dot < 0 ? text : text.substring(0, dot);
+    }
+
+    /** The feature a row is, or "" (by feature only). */
+    static String featureOf(Object node) {
+        Object user = node instanceof DefaultMutableTreeNode n ? n.getUserObject() : null;
+        return user instanceof ArchvowTreeIcons.Node n && "feature".equals(n.kind()) ? n.text() : "";
     }
 
     /** The layer a row is, or "" (an empty line under a layer is not the layer: it has no ⊕). */
@@ -61,6 +70,23 @@ final class ArchvowComponentTree extends JTree {
         return 0;
     }
 
+    /** The feature whose ⊕ is under the point, or "". */
+    String addFeatureAt(Point p) {
+        TreePath path = addZoneAt(p);
+        return path == null ? "" : featureOf(path.getLastPathComponent());
+    }
+
+    private TreePath addZoneAt(Point p) {
+        int row = getClosestRowForLocation(p.x, p.y);
+        if (row < 0) return null;
+        Rectangle bounds = getRowBounds(row);
+        if (bounds == null || p.y < bounds.y || p.y >= bounds.y + bounds.height) return null;
+        Rectangle visible = getVisibleRect();
+        int right = visible.x + visible.width - RIGHT_MARGIN;
+        if (p.x < right - ADD_ZONE + 4 || p.x > right + 4) return null;
+        return getPathForRow(row);
+    }
+
     /** The layer whose ⊕ is under the point, or "". */
     String addLayerAt(Point p) {
         int row = getClosestRowForLocation(p.x, p.y);
@@ -77,6 +103,8 @@ final class ArchvowComponentTree extends JTree {
     @Override public String getToolTipText(MouseEvent event) {
         String layer = addLayerAt(event.getPoint());
         if (!layer.isEmpty()) return addTip.apply(layer);
+        String feature = addFeatureAt(event.getPoint());
+        if (!feature.isEmpty()) return addFeatureTip.apply(feature);
         TreePath path = getPathForLocation(event.getX(), event.getY());
         String id = path == null ? "" : componentId(path.getLastPathComponent());
         if (!id.isEmpty()) return componentTip.apply(pending(id), toBuild(id));
@@ -109,6 +137,18 @@ final class ArchvowComponentTree extends JTree {
                     }
                     if (pending > 0) paintPill(g2, String.valueOf(pending), right, bounds);
                     else if (resolved > 0) paintCheck(g2, right, bounds);
+                    String tag = text(LAYER_TAGS, id);  // 1.7.4: the layer, muted, left of the count (by feature)
+                    int tagWidth = 0;
+                    if (!tag.isEmpty()) {
+                        Font small = getFont().deriveFont(Math.max(10f, getFont().getSize2D() - 2f));
+                        g2.setFont(small);
+                        FontMetrics tm = g2.getFontMetrics(small);
+                        tagWidth = tm.stringWidth(tag) + 8;
+                        int x = right - (pending > 0 || resolved > 0 ? 40 : 0) - tagWidth;
+                        g2.setColor(javax.swing.UIManager.getColor("Label.disabledForeground") == null ? Color.GRAY
+                            : javax.swing.UIManager.getColor("Label.disabledForeground"));
+                        if (x > bounds.x + bounds.width) g2.drawString(tag, x, bounds.y + (bounds.height - tm.getHeight()) / 2 + tm.getAscent());
+                    }
                     // State is independent of issue count: planned may have resolved decisions,
                     // and verified may still have an open question. Draw both independently.
                     Object stateMap = getClientProperty("archvow.componentStatuses");
@@ -118,16 +158,39 @@ final class ArchvowComponentTree extends JTree {
                         Font font = getFont().deriveFont(Math.max(10f, getFont().getSize2D() - 2f));
                         g2.setFont(font);
                         FontMetrics fm = g2.getFontMetrics(font);
-                        int reserved = pending > 0 || resolved > 0 ? 40 : 0;
+                        int reserved = (pending > 0 || resolved > 0 ? 40 : 0) + tagWidth;
                         int x = right - reserved - fm.stringWidth(state) - 10;
                         if (x > bounds.x + Math.max(125, bounds.width / 3))
                             g2.drawString(state, x, bounds.y + (bounds.height - fm.getHeight()) / 2 + fm.getAscent());
                     }
                 } else if (!layerOf(node).isEmpty()) paintAdd(g2, right, bounds);
+                else if (!featureOf(node).isEmpty()) paintFeature(g2, featureOf(node), node, right, bounds);
             }
         } finally {
             g2.dispose();
         }
+    }
+
+    /** 1.7.4: a feature row as VS Code's - its number of components muted after its name, the sum of its
+     *  components' open items in a pill, and its ⊕ (add a component to it). */
+    private void paintFeature(Graphics2D g2, String name, Object node, int right, Rectangle bounds) {
+        Font small = getFont().deriveFont(Math.max(10f, getFont().getSize2D() - 2f));
+        g2.setFont(small);
+        FontMetrics fm = g2.getFontMetrics(small);
+        g2.setColor(javax.swing.UIManager.getColor("Label.disabledForeground") == null ? Color.GRAY
+            : javax.swing.UIManager.getColor("Label.disabledForeground"));
+        String size = String.valueOf(count(FEATURE_SIZES, name));
+        g2.drawString(size, bounds.x + bounds.width + 6, bounds.y + (bounds.height - fm.getHeight()) / 2 + fm.getAscent());
+        int open = 0;
+        if (node instanceof DefaultMutableTreeNode n)
+            for (int i = 0; i < n.getChildCount(); i++) open += pending(componentId(n.getChildAt(i)));
+        paintAdd(g2, right, bounds);
+        if (open > 0) paintPill(g2, String.valueOf(open), right - ADD_ZONE, bounds);
+    }
+
+    private String text(String property, String id) {
+        if (getClientProperty(property) instanceof Map<?, ?> map && map.get(id) instanceof String s) return s;
+        return "";
     }
 
     private void paintPill(Graphics2D g2, String text, int right, Rectangle row) {
