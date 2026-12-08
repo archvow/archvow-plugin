@@ -717,14 +717,14 @@
     ],
     "templates": {
       "pyspark-pipeline": {
-        "version": "3.7.4",
+        "version": "3.7.5",
         "source": "archvow",
-        "digest": "a5c723e6bd44"
+        "digest": "263c6e6bd3db"
       },
       "python-base": {
-        "version": "3.7.4",
+        "version": "3.7.5",
         "source": "archvow",
-        "digest": "785fad402008"
+        "digest": "ca7612ccbfce"
       }
     },
     "features": [
@@ -4380,7 +4380,7 @@
     "templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "default": false,
         "chain": [
           "python-base",
@@ -4489,6 +4489,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -4516,6 +4517,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -4958,7 +4960,7 @@
       },
       {
         "name": "fastapi-service",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "default": false,
         "chain": [
           "python-base",
@@ -5067,6 +5069,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -5094,6 +5097,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -5515,7 +5519,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "default": false,
         "chain": [
           "python-base",
@@ -5624,6 +5628,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -5651,6 +5656,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -6182,7 +6188,7 @@
       },
       {
         "name": "python-app",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "default": true,
         "chain": [
           "python-base",
@@ -6291,6 +6297,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -6318,6 +6325,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -6696,7 +6704,7 @@
     "project_templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -6711,11 +6719,11 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "a5c723e6bd44"
+        "digest": "263c6e6bd3db"
       },
       {
         "name": "python-base",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "description": "Shared answers, guards and CI of the Python templates.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -6733,7 +6741,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "785fad402008"
+        "digest": "ca7612ccbfce"
       }
     ],
     "agents": [
@@ -6745,7 +6753,9 @@
         "skills": [
           ".agents/skills"
         ],
-        "files": [],
+        "files": [
+          ".aider.conf.yml"
+        ],
         "owns": [
           ".aider.conf.yml"
         ],
@@ -7027,7 +7037,9 @@
         "skills": [
           ".agents/skills"
         ],
-        "files": [],
+        "files": [
+          ".gemini/settings.json"
+        ],
         "owns": [
           "GEMINI.md",
           ".gemini"
@@ -7151,6 +7163,36 @@
         "draft": false,
         "skill": false,
         "seen": false,
+        "unseen": ""
+      },
+      {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "source": "archvow",
+        "standard": false,
+        "skills": [
+          ".agents/skills"
+        ],
+        "files": [
+          ".qwen/settings.json"
+        ],
+        "owns": [
+          "QWEN.md",
+          ".qwen"
+        ],
+        "detect": {
+          "processes": [
+            "qwen"
+          ],
+          "env": [],
+          "yolo": [],
+          "unseen": "",
+          "fix": ""
+        },
+        "review": false,
+        "draft": false,
+        "skill": false,
+        "seen": true,
         "unseen": ""
       },
       {
@@ -7300,7 +7342,7 @@
   "templates": [
     {
       "name": "pyspark-pipeline",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
       "archvow": ">=3.7,<4",
       "languages": [
@@ -7320,7 +7362,7 @@
     },
     {
       "name": "python-base",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "description": "Shared answers, guards and CI of the Python templates.",
       "archvow": ">=3.7,<4",
       "languages": [
@@ -7343,6 +7385,13 @@
     }
   ],
   "first_steps": [
+    {
+      "step": "plan",
+      "title": "Plan the product",
+      "detail": "briefs/orders.md",
+      "command": "archvow brief plan <name> -d \"what to build\"",
+      "done": true
+    },
     {
       "step": "foundations",
       "title": "Answer the foundations",
@@ -7367,6 +7416,7 @@
       "detail": "7 of 8 specified · order_totals: 9 open",
       "command": "archvow specify order_totals",
       "done": false,
+      "feature": "vat_report",
       "also": {
         "label": "+ Component",
         "command": "archvow component add <type> <name> -d \"what it must do\" --feature vat_report"
@@ -7382,6 +7432,7 @@
         "done": 0,
         "total": 8
       },
+      "feature": "vat_report",
       "also": {
         "label": "Build the 7 specified",
         "command": "archvow prompt --feature vat_report"
@@ -7392,9 +7443,14 @@
       "title": "Commit",
       "detail": "The hooks run the same checks as CI; then open a merge request",
       "command": "git add -A && git commit",
-      "done": false
+      "done": false,
+      "feature": "vat_report"
     }
   ],
+  "in_progress": {
+    "feature": "vat_report",
+    "first": true
+  },
   "ai_runs": [],
   "ai_drafts": {
     "on": false,

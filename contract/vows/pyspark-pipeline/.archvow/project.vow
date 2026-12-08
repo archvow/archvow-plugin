@@ -8,7 +8,7 @@ system
   name my_pipeline
   description "PySpark pipeline for my_pipeline"
 
-# --- containers
+# --- the package (one per project)
 container my_pipeline
   template pyspark-pipeline
   package my_pipeline
@@ -59,10 +59,10 @@ rule R2
 
 templates
   pyspark-pipeline
-    version 3.7.4
+    version 3.7.5
     source archvow
-    digest a5c723e6bd44
+    digest 263c6e6bd3db
   python-base
-    version 3.7.4
+    version 3.7.5
     source archvow
-    digest 785fad402008
+    digest ca7612ccbfce

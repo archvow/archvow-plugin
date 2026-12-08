@@ -3,7 +3,7 @@
   "templates": [
     {
       "name": "fastapi-service",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "default": false,
       "chain": [
         "python-base",
@@ -112,6 +112,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -139,6 +140,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -560,7 +562,7 @@
     },
     {
       "name": "langgraph-agent",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "default": false,
       "chain": [
         "python-base",
@@ -669,6 +671,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -696,6 +699,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -1227,7 +1231,7 @@
     },
     {
       "name": "pyspark-pipeline",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "default": false,
       "chain": [
         "python-base",
@@ -1336,6 +1340,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -1363,6 +1368,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -1805,7 +1811,7 @@
     },
     {
       "name": "python-app",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "default": true,
       "chain": [
         "python-base",
@@ -1914,6 +1920,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -1941,6 +1948,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -2326,7 +2334,9 @@
       "skills": [
         ".agents/skills"
       ],
-      "files": [],
+      "files": [
+        ".aider.conf.yml"
+      ],
       "owns": [
         ".aider.conf.yml"
       ],
@@ -2608,7 +2618,9 @@
       "skills": [
         ".agents/skills"
       ],
-      "files": [],
+      "files": [
+        ".gemini/settings.json"
+      ],
       "owns": [
         "GEMINI.md",
         ".gemini"
@@ -2732,6 +2744,36 @@
       "draft": false,
       "skill": false,
       "seen": false,
+      "unseen": ""
+    },
+    {
+      "name": "qwen-code",
+      "title": "Qwen Code",
+      "source": "archvow",
+      "standard": false,
+      "skills": [
+        ".agents/skills"
+      ],
+      "files": [
+        ".qwen/settings.json"
+      ],
+      "owns": [
+        "QWEN.md",
+        ".qwen"
+      ],
+      "detect": {
+        "processes": [
+          "qwen"
+        ],
+        "env": [],
+        "yolo": [],
+        "unseen": "",
+        "fix": ""
+      },
+      "review": false,
+      "draft": false,
+      "skill": false,
+      "seen": true,
       "unseen": ""
     },
     {

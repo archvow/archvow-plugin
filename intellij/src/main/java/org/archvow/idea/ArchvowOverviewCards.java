@@ -24,6 +24,9 @@ final class ArchvowOverviewCards {
         void openFile(String path, int line);
         void step(ArchvowOverview.FirstStep step);
         void tryExample();
+        /** 1.7.5: All built - Add feature and Plan (the same forms as the steps' buttons). */
+        default void addFeature() {}
+        default void plan() {}
     }
 
     static boolean dark() { return ArchvowMotion.dark(); }
@@ -225,7 +228,7 @@ final class ArchvowOverviewCards {
         }
     }
 
-    /** First steps: the five, "N of 5 done", the current one with its button; null steps: no card. */
+    /** First steps: each step, "N of M done", the current one with its button; null steps: no card. */
     /** 1.6.0: asked once, until a role is chosen (ArchvowRole), as VS Code's roleCard. */
     static JPanel roleAsk(boolean fr, java.util.function.Consumer<String> choose) {
         JPanel card = card(yellow(), 2, dark() ? new Color(42, 38, 24) : new Color(255, 250, 235));
@@ -250,7 +253,25 @@ final class ArchvowOverviewCards {
     static JPanel firstSteps(ArchvowOverview.FirstSteps f, boolean fr, Actions actions) {
         if (f == null) return null;
         JPanel card = card(yellow(), 2, dark() ? new Color(42, 38, 24) : new Color(255, 250, 235));
-        card.add(row(label(t(fr, "First steps", "Premiers pas"), text(), Font.BOLD, 14f),
+        if ("built".equals(f.state())) {  // 1.7.5: the card stays - another feature gets the same steps
+            card.add(row(label(t(fr, "All built", "Tout est construit"), text(), Font.BOLD, 14f),
+                label(t(fr, "every feature built and committed", "chaque fonctionnalité construite et commitée"), muted(), Font.PLAIN, 12.5f)));
+            card.add(gap(10));
+            JPanel buttons = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 10, 4));
+            buttons.setOpaque(false);
+            buttons.setAlignmentX(0f);
+            JButton add = button(t(fr, "Add feature", "Ajouter une fonctionnalité"), true, actions::addFeature);
+            add.setName("archvow.firstSteps.addFeature");
+            buttons.add(add);
+            buttons.add(button(t(fr, "Plan", "Planifier"), false, actions::plan));
+            card.add(buttons);
+            card.add(gap(6));
+            card.add(wrapped(t(fr, "The steps come back for the new feature.", "Les étapes reviennent pour la nouvelle fonctionnalité."), muted(), 12f));
+            return card;
+        }
+        String heading = !"next".equals(f.state()) ? t(fr, "First steps", "Premiers pas")
+            : f.feature().isBlank() ? t(fr, "Next", "Suivant") : t(fr, "Next · " + f.feature(), "Suivant · " + f.feature());
+        card.add(row(label(heading, text(), Font.BOLD, 14f),
             label(t(fr, f.done() + " of " + f.steps().size() + " done", f.done() + " sur " + f.steps().size() + " faits"), muted(), Font.PLAIN, 12.5f)));
         for (int i = 0; i < f.steps().size(); i++) {
             ArchvowOverview.FirstStep step = f.steps().get(i);
@@ -311,11 +332,13 @@ final class ArchvowOverviewCards {
         rule.setAlignmentX(0f);
         card.add(rule);
         card.add(gap(10));
-        card.add(wrapped(t(fr, "Each step is read from the spec and Git, on this machine. The card goes once the five are done.",
-            "Chaque étape est lue dans la spec et Git, sur cette machine. La carte part une fois les cinq faites."), muted(), 12f));
-        Link tryIt = link(t(fr, "Try archvow on an example first", "Essayer archvow sur un exemple d'abord"), actions::tryExample);
-        tryIt.setAlignmentX(0f);
-        card.add(tryIt);
+        card.add(wrapped(t(fr, "Each step is read from the spec and Git, on this machine. Each new feature gets the same steps.",
+            "Chaque étape est lue dans la spec et Git, sur cette machine. Chaque nouvelle fonctionnalité a les mêmes étapes."), muted(), 12f));
+        if ("first".equals(f.state())) {
+            Link tryIt = link(t(fr, "Try archvow on an example first", "Essayer archvow sur un exemple d'abord"), actions::tryExample);
+            tryIt.setAlignmentX(0f);
+            card.add(tryIt);
+        }
         return card;
     }
 
@@ -359,6 +382,7 @@ final class ArchvowOverviewCards {
         if (step.command().startsWith("archvow specify ")) return t(fr, "Specify", "Spécifier");
         if (step.command().startsWith("archvow prompt ")) return t(fr, "Build ▸", "Construire ▸");  // step 4 while one is to build
         return switch (step.step()) {
+            case "plan" -> t(fr, "Plan", "Planifier");  // 1.7.5
             case "feature" -> t(fr, "Add feature", "Ajouter une feature");
             case "component" -> t(fr, "Add component", "Ajouter un composant");
             case "build" -> t(fr, "Check", "Vérifier");

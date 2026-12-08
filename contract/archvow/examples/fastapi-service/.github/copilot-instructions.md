@@ -21,7 +21,7 @@ fail the build, ARCH040):
 
     archvow init orders_api --force -a ai_tools=copilot,<tool>
 
-Tools archvow has a profile for: aider, amazonq, antigravity, claude-code, cline, codex, continue, copilot, cursor, gemini-cli, jetbrains-ai-chat, junie, kiro, opencode, roo, windsurf. Any other name can be approved: it
+Tools archvow has a profile for: aider, amazonq, antigravity, claude-code, cline, codex, continue, copilot, cursor, gemini-cli, jetbrains-ai-chat, junie, kiro, opencode, qwen-code, roo, windsurf. Any other name can be approved: it
 reads these instructions and the skills in .agents/skills.
 
 The list of approved assistants is the project's policy, decided by its architects and
@@ -104,6 +104,10 @@ When asked to draft the spec from a brief (a Markdown or text file in a briefs f
    and `expected/` (CSV for rows, JSON or YAML for a document, text otherwise):
    `archvow example add <component> <example> --ticket <ticket> --from <brief>#<section>`. Never write those
    files yourself: the expected result is the business team's.
+6. A brief with one `##` section per feature (a plan: `archvow brief plan`), when given whole: each such section
+   is one feature - `feature add <name from its heading>` when it is new, then its components with
+   `--from <brief>#<section>`; its `Open questions:` become `question add` on the component they concern. In
+   mode strict, propose them feature by feature.
 Each item then says where it came from; `archvow check` warns when that section changes (ARCH039).
 
 ## "Analyze the risks of <component>"

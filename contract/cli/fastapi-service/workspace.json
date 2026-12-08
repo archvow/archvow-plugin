@@ -609,14 +609,14 @@
     ],
     "templates": {
       "fastapi-service": {
-        "version": "3.7.4",
+        "version": "3.7.5",
         "source": "archvow",
-        "digest": "719e62c8df8f"
+        "digest": "0d94e4674bbf"
       },
       "python-base": {
-        "version": "3.7.4",
+        "version": "3.7.5",
         "source": "archvow",
-        "digest": "785fad402008"
+        "digest": "ca7612ccbfce"
       }
     },
     "features": [
@@ -3521,7 +3521,7 @@
     "templates": [
       {
         "name": "fastapi-service",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "default": false,
         "chain": [
           "python-base",
@@ -3630,6 +3630,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -3657,6 +3658,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -4078,7 +4080,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "default": false,
         "chain": [
           "python-base",
@@ -4187,6 +4189,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -4214,6 +4217,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -4745,7 +4749,7 @@
       },
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "default": false,
         "chain": [
           "python-base",
@@ -4854,6 +4858,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -4881,6 +4886,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -5323,7 +5329,7 @@
       },
       {
         "name": "python-app",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "default": true,
         "chain": [
           "python-base",
@@ -5432,6 +5438,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -5459,6 +5466,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -5837,7 +5845,7 @@
     "project_templates": [
       {
         "name": "fastapi-service",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "description": "FastAPI web service. Business rules live in a pure domain, the database and other services behind repositories and clients, each operation in a service, and HTTP only in the API layer.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -5852,11 +5860,11 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "719e62c8df8f"
+        "digest": "0d94e4674bbf"
       },
       {
         "name": "python-base",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "description": "Shared answers, guards and CI of the Python templates.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -5874,7 +5882,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "785fad402008"
+        "digest": "ca7612ccbfce"
       }
     ],
     "agents": [
@@ -5886,7 +5894,9 @@
         "skills": [
           ".agents/skills"
         ],
-        "files": [],
+        "files": [
+          ".aider.conf.yml"
+        ],
         "owns": [
           ".aider.conf.yml"
         ],
@@ -6168,7 +6178,9 @@
         "skills": [
           ".agents/skills"
         ],
-        "files": [],
+        "files": [
+          ".gemini/settings.json"
+        ],
         "owns": [
           "GEMINI.md",
           ".gemini"
@@ -6292,6 +6304,36 @@
         "draft": false,
         "skill": false,
         "seen": false,
+        "unseen": ""
+      },
+      {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "source": "archvow",
+        "standard": false,
+        "skills": [
+          ".agents/skills"
+        ],
+        "files": [
+          ".qwen/settings.json"
+        ],
+        "owns": [
+          "QWEN.md",
+          ".qwen"
+        ],
+        "detect": {
+          "processes": [
+            "qwen"
+          ],
+          "env": [],
+          "yolo": [],
+          "unseen": "",
+          "fix": ""
+        },
+        "review": false,
+        "draft": false,
+        "skill": false,
+        "seen": true,
         "unseen": ""
       },
       {
@@ -6441,7 +6483,7 @@
   "templates": [
     {
       "name": "fastapi-service",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "description": "FastAPI web service. Business rules live in a pure domain, the database and other services behind repositories and clients, each operation in a service, and HTTP only in the API layer.",
       "archvow": ">=3.7,<4",
       "languages": [
@@ -6461,7 +6503,7 @@
     },
     {
       "name": "python-base",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "description": "Shared answers, guards and CI of the Python templates.",
       "archvow": ">=3.7,<4",
       "languages": [
@@ -6484,6 +6526,13 @@
     }
   ],
   "first_steps": [
+    {
+      "step": "plan",
+      "title": "Plan the product",
+      "detail": "briefs/orders.md",
+      "command": "archvow brief plan <name> -d \"what to build\"",
+      "done": true
+    },
     {
       "step": "foundations",
       "title": "Answer the foundations",
@@ -6508,6 +6557,7 @@
       "detail": "Their decisions are made",
       "command": "archvow component add <type> <name> -d \"what it must do\" --feature orders",
       "done": true,
+      "feature": "orders",
       "also": {
         "label": "+ Component",
         "command": "archvow component add <type> <name> -d \"what it must do\" --feature orders"
@@ -6522,16 +6572,22 @@
       "progress": {
         "done": 7,
         "total": 7
-      }
+      },
+      "feature": "orders"
     },
     {
       "step": "commit",
       "title": "Commit",
       "detail": "The hooks run the same checks as CI; then open a merge request",
       "command": "git add -A && git commit",
-      "done": false
+      "done": false,
+      "feature": "orders"
     }
   ],
+  "in_progress": {
+    "feature": "orders",
+    "first": true
+  },
   "ai_runs": [],
   "ai_drafts": {
     "on": false,

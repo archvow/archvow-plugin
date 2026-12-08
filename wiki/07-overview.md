@@ -143,6 +143,19 @@ même (le type du composant, Documents et images ; des fichiers seuls lancent le
 réutilise ; les plugins ne changent rien - ils ne surveillent que `.archvow/**/*.vow`, donc les fichiers `.json` du
 cache ne lancent jamais de rafraîchissement (un test dans chaque IDE le dit).
 
+**Planifier d'abord (1.7.5, archvow 3.7.5)** : les premiers pas commencent par Planifier (`archvow brief plan`). Son
+formulaire a un nom, une description et Le brief : ✦ Rédiger avec l'IA propose `# Nom`, la description et une section
+`##` par fonctionnalité (texte seul) ; Écrire le brief envoie le texte avec `--stdin`. Puis Rédiger depuis un brief…
+ouvre draft-spec dessus. VS Code : `planBrief()` dans `media/workspace.js` ; IntelliJ : `ArchvowPlanBox` (testé par
+`PlanRegression`).
+
+**La carte ne part plus (1.7.5 + 0016, archvow `in_progress`)** : `firstSteps(steps, in_progress)` (VS Code
+`overview.ts`, IntelliJ `ArchvowOverview.firstSteps`) donne un `state` : `first` - Premiers pas, la première
+fonctionnalité, les six étapes ; `next` - Suivant · <feature>, une fonctionnalité suivante en cours, ses étapes 3-5 et
+toute étape d'avant rouverte ; `built` - Tout est construit, avec Ajouter une fonctionnalité et Planifier. Sans
+`in_progress` (un archvow plus ancien) la carte part quand tout est fait. `contract/overview/expected.json` garde l'état
+de chaque exemple ; `OverviewRegression` dessine les trois.
+
 ## Templates (1.0.0)
 
 Une troisième ligne sous Architecture et Contrôles, depuis `templates` de `workspace --json` d'archvow 3.0 (lu avec

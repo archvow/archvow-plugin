@@ -26,14 +26,24 @@ final class ArchvowOverview {
         }
     }
 
-    /** The steps, how many are done, and the first not done: the one with the action button. */
-    record FirstSteps(List<FirstStep> steps, int done, int current) {}
+    /**
+     * The steps, how many are done, and the first not done: the one with the action button (-1: all done). 1.7.5
+     * (archvow in_progress), as VS Code's overview.ts: state "first" - First steps, the first feature (all six steps);
+     * "next" - Next · feature, a later one (its steps, and an earlier one only if open again); "built" - All built.
+     */
+    record FirstSteps(List<FirstStep> steps, int done, int current, String state, String feature) {}
 
     /** A finding as the Checks card shows it: its rule in words, then "ARCH005 · compute_vat.py:16". */
     record Finding(String title, String code, String severity, String file, int line, String where) {}
 
-    /** archvow's `first_steps` (workspace --json, contract 2.1), or null when the card has nothing left to show. */
-    static FirstSteps firstSteps(JsonArray raw) {
+    /** archvow's `first_steps` without in_progress (an older archvow): null once all are done. */
+    static FirstSteps firstSteps(JsonArray raw) { return firstSteps(raw, null); }
+
+    /**
+     * archvow's `first_steps` (workspace --json, contract 2.1) and, 1.7.5, `in_progress` ({@code where}: Java null when
+     * archvow does not say it - the card then goes once all are done; JSON null once all is done - All built).
+     */
+    static FirstSteps firstSteps(JsonArray raw, JsonElement where) {
         List<FirstStep> steps = new ArrayList<>();
         if (raw != null) for (JsonElement e : raw) {
             if (!e.isJsonObject()) continue;
@@ -47,10 +57,21 @@ final class ArchvowOverview {
                 ArchvowGrammar.str(also, "label"), ArchvowGrammar.str(also, "command")));
         }
         int done = (int) steps.stream().filter(FirstStep::done).count();
-        if (steps.isEmpty() || done == steps.size()) return null;
-        int current = 0;
-        while (steps.get(current).done()) current++;
-        return new FirstSteps(List.copyOf(steps), done, current);
+        if (steps.isEmpty()) return null;
+        if (where == null) return done == steps.size() ? null : of(steps, "first", "");
+        if (!where.isJsonObject()) return new FirstSteps(List.copyOf(steps), done, -1, "built", "");
+        JsonObject at = where.getAsJsonObject();
+        String feature = ArchvowGrammar.str(at, "feature");
+        if (at.has("first") && at.get("first").isJsonPrimitive() && at.get("first").getAsBoolean()) return of(steps, "first", feature);
+        List<FirstStep> shown = new ArrayList<>();  // a later feature: its own steps, and what is open again
+        for (int i = 0; i < steps.size(); i++) if (i >= 3 || !steps.get(i).done()) shown.add(steps.get(i));
+        return of(shown, "next", feature);
+    }
+
+    private static FirstSteps of(List<FirstStep> steps, String state, String feature) {
+        int current = -1;
+        for (int i = 0; i < steps.size() && current < 0; i++) if (!steps.get(i).done()) current = i;
+        return new FirstSteps(List.copyOf(steps), (int) steps.stream().filter(FirstStep::done).count(), current, state, feature);
     }
 
     /** The first of check's findings, or null. */

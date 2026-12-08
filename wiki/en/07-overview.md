@@ -136,6 +136,17 @@ Edit spec does the same (the component's type, Documents & images; files alone r
 plugins change nothing - they watch only `.archvow/**/*.vow`, so the cache's `.json` files never start a refresh (a test
 in each IDE says it).
 
+**Plan first (1.7.5, archvow 3.7.5)**: the first steps start with Plan (`archvow brief plan`). Its form has a name, a
+description and The brief: ✦ Draft with AI proposes `# Name`, the description and one `##` section per feature (text
+only); Write the brief sends the text with `--stdin`. Then Draft from a brief… opens draft-spec on it. VS Code:
+`planBrief()` in `media/workspace.js`; IntelliJ: `ArchvowPlanBox` (tested by `PlanRegression`).
+
+**The card never goes (1.7.5 + 0016, archvow `in_progress`)**: `firstSteps(steps, in_progress)` (VS Code `overview.ts`,
+IntelliJ `ArchvowOverview.firstSteps`) gives a `state`: `first` - First steps, the first feature, all six steps;
+`next` - Next · <feature>, a later feature in progress, its steps 3-5 and any earlier step open again; `built` - All
+built, with Add feature and Plan. Without `in_progress` (an older archvow) the card goes once all are done.
+`contract/overview/expected.json` holds the state of each example; `OverviewRegression` draws the three.
+
 ## Templates (1.0.0)
 
 A third row under Architecture and Checks, from `templates` of archvow 3.0's `workspace --json` (read with the

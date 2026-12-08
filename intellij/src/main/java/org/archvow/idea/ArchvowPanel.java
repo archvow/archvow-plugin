@@ -184,6 +184,8 @@ final class ArchvowPanel extends JPanel {
     private ArchvowInitQuestions initQuestions;
     /** 1.7.3: Documents & images of the Add component / Add feature forms (null in the other forms). */
     private ArchvowFormFiles formAttachments;
+    /** 1.7.5: The brief of the Plan form (brief plan), with ✦ Draft with AI. */
+    private ArchvowPlanBox planBox;
     /** 1.7.3: the Signature field and its hint, following the type of step 1 (component add). */
     private JComponent signatureField;
     private ArchvowWrapLabel signatureHint;
@@ -274,6 +276,12 @@ final class ArchvowPanel extends JPanel {
                 String copiedPath = ArchvowResultFormatter.tryLink(event.getDescription(), ArchvowResultFormatter.TRY_COPY);
                 if (!copiedPath.isBlank()) {
                     Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(copiedPath), null);
+                    return;
+                }
+                String[] next = ArchvowPlanBox.nextOf(event.getDescription());  // 1.7.5: after Plan, as VS Code
+                if (next != null) {
+                    if ("skill".equals(next[0])) openSkill("draft-spec", Map.of("brief", next[1]));
+                    else openCommand("feature add", Map.of("name", next[1], "brief", next[2]));
                     return;
                 }
                 ArchvowBriefs.AddFolder add = ArchvowBriefs.initOf(event.getDescription());
@@ -808,6 +816,12 @@ final class ArchvowPanel extends JPanel {
                 "Find a function, column, ticket or example - or paste an error (Enter to search)",
                 "Rechercher une fonction, une colonne, un ticket ou un exemple - ou coller une erreur (Entrée pour chercher)"));
             findField.addActionListener(e -> showSearch(findField.getText()));
+            languageRefreshers.add(() -> {  // 1.7.5: the hint and its help follow the language
+                findField.setHint(ArchvowI18n.text(project, "Search…", "Rechercher…"));
+                findField.setToolTipText(ArchvowI18n.text(project,
+                    "Find a function, column, ticket or example - or paste an error (Enter to search)",
+                    "Rechercher une fonction, une colonne, un ticket ou un exemple - ou coller une erreur (Entrée pour chercher)"));
+            });
             // A magnifier INSIDE the search field, not a second Find button.
             JPanel searchBox = new JPanel(new BorderLayout(5, 0));
             JLabel searchIcon = new JLabel();
@@ -2134,8 +2148,9 @@ final class ArchvowPanel extends JPanel {
         boolean original = control instanceof JToggleButton toggle && toggle.isSelected();
         destination.setText(original
             ? ArchvowResultFormatter.renderRaw(raw, ArchvowI18n.isFrench(project), darkTheme())
-            : ArchvowBriefs.withAddFolder(ArchvowResultFormatter.render(label, exit, raw, interrupted,
-                arguments, ArchvowI18n.isFrench(project), darkTheme()), raw, ArchvowI18n.isFrench(project), ArchvowRole.get(project)));
+            : ArchvowPlanBox.withNext(ArchvowBriefs.withAddFolder(ArchvowResultFormatter.render(label, exit, raw, interrupted,
+                arguments, ArchvowI18n.isFrench(project), darkTheme()), raw, ArchvowI18n.isFrench(project), ArchvowRole.get(project)),
+                exit == 0 ? arguments : "", raw, ArchvowI18n.isFrench(project)));
         destination.setCaretPosition(0);
     }
 
@@ -2512,12 +2527,21 @@ final class ArchvowPanel extends JPanel {
         String byFeature = ArchvowI18n.text(project, "By feature", "Par fonctionnalité");
         String byLayer = ArchvowI18n.text(project, "By layer", "Par couche");
         ArchvowSegmented groupBy = new ArchvowSegmented(List.of(byFeature, byLayer), byFeature, true);
-        groupBy.onChange(() -> { groupByFeature = byFeature.equals(groupBy.value()); rebuildTree(); });
+        groupBy.onChange(() -> { groupByFeature = groupBy.buttons().get(0).isSelected(); rebuildTree(); });
         JButton addFeature = button(ArchvowI18n.text(project, "Add feature", "Ajouter une fonctionnalité"), () -> openCommand("feature add", Map.of()));
         addFeature.setIcon(ArchvowTreeIcons.icon("add", null));
         addFeature.setMargin(new Insets(3, 6, 3, 6));
         addFeature.setToolTipText(ArchvowI18n.text(project, "Add a feature (archvow feature add): what the product does, never a ticket",
             "Ajouter une fonctionnalité (archvow feature add) : ce que fait le produit, jamais un ticket"));
+        languageRefreshers.add(() -> {  // 1.7.5: these kept the language they were built in
+            addFeature.setText(ArchvowI18n.text(project, "Add feature", "Ajouter une fonctionnalité"));
+            addFeature.setToolTipText(ArchvowI18n.text(project, "Add a feature (archvow feature add): what the product does, never a ticket",
+                "Ajouter une fonctionnalité (archvow feature add) : ce que fait le produit, jamais un ticket"));
+            List<JToggleButton> by = groupBy.buttons();
+            by.get(0).setText(ArchvowI18n.text(project, "By feature", "Par fonctionnalité"));
+            by.get(1).setText(ArchvowI18n.text(project, "By layer", "Par couche"));
+            groupBy.choose(by.get(groupByFeature ? 0 : 1).getText());
+        });
         JPanel groupRow = new JPanel(new BorderLayout());
         JPanel groupLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 2));
         groupLeft.add(groupBy);
@@ -3491,6 +3515,7 @@ final class ArchvowPanel extends JPanel {
         tabs.setTitleAt(0, ArchvowI18n.text(project, "Overview", "Vue d'ensemble"));
         tabs.setTitleAt(1, ArchvowI18n.text(project, "Features", "Fonctionnalités"));
         tabs.setTitleAt(2, ArchvowI18n.text(project, "Commands", "Commandes"));
+        if (role == Role.NAVIGATION) tabs.setTitleAt(3, ArchvowI18n.text(project, "AI skills", "Skills IA"));  // 1.7.5
         quickTabs.setTitleAt(0, ArchvowI18n.text(project, "Pending", "En attente") + " (" + otherPendingModel.size() + ")");
         quickTabs.setTitleAt(1, ArchvowI18n.text(project, "Resolved", "Traités") + " (" + otherResolvedModel.size() + ")");
         componentOtherTabs.setTitleAt(0, ArchvowI18n.text(project, "Pending", "En attente") + " (" + componentOtherPendingModel.size() + ")");
@@ -3533,6 +3558,7 @@ final class ArchvowPanel extends JPanel {
         formStageComponents.clear();
         templateSettings = null;
         formAttachments = null;
+        planBox = null;
         signatureField = null;
         signatureHint = null;
         codeWhereHint = null;
@@ -3580,6 +3606,8 @@ final class ArchvowPanel extends JPanel {
                 continue;
             }
             if ("template new".equals(name) && ("answer".equals(param.name) || "layer".equals(param.name))) continue;
+            // 1.7.5: Plan's draft, AI and text come from The brief box, not fields
+            if ("brief plan".equals(name) && Set.of("draft", "with_tool", "prompt", "stdin").contains(param.name)) continue;
             String text = values.getOrDefault(param.name, "");
             ArchvowChoices.Field field = param.bool ? null : offered.get(param.name);
             JComponent control;
@@ -3754,6 +3782,25 @@ final class ArchvowPanel extends JPanel {
                     List<Component> parts = formStageComponents.computeIfAbsent(formStageOf.get(param.name), unused -> new ArrayList<>());
                     parts.add(filesText);
                     parts.add(formAttachments);
+                }
+            }
+            if ("brief plan".equals(name) && "description".equals(param.name)) {
+                // 1.7.5: The brief, right after the description: what Write the brief writes, ✦ drafts it
+                planBox = new ArchvowPlanBox(french, this::draftPlan, this::updatePreview);
+                GridBagConstraints planLabel = new GridBagConstraints();
+                planLabel.gridx = 0; planLabel.gridy = y; planLabel.anchor = GridBagConstraints.NORTHWEST;
+                planLabel.insets = new Insets(6, 4, 2, 9);
+                JComponent planText = ArchvowCommandFormLayout.fieldLabel(ArchvowI18n.text(project, "The brief", "Le brief"),
+                    "brief plan", false, mutedTextColor());
+                form.add(planText, planLabel);
+                GridBagConstraints planEntry = new GridBagConstraints();
+                planEntry.gridx = 1; planEntry.gridy = y++; planEntry.weightx = 1; planEntry.fill = GridBagConstraints.HORIZONTAL;
+                planEntry.insets = new Insets(3, 2, 3, 4);
+                form.add(planBox, planEntry);
+                if (guided) {
+                    List<Component> parts = formStageComponents.computeIfAbsent(formStageOf.get(param.name), unused -> new ArrayList<>());
+                    parts.add(planText);
+                    parts.add(planBox);
                 }
             }
             if (param.hidden && expertToggle != null) {
@@ -4617,6 +4664,10 @@ final class ArchvowPanel extends JPanel {
             } else { args.add("--file"); args.add(absolute); }
             stdin = editor.getDocument().getText();
         }
+        if ("brief plan".equals(command.label) && planBox != null && !planBox.brief().isBlank()) {
+            args.add("--stdin");  // 1.7.5: The brief's text, as written or drafted
+            stdin = planBox.brief();
+        }
         final String finalStdin = stdin;
         final List<String> prepared = List.copyOf(args);
         if (mutating && !attaching.isEmpty() && ("component add".equals(command.label) || "component edit".equals(command.label) || "feature add".equals(command.label))) {
@@ -4631,6 +4682,21 @@ final class ArchvowPanel extends JPanel {
             requestConfirmation(command.label, ArchvowConfirmPanel.preview(prepared),
                 () -> executeDirect(command.label, prepared, finalStdin, true), false);
         } else executeDirect(command.label, prepared, finalStdin, false);
+    }
+
+    /** 1.7.5: ✦ Draft with AI of the Plan form: archvow's brief plan --draft --json, text only, nothing written. */
+    private void draftPlan(java.util.function.Consumer<String> done) {
+        String name = value("name").trim();
+        String description = value("description").trim();
+        if (name.isBlank() || description.isBlank()) {
+            message(ArchvowI18n.text(project, "Give the name and the description first.", "Indique d'abord le nom et la description."));
+            done.accept(null);
+            return;
+        }
+        cli.executeAction("brief plan", List.of("brief", "plan", name, "-d", description, "--draft", "--json"), null, result -> {
+            if (!result.ok()) message(result.output);
+            done.accept(result.ok() ? result.stdout : null);
+        });
     }
 
     /**
@@ -4710,12 +4776,6 @@ final class ArchvowPanel extends JPanel {
         JsonObject snapshot = componentSnapshots.get(target);
         Map<String, String> known = new java.util.LinkedHashMap<>(
             ArchvowCommandPrefill.prepare(name, initial, knownComponent, snapshot, componentEntry(target)));
-        if ("component add".equals(name) && !known.containsKey("container")) {
-            // The currently selected component supplies a grounded container, not a
-            // made-up new component name/description.
-            String container = containerForComponent(knownComponent);
-            if (!container.isBlank()) known.put("container", container);
-        }
         selectCommand(name);
         if (commandList.getSelectedValue() == null || !commandList.getSelectedValue().label.equals(name)) {
             message(ArchvowI18n.text(project, "Unknown command: ", "Commande inconnue : ") + name); return;
@@ -6642,7 +6702,8 @@ final class ArchvowPanel extends JPanel {
         int components = 0;
         for (JsonObject container : ArchvowGrammar.objects(manifest, "containers"))
             components += ArchvowGrammar.objects(container, "components").size();
-        ArchvowOverview.FirstSteps steps = ArchvowOverview.firstSteps(firstStepsJson);
+        ArchvowOverview.FirstSteps steps = ArchvowOverview.firstSteps(firstStepsJson,  // 1.7.5: where the card is
+            workspaceJson != null && workspaceJson.has("in_progress") ? workspaceJson.get("in_progress") : null);
         ArchvowOverviewCards.Actions actions = overviewActions();
         JPanel first = ArchvowOverviewCards.firstSteps(steps, fr, actions);
         firstStepsHolder.removeAll();
@@ -6651,7 +6712,8 @@ final class ArchvowPanel extends JPanel {
         if (first != null) firstStepsHolder.add(first, BorderLayout.CENTER);
         firstStepsHolder.setVisible(first != null || ask != null);
         architectureHolder.removeAll();
-        architectureHolder.add(ArchvowOverviewCards.architecture(components, done, open, projectItems, first != null, fr, actions), BorderLayout.CENTER);
+        architectureHolder.add(ArchvowOverviewCards.architecture(components, done, open, projectItems,
+            first != null && !"built".equals(steps.state()), fr, actions), BorderLayout.CENTER);
         // 1.1.0: what is ready to build, one click from the Build walk (the first ready component's feature)
         List<String> ready = workspaceJson == null ? List.of() : ArchvowWalks.readyToBuild(workspaceJson);
         if (!ready.isEmpty()) {
@@ -6699,6 +6761,7 @@ final class ArchvowPanel extends JPanel {
                     return;
                 }
                 switch (step.step()) {
+                    case "plan" -> openCommand("brief plan", Map.of());  // 1.7.5
                     case "feature" -> openCommand("feature add", Map.of());
                     case "component" -> openCommand("component add", Map.of());
                     case "build" -> runFullCheck();
@@ -6708,6 +6771,8 @@ final class ArchvowPanel extends JPanel {
             @Override public void tryExample() {
                 executeDirect("try", List.of("try", "pyspark-pipeline", "--json"), null, false);
             }
+            @Override public void addFeature() { openCommand("feature add", Map.of()); }  // 1.7.5: All built
+            @Override public void plan() { openCommand("brief plan", Map.of()); }
         };
     }
 
@@ -7186,18 +7251,6 @@ final class ArchvowPanel extends JPanel {
         componentOtherSecondary.setText(quickSecondary.getText());
     }
 
-    /** Only use a container explicitly declared in the architecture manifest. */
-    private String containerForComponent(String componentId) {
-        if (componentId == null || componentId.isBlank() || manifest == null) return "";
-        for (JsonObject container : ArchvowGrammar.objects(manifest, "containers")) {
-            for (JsonObject item : ArchvowGrammar.objects(container, "components")) {
-                if (componentId.equals(ArchvowGrammar.str(item, "id")))
-                    return ArchvowGrammar.str(container, "id");
-            }
-        }
-        return "";
-    }
-
     private void handleQuickPrimaryAction() {
         QuickItem item = selectedQuickItem;
         if (item == null) return;
@@ -7208,8 +7261,6 @@ final class ArchvowPanel extends JPanel {
             case "schema-create" -> {
                 Map<String, String> context = new java.util.LinkedHashMap<>();
                 context.put("type", "schema");
-                String container = containerForComponent(item.componentId);
-                if (!container.isBlank()) context.put("container", container);
                 openCommand("component add", context);
             }
             case "component edit" -> openCommand(item.commandLabel, item.preset);

@@ -181,6 +181,10 @@ la spec de <fonctionnalité> », avec cinq choses de plus :
    `tests/examples/<composant>/<exemple>/input/` et `expected/` (CSV pour des lignes, JSON ou YAML pour un
    document, texte sinon) : `archvow example add <composant> <exemple> --ticket <ticket> --from <brief>#<section>`.
    N'écrivez jamais ces fichiers vous-même : le résultat attendu est celui du métier.
+6. Un brief avec une section `##` par fonctionnalité (un plan : `archvow brief plan`), quand il est donné en entier :
+   chaque section est une fonctionnalité - `feature add <nom tiré de son titre>` quand elle est nouvelle, puis ses
+   composants avec `--from <brief>#<section>` ; ses `Questions ouvertes :` deviennent des `question add` sur le
+   composant qu'elles concernent. En mode strict, propose-les fonctionnalité par fonctionnalité.
 Chaque élément dit alors d'où il vient ; `archvow check` avertit quand cette section change (ARCH039).
 
 ## « Analyse les risques de <composant> »

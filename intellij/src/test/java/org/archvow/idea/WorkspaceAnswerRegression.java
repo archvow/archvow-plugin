@@ -60,7 +60,7 @@ public final class WorkspaceAnswerRegression {
             check(answer.templates != null && answer.templates.equals(JsonParser.parseString(text(folder.resolve("workspace.json")))
                 .getAsJsonObject().get("templates")), example + ": templates");
             check(answer.firstSteps.equals(JsonParser.parseString(text(folder.resolve("workspace.json")))
-                .getAsJsonObject().get("first_steps")) && answer.firstSteps.size() == 5, example + ": first steps (contract 2.1)");
+                .getAsJsonObject().get("first_steps")) && answer.firstSteps.size() == 6, example + ": first steps (contract 2.1; 3.7.5: plan first)");
             read++;
         }
         WorkspaceAnswer same = WorkspaceAnswer.read("{\"contract\": \"1.2\", \"unchanged\": true, \"digest\": \"4f2a\"}");

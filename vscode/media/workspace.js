@@ -30,6 +30,7 @@
     ctxMenu: null,
     attach: null,  // 1.7.2: Add file… open in place: { key, section, file }
     formFiles: [],  // 1.7.3: Documents & images of the Add component / Add feature forms
+    planText: '', planDrafting: false, planDraftBy: '', planError: '',  // 1.7.5: the brief of the Plan form
     /** Draft with AI (1.2.0): the draft in a box, by its key - {tool, title, text, before}; the tool drafting it;
      *  the open ▾ menu's key; the tool chosen last (kept by the webview). */
     aiDraft: {}, aiDrafting: {}, aiMenuKey: '', aiTool: keptTool, aiError: {},
@@ -286,6 +287,11 @@
         ui.results[m.target] = { running: true, args: m.args };
         if (m.target === 'welcome') ui.reveal = 'welcome';  // Try it: its result shows under the cards, maybe below the fold
         if (m.target === 'overview') { ui.mode = 'result'; ui.resultLabel = m.label || ''; ui.back = null; }
+        break;
+      case 'planDrafted':  // 1.7.5: the AI's brief, or why there is none
+        Object.assign(ui, { planDrafting: false, planError: m.error || '' });
+        if (m.text) Object.assign(ui, { planText: m.text, planDraftBy: m.title || '' });
+        askPreview();
         break;
       case 'result':
         ui.results[m.target] = { html: m.html, raw: m.raw, args: m.args, ok: m.ok, label: m.label, refusal: m.refusal || '', warnings: m.warnings || [] };
@@ -776,12 +782,23 @@
 
   // ---------------------------------------------------------------- shared: result card, confirmation
 
+  /** 1.7.5: after Plan wrote a brief, the next step archvow names: Draft from a brief (the AI), or - archvow starting
+   *  no AI skill - Add feature from the plan's first section (a person). */
+  function planNext(r) {
+    const wrote = r.ok && /^archvow brief plan\b/.test(r.args || '') && !/--draft\b/.test(r.args || '')
+      ? /Wrote (\S+\.md)|"brief": "([^"]+)"/.exec(r.raw || '') : null;
+    if (!wrote) return '';
+    const by = /archvow feature add (\w+)\b.*?--brief ([^\s"\\)]+)/.exec(r.raw || '');
+    return by ? `<p class="row">${btn(t('Add feature…', 'Ajouter une fonctionnalité…'), 'featureFromPlan', attrs({ name: by[1], brief: by[2] }), false, 'secondary')}<span class="muted small">${esc(t('one feature per section of the plan, then its components', 'une fonctionnalité par section du plan, puis ses composants'))}</span></p>`
+      : `<p class="row">${btn(t('Draft from a brief…', 'Rédiger depuis un brief…'), 'openSkill', attrs({ skill: 'draft-spec', brief: wrote[1] || wrote[2] }), false, 'secondary')}<span class="muted small">${esc(t('one feature per section; read the brief first', 'une fonctionnalité par section ; relis le brief avant'))}</span></p>`;
+  }
+
   function resultCard(target) {
     const r = ui.results[target];
     if (!r) return '';
     const raw = !!ui.raw[target];
     const body = r.running ? `<p><b>⏳ ${esc(t('Running', 'Exécution'))}</b> · ${esc(r.args)}</p>`
-      : raw ? `<pre class="raw">${esc(r.raw)}</pre>` : withCheckFiles(r.html);
+      : raw ? `<pre class="raw">${esc(r.raw)}</pre>` : withCheckFiles(r.html) + planNext(r);
     // Full editor mode is separate from the user's manually dragged result height.
     const height = ui.resultHeight[target];
     const expanded = !!ui.resultExpanded[target];
@@ -958,11 +975,18 @@
       + '</span></div>';
   }
 
-  /** First steps (0.25.0): archvow's five steps for a new project (workspace --json first_steps), read from the
-   *  spec, the check and Git; the card goes once they are done. The current step has the button that does it. */
+  /** First steps (0.25.0): archvow's steps (workspace --json first_steps), read from the spec, the check and Git. The
+   *  current step has the button that does it. 1.7.5: the card never goes - First steps (the first feature), Next ·
+   *  feature (each later one: its steps), All built (Add feature, Plan); an older archvow: it goes once all are done. */
   function firstStepsCard() {
     const f = S.overview && S.overview.firstSteps;
     if (!f) return '';
+    if (f.state === 'built') {
+      return `<section class="card first-steps" aria-label="${esc(t('All built', 'Tout est construit'))}"><div class="card-head"><h3>${esc(t('All built', 'Tout est construit'))}</h3>
+      <span class="muted">${esc(t('every feature built and committed', 'chaque fonctionnalité construite et commitée'))}</span></div>
+      <p class="row">${btn(t('Add feature', 'Ajouter une fonctionnalité'), 'addFeature', '')}${btn(t('Plan', 'Planifier'), 'planProduct', '', false, 'secondary')}<span class="muted small">${esc(t('The steps come back for the new feature.', 'Les étapes reviennent pour la nouvelle fonctionnalité.'))}</span></p></section>`;
+    }
+    const title = f.state === 'next' ? (f.feature ? t(`Next · ${f.feature}`, `Suivant · ${f.feature}`) : t('Next', 'Suivant')) : t('First steps', 'Premiers pas');
     const button = (step) => {
       // 1.1.0: Specify walks the foundations or the feature's components; Build walks the ready ones, then Check
       const specify = /^archvow specify (\S+)$/.exec(step.command);
@@ -971,6 +995,7 @@
         : btn(t('Specify', 'Spécifier'), 'walk', attrs({ kind: 'specify', scope: 'feature', value: (W().featureOf || {})[specify[1]] || '' }));
       const build = /^archvow prompt --feature (\S+)$/.exec(step.command);
       if (build) return btn(t('Build ▸', 'Construire ▸'), 'walk', attrs({ kind: 'build', scope: 'feature', value: build[1] }));
+      if (step.step === 'plan') return btn(t('Plan', 'Planifier'), 'planProduct', '');  // 1.7.5: the card starts here
       if (step.step === 'feature') return btn(t('Add feature', 'Ajouter une feature'), 'addFeature', '');
       if (step.step === 'component') return btn(t('Add component', 'Ajouter un composant'), 'addComponent', '');
       if (step.step === 'build') return btn(t('Check', 'Vérifier'), 'run', attrs({ label: 'full check', args: 'check --complete --json', target: 'overview' }));
@@ -995,12 +1020,12 @@
           ? `<span class="step-bars" aria-hidden="true">${Array.from({ length: step.progress.total }, (_, k) => `<i class="${k < step.progress.done ? 'done' : ''}"></i>`).join('')}</span>` : ''}</div>
         ${also(step)}${now ? button(step) : ''}</li>`;
     }).join('');
-    return `<section class="card first-steps" aria-label="${esc(t('First steps', 'Premiers pas'))}"><div class="card-head"><h3>${esc(t('First steps', 'Premiers pas'))}</h3>
+    return `<section class="card first-steps" aria-label="${esc(title)}"><div class="card-head"><h3>${esc(title)}</h3>
       <span class="muted">${esc(t(`${f.done} of ${f.steps.length} done`, `${f.done} sur ${f.steps.length} faits`))}</span></div>
       <ol>${steps}</ol>
-      <p class="first-steps-foot muted small">${esc(t('Each step is read from the spec and Git, on this machine. The card goes once the five are done.',
-        'Chaque étape est lue dans la spec et Git, sur cette machine. La carte part une fois les cinq faites.'))}
-        <button class="link" data-a="openTry">${esc(t('Try archvow on an example first', "Essayer archvow sur un exemple d'abord"))}</button></p></section>`;
+      <p class="first-steps-foot muted small">${esc(t('Each step is read from the spec and Git, on this machine. Each new feature gets the same steps.',
+        'Chaque étape est lue dans la spec et Git, sur cette machine. Chaque nouvelle fonctionnalité a les mêmes étapes.'))}
+        ${f.state === 'first' ? `<button class="link" data-a="openTry">${esc(t('Try archvow on an example first', "Essayer archvow sur un exemple d'abord"))}</button>` : ''}</p></section>`;
   }
 
   const ROLES = () => [['', t('Not chosen', 'Pas choisi')], ['architect', t('Architect: everything', 'Architecte : tout')],
@@ -1123,7 +1148,7 @@
       <p class="arch-count">${S.rows.length} ${esc(t('components', 'composants'))}</p>
       <div class="items-done"><span>${esc(t('Items done', 'Éléments faits'))}</span><b>${esc(t(`${done} of ${total}`, `${done} sur ${total}`))}</b></div>
       <div class="items-bar" role="img" aria-label="${esc(label)}">${pct ? `<div data-style="width:${pct}%"></div>` : ''}</div>
-      ${o.itemsOpen && !o.firstSteps ? `<p class="muted small">${esc(t(`${o.itemsOpen} open: decisions, questions and tasks. Check findings count in Checks.`,
+      ${o.itemsOpen && !(o.firstSteps && o.firstSteps.state !== 'built') ? `<p class="muted small">${esc(t(`${o.itemsOpen} open: decisions, questions and tasks. Check findings count in Checks.`,
         `${o.itemsOpen} ouverts : décisions, questions et tâches. Les constats des contrôles comptent dans Contrôles.`))}</p>` : ''}
       ${(W().ready || []).length ? `<p class="ready-line"><button class="link" data-a="walk" ${attrs({ kind: 'build', scope: 'feature', value: (W().featureOf || {})[W().ready[0]] || '' })} title="${esc(W().ready.join(', '))}">${esc(t(`Ready to build: ${W().ready.length} → Build`, `Prêts à construire : ${W().ready.length} → Construire`))}</button></p>` : ''}
       <div class="row item-links"><button class="link" data-a="quickList" data-i="0">${esc(t(`Open items (${o.itemsOpen || 0})`, `Éléments ouverts (${o.itemsOpen || 0})`))}</button>
@@ -1979,10 +2004,10 @@
   function briefTarget(command, param) {
     return param === 'brief' && ['feature add', 'brief accept', 'brief detach', 'brief attach'].includes(command);
   }
-  /** What a brief field offers: a feature's brief is a file; brief attach also takes a component or a feature. */
+  /** What a brief field offers: a brief or one of its sections; brief attach also takes a component or a feature. */
   function briefOptions(command) {
     const b = (S && S.briefs) || { folders: [], files: [] };
-    if (command === 'feature add') return b.files.map((f) => f.file);
+    if (command === 'feature add') return briefChoices();  // 1.7.5: a brief, or its section (a plan's feature)
     return command === 'brief attach' ? [...briefChoices(), ...componentIds(), ...featureNames()] : briefChoices();
   }
   /** 1.7.4: the files archvow found without a component (ARCH001), for Existing code. */
@@ -1990,6 +2015,21 @@
     return list(S && S.check, 'violations').filter((v) => str(v, 'code') === 'ARCH001' && str(v, 'file'))
       .map((v) => str(v, 'file')).filter((f, i, all) => all.indexOf(f) === i);
   }
+  /** 1.7.5: the Plan form's brief - empty: archvow writes the title and the description; ✦ Draft with AI asks one of
+   *  the project's AI assistants for one (one ## section per feature), text only; what the box holds is written. */
+  function planBrief() {
+    const ready = String(ui.form.name || '').trim() && String(ui.form.description || '').trim();
+    const off = S && S.aiDrafts && (S.aiDrafts.on === false || S.aiDrafts.why_not) ? String(S.aiDrafts.why_not || t('archvow does not start AI drafts in this project (ai_runs in project.vow).', 'archvow ne lance pas de brouillons IA dans ce projet (ai_runs dans project.vow).')) : '';
+    const tag = ui.planDraftBy ? ` <span class="ai-draft-tag">${esc(t('AI draft · ', 'Brouillon IA · ') + ui.planDraftBy)}</span>` : '';
+    return `<div class="field"><label>${esc(t('The brief', 'Le brief'))}${tag}</label><div>
+      <textarea class="answer-field" rows="14" data-input="planText" data-keep="plan-text" placeholder="${esc(t('# Orders\n\nWhat it does and for whom.\n\n## Cleaning\n\nWhat this part must do.', '# Commandes\n\nCe que ça fait et pour qui.\n\n## Nettoyage\n\nCe que doit faire cette partie.'))}" ${ui.planDrafting ? 'disabled' : ''}>${esc(ui.planText || '')}</textarea>
+      <div class="row">${btn(ui.planDrafting ? t('Writing a draft…', 'Écriture du brouillon…') : t('✦ Draft with AI', "✦ Rédiger avec l'IA"), 'planDraft',
+        ` title="${esc(off || (ready ? t('One of the project\'s AI assistants drafts the brief from the description: one section per feature. You read it and change it; nothing is written until you run the form.', "Un des assistants IA du projet rédige le brief depuis la description : une section par fonctionnalité. Tu le relis et le changes ; rien n'est écrit avant de lancer le formulaire.") : t('Give a name and a description first.', "Donne d'abord un nom et une description.")))}"`, !!off || !ready || ui.planDrafting, 'secondary')}</div>
+      ${ui.planError ? `<p class="tone-bad small">${esc(ui.planError)}</p>` : ''}
+      <div class="muted small">${esc(t('Empty: archvow writes the title and your description. What this box holds is written as it is - an AI draft is yours once you run the form. Then "Draft from a brief" drafts one feature per section.',
+        "Vide : archvow écrit le titre et ta description. Ce que contient cette case est écrit tel quel - un brouillon IA est le tien quand tu lances le formulaire. Puis « Rédiger depuis un brief » rédige une fonctionnalité par section."))}</div></div></div>`;
+  }
+
   /** The package folders archvow checks (a container's path), e.g. src/orders. */
   function packages() {
     return list(S && S.spec, 'containers').map((c) => str(c, 'path')).filter(Boolean);
@@ -2867,6 +2907,7 @@
     ui.command = name;
     ui.form = Object.assign({}, values);
     ui.formFiles = [];
+    Object.assign(ui, { planText: '', planDrafting: false, planDraftBy: '', planError: '' });
     ui.autoPackage = '';
     if (name === 'init') followFolder();
     ui.formSections = {};
@@ -3028,7 +3069,8 @@
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => post({ type: 'formPreview', command: ui.command, values: Object.assign({}, ui.form),
       initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline,
-      files: ['component add', 'component edit', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [] }), delay);
+      files: ['component add', 'component edit', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [],
+        planText: ui.command === 'brief plan' ? ui.planText : '' }), delay);
   }
 
   /** A few fixed values (severity, verify, criticality...): one button each, the chosen one pressed. */
@@ -3159,6 +3201,9 @@
       const base = baseTemplate();
       const qs = base ? list(base, 'questions').map((q) => str(q, 'id')).filter(Boolean) : [];
       for (let i = 0; i < qs.length; i += 5) stages.push({ title: t('Template answers', 'Réponses du modèle'), names: [], questions: qs.slice(i, i + 5), extra: 'template-answers' });
+    } else if (name === 'brief plan') {  // 1.7.5: the description, then the brief itself (yours, or an AI draft you keep)
+      stages.push(stage('Plan', 'Plan', ['name', 'description'], 'plan'));
+      ['draft', 'with_tool', 'prompt', 'stdin'].forEach((key) => seen.add(key));  // the form does these itself
     } else if (name === 'check') {
       stages.push(stage('Scope', 'Périmètre', ['base', 'complete', 'file', 'stdin']));
       stages.push(stage('Validation options', 'Options de validation', ['accept_weakening', 'all', 'test_report']));
@@ -3208,6 +3253,7 @@
     if (stage.extra === 'template-layers') html += templateWizard([], false, true);
     if (stage.extra === 'template-answers') html += templateWizard(stage.questions || [], false, false);
     if (stage.extra === 'files') html += formFiles(name);
+    if (stage.extra === 'plan') html += planBrief();
     if (stage.extra === 'adopt') html = `<p class="muted small">${esc(t('Only when the code is already written: archvow records the module where it is, instead of planning a new one. Leave empty for a new component.',
       "Seulement quand le code est déjà écrit : archvow enregistre le module là où il est, au lieu d'en prévoir un nouveau. Laisser vide pour un nouveau composant."))}</p>` + html;
     if (['decision make', 'decision propose', 'decision accept', 'question remove'].includes(name)
@@ -4216,6 +4262,12 @@
     fold: (e) => { ui.folded[e.dataset.id] = !ui.folded[e.dataset.id]; },
     pickFeature: (e) => { ui.feature = e.dataset.id; post({ type: 'showFeature', feature: e.dataset.id }); },
     addFeature: () => post({ type: 'openCommand', command: 'feature add', values: {}, selected: '' }),
+    planProduct: () => post({ type: 'openCommand', command: 'brief plan', values: {}, selected: '' }),  // 1.7.5
+    featureFromPlan: (e) => post({ type: 'openCommand', command: 'feature add', values: { name: e.dataset.name || '', brief: e.dataset.brief || '' }, selected: '' }),
+    planDraft: () => {
+      Object.assign(ui, { planDrafting: true, planError: '' });
+      post({ type: 'planDraft', name: String(ui.form.name || '').trim(), description: String(ui.form.description || '').trim() });
+    },
     addToFeature: (e) => post({ type: 'openCommand', command: 'component add', values: { feature: e.dataset.id }, selected: '' }),
     featureDoc: (e) => post({ type: 'openDoc', feature: e.dataset.id }),
     featurePrompt: (e) => post({ type: 'featurePrompt', feature: e.dataset.id }),
@@ -4507,7 +4559,8 @@
         values.layer = settings.layer.join('\n');
       }
       post({ type: 'form', command: ui.command, values, initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline,
-        files: ['component add', 'component edit', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [] });
+        files: ['component add', 'component edit', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [],
+        planText: ui.command === 'brief plan' ? ui.planText : '' });
     },
     undoInit: () => {
       post({ type: 'form', command: 'init', values: { undo: 'true', dir: (ui.form.dir || '').trim() }, initAnswers: [], selected: '', baseline: {} });
@@ -4693,6 +4746,10 @@
       }
       case 'find':
         ui.findText = e.value;
+        return;
+      case 'planText':  // 1.7.5: what the Plan form writes
+        ui.planText = e.value;
+        askPreview();
         return;
       case 'draft': {
         ui.drafts[e.dataset.key] = e.value;

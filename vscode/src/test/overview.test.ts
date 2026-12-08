@@ -23,8 +23,27 @@ test('the first steps: the first not done is the current one; all done, the card
   assert.deepEqual([some?.done, some?.current, some?.steps.length], [1, 1, 3]);
   // a spec-phase project (pyspark-pipeline recorded without its code): built not yet, so the card shows
   const spec = firstSteps(workspace('pyspark-pipeline').first_steps);
-  assert.ok(spec !== null && spec.steps[spec.current].step === 'component');  // 3.1: until every component of the feature is answered
-  assert.deepEqual(spec.steps.map((s) => s.step), ['foundations', 'feature', 'component', 'build', 'commit']);
+  assert.ok(spec !== null && spec.steps[spec.current].step === 'component');  // 3.1: until every component of the feature is answered (3.7.5: plan first)
+  assert.deepEqual(spec.steps.map((s) => s.step), ['plan', 'foundations', 'feature', 'component', 'build', 'commit']);
+});
+
+test('1.7.5: the card never goes - First steps, Next · feature (its own steps), All built', () => {
+  const step = (name: string, done: boolean): Json => ({ step: name, title: name, detail: '', command: 'archvow ' + name, done });
+  const six = (open: string[]) => ['plan', 'foundations', 'feature', 'component', 'build', 'commit'].map((s) => step(s, !open.includes(s)));
+  const first = firstSteps(six(['component', 'build', 'commit']), { feature: 'orders', first: true });
+  assert.deepEqual([first?.state, first?.feature, first?.steps.length, first?.current], ['first', 'orders', 6, 3]);
+  const next = firstSteps(six(['component', 'build', 'commit']), { feature: 'returns', first: false });
+  assert.deepEqual([next?.state, next?.feature, next?.steps.map((s) => s.step), next?.current],
+    ['next', 'returns', ['component', 'build', 'commit'], 0]);  // the done onboarding steps are not drawn again
+  const reopened = firstSteps(six(['foundations', 'build', 'commit']), { feature: 'returns', first: false });
+  assert.deepEqual(reopened?.steps.map((s) => s.step), ['foundations', 'component', 'build', 'commit']);  // open again: drawn
+  const built = firstSteps(six([]), null);
+  assert.deepEqual([built?.state, built?.current], ['built', -1]);
+  assert.equal(firstSteps(six([]), undefined), null, 'an archvow without in_progress: the card goes, as before');
+  const page = fs.readFileSync(path.join(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /f\.state === 'built'/);
+  assert.match(page, /Next · \$\{f\.feature\}/);
+  assert.match(page, /'All built', 'Tout est construit'/);
 });
 
 test('the first finding leads with its rule in words; the Architecture card counts its own items only', () => {
@@ -53,7 +72,7 @@ test('both IDEs read the examples the same (contract/overview/expected.json)', (
   const cases = EXAMPLES.map((example) => {
     const w = workspace(example);
     const rows = (w.next as Json[]).filter((r) => 'suggested' in r);
-    return { example, firstSteps: firstSteps(w.first_steps), firstFinding: firstFinding(w.check),
+    return { example, firstSteps: firstSteps(w.first_steps, w.in_progress), firstFinding: firstFinding(w.check),
       suggested: rows.map((r) => ({ component: String(r.component), en: suggested(Number(r.suggested), String(r.readiness), false),
         fr: suggested(Number(r.suggested), String(r.readiness), true) })) };
   });

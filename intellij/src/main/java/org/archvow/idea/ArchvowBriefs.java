@@ -147,9 +147,9 @@ final class ArchvowBriefs {
         return "brief".equals(param) && List.of("feature add", "brief accept", "brief detach", "brief attach").contains(command);
     }
 
-    /** What a brief field offers: a feature's brief is a file; brief attach also takes a component or a feature. */
+    /** What a brief field offers: a brief or one of its sections (1.7.5: a plan's feature for feature add); brief attach
+     *  also takes a component or a feature. */
     static List<String> fieldChoices(String command, List<Brief> briefs, List<String> components, List<String> features) {
-        if ("feature add".equals(command)) return briefs.stream().map(Brief::file).toList();
         List<String> out = new ArrayList<>(choices(briefs));
         if ("brief attach".equals(command)) { out.addAll(components); out.addAll(features); }
         return out;

@@ -19,8 +19,13 @@ export interface FirstStep {
 export interface FirstSteps {
   steps: FirstStep[];
   done: number;
-  /** The first step not done: the one with the action button. */
+  /** The first step not done: the one with the action button (-1: all done). */
   current: number;
+  /** 1.7.5 (archvow in_progress): "first" - First steps, the project's first feature (all six steps); "next" - Next ·
+   *  feature, a later feature (its steps, and an earlier one only if it is open again); "built" - All built. */
+  state: 'first' | 'next' | 'built';
+  /** The feature the steps follow ("" before the first feature, or All built). */
+  feature: string;
 }
 
 export interface Finding {
@@ -34,7 +39,7 @@ export interface Finding {
 }
 
 export interface Overview {
-  /** null once the five are done (or with an archvow that does not say them): the card is gone. */
+  /** null with an archvow that does not say them, or - before archvow says in_progress - once all are done. */
   firstSteps: FirstSteps | null;
   /** The Architecture card counts only its own items: decisions, questions and tasks - not check findings. */
   itemsDone: number;
@@ -47,16 +52,22 @@ export interface Overview {
   firstFinding: Finding | null;
 }
 
-/** archvow's `first_steps` (workspace --json, contract 2.1), or null when the card has nothing left to show. */
-export function firstSteps(raw: unknown): FirstSteps | null {
+/** archvow's `first_steps` (workspace --json, contract 2.1) and, 1.7.5, `in_progress`: the card never goes - First
+ *  steps, Next · feature, All built. Without in_progress (an older archvow) the card goes once all are done. */
+export function firstSteps(raw: unknown, where?: unknown): FirstSteps | null {
   const steps: FirstStep[] = (Array.isArray(raw) ? raw : []).filter((s) => s !== null && typeof s === 'object')
     .map((s: Json) => ({ step: str(s, 'step'), title: str(s, 'title'), detail: str(s, 'detail'), command: str(s, 'command'), done: s.done === true,
       // 1.2.0 (archvow 3.2): how many of the feature's components are built, drawn under step 4
       progress: s.progress !== null && typeof s.progress === 'object' ? { done: Number((s.progress as Json).done) || 0, total: Number((s.progress as Json).total) || 0 } : null,
       also: s.also !== null && typeof s.also === 'object' && str(s.also as Json, 'label') ? { label: str(s.also as Json, 'label'), command: str(s.also as Json, 'command') } : null }));
   const done = steps.filter((s) => s.done).length;
-  if (steps.length === 0 || done === steps.length) return null;
-  return { steps, done, current: steps.findIndex((s) => !s.done) };
+  if (steps.length === 0) return null;
+  if (where === undefined) return done === steps.length ? null : { steps, done, current: steps.findIndex((s) => !s.done), state: 'first', feature: '' };
+  if (where === null || typeof where !== 'object') return { steps, done, current: -1, state: 'built', feature: '' };
+  const feature = str(where as Json, 'feature');
+  if ((where as Json).first === true) return { steps, done, current: steps.findIndex((s) => !s.done), state: 'first', feature };
+  const shown = steps.filter((s, i) => i >= 3 || !s.done);  // a later feature: its own steps, and what is open again
+  return { steps: shown, done: shown.filter((s) => s.done).length, current: shown.findIndex((s) => !s.done), state: 'next', feature };
 }
 
 /** The first of check's findings, as the Checks card shows it. */
@@ -71,14 +82,14 @@ export function firstFinding(check: Json | null): Finding | null {
     where: code + (name ? ' · ' + name + (line ? ':' + line : '') : '') };
 }
 
-export function overview(work: Work, check: Json | null, steps: unknown): Overview {
+export function overview(work: Work, check: Json | null, steps: unknown, where?: unknown): Overview {
   const own = (items: Work['pending']) => items.filter((i) => i.source !== 'check' && i.command !== 'open-diagnostics');
   const open = own(work.pending).length;
   const done = own(work.resolved).length;
   const violations = objects(check, 'violations');
   const count = (key: string, severity: string): number => check && check[key] != null ? Number(check[key]) || 0
     : violations.filter((v) => str(v, 'severity').toLowerCase() === severity).length;
-  return { firstSteps: firstSteps(steps), itemsDone: done, itemsTotal: open + done, itemsOpen: open,
+  return { firstSteps: firstSteps(steps, where), itemsDone: done, itemsTotal: open + done, itemsOpen: open,
     projectItems: work.otherPending.filter((i) => !i.component && i.source !== 'check').length,
     errors: count('errors', 'error'), warnings: count('warnings', 'warning'), firstFinding: firstFinding(check) };
 }

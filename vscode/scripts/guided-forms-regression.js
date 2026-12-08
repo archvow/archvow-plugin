@@ -59,7 +59,9 @@ let total = 0;
 for (const cmd of commands) {
   const name = cmd.path.join(' ');
   const omissions = name === 'init' ? new Set(['template', 'answer', 'dry_run', 'undo', 'yes'])  // 1.5.0: Preview and Undo buttons
-    : name === 'template new' ? new Set(['answer', 'layer']) : new Set();
+    : name === 'template new' ? new Set(['answer', 'layer'])
+    : name === 'brief plan' ? new Set(['draft', 'with_tool', 'prompt', 'stdin'])  // 1.7.5: The brief box and ✦ Draft with AI
+    : new Set();
   const steps = audit.commandStages(cmd, cmd.parameters);
   const listed = steps.flatMap(s => s.names);
   for (const field of cmd.parameters.filter(p => !omissions.has(p.name))) {

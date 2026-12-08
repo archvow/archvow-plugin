@@ -42,6 +42,8 @@ public final class OverviewRegression {
         o.add("steps", steps);
         o.addProperty("done", f.done());
         o.addProperty("current", f.current());
+        o.addProperty("state", f.state());
+        o.addProperty("feature", f.feature());
         return o;
     }
 
@@ -82,7 +84,8 @@ public final class OverviewRegression {
             JsonObject w = JsonParser.parseString(Files.readString(contract.resolve("cli/" + example + "/workspace.json"))).getAsJsonObject();
             JsonObject want = expected.get(i).getAsJsonObject();
             check(example.equals(want.get("example").getAsString()), "order of examples: " + example);
-            JsonElement steps = json(ArchvowOverview.firstSteps(w.has("first_steps") ? w.getAsJsonArray("first_steps") : null));
+            JsonElement steps = json(ArchvowOverview.firstSteps(w.has("first_steps") ? w.getAsJsonArray("first_steps") : null,
+                w.has("in_progress") ? w.get("in_progress") : null));
             check(steps.equals(want.get("firstSteps")), example + " first steps: " + steps + " != " + want.get("firstSteps"));
             JsonElement finding = json(ArchvowOverview.firstFinding(w.getAsJsonObject("check")));
             check(finding.equals(want.get("firstFinding")), example + " first finding: " + finding + " != " + want.get("firstFinding"));
@@ -124,6 +127,8 @@ public final class OverviewRegression {
             @Override public void openFile(String path, int line) { clicked.add("file " + path + ":" + line); }
             @Override public void step(ArchvowOverview.FirstStep step) { clicked.add("step " + step.step()); }
             @Override public void tryExample() { clicked.add("try"); }
+            @Override public void addFeature() { clicked.add("add feature"); }
+            @Override public void plan() { clicked.add("plan"); }
         };
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             javax.swing.JPanel first = ArchvowOverviewCards.firstSteps(steps, false, actions);
@@ -131,6 +136,18 @@ public final class OverviewRegression {
             check(text.contains("First steps") && text.contains("3 of 5 done") && text.contains("Build them, then Check"), "first steps: " + text);
             press(first, "Check");
             press(first, "Try archvow on an example first");
+            // 1.7.5: the card never goes - Next · feature (its own steps, no Try) and All built (Add feature, Plan)
+            JsonObject later = new JsonObject();
+            later.addProperty("feature", "returns");
+            later.addProperty("first", false);
+            String next = texts(ArchvowOverviewCards.firstSteps(ArchvowOverview.firstSteps(spec.getAsJsonArray("first_steps"), later), false, actions));
+            check(next.contains("Next · returns") && !next.contains("Plan the product") && !next.contains("Try archvow"), "next: " + next);
+            javax.swing.JPanel built = ArchvowOverviewCards.firstSteps(
+                ArchvowOverview.firstSteps(spec.getAsJsonArray("first_steps"), com.google.gson.JsonNull.INSTANCE), false, actions);
+            check(texts(built).contains("All built"), "built: " + texts(built));
+            press(built, "Add feature");
+            press(built, "Plan");
+            check(clicked.contains("add feature") && clicked.contains("plan"), "All built's buttons: " + clicked);
             javax.swing.JPanel arch = ArchvowOverviewCards.architecture(11, 45, 25, 2, false, false, actions);
             String a = texts(arch);
             check(a.contains("11 components") && a.contains("45 of 70") && a.contains("25 open: decisions, questions and tasks. Check findings count in Checks.")

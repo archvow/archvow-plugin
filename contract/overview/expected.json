@@ -4,6 +4,15 @@
   "firstSteps": {
    "steps": [
     {
+     "step": "plan",
+     "title": "Plan the product",
+     "detail": "briefs/orders.md",
+     "command": "archvow brief plan <name> -d \"what to build\"",
+     "done": true,
+     "progress": null,
+     "also": null
+    },
+    {
      "step": "foundations",
      "title": "Answer the foundations",
      "detail": "Their decisions are made",
@@ -58,8 +67,10 @@
      "also": null
     }
    ],
-   "done": 4,
-   "current": 4
+   "done": 5,
+   "current": 5,
+   "state": "first",
+   "feature": "orders"
   },
   "firstFinding": null,
   "suggested": []
@@ -68,6 +79,15 @@
   "example": "pyspark-pipeline",
   "firstSteps": {
    "steps": [
+    {
+     "step": "plan",
+     "title": "Plan the product",
+     "detail": "briefs/orders.md",
+     "command": "archvow brief plan <name> -d \"what to build\"",
+     "done": true,
+     "progress": null,
+     "also": null
+    },
     {
      "step": "foundations",
      "title": "Answer the foundations",
@@ -126,8 +146,10 @@
      "also": null
     }
    ],
-   "done": 2,
-   "current": 2
+   "done": 3,
+   "current": 3,
+   "state": "first",
+   "feature": "vat_report"
   },
   "firstFinding": {
    "title": "Safety question of a component not answered (no hazard, no dismissal)",
@@ -149,6 +171,15 @@
   "example": "python-app",
   "firstSteps": {
    "steps": [
+    {
+     "step": "plan",
+     "title": "Plan the product",
+     "detail": "briefs/invoices.md",
+     "command": "archvow brief plan <name> -d \"what to build\"",
+     "done": true,
+     "progress": null,
+     "also": null
+    },
     {
      "step": "foundations",
      "title": "Answer the foundations",
@@ -204,8 +235,10 @@
      "also": null
     }
    ],
-   "done": 4,
-   "current": 4
+   "done": 5,
+   "current": 5,
+   "state": "first",
+   "feature": "invoices"
   },
   "firstFinding": null,
   "suggested": []

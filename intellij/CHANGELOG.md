@@ -2,6 +2,37 @@
 
 The plugin joins two former plugins in 0.5.0; their own histories follow.
 
+## 1.7.5 - 2026-12-08
+
+Works with archvow >=3.7.5,<4. Built on archvow 3.7.5 (contract 3.4): Plan, the first step.
+
+- **Plan** (`archvow brief plan`): the first of the first steps, before the foundations. Its form has a name, a
+  description and **The brief**: ✦ Draft with AI proposes `# Name`, the description and one `##` section per feature
+  (text only, nothing written); you change it, then Write the brief (`--stdin`). Empty, archvow writes the title and
+  the description.
+- After Plan, **Draft from a brief…** opens the draft-spec skill on the new brief: one feature per section.
+- The contract, its examples and the compatibility cases are archvow 3.7.5's (six first steps).
+
+Follow-up (patch 0014, same version; archvow 3.7.5 with its patch 0006):
+
+- **Add feature's Brief offers each brief's sections too**: a feature can be drawn from its section of a plan
+  (`briefs/shop.md#catalogue`), and its files reach every component's task.
+- **After Plan, the next step archvow names**: Draft from a brief…, or - archvow starting no AI skill in the project -
+  **Add feature…** with the plan's first section filled in. IntelliJ shows it under the result, as VS Code does (no
+  more notification).
+- **First steps: "The card goes once all are done"** (it said "the five"; there are six).
+- **IntelliJ: By feature / By layer, Add feature, the search hint and the AI skills tab follow a language switch**
+  (they kept the language they were built in).
+- **No container field**: archvow 3.7.5 has one package per project (`component add --container` is gone); the
+  plugins no longer fill it.
+- **Approved Gemini CLI, Aider or Qwen Code get the setting that makes them read AGENTS.md** (archvow writes it; the
+  plugins list `qwen-code` with the other assistants).
+- **The first-steps card never goes** (patch 0016, archvow 3.7.5 + 0007 `in_progress`): **First steps** for the
+  project's first feature (as before), then **Next · <feature>** for each later feature in progress - its components,
+  build and commit, with the same buttons (an earlier step only if it is open again) - and **All built** once every
+  feature is built and committed, with **Add feature** and **Plan**. With an archvow that does not say `in_progress`,
+  the card goes once all are done, as before.
+
 ## 1.7.4 - 2026-12-04
 
 Works with archvow >=3.7.4,<4. Built on archvow 3.7.4 (contract 3.4): faster on big projects.

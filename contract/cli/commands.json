@@ -546,21 +546,6 @@
           "metavar": "signature"
         },
         {
-          "name": "container",
-          "flags": [
-            "--container"
-          ],
-          "required": false,
-          "boolean": false,
-          "append": false,
-          "multiToken": false,
-          "optionalValue": false,
-          "choices": [],
-          "help": "container id, when the project has several (default: the first)",
-          "hidden": false,
-          "metavar": "container"
-        },
-        {
           "name": "group",
           "flags": [
             "-g",
@@ -1790,6 +1775,105 @@
           "help": "the file's name, or its path from the project root",
           "hidden": false,
           "metavar": "FILE"
+        }
+      ]
+    },
+    {
+      "path": [
+        "brief",
+        "plan"
+      ],
+      "description": "The first brief of a product, before any feature: its title and your description, or the text you kept from an AI draft (--draft: one ## section per feature, nothing written). Then Draft from a brief drafts the features from it (a person, never the AI).",
+      "json": true,
+      "parameters": [
+        {
+          "name": "name",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the brief's file name, without .md (e.g. orders): <briefs folder>/<name>.md",
+          "hidden": false,
+          "metavar": "NAME"
+        },
+        {
+          "name": "description",
+          "flags": [
+            "-d",
+            "--description"
+          ],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "what to build, in plain words (a sentence or a few)",
+          "hidden": false,
+          "metavar": "description"
+        },
+        {
+          "name": "draft",
+          "flags": [
+            "--draft"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "ask one of the project's AI assistants for the brief, text only: it is printed, nothing is written",
+          "hidden": false,
+          "metavar": "draft"
+        },
+        {
+          "name": "with_tool",
+          "flags": [
+            "--with"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "--draft: which AI assistant (default: the first one installed on this computer)",
+          "hidden": false,
+          "metavar": "TOOL"
+        },
+        {
+          "name": "prompt",
+          "flags": [
+            "--prompt"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "print what the AI assistant would read, and run nothing",
+          "hidden": false,
+          "metavar": "prompt"
+        },
+        {
+          "name": "stdin",
+          "flags": [
+            "--stdin"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the brief's text from standard input (the draft you kept)",
+          "hidden": false,
+          "metavar": "stdin"
         }
       ]
     },

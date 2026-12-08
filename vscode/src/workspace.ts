@@ -88,6 +88,8 @@ export interface State {
   aiTools: string[];
   /** archvow's first steps (`workspace --json` first_steps, contract 2.1). */
   firstSteps: Json[];
+  /** 1.7.5: where the card is (`workspace --json` in_progress): `{feature, first}`, null once all is done. */
+  inProgress?: Json | null;
   /** 1.2.0: Draft with AI - on or off for the project, and its AI tools that can draft (`workspace --json` ai_drafts). */
   aiDrafts: Json | null;
   /** 1.3.0: AI skills run here (`workspace --json` ai_skills) and the approved reviewers. */
@@ -339,6 +341,7 @@ export class ArchvowProject {
     s.templates = answer.templates;
     s.features = answer.features;
     s.firstSteps = answer.firstSteps;
+    s.inProgress = answer.inProgress;
     s.aiDrafts = answer.aiDrafts;
     s.aiSkills = answer.aiSkills;
     s.reviewers = answer.reviewers;
@@ -369,7 +372,7 @@ export class ArchvowProject {
     s.work = buildWork(s.spec, s.check, s.checkFailure, s.snapshots, s.fr,
       fs.readFileSync(path.join(this.resources, s.fr ? 'rules.fr.md' : 'rules.md'), 'utf8'), this.commands);
     s.rows = architectureRows(s.spec, s.check, s.snapshots, s.work.pendingByComponent);
-    s.overview = overview(s.work, s.check, s.firstSteps);
+    s.overview = overview(s.work, s.check, s.firstSteps, s.inProgress);
     s.walks = walkState({ project: s.spec ?? {}, check: s.check ?? {}, next: s.next ?? [], features: s.features });
     s.derived = Object.fromEntries(Object.entries(s.snapshots).map(([id, view]) => [id, derive(view, s.fr)]));
     s.ai = Object.fromEntries(Object.entries(s.snapshots).map(([id, view]) => [id, aiView(view, s.launched[id] ?? [])]));
@@ -896,13 +899,15 @@ export class ArchvowProject {
       case 'run':
         return this.runDirect(String(m.label), stringList(m.args), (m.target as Target) ?? 'overview');
       case 'form':
-        return this.runForm(String(m.command), (m.values ?? {}) as Record<string, string>, stringList(m.initAnswers ?? []), String(m.selected ?? ''),
-          (m.baseline ?? {}) as Record<string, string>, stringList(m.files ?? []));
+        return this.runForm(String(m.command), planValues(m), stringList(m.initAnswers ?? []), String(m.selected ?? ''),
+          (m.baseline ?? {}) as Record<string, string>, stringList(m.files ?? []), String(m.planText ?? ''));
       case 'formPreview':
-        return this.formPreview(String(m.command), (m.values ?? {}) as Record<string, string>, stringList(m.initAnswers ?? []),
+        return this.formPreview(String(m.command), planValues(m), stringList(m.initAnswers ?? []),
           String(m.selected ?? ''), (m.baseline ?? {}) as Record<string, string>, stringList(m.files ?? []));
       case 'inline':
         return this.inlineAction(m);
+      case 'planDraft':
+        return this.planDraft(String(m.name ?? ''), String(m.description ?? ''), from);
       case 'install':
         this.askInstall(from);
         return;
@@ -1405,8 +1410,18 @@ export class ArchvowProject {
     this.toOpenEditor({ type: 'formPreview', command: name, text, missing: plan.kind === 'error' && !onlyFiles ? plan.message : '', files });
   }
 
+  /** 1.7.5: the Plan form's ✦ Draft with AI - `brief plan --draft --json`, text only; the page fills its brief. */
+  private async planDraft(name: string, description: string, from: From): Promise<void> {
+    const result = await this.cli.run(['brief', 'plan', name, '-d', description, '--draft', '--json']);
+    const found = parse(result.stdout);
+    const error = result.exitCode === 0 && found && typeof found.draft === 'string' ? ''
+      : String((parse(result.stdout) ?? {}).error ?? '') || result.stderr.trim().split('\n').slice(-2).join(' ')
+        || tr(this.state.fr, 'No draft came back.', "Aucun brouillon n'est revenu.");
+    this.reply(from, { type: 'planDrafted', text: error ? '' : String(found?.draft ?? ''), title: String(found?.title ?? ''), error });
+  }
+
   private async runForm(name: string, values: Record<string, string>, initAnswers: string[], selected: string,
-    baseline: Record<string, string> = {}, files: string[] = []): Promise<void> {
+    baseline: Record<string, string> = {}, files: string[] = [], planText = ''): Promise<void> {
     const fr = this.state.fr;
     const command = findCommand(this.commands, name);
     if (command === undefined) return;
@@ -1488,6 +1503,7 @@ export class ArchvowProject {
         (result) => void this.attachAfterAdd(name === 'feature add' ? String(values.name ?? '') : editing || String((parse(result.stdout) ?? {}).id ?? ''), files));
       return;
     }
+    if (name === 'brief plan' && planText.trim()) stdin = planText;  // 1.7.5: the brief the form shows, written as it is
     if (plan.mutating) this.confirm(name, args, 'command', preview(args), stdin);
     else await this.execute(name, args, 'command', stdin, false);
   }
@@ -1958,4 +1974,11 @@ function parse(text: string): Json | null {
 
 function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.map(String) : [];
+}
+
+/** 1.7.5: the Plan form writes the brief it shows: with text, `--stdin` (the text goes on standard input). */
+function planValues(m: Json): Record<string, string> {
+  const values = { ...((m.values ?? {}) as Record<string, string>) };
+  if (String(m.command) === 'brief plan') values.stdin = String(m.planText ?? '').trim() ? 'true' : '';
+  return values;
 }
