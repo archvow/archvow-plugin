@@ -1871,7 +1871,7 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "the brief's text from standard input (the draft you kept)",
+          "help": "the brief's text from standard input (the draft you kept); with --draft or --prompt, the beginning the AI completes",
           "hidden": false,
           "metavar": "stdin"
         }

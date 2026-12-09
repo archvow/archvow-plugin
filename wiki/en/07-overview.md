@@ -147,6 +147,12 @@ IntelliJ `ArchvowOverview.firstSteps`) gives a `state`: `first` - First steps, t
 built, with Add feature and Plan. Without `in_progress` (an older archvow) the card goes once all are done.
 `contract/overview/expected.json` holds the state of each example; `OverviewRegression` draws the three.
 
+**The Plan box (0017)**: it starts as `# <Name>` and the description (VS Code `planStart()`, IntelliJ
+`ArchvowPlanBox.start`, as archvow's `plans.title_of`) and follows them until typed in; only a changed box is sent
+(`--stdin`). Its ✦ is the answer box's: VS Code `planCorner()` (draftCorner's markup and menu), IntelliJ
+`ArchvowDraftBox` with a plan host (`draftArguments`, `promptArguments`, `input`, `waiting`, `tipWith`, `afterDraft`;
+their defaults are the answer's). The form preview takes the page's language (`formPreview` sends `fr`).
+
 ## Templates (1.0.0)
 
 A third row under Architecture and Checks, from `templates` of archvow 3.0's `workspace --json` (read with the

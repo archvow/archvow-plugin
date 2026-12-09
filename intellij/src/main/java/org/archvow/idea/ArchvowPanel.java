@@ -3340,6 +3340,7 @@ final class ArchvowPanel extends JPanel {
         if (command == null || buildingForm) return;
         Map<String, String> values = currentValues();
         boolean fr = ArchvowI18n.isFrench(project);
+        if ("brief plan".equals(command.label) && planBox != null) planBox.follow(value("name"), value("description"));  // 0017
         if ("init".equals(command.label) && welcomeProject() && fields.get("dir") instanceof JTextField dir) {
             // PyCharm Home is not a project (0.26.1): a new one goes to the projects folder, named after its package
             String suggestion = ArchvowInitTarget.suggestedFolder(com.intellij.ide.impl.ProjectUtil.getBaseDir(), values.getOrDefault("package", ""));
@@ -3786,7 +3787,7 @@ final class ArchvowPanel extends JPanel {
             }
             if ("brief plan".equals(name) && "description".equals(param.name)) {
                 // 1.7.5: The brief, right after the description: what Write the brief writes, ✦ drafts it
-                planBox = new ArchvowPlanBox(french, this::draftPlan, this::updatePreview);
+                planBox = new ArchvowPlanBox(french, planHost(), this::updatePreview);
                 GridBagConstraints planLabel = new GridBagConstraints();
                 planLabel.gridx = 0; planLabel.gridy = y; planLabel.anchor = GridBagConstraints.NORTHWEST;
                 planLabel.insets = new Insets(6, 4, 2, 9);
@@ -4684,19 +4685,39 @@ final class ArchvowPanel extends JPanel {
         } else executeDirect(command.label, prepared, finalStdin, false);
     }
 
-    /** 1.7.5: ✦ Draft with AI of the Plan form: archvow's brief plan --draft --json, text only, nothing written. */
-    private void draftPlan(java.util.function.Consumer<String> done) {
-        String name = value("name").trim();
-        String description = value("description").trim();
-        if (name.isBlank() || description.isBlank()) {
-            message(ArchvowI18n.text(project, "Give the name and the description first.", "Indique d'abord le nom et la description."));
-            done.accept(null);
-            return;
-        }
-        cli.executeAction("brief plan", List.of("brief", "plan", name, "-d", description, "--draft", "--json"), null, result -> {
-            if (!result.ok()) message(result.output);
-            done.accept(result.ok() ? result.stdout : null);
-        });
+    /** 1.7.5 + 0017: the Plan box's ✦ - the answer's widget, drafting the brief: brief plan --draft completes the
+     *  box's text (--stdin), --prompt copies the same; it waits for the name and the description. */
+    private ArchvowDraftBox.Host planHost() {
+        ArchvowDraftBox.Host answers = draftHost(() -> "plan");
+        return new ArchvowDraftBox.Host() {
+            @Override public JsonObject aiDrafts() { return answers.aiDrafts(); }
+            @Override public String component() { return "plan"; }
+            @Override public String ref() { return "plan"; }
+            @Override public void run(List<String> arguments, java.util.function.Consumer<ArchvowCli.Result> done) { run(arguments, null, done); }
+            @Override public void run(List<String> arguments, String stdin, java.util.function.Consumer<ArchvowCli.Result> done) {
+                cli.executeAction("brief plan", arguments, stdin, done);
+            }
+            @Override public void copy(String text, String said) { answers.copy(text, said); }
+            @Override public boolean french() { return answers.french(); }
+            @Override public List<String> draftArguments(String component, String ref, String tool) {
+                return List.of("brief", "plan", value("name").trim(), "-d", value("description").trim(), "--draft", "--with", tool, "--stdin", "--json");
+            }
+            @Override public List<String> promptArguments(String component, String ref) {
+                return List.of("brief", "plan", value("name").trim(), "-d", value("description").trim(), "--prompt", "--stdin");
+            }
+            @Override public String input(String before) { return before == null ? "" : before; }
+            @Override public String waiting() {
+                return value("name").isBlank() || value("description").isBlank()
+                    ? ArchvowI18n.text(project, "Give a name and a description first.", "Indique d'abord le nom et la description.") : "";
+            }
+            @Override public String tipWith(String title, boolean fr) {
+                return fr ? "Rédiger avec l'IA : " + title + " complète la case - une section par fonctionnalité. Tu la relis et la changes ; rien n'est écrit avant de lancer le formulaire. ▾ une autre IA"
+                    : "Draft with AI: " + title + " completes the box - one section per feature. You read it and change it; nothing is written until you run the form. ▾ another AI";
+            }
+            @Override public String afterDraft(boolean fr) {
+                return fr ? "Relis-le et corrige ce qui ne va pas : il est écrit quand tu lances le formulaire." : "Read it and change what is wrong: it is written when you run the form.";
+            }
+        };
     }
 
     /**

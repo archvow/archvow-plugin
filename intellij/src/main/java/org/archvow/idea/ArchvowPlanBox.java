@@ -4,71 +4,69 @@ import com.google.gson.JsonObject;
 
 import javax.swing.*;
 import java.awt.*;
-import java.util.function.Consumer;
 
 /**
- * 1.7.5 (archvow 3.7.5): "The brief" of the Plan form ({@code brief plan}), the same as VS Code's planBrief(): a text
- * box for the plan (# Name, a description, one ## section per feature), ✦ Draft with AI (archvow's
- * {@code brief plan --draft --json}: text only, nothing written) and a hint. Empty, archvow writes the title and the
- * description; with text, the panel sends it with --stdin. Plain Swing, tested headless (PlanRegression).
+ * 1.7.5 (archvow 3.7.5): "The brief" of the Plan form ({@code brief plan}), the same as VS Code's planBrief(). 0017:
+ * the box starts as what archvow writes when nothing is changed - {@code # <Name>} and the description - and follows
+ * the two fields until a person types in it or an AI draft fills it; ✦ sits in its corner, the same widget as an
+ * answer's ({@link ArchvowDraftBox}): ✦ the AI completes the box ({@code brief plan --draft --stdin}), ▾ another AI or
+ * Copy the prompt instead, archvow's reason when it starts no AI here, ↻ another draft, × the box as it was. Only a
+ * changed box is sent (--stdin); the start alone is what archvow writes anyway. Plain Swing (PlanRegression).
  */
 final class ArchvowPlanBox extends JPanel {
-    /** Asks archvow for a draft; calls back with its stdout, or null when it failed (the message is shown). */
-    interface Drafter { void draft(Consumer<String> done); }
-
     final JTextArea text = new JTextArea(10, 40);
-    final JButton draft;
+    final ArchvowDraftBox ai;
     private final ArchvowWrapLabel note = new ArchvowWrapLabel();
+    private boolean following = true;  // the box shows the start, from Name and description
+    private boolean setting;
 
-    ArchvowPlanBox(boolean french, Drafter drafter, Runnable changed) {
+    ArchvowPlanBox(boolean french, ArchvowDraftBox.Host host, Runnable changed) {
         super(new BorderLayout(2, 4));
         setOpaque(false);
         text.setLineWrap(true);
         text.setWrapStyleWord(true);
         text.getAccessibleContext().setAccessibleName(french ? "Le brief" : "The brief");
         text.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { changed.run(); }
-            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { changed.run(); }
-            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { changed.run(); }
+            private void edited() { if (setting) return; following = false; changed.run(); }  // its own start: no loop
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { edited(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { edited(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { edited(); }
         });
-        draft = new JButton(french ? "✦ Rédiger avec l'IA" : "✦ Draft with AI");
-        draft.addActionListener(e -> {
-            draft.setEnabled(false);
-            note.setText(french ? "L'IA rédige le brief…" : "The AI is drafting the brief…");
-            drafter.draft(out -> {
-                draft.setEnabled(true);
-                String drafted = drafted(out);
-                if (drafted.isBlank()) { note.setText(hint(french)); return; }
-                text.setText(drafted);
-                text.setCaretPosition(0);
-                note.setText(french ? "Brouillon de l'IA : rien n'est écrit. Garde ce que tu veux, puis Écrire le brief."
-                    : "The AI's draft: nothing is written. Keep what you want, then Write the brief.");
-            });
-        });
-        JPanel top = new JPanel(new BorderLayout());
-        top.setOpaque(false);
-        top.add(draft, BorderLayout.EAST);
-        add(top, BorderLayout.NORTH);
-        add(new JScrollPane(text), BorderLayout.CENTER);
+        ai = new ArchvowDraftBox(host, text, new JScrollPane(text));
+        add(ai, BorderLayout.CENTER);
         note.setOpaque(false);
         note.setText(hint(french));
         note.setForeground(UIManager.getColor("Label.disabledForeground"));
         add(note, BorderLayout.SOUTH);
+        ai.refresh();
     }
 
-    String brief() { return text.getText(); }
+    /** Name or description changed: the box follows them while it shows the start; ✦ waits for both. */
+    void follow(String name, String description) {
+        String start = start(name, description);
+        if (following && ai.draft() == null && !ai.drafting() && !start.equals(text.getText())) {
+            setting = true;
+            try { text.setText(start); text.setCaretPosition(0); } finally { setting = false; }
+        }
+        ai.refresh();
+    }
+
+    /** What the box starts as: what archvow writes when nothing is changed (plans.title_of and the description). */
+    static String start(String name, String description) {
+        String words = name == null ? "" : name.replaceAll("[-_]+", " ").trim();
+        String title = words.isEmpty() ? "" : "# " + Character.toUpperCase(words.charAt(0)) + words.substring(1).toLowerCase();
+        String what = description == null ? "" : description.trim();
+        return title + (!title.isEmpty() && !what.isEmpty() ? "\n\n" : "") + what;
+    }
+
+    /** What Write the brief sends (--stdin): "" while the box shows the start - archvow writes the same itself. */
+    String brief() { return following && ai.draft() == null ? "" : text.getText(); }
 
     static String hint(boolean fr) {
-        return fr ? "Vide : archvow écrit le titre et la description. ✦ propose # Nom, la description et une section ## par fonctionnalité ; tu la modifies, puis Écrire le brief."
-            : "Empty: archvow writes the title and the description. ✦ proposes # Name, the description and one ## section per feature; you change it, then Write the brief.";
+        return fr ? "Elle commence par le titre et ta description - ce qu'archvow écrit si tu ne changes rien. ✦ la complète : une section par fonctionnalité. Ce que contient cette case est écrit tel quel - un brouillon IA est le tien quand tu lances le formulaire. Puis « Rédiger depuis un brief » rédige une fonctionnalité par section."
+            : "It starts as the title and your description - what archvow writes if you change nothing. ✦ completes it: one section per feature. What this box holds is written as it is - an AI draft is yours once you run the form. Then \"Draft from a brief\" drafts one feature per section.";
     }
 
-    /** The draft in archvow's {@code brief plan --draft --json} answer, or "" (no answer, no draft). */
-    static String drafted(String stdout) {
-        if (stdout == null) return "";
-        JsonObject answer = ArchvowGrammar.parseObject(stdout);
-        return answer == null ? "" : ArchvowGrammar.str(answer, "draft");
-    }
 
     static final String NEXT_LINK = "archvow-plan:";
 

@@ -30,6 +30,32 @@ final class ArchvowDraftBox extends JPanel {
         void run(List<String> arguments, Consumer<ArchvowCli.Result> done);
         void copy(String text, String said);
         boolean french();
+
+        // 1.7.5 + 0017: the same ✦ for another text than an answer (the Plan form's brief) - the defaults are the answer's
+        /** The archvow call that drafts with this AI. */
+        default List<String> draftArguments(String component, String ref, String tool) {
+            return List.of("draft", component, ref, "--with", tool, "--json");
+        }
+        /** The archvow call that prints the prompt (Copy the prompt instead): its JSON's prompt, or its text. */
+        default List<String> promptArguments(String component, String ref) {
+            return List.of("draft", component, ref, "--prompt", "--json");
+        }
+        /** What archvow reads on its standard input with those calls, from the box's text before the draft; null: none. */
+        default String input(String before) { return null; }
+        /** Runs archvow with this input; the default host has none. */
+        default void run(List<String> arguments, String stdin, Consumer<ArchvowCli.Result> done) { run(arguments, done); }
+        /** Why ✦ waits (a field still empty), said on it; "" when it can draft. */
+        default String waiting() { return ""; }
+        /** The hover of ✦ when this AI can draft. */
+        default String tipWith(String title, boolean fr) {
+            return fr ? "Rédiger un brouillon avec " + title + " - tu le relis et l'enregistres. ▾ une autre IA"
+                : "Draft an answer with " + title + " - you read it and save it. ▾ another AI";
+        }
+        /** Under a draft: what the person does with it. */
+        default String afterDraft(boolean fr) {
+            return fr ? "Relis-le et corrige ce qui ne va pas : quand tu enregistres, c'est ta réponse."
+                : "Read it and change what is wrong: when you save, it is your answer.";
+        }
     }
 
     /** A draft in the field: the tool, its title, the draft's text, the field's text before it. */
@@ -177,13 +203,14 @@ final class ArchvowDraftBox extends JPanel {
     void ask(String toolName) {
         String component = host.component();
         String ref = host.ref();
-        if (component == null || ref == null || toolName == null || toolName.isBlank()) return;
+        if (component == null || ref == null || toolName == null || toolName.isBlank() || !host.waiting().isBlank()) return;
+        String start = draft != null ? draft.before() : field.getText();  // again: from the same beginning
         int token = ++asked;
         drafting = true;
         problem.setVisible(false);
         spin.start();
         refresh();
-        host.run(List.of("draft", component, ref, "--with", toolName, "--json"), result -> {
+        host.run(host.draftArguments(component, ref, toolName), host.input(start), result -> {
             if (token != asked || !drafting) return;  // stopped, or asked again meanwhile
             stopDrafting();
             JsonObject answer = ArchvowGrammar.parseObject(result.stdout);
@@ -227,14 +254,15 @@ final class ArchvowDraftBox extends JPanel {
         String component = host.component();
         String ref = host.ref();
         if (component == null || ref == null) return;
-        host.run(List.of("draft", component, ref, "--prompt", "--json"), result -> {
+        host.run(host.promptArguments(component, ref), host.input(draft != null ? draft.before() : field.getText()), result -> {
             JsonObject answer = ArchvowGrammar.parseObject(result.stdout);
-            if (answer == null || ArchvowGrammar.str(answer, "prompt").isBlank()) {
+            String prompt = answer != null ? ArchvowGrammar.str(answer, "prompt") : result.ok() ? result.stdout : "";
+            if (prompt == null || prompt.isBlank()) {
                 problem.setText(result.output);
                 problem.setVisible(true);
                 return;
             }
-            host.copy(ArchvowGrammar.str(answer, "prompt"), t("The prompt is copied: paste it in your AI chat.", "Le prompt est copié : colle-le dans ton chat IA."));
+            host.copy(prompt, t("The prompt is copied: paste it in your AI chat.", "Le prompt est copié : colle-le dans ton chat IA."));
         });
     }
 
@@ -244,8 +272,8 @@ final class ArchvowDraftBox extends JPanel {
         if (drafts == null) return "";  // archvow before 3.2: no Draft with AI
         if (!on()) return why();
         JsonObject tool = tool();
-        if (tool != null) return t("Draft an answer with " + ArchvowGrammar.str(tool, "title") + " - you read it and save it. ▾ another AI",
-            "Rédiger un brouillon avec " + ArchvowGrammar.str(tool, "title") + " - tu le relis et l'enregistres. ▾ une autre IA");
+        if (!host.waiting().isBlank()) return host.waiting();
+        if (tool != null) return host.tipWith(ArchvowGrammar.str(tool, "title"), host.french());
         List<String> programs = new ArrayList<>();
         for (JsonObject t : tools()) programs.add(ArchvowGrammar.str(t, "program"));
         String list = programs.isEmpty() ? "-" : String.join(", ", programs);
@@ -271,11 +299,12 @@ final class ArchvowDraftBox extends JPanel {
             // 1.4.0: off here, ✦ and ▾ open archvow's reason in words (not only in the hover), with Copy the prompt
             Runnable open = () -> menu().show(caret, caret.getWidth() - 260, caret.getHeight() + 2);
             IconButton spark = new IconButton(Kind.SPARK, tip(), !on() ? open : tool == null ? null : () -> ask(ArchvowGrammar.str(tool, "name")));
+            boolean ready = host.waiting().isBlank();  // 0017: a field still empty (the Plan form's name)
             spark.setName("archvow.draft.run");
-            spark.setEnabled(field.isEnabled() && (!on() || tool != null));
-            spark.dimmed = !on();
+            spark.setEnabled(ready && field.isEnabled() && (!on() || tool != null));
+            spark.dimmed = !on() || !ready;
             caret.setName("archvow.draft.menu");
-            caret.setEnabled(field.isEnabled());
+            caret.setEnabled(ready && field.isEnabled());
             caret.dimmed = !on();
             caret.action = open;
             corner.add(spark);
@@ -283,8 +312,7 @@ final class ArchvowDraftBox extends JPanel {
         }
         tag.setText(draft == null ? "" : t("AI draft · ", "Brouillon IA · ") + draft.title());
         tag.setVisible(draft != null);
-        note.setText(t("Read it and change what is wrong: when you save, it is your answer.",
-            "Relis-le et corrige ce qui ne va pas : quand tu enregistres, c'est ta réponse."));
+        note.setText(host.afterDraft(host.french()));
         note.setVisible(draft != null);
         fieldScroll.setBorder(draft != null || drafting
             ? BorderFactory.createMatteBorder(0, 3, 0, 0, new Color(0xE5, 0xA5, 0x4B)) : UIManager.getBorder("ScrollPane.border"));

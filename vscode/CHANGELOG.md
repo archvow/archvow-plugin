@@ -31,6 +31,12 @@ Follow-up (patch 0014, same version; archvow 3.7.5 with its patch 0006):
   build and commit, with the same buttons (an earlier step only if it is open again) - and **All built** once every
   feature is built and committed, with **Add feature** and **Plan**. With an archvow that does not say `in_progress`,
   the card goes once all are done, as before.
+- **The brief starts as `# <Name>` and the description** (patch 0017) - what archvow writes if nothing is changed -
+  and follows the two fields until you type in it. **✦ sits in the box's corner**, the same as in an answer box:
+  ✦ the AI completes the box (archvow 3.7.5 + 0008: `brief plan --draft --stdin`, your beginning kept), ▾ another AI
+  or Copy the prompt instead (archvow's reason when it starts no AI here), ↻ another draft, × the box as it was.
+  IntelliJ reuses its answer widget (`ArchvowDraftBox`, now with host hooks; the answers unchanged).
+- **The form's Files list follows the page's language** (it could show French notes in an English form).
 
 ## 1.7.4 - 2026-12-04
 

@@ -4,8 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 1.7.5 (archvow 3.7.5): Plan (archvow brief plan) - The brief box of its form, ✦ Draft with AI filling it from
- * archvow's {@code --draft --json} answer (nothing written), a failed draft leaving the text as it was, the brief
+ * 1.7.5 (archvow 3.7.5): Plan (archvow brief plan) - The brief box of its form (0017: it starts as # Name and the
+ * description, follows them until typed in; ✦ in its corner, the answer's widget, completes it with --stdin), a failed
+ * draft leaving the text as it was, the brief
  * archvow wrote read back for Draft from a brief…, and the first step's Plan button. The same as VS Code's planBrief().
  */
 public final class PlanRegression {
@@ -15,22 +16,57 @@ public final class PlanRegression {
 
     public static void main(String[] args) {
         List<String> changes = new ArrayList<>();
-        String[] answer = {"{\"brief\":\"briefs/shop.md\",\"tool\":\"claude\",\"title\":\"Claude\",\"draft\":\"# Shop\\n\\nSell books.\\n\\n## Catalogue\\n\"}"};
-        ArchvowPlanBox box = new ArchvowPlanBox(false, done -> done.accept(answer[0]), () -> changes.add("changed"));
-        check(box.brief().isEmpty(), "empty at first: archvow writes the title and the description");
-        check(box.draft.getText().contains("Draft with AI"), box.draft.getText());
-        box.draft.doClick();
-        check(box.brief().startsWith("# Shop") && box.brief().contains("## Catalogue"), box.brief());
-        check(!changes.isEmpty(), "the preview follows the text");
+        List<String> calls = new ArrayList<>();
+        String[] fields = {"", ""};  // name, description
+        String[] answer = {"{\"brief\":\"briefs/transco.md\",\"tool\":\"claude-code\",\"title\":\"Claude Code\",\"draft\":\"# Transco\\n\\nlecture csv\\n\\n## Lecture\\n\"}"};
+        com.google.gson.JsonObject drafts = com.google.gson.JsonParser.parseString(
+            "{\"on\":true,\"tools\":[{\"name\":\"claude-code\",\"title\":\"Claude Code\",\"program\":\"claude\",\"installed\":true}]}").getAsJsonObject();
+        ArchvowDraftBox.Host host = new ArchvowDraftBox.Host() {  // as the panel's planHost()
+            @Override public com.google.gson.JsonObject aiDrafts() { return drafts; }
+            @Override public String component() { return "plan"; }
+            @Override public String ref() { return "plan"; }
+            @Override public void run(List<String> arguments, java.util.function.Consumer<ArchvowCli.Result> done) { run(arguments, null, done); }
+            @Override public void run(List<String> arguments, String stdin, java.util.function.Consumer<ArchvowCli.Result> done) {
+                calls.add(String.join(" ", arguments) + " <<" + stdin);
+                done.accept(new ArchvowCli.Result(arguments, answer[0] == null ? 2 : 0, answer[0] == null ? "" : answer[0], answer[0] == null ? "refused" : "", false));
+            }
+            @Override public void copy(String text, String said) { calls.add("copy " + text); }
+            @Override public boolean french() { return false; }
+            @Override public List<String> draftArguments(String component, String ref, String tool) {
+                return List.of("brief", "plan", fields[0], "-d", fields[1], "--draft", "--with", tool, "--stdin", "--json");
+            }
+            @Override public String input(String before) { return before; }
+            @Override public String waiting() { return fields[0].isBlank() || fields[1].isBlank() ? "Give a name and a description first." : ""; }
+        };
+        ArchvowPlanBox box = new ArchvowPlanBox(false, host, () -> changes.add("changed"));
+        box.follow("", "");
+        check(box.text.getText().isEmpty() && box.brief().isEmpty(), "nothing yet");
+        check(!box.ai.tip().isBlank() && box.ai.tip().contains("name and a description"), "✦ waits: " + box.ai.tip());
+        fields[0] = "transco";
+        fields[1] = "lecture des fichiers csv transformation et sauvegarde";
+        box.follow(fields[0], fields[1]);
+        check(box.text.getText().equals("# Transco\n\nlecture des fichiers csv transformation et sauvegarde"), "the start: " + box.text.getText());
+        check(box.brief().isEmpty(), "the start alone is not sent: archvow writes the same");
+        check(ArchvowPlanBox.start("daily-orders", " x ").equals("# Daily orders\n\nx"), "as plans.title_of");
+        box.ai.ask("claude-code");  // ✦: the AI completes the box
+        check(calls.get(0).contains("--draft --with claude-code --stdin") && calls.get(0).endsWith("<<# Transco\n\nlecture des fichiers csv transformation et sauvegarde"), calls.get(0));
+        check(box.text.getText().contains("## Lecture") && box.ai.draft() != null, "the draft: " + box.text.getText());
+        check(box.brief().contains("## Lecture"), "a draft is sent");
+        box.follow("other", "changed");
+        check(box.text.getText().contains("## Lecture"), "a draft no longer follows the fields");
+        box.ai.drop();
+        check(box.text.getText().startsWith("# Transco"), "× the box as it was");
+        box.text.setText("# Mine\n\nby hand");
+        box.follow("transco", "again");
+        check(box.text.getText().equals("# Mine\n\nby hand") && box.brief().startsWith("# Mine"), "typed in: it stays and is sent");
         answer[0] = null;  // archvow refused: the text stays
-        box.draft.doClick();
-        check(box.brief().startsWith("# Shop"), "a failed draft keeps the text");
-        check(box.draft.isEnabled(), "the button comes back");
-        check(ArchvowPlanBox.drafted("not json").isEmpty(), "no JSON, no draft");
+        box.ai.ask("claude-code");
+        check(box.text.getText().equals("# Mine\n\nby hand"), "a failed draft keeps the text");
+        check(!changes.isEmpty(), "the preview follows the text");
         check(ArchvowPlanBox.written("{\"brief\":\"briefs/shop.md\",\"sections\":[\"Catalogue\"]}").equals("briefs/shop.md"), "JSON");
         check(ArchvowPlanBox.written("Wrote briefs/shop.md (2 sections). Read it").equals("briefs/shop.md"), "text");
         check(ArchvowPlanBox.written("").isEmpty(), "nothing written");
-        check(ArchvowPlanBox.hint(true).contains("##"), "French hint");
+        check(ArchvowPlanBox.hint(true).contains("✦ la complète"), "French hint");
         // the next step under the result (1.7.5 follow-up): the AI's draft, or - no AI skill - Add feature from the plan
         String skill = ArchvowPlanBox.nextHtml("brief plan shop -d x --stdin", "✔ Wrote briefs/shop.md (2 features: catalogue, orders). then draft the features from it: archvow skill draft-spec briefs/shop.md", false);
         check(skill.contains("Draft from a brief"), skill);

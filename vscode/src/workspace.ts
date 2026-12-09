@@ -903,11 +903,12 @@ export class ArchvowProject {
           (m.baseline ?? {}) as Record<string, string>, stringList(m.files ?? []), String(m.planText ?? ''));
       case 'formPreview':
         return this.formPreview(String(m.command), planValues(m), stringList(m.initAnswers ?? []),
-          String(m.selected ?? ''), (m.baseline ?? {}) as Record<string, string>, stringList(m.files ?? []));
+          String(m.selected ?? ''), (m.baseline ?? {}) as Record<string, string>, stringList(m.files ?? []),
+          typeof m.fr === 'boolean' ? m.fr : this.state.fr);  // 0017: the page's own language - one language per page
       case 'inline':
         return this.inlineAction(m);
       case 'planDraft':
-        return this.planDraft(String(m.name ?? ''), String(m.description ?? ''), from);
+        return this.planDraft(String(m.name ?? ''), String(m.description ?? ''), from, String(m.start ?? ''), String(m.tool ?? ''), m.prompt === true);
       case 'install':
         this.askInstall(from);
         return;
@@ -1391,12 +1392,12 @@ export class ArchvowProject {
 
   /** The command line the form asks for, as it is typed: the live preview (design A), or what is still missing. */
   private formPreview(name: string, values: Record<string, string>, initAnswers: string[], selected: string,
-    baseline: Record<string, string>, attached: string[] = []): void {
+    baseline: Record<string, string>, attached: string[] = [], fr: boolean = this.state.fr): void {
     const command = findCommand(this.commands, name);
     if (command === undefined) return;
-    const plan = planForm(command, values, this.state.fr, { initAnswers, components: Object.keys(this.state.snapshots), selected, baseline });
+    const plan = planForm(command, values, fr, { initAnswers, components: Object.keys(this.state.snapshots), selected, baseline });
     const target = name === 'feature add' ? (values.name ?? '') : name === 'component edit' ? (values.component ?? '').trim()
-      : tr(this.state.fr, '<the new component>', '<le nouveau composant>');
+      : tr(fr, '<the new component>', '<le nouveau composant>');
     const attach = attached.map((f) => preview(['brief', 'attach', target, f]));
     const onlyFiles = plan.kind === 'error' && plan.unchanged === true && attach.length > 0;  // 1.7.3: Edit spec with files only
     const text = plan.kind === 'run' ? [name === 'init' ? preview(plan.args) : previewWithOutput(plan.args, plan.output), ...attach].join('\n')
@@ -1405,14 +1406,25 @@ export class ArchvowProject {
     const output = (values.output ?? '').trim();
     const initDir = path.resolve(this.root, (values.dir ?? '').trim() || '.');
     const files = filePlan(name, values, { spec: this.state.spec, catalog: this.projectCatalog ?? this.bundledCatalog, forms: this.forms,
-      fr: this.state.fr, outputExists: output !== '' && fs.existsSync(path.resolve(this.root, output)),
+      fr: fr, outputExists: output !== '' && fs.existsSync(path.resolve(this.root, output)),
       exists: name === 'init' ? (file: string) => fs.existsSync(path.join(initDir, file)) : undefined });
     this.toOpenEditor({ type: 'formPreview', command: name, text, missing: plan.kind === 'error' && !onlyFiles ? plan.message : '', files });
   }
 
   /** 1.7.5: the Plan form's ✦ Draft with AI - `brief plan --draft --json`, text only; the page fills its brief. */
-  private async planDraft(name: string, description: string, from: From): Promise<void> {
-    const result = await this.cli.run(['brief', 'plan', name, '-d', description, '--draft', '--json']);
+  /** 1.7.5 + 0017: the AI completes the box's text (--stdin): with the AI chosen (--with), or its prompt copied. */
+  private async planDraft(name: string, description: string, from: From, start = '', tool = '', prompt = false): Promise<void> {
+    const given = start.trim() ? ['--stdin'] : [];
+    if (prompt) {
+      const asked = await this.cli.run(['brief', 'plan', name, '-d', description, '--prompt', ...given], start || undefined);
+      if (asked.exitCode === 0) {
+        await vscode.env.clipboard.writeText(asked.stdout);
+        void vscode.window.showInformationMessage(tr(this.state.fr, 'The prompt is copied: paste it in your AI chat.', 'Le prompt est copié : colle-le dans ton chat IA.'));
+      }
+      this.reply(from, { type: 'planDrafted', text: '', title: '', error: asked.exitCode === 0 ? '' : asked.stderr.trim().split('\n').slice(-2).join(' ') });
+      return;
+    }
+    const result = await this.cli.run(['brief', 'plan', name, '-d', description, '--draft', ...(tool ? ['--with', tool] : []), ...given, '--json'], start || undefined);
     const found = parse(result.stdout);
     const error = result.exitCode === 0 && found && typeof found.draft === 'string' ? ''
       : String((parse(result.stdout) ?? {}).error ?? '') || result.stderr.trim().split('\n').slice(-2).join(' ')

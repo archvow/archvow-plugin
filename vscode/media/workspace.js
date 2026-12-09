@@ -31,6 +31,7 @@
     attach: null,  // 1.7.2: Add file… open in place: { key, section, file }
     formFiles: [],  // 1.7.3: Documents & images of the Add component / Add feature forms
     planText: '', planDrafting: false, planDraftBy: '', planError: '',  // 1.7.5: the brief of the Plan form
+    planTouched: false, planBefore: null, planMenu: false,  // 1.7.5 + 0017: typed in by hand; the text before a draft
     /** Draft with AI (1.2.0): the draft in a box, by its key - {tool, title, text, before}; the tool drafting it;
      *  the open ▾ menu's key; the tool chosen last (kept by the webview). */
     aiDraft: {}, aiDrafting: {}, aiMenuKey: '', aiTool: keptTool, aiError: {},
@@ -290,7 +291,7 @@
         break;
       case 'planDrafted':  // 1.7.5: the AI's brief, or why there is none
         Object.assign(ui, { planDrafting: false, planError: m.error || '' });
-        if (m.text) Object.assign(ui, { planText: m.text, planDraftBy: m.title || '' });
+        if (m.text) Object.assign(ui, { planText: m.text, planDraftBy: m.title || '' });  // planBefore: × puts it back
         askPreview();
         break;
       case 'result':
@@ -2017,17 +2018,62 @@
   }
   /** 1.7.5: the Plan form's brief - empty: archvow writes the title and the description; ✦ Draft with AI asks one of
    *  the project's AI assistants for one (one ## section per feature), text only; what the box holds is written. */
+  /** 1.7.5 + 0017: the box starts as what archvow writes when nothing is changed - `# <Name>` and the description
+   *  (plans.title_of) - and follows the two fields until a person types in it or an AI draft fills it. */
+  function planStart() {
+    const name = String(ui.form.name || '').replace(/[-_]+/g, ' ').trim();
+    const title = name ? name.charAt(0).toUpperCase() + name.slice(1).toLowerCase() : '';
+    const description = String(ui.form.description || '').trim();
+    return title || description ? `${title ? `# ${title}` : ''}${title && description ? '\n\n' : ''}${description}` : '';
+  }
+  /** What the box shows; what it sends is '' while it is the start (archvow then writes the same text itself). */
+  function planShown() { return ui.planTouched || ui.planDraftBy ? ui.planText : planStart(); }
+  function planSent() { return ui.planTouched || ui.planDraftBy ? ui.planText : ''; }
+
+  /** ✦ in the box's corner, as an answer's (draftCorner): ✦ the AI completes the box, ▾ another AI or Copy the prompt;
+   *  archvow's reason when it starts no AI here. While drafting: ■; with a draft: ↻ another, × the box as it was. */
+  function planCorner(ready) {
+    if (ui.planDrafting) return `<div class="draft-ai"><span class="draft-spin" title="${esc(t('Writing a draft…', 'Écriture du brouillon…'))}">${SPARK}</span>`
+      + `<button class="draft-icon" data-a="planDraftStop" title="${esc(t('Stop waiting for the draft', 'Ne plus attendre le brouillon'))}">■</button></div>`;
+    if (ui.planDraftBy) return `<div class="draft-ai"><button class="draft-icon" data-a="planDraftAgain" title="${esc(t('Another draft, from the same beginning', 'Un autre brouillon, depuis le même début'))}">${AGAIN}</button>`
+      + `<button class="draft-icon" data-a="planDraftDrop" title="${esc(t('Drop the draft: the box as it was', 'Abandonner le brouillon : la case comme avant'))}">×</button></div>`;
+    const why = S && S.aiDrafts && (S.aiDrafts.on === false || S.aiDrafts.why_not) ? String(S.aiDrafts.why_not || t('archvow does not start AI drafts in this project (ai_runs in project.vow).', 'archvow ne lance pas de brouillons IA dans ce projet (ai_runs dans project.vow).')) : '';
+    const tool = draftTool();
+    const tip = !ready ? t('Give a name and a description first.', "Donne d'abord un nom et une description.") : why ? why
+      : tool ? t(`Draft with AI: ${tool.title} completes the box - one section per feature. You read it and change it; nothing is written until you run the form. ▾ another AI`,
+        `Rédiger avec l'IA : ${tool.title} complète la case - une section par fonctionnalité. Tu la relis et la changes ; rien n'est écrit avant de lancer le formulaire. ▾ une autre IA`)
+        : t(`None of this project's AI assistants is on this machine (${draftTools().map((x) => x.program).join(', ') || '-'}). ▾ Copy the prompt instead.`,
+          `Aucun assistant IA de ce projet n'est sur cette machine (${draftTools().map((x) => x.program).join(', ') || '-'}). ▾ Copier le prompt à la place.`);
+    const items = why ? `<div class="draft-why">${esc(why)}</div>`
+      : `<div class="draft-menu-head">${esc(t("This project's AI assistants", 'Les assistants IA de ce projet'))}</div>`
+        + draftTools().map((x) => `<button role="menuitem" class="${tool && x.name === tool.name ? 'current' : ''}" data-a="planDraftWith" data-tool="${esc(x.name)}" ${x.installed ? '' : `disabled title="${esc(draftMissing(x.program))}"`}>`
+          + `<span class="check">${tool && x.name === tool.name ? '✓' : ''}</span>${esc(x.title)}<span class="src">${esc(x.installed ? x.program : t(`no ${x.program} command`, `pas de commande ${x.program}`))}</span></button>`).join('') + '<hr>';
+    const menu = ui.planMenu && ready ? `<div class="draft-menu" role="menu">${items}`
+      + `<button role="menuitem" data-a="planDraftPrompt"><span class="check"></span>${esc(t('Copy the prompt instead', 'Copier le prompt à la place'))}</button></div>` : '';
+    const off = !!why || !ready;
+    return `<div class="draft-ai"><span class="draft-split${off ? ' off' : ''}" data-tip="${esc(tip)}">`
+      + `<button class="draft-icon" data-a="${why && ready ? 'planDraftMenu' : 'planDraft'}" aria-label="${esc(tip)}" ${!ready || (!why && !tool) ? 'disabled' : ''}>${SPARK}</button>`
+      + `<button class="draft-caret" data-a="planDraftMenu" aria-label="${esc(why ? t('Why not here', 'Pourquoi pas ici') : t('Choose the AI', "Choisir l'IA"))}" ${ready ? '' : 'disabled'}>▾</button></span>${menu}</div>`;
+  }
+
+  /** ✦: the AI completes what the box holds now (again: from the same beginning as the draft it replaces). */
+  function askPlanDraft(tool, again = false) {
+    if (!tool) return;
+    const start = again && ui.planBefore ? (ui.planBefore.touched ? ui.planBefore.text : planStart()) : planShown();
+    if (!again) ui.planBefore = { text: ui.planText, touched: ui.planTouched };
+    Object.assign(ui, { planDrafting: true, planError: '', planMenu: false });
+    post({ type: 'planDraft', name: String(ui.form.name || '').trim(), description: String(ui.form.description || '').trim(), start, tool });
+  }
+
+  /** 1.7.5: The brief of the Plan form (brief plan): what Write the brief writes (--stdin), ✦ in its corner. */
   function planBrief() {
     const ready = String(ui.form.name || '').trim() && String(ui.form.description || '').trim();
-    const off = S && S.aiDrafts && (S.aiDrafts.on === false || S.aiDrafts.why_not) ? String(S.aiDrafts.why_not || t('archvow does not start AI drafts in this project (ai_runs in project.vow).', 'archvow ne lance pas de brouillons IA dans ce projet (ai_runs dans project.vow).')) : '';
-    const tag = ui.planDraftBy ? ` <span class="ai-draft-tag">${esc(t('AI draft · ', 'Brouillon IA · ') + ui.planDraftBy)}</span>` : '';
-    return `<div class="field"><label>${esc(t('The brief', 'Le brief'))}${tag}</label><div>
-      <textarea class="answer-field" rows="14" data-input="planText" data-keep="plan-text" placeholder="${esc(t('# Orders\n\nWhat it does and for whom.\n\n## Cleaning\n\nWhat this part must do.', '# Commandes\n\nCe que ça fait et pour qui.\n\n## Nettoyage\n\nCe que doit faire cette partie.'))}" ${ui.planDrafting ? 'disabled' : ''}>${esc(ui.planText || '')}</textarea>
-      <div class="row">${btn(ui.planDrafting ? t('Writing a draft…', 'Écriture du brouillon…') : t('✦ Draft with AI', "✦ Rédiger avec l'IA"), 'planDraft',
-        ` title="${esc(off || (ready ? t('One of the project\'s AI assistants drafts the brief from the description: one section per feature. You read it and change it; nothing is written until you run the form.', "Un des assistants IA du projet rédige le brief depuis la description : une section par fonctionnalité. Tu le relis et le changes ; rien n'est écrit avant de lancer le formulaire.") : t('Give a name and a description first.', "Donne d'abord un nom et une description.")))}"`, !!off || !ready || ui.planDrafting, 'secondary')}</div>
+    const tag = ui.planDraftBy ? `<div class="ai-draft-line"><span class="ai-draft-tag">${esc(t('AI draft · ', 'Brouillon IA · ') + ui.planDraftBy)}</span></div>` : '';
+    return `<div class="field"><label>${esc(t('The brief', 'Le brief'))}</label><div>${tag}
+      <div class="answer-box${ui.planDraftBy ? ' has-draft' : ''}${ui.planDrafting ? ' drafting' : ''}"><textarea class="answer-field" rows="14" data-input="planText" data-keep="plan-text" placeholder="${esc(t('# Orders\n\nWhat it does and for whom.\n\n## Cleaning\n\nWhat this part must do.', '# Commandes\n\nCe que ça fait et pour qui.\n\n## Nettoyage\n\nCe que doit faire cette partie.'))}" ${ui.planDrafting ? 'disabled' : ''}>${esc(planShown())}</textarea>${planCorner(!!ready)}</div>
       ${ui.planError ? `<p class="tone-bad small">${esc(ui.planError)}</p>` : ''}
-      <div class="muted small">${esc(t('Empty: archvow writes the title and your description. What this box holds is written as it is - an AI draft is yours once you run the form. Then "Draft from a brief" drafts one feature per section.',
-        "Vide : archvow écrit le titre et ta description. Ce que contient cette case est écrit tel quel - un brouillon IA est le tien quand tu lances le formulaire. Puis « Rédiger depuis un brief » rédige une fonctionnalité par section."))}</div></div></div>`;
+      <div class="muted small">${esc(t('It starts as the title and your description - what archvow writes if you change nothing. ✦ completes it: one section per feature. What this box holds is written as it is - an AI draft is yours once you run the form. Then "Draft from a brief" drafts one feature per section.',
+        "Elle commence par le titre et ta description - ce qu'archvow écrit si tu ne changes rien. ✦ la complète : une section par fonctionnalité. Ce que contient cette case est écrit tel quel - un brouillon IA est le tien quand tu lances le formulaire. Puis « Rédiger depuis un brief » rédige une fonctionnalité par section."))}</div></div></div>`;
   }
 
   /** The package folders archvow checks (a container's path), e.g. src/orders. */
@@ -2907,7 +2953,7 @@
     ui.command = name;
     ui.form = Object.assign({}, values);
     ui.formFiles = [];
-    Object.assign(ui, { planText: '', planDrafting: false, planDraftBy: '', planError: '' });
+    Object.assign(ui, { planText: '', planDrafting: false, planDraftBy: '', planError: '', planTouched: false, planBefore: null, planMenu: false, planReady: false });
     ui.autoPackage = '';
     if (name === 'init') followFolder();
     ui.formSections = {};
@@ -3067,10 +3113,10 @@
   function askPreview(delay = 150) {
     if (NAV || !ui.command) return;
     clearTimeout(previewTimer);
-    previewTimer = setTimeout(() => post({ type: 'formPreview', command: ui.command, values: Object.assign({}, ui.form),
+    previewTimer = setTimeout(() => post({ type: 'formPreview', fr: fr(), command: ui.command, values: Object.assign({}, ui.form),
       initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline,
       files: ['component add', 'component edit', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [],
-        planText: ui.command === 'brief plan' ? ui.planText : '' }), delay);
+        planText: ui.command === 'brief plan' ? planSent() : '' }), delay);
   }
 
   /** A few fixed values (severity, verify, criticality...): one button each, the chosen one pressed. */
@@ -4264,9 +4310,18 @@
     addFeature: () => post({ type: 'openCommand', command: 'feature add', values: {}, selected: '' }),
     planProduct: () => post({ type: 'openCommand', command: 'brief plan', values: {}, selected: '' }),  // 1.7.5
     featureFromPlan: (e) => post({ type: 'openCommand', command: 'feature add', values: { name: e.dataset.name || '', brief: e.dataset.brief || '' }, selected: '' }),
-    planDraft: () => {
-      Object.assign(ui, { planDrafting: true, planError: '' });
-      post({ type: 'planDraft', name: String(ui.form.name || '').trim(), description: String(ui.form.description || '').trim() });
+    planDraft: () => askPlanDraft((draftTool() || {}).name),
+    planDraftWith: (e) => { ui.aiTool = e.dataset.tool; keepAiTool(); askPlanDraft(e.dataset.tool); },
+    planDraftMenu: () => { ui.planMenu = !ui.planMenu; },
+    planDraftPrompt: () => {
+      ui.planMenu = false;
+      post({ type: 'planDraft', name: String(ui.form.name || '').trim(), description: String(ui.form.description || '').trim(), start: planShown(), prompt: true });
+    },
+    planDraftAgain: () => askPlanDraft((draftTool() || {}).name, true),
+    planDraftStop: () => { ui.planDrafting = false; },
+    planDraftDrop: () => {
+      const before = ui.planBefore || { text: '', touched: false };
+      Object.assign(ui, { planText: before.text, planTouched: before.touched, planDraftBy: '', planBefore: null });
     },
     addToFeature: (e) => post({ type: 'openCommand', command: 'component add', values: { feature: e.dataset.id }, selected: '' }),
     featureDoc: (e) => post({ type: 'openDoc', feature: e.dataset.id }),
@@ -4560,7 +4615,7 @@
       }
       post({ type: 'form', command: ui.command, values, initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline,
         files: ['component add', 'component edit', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [],
-        planText: ui.command === 'brief plan' ? ui.planText : '' });
+        planText: ui.command === 'brief plan' ? planSent() : '' });
     },
     undoInit: () => {
       post({ type: 'form', command: 'init', values: { undo: 'true', dir: (ui.form.dir || '').trim() }, initAnswers: [], selected: '', baseline: {} });
@@ -4639,6 +4694,10 @@
       if (!target) { render(); return; }
     }
     // the ▾ menu of Draft with AI closes on any click but its own
+    if (ui.planMenu && !(target && ['planDraftMenu', 'planDraftWith', 'planDraftPrompt'].includes(target.dataset.a))) {
+      ui.planMenu = false;
+      if (!target) { render(); return; }
+    }
     if (ui.aiMenuKey && !(target && ['draftMenu', 'draftWith', 'draftPrompt'].includes(target.dataset.a))) {
       ui.aiMenuKey = '';
       if (!target) { render(); return; }
@@ -4747,8 +4806,9 @@
       case 'find':
         ui.findText = e.value;
         return;
-      case 'planText':  // 1.7.5: what the Plan form writes
+      case 'planText':  // 1.7.5: what the Plan form writes; typed in, it no longer follows Name and description
         ui.planText = e.value;
+        ui.planTouched = true;
         askPreview();
         return;
       case 'draft': {
@@ -4808,6 +4868,14 @@
           if (pkg) pkg.value = ui.form.package;
         }
         if (ui.command === 'try' && document.getElementById('try-where')) document.getElementById('try-where').textContent = tryWhere();
+        if (ui.command === 'brief plan' && ['name', 'description'].includes(e.dataset.name) && !ui.planTouched && !ui.planDraftBy) {
+          const box = document.querySelector('[data-input="planText"]');  // 0017: the box follows the two fields
+          if (box) box.value = planStart();
+        }
+        if (ui.command === 'brief plan') {  // ✦ waits for both fields: drawn again only when that changes
+          const ready = !!String(ui.form.name || '').trim() && !!String(ui.form.description || '').trim();
+          if (ready !== !!ui.planReady) { ui.planReady = ready; render(); }
+        }
         if (ui.command === 'component add' && e.dataset.name === 'file' && document.getElementById('code-where')) document.getElementById('code-where').textContent = codeWhere(e.value);
         askPreview();
         refreshCommandStepIndicators();

@@ -156,6 +156,13 @@ toute étape d'avant rouverte ; `built` - Tout est construit, avec Ajouter une f
 `in_progress` (un archvow plus ancien) la carte part quand tout est fait. `contract/overview/expected.json` garde l'état
 de chaque exemple ; `OverviewRegression` dessine les trois.
 
+**La case du Plan (0017)** : elle commence par `# <Nom>` et la description (VS Code `planStart()`, IntelliJ
+`ArchvowPlanBox.start`, comme `plans.title_of` d'archvow) et les suit tant qu'on n'y tape pas ; seule une case changée
+est envoyée (`--stdin`). Son ✦ est celui des réponses : VS Code `planCorner()` (le balisage et le menu de draftCorner),
+IntelliJ `ArchvowDraftBox` avec un hôte du plan (`draftArguments`, `promptArguments`, `input`, `waiting`, `tipWith`,
+`afterDraft` ; leurs valeurs par défaut sont celles des réponses). L'aperçu du formulaire prend la langue de la page
+(`formPreview` envoie `fr`).
+
 ## Templates (1.0.0)
 
 Une troisième ligne sous Architecture et Contrôles, depuis `templates` de `workspace --json` d'archvow 3.0 (lu avec

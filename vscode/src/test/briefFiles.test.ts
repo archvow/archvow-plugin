@@ -138,3 +138,20 @@ test('1.7.5: after Plan, the next step archvow names - Draft from a brief, or Ad
   assert.match(page, /featureFromPlan: \(e\) => post\(\{ type: 'openCommand', command: 'feature add', values: \{ name:/);
   assert.match(page, /Each new feature gets the same steps\./, 'no number of steps; the card stays (1.7.5 + 0016)');
 });
+
+test('1.7.5 + 0017: The brief starts as # Name and the description, follows them until typed in; ✦ in its corner completes it', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /function planStart\(\)/, 'the start: what archvow writes when nothing is changed');
+  assert.match(page, /name\.charAt\(0\)\.toUpperCase\(\) \+ name\.slice\(1\)\.toLowerCase\(\)/, 'as plans.title_of: capitalize');
+  assert.match(page, /ui\.planTouched = true;/, 'typed in: it no longer follows');
+  assert.match(page, /if \(box\) box\.value = planStart\(\);/, 'it follows Name and description');
+  assert.match(page, /\$\{planCorner\(!!ready\)\}<\/div>/, 'the ✦ sits in the box, as an answer\'s');
+  assert.match(page, /data-a="planDraftPrompt"><span class="check"><\/span>\$\{esc\(t\('Copy the prompt instead'/, 'the same menu');
+  assert.doesNotMatch(page, /t\('✦ Draft with AI', "✦ Rédiger avec l'IA"\), 'planDraft'/, 'no button under the box any more');
+  assert.match(page, /function planSent\(\) \{ return ui\.planTouched \|\| ui\.planDraftBy \? ui\.planText : ''; \}/, 'the start alone: no --stdin');
+  const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
+  assert.match(host, /'--draft', \.\.\.\(tool \? \['--with', tool\] : \[\]\), \.\.\.given, '--json'\], start \|\| undefined\)/, 'the box goes to the AI (--stdin), with the AI chosen');
+  assert.match(host, /'--prompt', \.\.\.given\], start \|\| undefined\)/, 'Copy the prompt: the same beginning');
+  assert.match(page, /type: 'formPreview', fr: fr\(\),/, 'the Files list in the page\'s language');
+  assert.match(host, /typeof m\.fr === 'boolean' \? m\.fr : this\.state\.fr/);
+});
