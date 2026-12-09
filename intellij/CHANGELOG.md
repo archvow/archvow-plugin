@@ -38,6 +38,14 @@ Follow-up (patch 0014, same version; archvow 3.7.5 with its patch 0006):
   or Copy the prompt instead (archvow's reason when it starts no AI here), ↻ another draft, × the box as it was.
   IntelliJ reuses its answer widget (`ArchvowDraftBox`, now with host hooks; the answers unchanged).
 - **The form's Files list follows the page's language** (it could show French notes in an English form).
+- **Run the tests from the Overview** (patch 0018, archvow 3.7.5 + 0009 `workspace --json` tests and runs): under the
+  Build step (and on All built) one line says the last local run - `Tests · <when>: 41 passed, 1 failed`, what is
+  left without a passing test, whether the code changed since - with **Run the tests**: the template's command
+  (`python -m pytest --junitxml=test-results.xml`, CI's without coverage) in VS Code's terminal (a task) or IntelliJ's
+  Run window, the project's Python first on the PATH; the line says it runs, then the Overview reads the report. A
+  **Tests** card shows only when something needs you: the failures (Open the test), what each component's tests did
+  not prove, Run the tests again. **Try it locally** lists archvow's run lines: Copy always, Run when the command has
+  no `<placeholder>` to fill; an entry point not ready says what it needs. archvow runs nothing itself.
 
 ## 1.7.4 - 2026-12-04
 

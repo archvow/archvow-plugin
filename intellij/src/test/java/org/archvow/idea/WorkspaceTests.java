@@ -64,6 +64,7 @@ public final class WorkspaceTests {
         run("FeatureViewRegression", () -> FeatureViewRegression.main(NONE));
         run("BriefFilesRegression", () -> BriefFilesRegression.main(NONE));
         run("PlanRegression", () -> PlanRegression.main(NONE));
+        run("OverviewRegression", () -> OverviewRegression.main(NONE));  // 0018: it was never run
         run("FilePlanRegression", () -> FilePlanRegression.main(NONE));
         run("AiSkillsRegression", () -> AiSkillsRegression.main(NONE));
         run("SkillFormRegression", () -> SkillFormRegression.main(NONE));

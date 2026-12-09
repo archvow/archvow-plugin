@@ -279,6 +279,12 @@ next_steps: |
 
 test_layout: mirror
 
+# How the tests run on a developer's machine (3.7.5 + 0009): the IDEs' Run the tests runs this command where the
+# developer works, then reads the JUnit report it writes (workspace --json "tests"). CI's pytest line, without coverage.
+test_run:
+  command: python -m pytest --junitxml=test-results.xml
+  report: test-results.xml
+
 # Every component file starts with this header in its module docstring, after a one-line
 # summary. The component's task (archvow prompt) shows it pre-filled; the implementer fills the <...> values (the AI
 # assistant used must be an approved one, or none). Checked by ARCH018.

@@ -616,7 +616,7 @@
       "python-base": {
         "version": "3.7.5",
         "source": "archvow",
-        "digest": "ca7612ccbfce"
+        "digest": "4ed1fd4e7594"
       }
     },
     "features": [
@@ -2702,7 +2702,8 @@
       "run": {
         "component": "main",
         "ready": true,
-        "line": "Try it locally: make run, then curl localhost:8000<prefix>/orders/<order_id>"
+        "line": "Try it locally: make run, then curl localhost:8000<prefix>/orders/<order_id>",
+        "command": "make run"
       },
       "to_review": []
     },
@@ -3094,6 +3095,19 @@
     }
   },
   "next": [],
+  "runs": [
+    {
+      "component": "main",
+      "ready": true,
+      "line": "Try it locally: make run, then curl localhost:8000<prefix>/orders/<order_id>",
+      "command": "make run"
+    }
+  ],
+  "tests": {
+    "command": "python -m pytest --junitxml=test-results.xml",
+    "report": "test-results.xml",
+    "ran": null
+  },
   "check": {
     "ok": true,
     "errors": 0,
@@ -5882,7 +5896,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "ca7612ccbfce"
+        "digest": "4ed1fd4e7594"
       }
     ],
     "agents": [

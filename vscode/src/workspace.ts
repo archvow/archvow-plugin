@@ -90,6 +90,11 @@ export interface State {
   firstSteps: Json[];
   /** 1.7.5: where the card is (`workspace --json` in_progress): `{feature, first}`, null once all is done. */
   inProgress?: Json | null;
+  /** 1.7.5 + 0018: `workspace --json` tests and runs (overview.ts testRun, tryLocally). */
+  tests?: Json | null;
+  tryRuns?: Json[];
+  /** 0018: Run the tests was clicked and its task has not ended: the line says it runs. */
+  testsRunning?: boolean;
   /** 1.2.0: Draft with AI - on or off for the project, and its AI tools that can draft (`workspace --json` ai_drafts). */
   aiDrafts: Json | null;
   /** 1.3.0: AI skills run here (`workspace --json` ai_skills) and the approved reviewers. */
@@ -342,6 +347,8 @@ export class ArchvowProject {
     s.features = answer.features;
     s.firstSteps = answer.firstSteps;
     s.inProgress = answer.inProgress;
+    s.tests = answer.tests;
+    s.tryRuns = answer.runs;
     s.aiDrafts = answer.aiDrafts;
     s.aiSkills = answer.aiSkills;
     s.reviewers = answer.reviewers;
@@ -372,7 +379,7 @@ export class ArchvowProject {
     s.work = buildWork(s.spec, s.check, s.checkFailure, s.snapshots, s.fr,
       fs.readFileSync(path.join(this.resources, s.fr ? 'rules.fr.md' : 'rules.md'), 'utf8'), this.commands);
     s.rows = architectureRows(s.spec, s.check, s.snapshots, s.work.pendingByComponent);
-    s.overview = overview(s.work, s.check, s.firstSteps, s.inProgress);
+    s.overview = overview(s.work, s.check, s.firstSteps, s.inProgress, s.tests, s.tryRuns);
     s.walks = walkState({ project: s.spec ?? {}, check: s.check ?? {}, next: s.next ?? [], features: s.features });
     s.derived = Object.fromEntries(Object.entries(s.snapshots).map(([id, view]) => [id, derive(view, s.fr)]));
     s.ai = Object.fromEntries(Object.entries(s.snapshots).map(([id, view]) => [id, aiView(view, s.launched[id] ?? [])]));
@@ -968,6 +975,10 @@ export class ArchvowProject {
         return this.openRule(String(m.code));
       case 'openFile':
         return this.openProjectFile(String(m.file), Number(m.line) || 0);
+      case 'runTests':  // 0018: the template's test command, in a terminal; the Overview reads the report when it ends
+        return this.runInTerminal(tr(fr, 'Tests', 'Tests'), str(this.state.tests ?? null, 'command'), true);
+      case 'tryRun':  // 0018: Try it locally - an entry point's command (one without a placeholder to fill)
+        return this.runInTerminal(String(m.component ?? ''), String(m.command ?? ''), false);
       case 'revealFile': {  // 1.1.0: a file of "Where it is", in the explorer
         const file = path.resolve(this.root, String(m.file ?? ''));
         if (file.startsWith(this.root + path.sep) && fs.existsSync(file)) {
@@ -1915,6 +1926,30 @@ export class ArchvowProject {
       return;
     }
     await vscode.window.showTextDocument(vscode.Uri.file(spec), { preview: true });
+  }
+
+  /**
+   * 0018: a command of the project (the tests, or an entry point to try) as a VS Code task, in its terminal, in the
+   * project's folder, the project's Python first on the PATH (the Python extension's interpreter). archvow runs
+   * nothing: after the tests the Overview reads `workspace --json` again (the report changed its digest).
+   */
+  private async runInTerminal(name: string, command: string, tests: boolean): Promise<void> {
+    if (!command) return;
+    const bin = this.interpreter ? path.dirname(this.interpreter) : '';
+    const env: Record<string, string> = bin ? { PATH: bin + path.delimiter + (process.env.PATH ?? '') } : {};
+    const task = new vscode.Task({ type: 'archvow', name }, vscode.TaskScope.Workspace, `archvow: ${name}`, 'archvow',
+      new vscode.ShellExecution(command, { cwd: this.root, env }));
+    task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Dedicated, clear: true };
+    const running = await vscode.tasks.executeTask(task);
+    if (!tests) return;
+    this.state.testsRunning = true;
+    this.publish();
+    const ended = vscode.tasks.onDidEndTaskProcess((e) => {
+      if (e.execution !== running) return;
+      ended.dispose();
+      this.state.testsRunning = false;
+      void this.refresh(false, true);
+    });
   }
 
   private async openProjectFile(relative: string, line: number): Promise<void> {

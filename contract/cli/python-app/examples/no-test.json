@@ -151,7 +151,8 @@
   "run": {
     "component": "invoices_cli",
     "ready": true,
-    "line": "Try it locally: python -m invoicing.p4_entrypoints.invoices_cli --data-dir <data_dir> --help"
+    "line": "Try it locally: python -m invoicing.p4_entrypoints.invoices_cli --data-dir <data_dir> --help",
+    "command": "python -m invoicing.p4_entrypoints.invoices_cli --data-dir <data_dir> --help"
   },
   "to_review": []
 }

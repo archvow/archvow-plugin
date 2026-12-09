@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { suggested } from '../formatter';
-import { firstFinding, firstSteps, overview } from '../overview';
+import { firstFinding, firstSteps, overview, testRun, tryLocally } from '../overview';
 import { buildWork, Json } from '../workItems';
 
 const CONTRACT = path.resolve(__dirname, '..', '..', '..', 'contract');
@@ -73,6 +73,7 @@ test('both IDEs read the examples the same (contract/overview/expected.json)', (
     const w = workspace(example);
     const rows = (w.next as Json[]).filter((r) => 'suggested' in r);
     return { example, firstSteps: firstSteps(w.first_steps, w.in_progress), firstFinding: firstFinding(w.check),
+      tests: testRun(w.tests), runs: tryLocally(w.runs),
       suggested: rows.map((r) => ({ component: String(r.component), en: suggested(Number(r.suggested), String(r.readiness), false),
         fr: suggested(Number(r.suggested), String(r.readiness), true) })) };
   });
@@ -84,4 +85,32 @@ test('both IDEs read the examples the same (contract/overview/expected.json)', (
   }
   assert.ok(fs.existsSync(file), 'run UPDATE_OVERVIEW=1 npm test once');
   assert.equal(fs.readFileSync(file, 'utf8'), text, 'overview.ts changed: UPDATE_OVERVIEW=1 npm test, then OverviewRegression');
+});
+
+// 0018: the last local test run, read the same in both IDEs (OverviewRegression checks the same case)
+const RUN = { command: 'python -m pytest --junitxml=test-results.xml', report: 'test-results.xml', ran: '2026-12-09T10:12:31',
+  older_than_code: true, passed: 41, failed: 1, skipped: 0,
+  failures: [{ test: 'tests.p1_domain.test_clean_orders::test_unique', message: 'assert 1 == 2' }],
+  evidence: [{ component: 'clean_orders', items: ['clean_orders.INV1'], state: 'failed' },
+    { component: 'orders_reader', items: ['decision 2', 'orders_reader.INV1'], state: 'not run' },
+    { component: 'enrich_orders', items: ['enrich_orders.INV1'], state: 'passed' }] };
+
+test('the last test run: its line, what needs the developer, the test file of a failure', () => {
+  const run = testRun(RUN);
+  assert.ok(run !== null);
+  assert.equal(run.line, 'Tests · 2026-12-09 10:12: 41 passed, 1 failed · 2 items without a passing test · the code changed since');
+  assert.equal(run.lineFr, 'Tests · 2026-12-09 10:12: 41 réussis, 1 en échec · 2 preuve(s) sans test réussi · le code a changé depuis');
+  assert.equal(run.attention, true);
+  assert.equal(run.failures[0].file, 'tests/p1_domain/test_clean_orders.py');
+  const fine = testRun({ ...RUN, older_than_code: false, failed: 0, failures: [], evidence: [RUN.evidence[2]] });
+  assert.equal(fine?.attention, false);  // all passed, newer than the code: no Tests card, only the line
+  assert.equal(fine?.line, 'Tests · 2026-12-09 10:12: 41 passed, 0 failed');
+  const never = testRun({ command: 'python -m pytest --junitxml=test-results.xml', report: 'test-results.xml', ran: null });
+  assert.equal(never?.line, 'Tests · not run on this machine yet');
+  assert.equal(never?.attention, false);
+  assert.equal(testRun(undefined), null);  // an older archvow: nothing shown
+  const lines = tryLocally([{ component: 'main', ready: true, line: 'Try it locally: python -m shop.main --help', command: 'python -m shop.main --help' },
+    { component: 'job', ready: true, line: 'Try it locally: ./entrypoint.sh job --day <day>', command: './entrypoint.sh job --day <day>' },
+    { component: 'api', ready: false, line: 'Not ready to run yet: api needs router (planned)' }]);
+  assert.deepEqual(lines.map((l) => l.runnable), [true, false, false]);  // Run only without a placeholder; Copy always
 });

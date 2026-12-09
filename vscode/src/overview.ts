@@ -50,6 +50,9 @@ export interface Overview {
   errors: number;
   warnings: number;
   firstFinding: Finding | null;
+  /** 1.7.5 + 0018: the last local test run (null: an archvow that does not say it), and how to try it locally. */
+  tests: TestRun | null;
+  runs: TryLine[];
 }
 
 /** archvow's `first_steps` (workspace --json, contract 2.1) and, 1.7.5, `in_progress`: the card never goes - First
@@ -70,6 +73,69 @@ export function firstSteps(raw: unknown, where?: unknown): FirstSteps | null {
   return { steps: shown, done: shown.filter((s) => s.done).length, current: shown.findIndex((s) => !s.done), state: 'next', feature };
 }
 
+/** 1.7.5 + 0018 (archvow `workspace --json` tests): the last test run on this machine, read from its JUnit report. */
+export interface TestRun {
+  /** The template's test command (python-base: `python -m pytest --junitxml=test-results.xml`): what Run the tests runs. */
+  command: string;
+  /** When it ran ("2026-12-09 10:12"), '' when it has not run on this machine. */
+  ran: string;
+  passed: number;
+  failed: number;
+  skipped: number;
+  olderThanCode: boolean;
+  failures: { test: string; message: string; file: string }[];
+  /** What the marked tests are evidence of, per component: failed, not run or skipped first, then passed. */
+  evidence: { component: string; items: string[]; state: string }[];
+  /** Something needs the developer - a failure, a marked test that did not pass, a run older than the code: the
+   *  Tests card shows; otherwise only the line under the Build step. */
+  attention: boolean;
+  /** The line under the Build step, in English and in French (testLine). */
+  line: string;
+  lineFr: string;
+}
+
+/** One way to try an entry point locally (archvow's run lines). A ready one has its command; Run only without a
+ *  `<placeholder>` to fill (Copy always). */
+export interface TryLine { component: string; ready: boolean; line: string; command: string; runnable: boolean }
+
+/** `workspace --json` tests: null with an archvow that does not say it (nothing is shown). */
+export function testRun(raw: unknown): TestRun | null {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw) || !str(raw as Json, 'command')) return null;
+  const t = raw as Json;
+  const ran = str(t, 'ran').replace('T', ' ').slice(0, 16);
+  const n = (key: string): number => Number(t[key]) || 0;
+  const failures = objects(t, 'failures').map((f) => {
+    const test = str(f, 'test');
+    const module = test.split('::')[0];  // tests.p1_domain.test_clean_orders -> tests/p1_domain/test_clean_orders.py
+    return { test, message: str(f, 'message'), file: module.includes('.') ? module.replace(/\./g, '/') + '.py' : '' };
+  });
+  const evidence = objects(t, 'evidence').map((e) => ({ component: str(e, 'component'),
+    items: Array.isArray(e.items) ? (e.items as unknown[]).map(String) : [], state: str(e, 'state') }));
+  const olderThanCode = ran !== '' && t.older_than_code === true;
+  const run = { command: str(t, 'command'), ran, passed: n('passed'), failed: n('failed'), skipped: n('skipped'), olderThanCode,
+    failures, evidence, attention: ran !== '' && (n('failed') > 0 || olderThanCode || evidence.some((e) => e.state !== 'passed')),
+    line: '', lineFr: '' };
+  return { ...run, line: testLine(run, false), lineFr: testLine(run, true) };
+}
+
+/** The line under the Build step: "Tests · 2026-12-09 10:12: 41 passed, 1 failed · 1 not run · the code changed since". */
+export function testLine(run: TestRun, fr: boolean): string {
+  if (!run.ran) return fr ? 'Tests · pas encore lancés sur cette machine' : 'Tests · not run on this machine yet';
+  const notPassed = run.evidence.filter((e) => e.state !== 'passed' && e.state !== 'failed').reduce((k, e) => k + e.items.length, 0);
+  return `Tests · ${run.ran}: ${run.passed} ${fr ? 'réussis' : 'passed'}, ${run.failed} ${fr ? 'en échec' : 'failed'}`
+    + (notPassed ? ` · ${notPassed} ${fr ? 'preuve(s) sans test réussi' : notPassed === 1 ? 'item without a passing test' : 'items without a passing test'}` : '')
+    + (run.olderThanCode ? (fr ? ' · le code a changé depuis' : ' · the code changed since') : '');
+}
+
+/** `workspace --json` runs: how to try each entry point locally ([] with an older archvow, or none). */
+export function tryLocally(raw: unknown): TryLine[] {
+  return (Array.isArray(raw) ? raw : []).filter((r) => r !== null && typeof r === 'object').map((r: Json) => {
+    const command = str(r, 'command');
+    return { component: str(r, 'component'), ready: r.ready === true, line: str(r, 'line'), command,
+      runnable: command !== '' && !/<[^>]+>/.test(command) };
+  });
+}
+
 /** The first of check's findings, as the Checks card shows it. */
 export function firstFinding(check: Json | null): Finding | null {
   const v = objects(check, 'violations')[0];
@@ -82,7 +148,7 @@ export function firstFinding(check: Json | null): Finding | null {
     where: code + (name ? ' · ' + name + (line ? ':' + line : '') : '') };
 }
 
-export function overview(work: Work, check: Json | null, steps: unknown, where?: unknown): Overview {
+export function overview(work: Work, check: Json | null, steps: unknown, where?: unknown, tests?: unknown, runs?: unknown): Overview {
   const own = (items: Work['pending']) => items.filter((i) => i.source !== 'check' && i.command !== 'open-diagnostics');
   const open = own(work.pending).length;
   const done = own(work.resolved).length;
@@ -91,5 +157,6 @@ export function overview(work: Work, check: Json | null, steps: unknown, where?:
     : violations.filter((v) => str(v, 'severity').toLowerCase() === severity).length;
   return { firstSteps: firstSteps(steps, where), itemsDone: done, itemsTotal: open + done, itemsOpen: open,
     projectItems: work.otherPending.filter((i) => !i.component && i.source !== 'check').length,
-    errors: count('errors', 'error'), warnings: count('warnings', 'warning'), firstFinding: firstFinding(check) };
+    errors: count('errors', 'error'), warnings: count('warnings', 'warning'), firstFinding: firstFinding(check),
+    tests: testRun(tests), runs: tryLocally(runs) };
 }

@@ -147,6 +147,15 @@ IntelliJ `ArchvowOverview.firstSteps`) gives a `state`: `first` - First steps, t
 built, with Add feature and Plan. Without `in_progress` (an older archvow) the card goes once all are done.
 `contract/overview/expected.json` holds the state of each example; `OverviewRegression` draws the three.
 
+**Tests and Try it locally (0018, archvow 3.7.5 + 0009)**: `testRun(workspace.tests)` and `tryLocally(workspace.runs)`
+(VS Code `overview.ts`, IntelliJ `ArchvowOverview`) read the last local run and the run lines; `attention` (a failure,
+a marked test not passed, a run older than the code) decides the Tests card, otherwise only the line under the Build
+step and on All built (`line`, `lineFr`). Run the tests runs the template's `test_run` command where the developer
+works: VS Code a task (`runInTerminal`, `ShellExecution`, refresh on `onDidEndTaskProcess`), IntelliJ the Run window
+(`ArchvowTestRun`: `GeneralCommandLine` through the shell, `RunContentExecutor`, refresh after); the project's Python's
+folder first on the PATH. Run on a run line only without a `<placeholder>`; Copy always. `contract/overview/expected.json`
+holds both readings of each example; `OverviewRegression` and `overview.test.ts` read the same failing run.
+
 **The Plan box (0017)**: it starts as `# <Name>` and the description (VS Code `planStart()`, IntelliJ
 `ArchvowPlanBox.start`, as archvow's `plans.title_of`) and follows them until typed in; only a changed box is sent
 (`--stdin`). Its ✦ is the answer box's: VS Code `planCorner()` (draftCorner's markup and menu), IntelliJ

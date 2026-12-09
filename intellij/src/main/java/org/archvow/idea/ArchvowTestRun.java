@@ -1,0 +1,53 @@
+package org.archvow.idea;
+
+import com.intellij.execution.ExecutionException;
+import com.intellij.execution.RunContentExecutor;
+import com.intellij.execution.configurations.GeneralCommandLine;
+import com.intellij.execution.process.KillableColoredProcessHandler;
+import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.SystemInfo;
+
+import java.io.File;
+import java.nio.file.Path;
+import java.util.List;
+
+/**
+ * 0018: a command of the project - the template's test command (Run the tests) or an entry point to try (Try it
+ * locally) - in the IDE's Run window, in the project's folder, the project's Python first on the PATH (as VS Code's
+ * task). Public execution APIs only (IntelliJ has no stable terminal API). archvow runs nothing: after the tests the
+ * Overview reads {@code workspace --json} again (the report changed its digest).
+ */
+final class ArchvowTestRun {
+    private ArchvowTestRun() {}
+
+    /** The shell line for {@code command}: {@code cmd /c} on Windows, {@code /bin/sh -c} elsewhere. */
+    static List<String> shell(String command, boolean windows) {
+        return windows ? List.of("cmd", "/c", command) : List.of("/bin/sh", "-c", command);
+    }
+
+    /** The PATH with the project's Python's folder first ({@code python} is then the project's), or as it is. */
+    static String path(String python, String path) {
+        if (python == null || python.isBlank()) return path == null ? "" : path;
+        Path bin = Path.of(python).getParent();
+        return bin == null ? path : bin + File.pathSeparator + (path == null ? "" : path);
+    }
+
+    /** Runs {@code command} in the Run window titled {@code title}; {@code after} (on the UI thread) once it ends;
+     *  {@code failed}: why it could not start. */
+    static void run(Project project, String title, String command, Runnable after, java.util.function.Consumer<String> failed) {
+        String base = project.getBasePath();
+        if (command == null || command.isBlank() || base == null) return;
+        GeneralCommandLine line = new GeneralCommandLine(shell(command, SystemInfo.isWindows)).withWorkDirectory(base)
+            .withEnvironment("PATH", path(ArchvowInterpreter.projectPython(project), System.getenv("PATH")));
+        try {
+            RunContentExecutor executor = new RunContentExecutor(project, new KillableColoredProcessHandler(line))
+                .withTitle(title).withActivateToolWindow(true);
+            if (after != null) executor = executor.withAfterCompletion(() -> ApplicationManager.getApplication().invokeLater(after));
+            executor.run();
+        } catch (ExecutionException e) {
+            failed.accept(title + ": " + e.getMessage());
+            if (after != null) after.run();
+        }
+    }
+}

@@ -156,6 +156,16 @@ toute étape d'avant rouverte ; `built` - Tout est construit, avec Ajouter une f
 `in_progress` (un archvow plus ancien) la carte part quand tout est fait. `contract/overview/expected.json` garde l'état
 de chaque exemple ; `OverviewRegression` dessine les trois.
 
+**Tests et Essayer en local (0018, archvow 3.7.5 + 0009)** : `testRun(workspace.tests)` et `tryLocally(workspace.runs)`
+(VS Code `overview.ts`, IntelliJ `ArchvowOverview`) lisent le dernier lancement local et les lignes de lancement ;
+`attention` (un échec, un test marqué pas réussi, un lancement plus ancien que le code) décide de la carte Tests, sinon
+seulement la ligne sous l'étape Construire et sur Tout est construit (`line`, `lineFr`). Lancer les tests lance la
+commande `test_run` du template là où le développeur travaille : VS Code une tâche (`runInTerminal`, `ShellExecution`,
+relecture sur `onDidEndTaskProcess`), IntelliJ la fenêtre Run (`ArchvowTestRun` : `GeneralCommandLine` par le shell,
+`RunContentExecutor`, relecture à la fin) ; le dossier du Python du projet en tête du PATH. Lancer sur une ligne
+seulement sans `<paramètre>` ; Copier toujours. `contract/overview/expected.json` garde les deux lectures de chaque
+exemple ; `OverviewRegression` et `overview.test.ts` lisent le même lancement en échec.
+
 **La case du Plan (0017)** : elle commence par `# <Nom>` et la description (VS Code `planStart()`, IntelliJ
 `ArchvowPlanBox.start`, comme `plans.title_of` d'archvow) et les suit tant qu'on n'y tape pas ; seule une case changée
 est envoyée (`--stdin`). Son ✦ est celui des réponses : VS Code `planCorner()` (le balisage et le menu de draftCorner),

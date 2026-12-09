@@ -6726,12 +6726,24 @@ final class ArchvowPanel extends JPanel {
         ArchvowOverview.FirstSteps steps = ArchvowOverview.firstSteps(firstStepsJson,  // 1.7.5: where the card is
             workspaceJson != null && workspaceJson.has("in_progress") ? workspaceJson.get("in_progress") : null);
         ArchvowOverviewCards.Actions actions = overviewActions();
-        JPanel first = ArchvowOverviewCards.firstSteps(steps, fr, actions);
+        // 0018: the last local test run (workspace --json tests) and how to try it locally (runs)
+        ArchvowOverview.TestRun tests = ArchvowOverview.testRun(workspaceJson == null ? null : workspaceJson.get("tests"));
+        JPanel first = ArchvowOverviewCards.firstSteps(steps, tests, testsRunning, fr, actions);
         firstStepsHolder.removeAll();
         JPanel ask = ArchvowRole.get(project).isEmpty() ? ArchvowOverviewCards.roleAsk(fr, this::chooseRole) : null;  // 1.6.0: asked once
         if (ask != null) firstStepsHolder.add(ask, BorderLayout.NORTH);
         if (first != null) firstStepsHolder.add(first, BorderLayout.CENTER);
-        firstStepsHolder.setVisible(first != null || ask != null);
+        JPanel more = new JPanel();
+        more.setOpaque(false);
+        more.setLayout(new BoxLayout(more, BoxLayout.Y_AXIS));
+        for (JPanel card : java.util.Arrays.asList(ArchvowOverviewCards.tests(tests, testsRunning, fr, actions),
+                ArchvowOverviewCards.tryLocally(ArchvowOverview.tryLocally(workspaceJson == null ? null : workspaceJson.get("runs")), fr, actions))) {
+            if (card == null) continue;
+            more.add(Box.createVerticalStrut(12));
+            more.add(card);
+        }
+        if (more.getComponentCount() > 0) firstStepsHolder.add(more, BorderLayout.SOUTH);
+        firstStepsHolder.setVisible(first != null || ask != null || more.getComponentCount() > 0);
         architectureHolder.removeAll();
         architectureHolder.add(ArchvowOverviewCards.architecture(components, done, open, projectItems,
             first != null && !"built".equals(steps.state()), fr, actions), BorderLayout.CENTER);
@@ -6794,8 +6806,28 @@ final class ArchvowPanel extends JPanel {
             }
             @Override public void addFeature() { openCommand("feature add", Map.of()); }  // 1.7.5: All built
             @Override public void plan() { openCommand("brief plan", Map.of()); }
+            @Override public void runTests() {  // 0018: in the Run window; the report is read when it ends
+                ArchvowOverview.TestRun tests = ArchvowOverview.testRun(workspaceJson == null ? null : workspaceJson.get("tests"));
+                if (tests == null || testsRunning) return;
+                testsRunning = true;
+                refreshOverviewCards();
+                ArchvowTestRun.run(project, "Tests", tests.command(), () -> {
+                    testsRunning = false;
+                    reload(false);
+                }, ArchvowPanel.this::message);
+            }
+            @Override public void tryRun(ArchvowOverview.TryLine line) {
+                ArchvowTestRun.run(project, line.component(), line.command(), null, ArchvowPanel.this::message);
+            }
+            @Override public void copy(String text) {
+                Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(text), null);
+                message(ArchvowI18n.text(project, "Copied.", "Copié."));
+            }
         };
     }
+
+    /** 0018: Run the tests was clicked and the run has not ended: the line says it runs. */
+    private boolean testsRunning;
 
     private void refreshOverviewTabTitles() {
         String architecture = "Architecture";

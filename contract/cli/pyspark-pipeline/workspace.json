@@ -724,7 +724,7 @@
       "python-base": {
         "version": "3.7.5",
         "source": "archvow",
-        "digest": "ca7612ccbfce"
+        "digest": "4ed1fd4e7594"
       }
     },
     "features": [
@@ -3802,6 +3802,18 @@
       "tokens": 943
     }
   ],
+  "runs": [
+    {
+      "component": "my_pipeline_main",
+      "ready": false,
+      "line": "Not ready to run yet: my_pipeline_main needs config (planned), logging_setup (planned), spark (planned), orders_schema (planned), orders_reader (planned), clean_orders (planned), compute_vat (planned), vat_schema (planned), vat_writer (planned), my_pipeline_job (planned), my_pipeline_main (planned)"
+    }
+  ],
+  "tests": {
+    "command": "python -m pytest --junitxml=test-results.xml",
+    "report": "test-results.xml",
+    "ran": null
+  },
   "check": {
     "ok": true,
     "errors": 0,
@@ -6741,7 +6753,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "ca7612ccbfce"
+        "digest": "4ed1fd4e7594"
       }
     ],
     "agents": [

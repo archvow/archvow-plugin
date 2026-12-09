@@ -74,6 +74,75 @@ final class ArchvowOverview {
         return new FirstSteps(List.copyOf(steps), (int) steps.stream().filter(FirstStep::done).count(), current, state, feature);
     }
 
+    /** 0018 (archvow `workspace --json` tests): a failed test and the file it is in ("" when its name says none). */
+    record Failure(String test, String message, String file) {}
+
+    /** 0018: what one component's marked tests are evidence of, and their state (failed, not run, skipped, passed). */
+    record Evidence(String component, List<String> items, String state) {}
+
+    /**
+     * 0018: the last test run on this machine, as VS Code's overview.ts testRun: {@code ran} "2026-12-09 10:12" or ""
+     * (not run here); {@code attention} - a failure, a marked test that did not pass, a run older than the code: the
+     * Tests card shows; otherwise only the line under the Build step ({@code line}, {@code lineFr}).
+     */
+    record TestRun(String command, String ran, int passed, int failed, int skipped, boolean olderThanCode,
+                   List<Failure> failures, List<Evidence> evidence, boolean attention, String line, String lineFr) {}
+
+    /** 0018: one way to try an entry point locally (archvow's run lines); Run only without a {@code <placeholder>}. */
+    record TryLine(String component, boolean ready, String line, String command, boolean runnable) {}
+
+    /** {@code workspace --json} tests, or null with an archvow that does not say it (nothing is shown). */
+    static TestRun testRun(JsonElement raw) {
+        if (raw == null || !raw.isJsonObject() || ArchvowGrammar.str(raw.getAsJsonObject(), "command").isBlank()) return null;
+        JsonObject t = raw.getAsJsonObject();
+        String ran = ArchvowGrammar.str(t, "ran").replace('T', ' ');
+        ran = ran.substring(0, Math.min(16, ran.length()));
+        List<Failure> failures = new ArrayList<>();
+        for (JsonObject f : ArchvowGrammar.objects(t, "failures")) {
+            String test = ArchvowGrammar.str(f, "test");
+            String module = test.split("::", -1)[0];
+            failures.add(new Failure(test, ArchvowGrammar.str(f, "message"), module.contains(".") ? module.replace('.', '/') + ".py" : ""));
+        }
+        List<Evidence> evidence = new ArrayList<>();
+        for (JsonObject e : ArchvowGrammar.objects(t, "evidence")) {
+            List<String> items = new ArrayList<>();
+            if (e.has("items") && e.get("items").isJsonArray()) for (JsonElement i : e.getAsJsonArray("items")) items.add(i.getAsString());
+            evidence.add(new Evidence(ArchvowGrammar.str(e, "component"), List.copyOf(items), ArchvowGrammar.str(e, "state")));
+        }
+        boolean older = !ran.isEmpty() && t.has("older_than_code") && t.get("older_than_code").isJsonPrimitive()
+            && t.get("older_than_code").getAsBoolean();
+        int failed = ArchvowGrammar.number(t, "failed");
+        boolean attention = !ran.isEmpty() && (failed > 0 || older || evidence.stream().anyMatch(e -> !e.state().equals("passed")));
+        TestRun run = new TestRun(ArchvowGrammar.str(t, "command"), ran, ArchvowGrammar.number(t, "passed"), failed,
+            ArchvowGrammar.number(t, "skipped"), older, List.copyOf(failures), List.copyOf(evidence), attention, "", "");
+        return new TestRun(run.command(), ran, run.passed(), failed, run.skipped(), older, run.failures(), run.evidence(), attention,
+            testLine(run, false), testLine(run, true));
+    }
+
+    /** The line under the Build step, as overview.ts testLine. */
+    static String testLine(TestRun run, boolean fr) {
+        if (run.ran().isEmpty()) return fr ? "Tests · pas encore lancés sur cette machine" : "Tests · not run on this machine yet";
+        int notPassed = 0;
+        for (Evidence e : run.evidence()) if (!e.state().equals("passed") && !e.state().equals("failed")) notPassed += e.items().size();
+        return "Tests · " + run.ran() + ": " + run.passed() + (fr ? " réussis, " : " passed, ") + run.failed() + (fr ? " en échec" : " failed")
+            + (notPassed > 0 ? " · " + notPassed + " " + (fr ? "preuve(s) sans test réussi" : notPassed == 1 ? "item without a passing test" : "items without a passing test") : "")
+            + (run.olderThanCode() ? (fr ? " · le code a changé depuis" : " · the code changed since") : "");
+    }
+
+    /** {@code workspace --json} runs: how to try each entry point locally (none with an older archvow). */
+    static List<TryLine> tryLocally(JsonElement raw) {
+        List<TryLine> lines = new ArrayList<>();
+        if (raw != null && raw.isJsonArray()) for (JsonElement e : raw.getAsJsonArray()) {
+            if (!e.isJsonObject()) continue;
+            JsonObject r = e.getAsJsonObject();
+            String command = ArchvowGrammar.str(r, "command");
+            boolean ready = r.has("ready") && r.get("ready").isJsonPrimitive() && r.get("ready").getAsBoolean();
+            lines.add(new TryLine(ArchvowGrammar.str(r, "component"), ready, ArchvowGrammar.str(r, "line"), command,
+                !command.isEmpty() && !command.matches("(?s).*<[^>]+>.*")));
+        }
+        return List.copyOf(lines);
+    }
+
     /** The first of check's findings, or null. */
     static Finding firstFinding(JsonObject check) {
         List<JsonObject> violations = ArchvowGrammar.objects(check, "violations");

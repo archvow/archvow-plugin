@@ -27,6 +27,11 @@ final class ArchvowOverviewCards {
         /** 1.7.5: All built - Add feature and Plan (the same forms as the steps' buttons). */
         default void addFeature() {}
         default void plan() {}
+        /** 0018: the template's test command in the IDE's Run window; the Overview reads the report when it ends. */
+        default void runTests() {}
+        /** 0018: Try it locally - an entry point's command (Run), or into the clipboard (Copy). */
+        default void tryRun(ArchvowOverview.TryLine line) {}
+        default void copy(String text) {}
     }
 
     static boolean dark() { return ArchvowMotion.dark(); }
@@ -251,6 +256,11 @@ final class ArchvowOverviewCards {
     }
 
     static JPanel firstSteps(ArchvowOverview.FirstSteps f, boolean fr, Actions actions) {
+        return firstSteps(f, null, false, fr, actions);
+    }
+
+    /** 0018: with the last local test run - its line and Run the tests under the Build step and on All built. */
+    static JPanel firstSteps(ArchvowOverview.FirstSteps f, ArchvowOverview.TestRun tests, boolean running, boolean fr, Actions actions) {
         if (f == null) return null;
         JPanel card = card(yellow(), 2, dark() ? new Color(42, 38, 24) : new Color(255, 250, 235));
         if ("built".equals(f.state())) {  // 1.7.5: the card stays - another feature gets the same steps
@@ -267,6 +277,11 @@ final class ArchvowOverviewCards {
             card.add(buttons);
             card.add(gap(6));
             card.add(wrapped(t(fr, "The steps come back for the new feature.", "Les étapes reviennent pour la nouvelle fonctionnalité."), muted(), 12f));
+            JPanel run = testsLine(tests, running, fr, actions);
+            if (run != null) {
+                card.add(gap(8));
+                card.add(run);
+            }
             return card;
         }
         String heading = !"next".equals(f.state()) ? t(fr, "First steps", "Premiers pas")
@@ -297,6 +312,11 @@ final class ArchvowOverviewCards {
             if (now && step.total() > 1 && step.built() > 0) {  // 1.2.0: the feature's components built, as bars
                 words.add(gap(6));
                 words.add(new Bars(step.built(), step.total()));
+            }
+            JPanel run = "build".equals(step.step()) ? testsLine(tests, running, fr, actions) : null;
+            if (run != null) {
+                words.add(gap(6));
+                words.add(run);
             }
             JPanel body = new JPanel(new ArchvowSideOrBelow(12, 170));
             body.setOpaque(false);
@@ -338,6 +358,97 @@ final class ArchvowOverviewCards {
             Link tryIt = link(t(fr, "Try archvow on an example first", "Essayer archvow sur un exemple d'abord"), actions::tryExample);
             tryIt.setAlignmentX(0f);
             card.add(tryIt);
+        }
+        return card;
+    }
+
+    /** 0018: the last local test run in one line, with Run the tests (as the page's testsLine()); while it runs, it
+     *  says so until the report is read again. Null with an archvow that does not say it. */
+    static JPanel testsLine(ArchvowOverview.TestRun run, boolean running, boolean fr, Actions actions) {
+        if (run == null) return null;
+        JPanel line = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 8, 2));
+        line.setOpaque(false);
+        line.setAlignmentX(0f);
+        if (running) {
+            line.add(label("⏳ " + t(fr, "Running in the Run window - the result shows here when it ends",
+                "En cours dans la fenêtre Run - le résultat s'affiche ici à la fin"), muted(), Font.PLAIN, 12f));
+            return line;
+        }
+        line.add(label(t(fr, run.line(), run.lineFr()), run.attention() ? warn() : run.ran().isEmpty() ? muted() : good(), Font.PLAIN, 12f));
+        JButton go = button(t(fr, "Run the tests", "Lancer les tests"), false, actions::runTests);
+        go.setName("archvow.tests.run");
+        go.setToolTipText(run.command());
+        line.add(go);
+        return line;
+    }
+
+    /** 0018: the Tests card, only when something needs the developer - a failure, a marked test that did not pass, a
+     *  run older than the code (as the page's testsCard()). */
+    static JPanel tests(ArchvowOverview.TestRun run, boolean running, boolean fr, Actions actions) {
+        if (run == null || !run.attention() || running) return null;
+        JPanel card = card(border(), 1, null);
+        card.add(row(label("Tests", text(), Font.BOLD, 14f), label(t(fr, run.line(), run.lineFr()), muted(), Font.PLAIN, 12f)));
+        int shown = 0;
+        for (ArchvowOverview.Failure f : run.failures()) {
+            if (shown++ == 5) break;
+            card.add(gap(8));
+            JPanel words = new JPanel();
+            words.setOpaque(false);
+            words.setLayout(new BoxLayout(words, BoxLayout.Y_AXIS));
+            JLabel test = label("✖ " + f.test(), bad(), Font.PLAIN, 12.5f);
+            words.add(test);
+            if (!f.message().isBlank()) words.add(wrapped(f.message(), muted(), 12f));
+            card.add(row(words, f.file().isBlank() ? null : link(t(fr, "Open the test", "Ouvrir le test"), () -> actions.openFile(f.file(), 0))));
+        }
+        for (ArchvowOverview.Evidence e : run.evidence()) {
+            if (e.state().equals("passed")) continue;
+            card.add(gap(8));
+            String state = switch (e.state()) {
+                case "failed" -> t(fr, "failed", "en échec");
+                case "not run" -> t(fr, "not run", "pas lancé");
+                case "skipped" -> t(fr, "skipped", "ignoré");
+                default -> e.state();
+            };
+            String who = e.component().isBlank() ? t(fr, "the project", "le projet") : e.component();
+            card.add(wrapped(who + " · " + String.join(", ", e.items()) + " - " + state, e.state().equals("failed") ? bad() : warn(), 12.5f));
+        }
+        card.add(gap(10));
+        JPanel buttons = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 10, 4));
+        buttons.setOpaque(false);
+        buttons.setAlignmentX(0f);
+        JButton again = button(t(fr, "Run the tests again", "Relancer les tests"), true, actions::runTests);
+        again.setToolTipText(run.command());
+        buttons.add(again);
+        card.add(buttons);
+        card.add(wrapped(t(fr, "CI runs the same tests, then archvow check --test-report test-results.xml.",
+            "La CI lance les mêmes tests, puis archvow check --test-report test-results.xml."), muted(), 12f));
+        return card;
+    }
+
+    /** 0018: Try it locally (archvow's run lines, as the page's tryCard()): Copy always, Run only without a
+     *  {@code <placeholder>} to fill; an entry point not ready says what it needs. Never a deployment. */
+    static JPanel tryLocally(List<ArchvowOverview.TryLine> lines, boolean fr, Actions actions) {
+        if (lines == null || lines.isEmpty()) return null;
+        JPanel card = card(border(), 1, null);
+        card.add(row(label(t(fr, "Try it locally", "Essayer en local"), text(), Font.BOLD, 14f),
+            label(t(fr, "on this machine, never a deployment", "sur cette machine, jamais un déploiement"), muted(), Font.PLAIN, 12f)));
+        for (ArchvowOverview.TryLine r : lines) {
+            card.add(gap(8));
+            if (!r.ready()) {
+                card.add(wrapped(r.line(), muted(), 12f));
+                continue;
+            }
+            JTextArea command = wrapped(r.line().replaceFirst("^Try it locally: ", ""), text(), 12f);
+            command.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+            JPanel buttons = new JPanel(new ArchvowWrapLayout(FlowLayout.RIGHT, 8, 0));
+            buttons.setOpaque(false);
+            buttons.add(button(t(fr, "Copy", "Copier"), false, () -> actions.copy(r.command())));
+            if (r.runnable()) {
+                JButton run = button(t(fr, "Run", "Lancer"), false, () -> actions.tryRun(r));
+                run.setName("archvow.try.run." + r.component());
+                buttons.add(run);
+            }
+            card.add(row(command, buttons));
         }
         return card;
     }

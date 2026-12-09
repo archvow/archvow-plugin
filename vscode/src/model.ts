@@ -291,6 +291,10 @@ export interface WorkspaceAnswer {
   /** 1.7.5 (archvow 3.7.5 + 0007): where the card is - `{feature, first}`, null once all is done; undefined: an archvow
    *  that does not say it (the card then goes once all are done, as before). */
   inProgress: Record<string, unknown> | null | undefined;
+  /** 1.7.5 + 0018 (archvow 0009): the last local test run, and how to try each entry point locally (null / []
+   *  with an older archvow). */
+  tests: Record<string, unknown> | null;
+  runs: Record<string, unknown>[];
   /** 1.2.0 (archvow 3.2): Draft with AI - `{on, why_not, tools: [{name, title, program, installed}]}`, null before. */
   aiDrafts: Record<string, unknown> | null;
   /** 1.3.0 (archvow 3.3): AI skills run here - `{on, why_not, runs, tools}`, null before. */
@@ -324,6 +328,8 @@ export function readWorkspace(answer: Record<string, unknown> | null): Workspace
     templates: Array.isArray(answer.templates) ? (answer.templates as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],
     firstSteps: Array.isArray(answer.first_steps) ? (answer.first_steps as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],
     inProgress: 'in_progress' in answer ? record(answer.in_progress) : undefined,
+    tests: record(answer.tests),
+    runs: Array.isArray(answer.runs) ? (answer.runs as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],
     aiDrafts: record(answer.ai_drafts), aiSkills: record(answer.ai_skills),
     reviewers: Array.isArray(answer.reviewers) ? (answer.reviewers as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [] };
 }

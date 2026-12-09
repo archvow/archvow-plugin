@@ -31,12 +31,19 @@ public final class OverviewRegression {
             step.addProperty("detail", s.detail());
             step.addProperty("command", s.command());
             step.addProperty("done", s.done());
+            // as overview.ts writes them (0018: this check was not run since 1.2.0): progress and also, or null
+            if (s.total() > 0 || s.built() > 0) {
+                JsonObject progress = new JsonObject();
+                progress.addProperty("done", s.built());
+                progress.addProperty("total", s.total());
+                step.add("progress", progress);
+            } else step.add("progress", JsonNull.INSTANCE);
             if (!s.alsoLabel().isBlank()) {
                 JsonObject also = new JsonObject();
                 also.addProperty("label", s.alsoLabel());
                 also.addProperty("command", s.alsoCommand());
                 step.add("also", also);
-            }
+            } else step.add("also", JsonNull.INSTANCE);
             steps.add(step);
         }
         o.add("steps", steps);
@@ -45,6 +52,56 @@ public final class OverviewRegression {
         o.addProperty("state", f.state());
         o.addProperty("feature", f.feature());
         return o;
+    }
+
+    /** 0018: as overview.ts's TestRun, key for key. */
+    static JsonElement json(ArchvowOverview.TestRun t) {
+        if (t == null) return JsonNull.INSTANCE;
+        JsonObject o = new JsonObject();
+        o.addProperty("command", t.command());
+        o.addProperty("ran", t.ran());
+        o.addProperty("passed", t.passed());
+        o.addProperty("failed", t.failed());
+        o.addProperty("skipped", t.skipped());
+        o.addProperty("olderThanCode", t.olderThanCode());
+        JsonArray failures = new JsonArray();
+        for (ArchvowOverview.Failure f : t.failures()) {
+            JsonObject one = new JsonObject();
+            one.addProperty("test", f.test());
+            one.addProperty("message", f.message());
+            one.addProperty("file", f.file());
+            failures.add(one);
+        }
+        o.add("failures", failures);
+        JsonArray evidence = new JsonArray();
+        for (ArchvowOverview.Evidence e : t.evidence()) {
+            JsonObject one = new JsonObject();
+            one.addProperty("component", e.component());
+            JsonArray items = new JsonArray();
+            e.items().forEach(items::add);
+            one.add("items", items);
+            one.addProperty("state", e.state());
+            evidence.add(one);
+        }
+        o.add("evidence", evidence);
+        o.addProperty("attention", t.attention());
+        o.addProperty("line", t.line());
+        o.addProperty("lineFr", t.lineFr());
+        return o;
+    }
+
+    static JsonElement json(List<ArchvowOverview.TryLine> lines) {
+        JsonArray all = new JsonArray();
+        for (ArchvowOverview.TryLine r : lines) {
+            JsonObject o = new JsonObject();
+            o.addProperty("component", r.component());
+            o.addProperty("ready", r.ready());
+            o.addProperty("line", r.line());
+            o.addProperty("command", r.command());
+            o.addProperty("runnable", r.runnable());
+            all.add(o);
+        }
+        return all;
     }
 
     static JsonElement json(ArchvowOverview.Finding f) {
@@ -89,6 +146,10 @@ public final class OverviewRegression {
             check(steps.equals(want.get("firstSteps")), example + " first steps: " + steps + " != " + want.get("firstSteps"));
             JsonElement finding = json(ArchvowOverview.firstFinding(w.getAsJsonObject("check")));
             check(finding.equals(want.get("firstFinding")), example + " first finding: " + finding + " != " + want.get("firstFinding"));
+            JsonElement tests = json(ArchvowOverview.testRun(w.get("tests")));  // 0018
+            check(tests.equals(want.get("tests")), example + " tests: " + tests + " != " + want.get("tests"));
+            JsonElement runs = json(ArchvowOverview.tryLocally(w.get("runs")));
+            check(runs.equals(want.get("runs")), example + " runs: " + runs + " != " + want.get("runs"));
             JsonArray rows = new JsonArray();
             for (JsonElement e : w.getAsJsonArray("next")) {
                 JsonObject r = e.getAsJsonObject();
@@ -115,6 +176,35 @@ public final class OverviewRegression {
         check(some != null && some.current() == 1 && some.done() == 1, "the current step");
         check(ArchvowOverview.suggested(4, "blocked: 9 decisions to make", false).equals("4 of the 9 decisions"), "suggested");
         check(ArchvowOverview.percent(45, 70) == 64 && ArchvowOverview.percent(0, 0) == 0, "percent");
+        // 0018: the last local test run, as overview.test.ts reads the same case
+        JsonObject run = JsonParser.parseString("{\"command\": \"python -m pytest --junitxml=test-results.xml\", \"report\": \"test-results.xml\","
+            + " \"ran\": \"2026-12-09T10:12:31\", \"older_than_code\": true, \"passed\": 41, \"failed\": 1, \"skipped\": 0,"
+            + " \"failures\": [{\"test\": \"tests.p1_domain.test_clean_orders::test_unique\", \"message\": \"assert 1 == 2\"}],"
+            + " \"evidence\": [{\"component\": \"clean_orders\", \"items\": [\"clean_orders.INV1\"], \"state\": \"failed\"},"
+            + " {\"component\": \"orders_reader\", \"items\": [\"decision 2\", \"orders_reader.INV1\"], \"state\": \"not run\"},"
+            + " {\"component\": \"enrich_orders\", \"items\": [\"enrich_orders.INV1\"], \"state\": \"passed\"}]}").getAsJsonObject();
+        ArchvowOverview.TestRun read = ArchvowOverview.testRun(run);
+        check(read != null && read.line().equals("Tests · 2026-12-09 10:12: 41 passed, 1 failed · 2 items without a passing test · the code changed since"), "test line: " + (read == null ? null : read.line()));
+        check(read.lineFr().equals("Tests · 2026-12-09 10:12: 41 réussis, 1 en échec · 2 preuve(s) sans test réussi · le code a changé depuis"), "test line fr: " + read.lineFr());
+        check(read.attention() && read.failures().get(0).file().equals("tests/p1_domain/test_clean_orders.py"), "attention, the test's file");
+        run.addProperty("older_than_code", false);
+        run.addProperty("failed", 0);
+        run.add("failures", new JsonArray());
+        JsonArray passed = new JsonArray();
+        passed.add(run.getAsJsonArray("evidence").get(2));
+        run.add("evidence", passed);
+        ArchvowOverview.TestRun fine = ArchvowOverview.testRun(run);
+        check(!fine.attention() && fine.line().equals("Tests · 2026-12-09 10:12: 41 passed, 0 failed"), "all passed: only the line: " + fine.line());
+        JsonObject never = new JsonObject();
+        never.addProperty("command", "python -m pytest --junitxml=test-results.xml");
+        never.add("ran", JsonNull.INSTANCE);
+        check(ArchvowOverview.testRun(never).line().equals("Tests · not run on this machine yet") && !ArchvowOverview.testRun(never).attention(), "not run here");
+        check(ArchvowOverview.testRun(null) == null, "an older archvow: nothing shown");
+        JsonArray tries = JsonParser.parseString("[{\"component\": \"main\", \"ready\": true, \"line\": \"Try it locally: python -m shop.main --help\", \"command\": \"python -m shop.main --help\"},"
+            + " {\"component\": \"job\", \"ready\": true, \"line\": \"Try it locally: ./entrypoint.sh job --day <day>\", \"command\": \"./entrypoint.sh job --day <day>\"},"
+            + " {\"component\": \"api\", \"ready\": false, \"line\": \"Not ready to run yet: api needs router (planned)\"}]").getAsJsonArray();
+        List<ArchvowOverview.TryLine> lines = ArchvowOverview.tryLocally(tries);
+        check(lines.get(0).runnable() && !lines.get(1).runnable() && !lines.get(2).runnable(), "Run only without a placeholder");
         // the cards draw what the VS Code page draws (ArchvowOverviewCards), from the spec-phase pyspark example
         JsonObject spec = JsonParser.parseString(Files.readString(contract.resolve("cli/pyspark-pipeline/workspace.json"))).getAsJsonObject();
         ArchvowOverview.FirstSteps steps = ArchvowOverview.firstSteps(spec.getAsJsonArray("first_steps"));
@@ -133,8 +223,8 @@ public final class OverviewRegression {
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             javax.swing.JPanel first = ArchvowOverviewCards.firstSteps(steps, false, actions);
             String text = texts(first);
-            check(text.contains("First steps") && text.contains("3 of 5 done") && text.contains("Build them, then Check"), "first steps: " + text);
-            press(first, "Check");
+            check(text.contains("First steps") && text.contains("3 of 6 done") && text.contains("Build them, then Check"), "first steps: " + text);
+            press(first, "Specify");  // six steps since 1.7.5: the current one is the components
             press(first, "Try archvow on an example first");
             // 1.7.5: the card never goes - Next · feature (its own steps, no Try) and All built (Add feature, Plan)
             JsonObject later = new JsonObject();
@@ -166,7 +256,40 @@ public final class OverviewRegression {
                 List.of(new ArchvowOverviewCards.MenuCommand("health", "Doctor", () -> clicked.add("doctor"))), false, null);
             check(texts(bar).contains("Next") && texts(bar).contains("Check") && texts(bar).contains("More"), "toolbar: " + texts(bar));
         });
-        check(clicked.equals(List.of("step build", "try", "items 0", "project", "file src/x/p1_domain/compute_vat.py:16")), "actions: " + clicked);
+        check(clicked.equals(List.of("step component", "try", "add feature", "plan", "items 0", "project", "file src/x/p1_domain/compute_vat.py:16")), "actions: " + clicked);
+        // 0018: the line under the Build step, the Tests card only when something needs the developer, Try it locally
+        List<String> ran = new java.util.ArrayList<>();
+        ArchvowOverviewCards.Actions tested = new ArchvowOverviewCards.Actions() {
+            @Override public void openComponents() {}
+            @Override public void openItems(int list) {}
+            @Override public void openProjectItems() {}
+            @Override public void openChecks() {}
+            @Override public void openFile(String path, int line) { ran.add("file " + path); }
+            @Override public void step(ArchvowOverview.FirstStep step) {}
+            @Override public void tryExample() {}
+            @Override public void runTests() { ran.add("tests"); }
+            @Override public void tryRun(ArchvowOverview.TryLine line) { ran.add("run " + line.component()); }
+            @Override public void copy(String text) { ran.add("copy " + text); }
+        };
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            javax.swing.JPanel first = ArchvowOverviewCards.firstSteps(steps, read, false, false, tested);
+            check(texts(first).contains(read.line()) && texts(first).contains("Run the tests"), "the build step's line: " + texts(first));
+            press(first, "Run the tests");
+            check(texts(ArchvowOverviewCards.firstSteps(steps, read, true, false, tested)).contains("Running in the Run window"), "while it runs");
+            javax.swing.JPanel card = ArchvowOverviewCards.tests(read, false, false, tested);
+            String c = texts(card);
+            check(c.contains("tests.p1_domain.test_clean_orders::test_unique") && c.contains("orders_reader · decision 2, orders_reader.INV1 - not run")
+                && !c.contains("enrich_orders"), "the Tests card: " + c);
+            press(card, "Open the test");
+            press(card, "Run the tests again");
+            check(ArchvowOverviewCards.tests(fine, false, false, tested) == null && ArchvowOverviewCards.tests(read, true, false, tested) == null, "no Tests card");
+            javax.swing.JPanel tryIt = ArchvowOverviewCards.tryLocally(lines, false, tested);
+            String t = texts(tryIt);
+            check(t.contains("Try it locally") && t.contains("python -m shop.main --help") && t.contains("Not ready to run yet: api needs router (planned)"), "try: " + t);
+            press(tryIt, "Run");
+            check(ArchvowOverviewCards.tryLocally(List.of(), false, tested) == null, "no entry point: no card");
+        });
+        check(ran.equals(List.of("tests", "file tests/p1_domain/test_clean_orders.py", "tests", "run main")), "0018 actions: " + ran);
         // try's form says where the example goes (0.25.1)
         check(ArchvowOverview.tryWhere("", "", "/tmp", false).equals("/tmp/archvow-try-…/pyspark-pipeline"), "try: the temporary folder");
         check(ArchvowOverview.tryWhere("python-app", "/home/me/demo/", "/tmp", false).equals("/home/me/demo/python-app"), "try: the chosen folder");

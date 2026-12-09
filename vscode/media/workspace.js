@@ -985,7 +985,7 @@
     if (f.state === 'built') {
       return `<section class="card first-steps" aria-label="${esc(t('All built', 'Tout est construit'))}"><div class="card-head"><h3>${esc(t('All built', 'Tout est construit'))}</h3>
       <span class="muted">${esc(t('every feature built and committed', 'chaque fonctionnalité construite et commitée'))}</span></div>
-      <p class="row">${btn(t('Add feature', 'Ajouter une fonctionnalité'), 'addFeature', '')}${btn(t('Plan', 'Planifier'), 'planProduct', '', false, 'secondary')}<span class="muted small">${esc(t('The steps come back for the new feature.', 'Les étapes reviennent pour la nouvelle fonctionnalité.'))}</span></p></section>`;
+      <p class="row">${btn(t('Add feature', 'Ajouter une fonctionnalité'), 'addFeature', '')}${btn(t('Plan', 'Planifier'), 'planProduct', '', false, 'secondary')}<span class="muted small">${esc(t('The steps come back for the new feature.', 'Les étapes reviennent pour la nouvelle fonctionnalité.'))}</span></p>${testsLine()}</section>`;
     }
     const title = f.state === 'next' ? (f.feature ? t(`Next · ${f.feature}`, `Suivant · ${f.feature}`) : t('Next', 'Suivant')) : t('First steps', 'Premiers pas');
     const button = (step) => {
@@ -1018,7 +1018,7 @@
       const mark = step.done ? '✓' : String(i + 1);
       return `<li class="first-step${now ? ' now' : ''}${step.done ? ' done' : ''}"><span class="step-mark" aria-hidden="true">${mark}</span>
         <div class="step-text"><span class="step-title">${esc(step.title)}</span><span class="step-detail" title="${esc(step.command)}">${esc(step.detail)}</span>${now && step.progress && step.progress.total > 1 && step.progress.done > 0
-          ? `<span class="step-bars" aria-hidden="true">${Array.from({ length: step.progress.total }, (_, k) => `<i class="${k < step.progress.done ? 'done' : ''}"></i>`).join('')}</span>` : ''}</div>
+          ? `<span class="step-bars" aria-hidden="true">${Array.from({ length: step.progress.total }, (_, k) => `<i class="${k < step.progress.done ? 'done' : ''}"></i>`).join('')}</span>` : ''}${step.step === 'build' ? testsLine() : ''}</div>
         ${also(step)}${now ? button(step) : ''}</li>`;
     }).join('');
     return `<section class="card first-steps" aria-label="${esc(title)}"><div class="card-head"><h3>${esc(title)}</h3>
@@ -1027,6 +1027,47 @@
       <p class="first-steps-foot muted small">${esc(t('Each step is read from the spec and Git, on this machine. Each new feature gets the same steps.',
         'Chaque étape est lue dans la spec et Git, sur cette machine. Chaque nouvelle fonctionnalité a les mêmes étapes.'))}
         ${f.state === 'first' ? `<button class="link" data-a="openTry">${esc(t('Try archvow on an example first', "Essayer archvow sur un exemple d'abord"))}</button>` : ''}</p></section>`;
+  }
+
+  /** 0018 (archvow workspace --json tests): the last local test run in one line, with Run the tests - under the
+   *  Build step and on All built. While the task runs: it says so, until the report is read again. */
+  function testsLine() {
+    const run = S.overview && S.overview.tests;
+    if (!run) return '';
+    if (S.testsRunning) return `<div class="step-tests"><span class="muted small">⏳ ${esc(t('Running in the terminal - the result shows here when it ends',
+      "En cours dans le terminal - le résultat s'affiche ici à la fin"))}</span></div>`;
+    return `<div class="step-tests"><span class="small ${run.attention ? 'tone-warn' : run.ran ? 'tone-good' : 'muted'}">${esc(t(run.line, run.lineFr))}</span>
+      <button class="secondary" data-a="runTests" title="${esc(run.command)}">${esc(t('Run the tests', 'Lancer les tests'))}</button></div>`;
+  }
+
+  /** 0018: the Tests card, only when something needs the developer - a failure, a marked test that did not pass, a run
+   *  older than the code. Each failure opens its test file; what each component's tests are evidence of. */
+  function testsCard() {
+    const run = S.overview && S.overview.tests;
+    if (!run || !run.attention || S.testsRunning) return '';
+    const state = (s) => s === 'failed' ? t('failed', 'en échec') : s === 'not run' ? t('not run', 'pas lancé') : s === 'skipped' ? t('skipped', 'ignoré') : t('passed', 'réussi');
+    const failures = run.failures.slice(0, 5).map((f) => `<li><span class="tone-bad">✖</span> <code>${esc(f.test)}</code> <span class="muted small">${esc(f.message)}</span>
+      ${f.file ? `<button class="link" data-a="openFile" ${attrs({ file: f.file, line: 0 })}>${esc(t('Open the test', 'Ouvrir le test'))}</button>` : ''}</li>`).join('');
+    const evidence = run.evidence.filter((e) => e.state !== 'passed').map((e) => `<li><b>${esc(e.component || t('the project', 'le projet'))}</b> · ${esc(e.items.join(', '))}
+      <span class="${e.state === 'failed' ? 'tone-bad' : 'tone-warn'} small">${esc(state(e.state))}</span></li>`).join('');
+    return `<section class="card tests-card" aria-label="Tests"><div class="card-head"><h3>Tests</h3><span class="muted small">${esc(t(run.line, run.lineFr))}</span></div>
+      ${failures || evidence ? `<ul class="tests-list">${failures}${evidence}</ul>` : ''}
+      <p class="row wrap"><button data-a="runTests" title="${esc(run.command)}">${esc(t('Run the tests again', 'Relancer les tests'))}</button>
+      <span class="muted small">${esc(t('CI runs the same tests, then archvow check --test-report test-results.xml.', 'La CI lance les mêmes tests, puis archvow check --test-report test-results.xml.'))}</span></p></section>`;
+  }
+
+  /** 0018 (archvow's run lines, workspace --json runs): how to try each entry point on this machine - Copy always, Run
+   *  only without a <placeholder> to fill; an entry point not ready says what it needs. Never a deployment. */
+  function tryCard() {
+    const runs = (S.overview && S.overview.runs) || [];
+    if (!runs.length) return '';
+    const rows = runs.map((r) => r.ready
+      ? `<li><code>${esc(r.line.replace(/^Try it locally: /, ''))}</code><span class="row">
+        <button class="secondary" data-a="copyText" ${attrs({ text: r.command })}>${esc(t('Copy', 'Copier'))}</button>
+        ${r.runnable ? `<button class="secondary" data-a="tryRun" ${attrs({ component: r.component, command: r.command })}>${esc(t('Run', 'Lancer'))}</button>` : ''}</span></li>`
+      : `<li class="muted small">${esc(r.line)}</li>`).join('');
+    return `<section class="card try-card" aria-label="${esc(t('Try it locally', 'Essayer en local'))}"><div class="card-head"><h3>${esc(t('Try it locally', 'Essayer en local'))}</h3>
+      <span class="muted small">${esc(t('on this machine, never a deployment', 'sur cette machine, jamais un déploiement'))}</span></div><ul class="try-list">${rows}</ul></section>`;
   }
 
   const ROLES = () => [['', t('Not chosen', 'Pas choisi')], ['architect', t('Architect: everything', 'Architecte : tout')],
@@ -1052,6 +1093,8 @@
   ${compatCard()}
   ${roleCard()}
   ${firstStepsCard()}
+  ${testsCard()}
+  ${tryCard()}
   <div class="project-action-container">${projectToolbar()}</div>
   ${architectureView()}
   ${checksCard()}
@@ -4365,6 +4408,8 @@
     trySpec: (e) => post({ type: 'openTryCopy', folder: e.dataset.path }),
     tryOpen: (e) => post({ type: 'tryOpen', folder: e.dataset.path }),
     openTry: () => post({ type: 'run', label: 'try', args: ['try', 'pyspark-pipeline', '--json'], target: 'overview' }),
+    runTests: () => post({ type: 'runTests' }),  // 0018
+    tryRun: (e) => post({ type: 'tryRun', component: e.dataset.component, command: e.dataset.command }),
     openCommand: (e) => {
       const values = {};
       if (e.dataset.component) values.component = e.dataset.component;

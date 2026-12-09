@@ -958,6 +958,12 @@ ul.plain-list { list-style: none; padding: 0; margin: 0; display: flex; flex-dir
 .first-step > button { flex: none; align-self: center; }
 .first-steps-foot { padding-top: 10px; margin: 0; border-top: 1px solid var(--vscode-panel-border); line-height: 1.4; }
 .first-steps-foot .link, .architecture-card .link, .checks-card .link { background: transparent; color: var(--vscode-textLink-foreground); padding: 0; }
+.step-tests { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.tests-card, .try-card { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.tests-card h3, .try-card h3 { margin: 0; }
+.tests-card .link { background: transparent; color: var(--vscode-textLink-foreground); padding: 0; }
+.tests-list, .try-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.try-list li { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .architecture-card, .checks-card { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .architecture-card p, .checks-card p { margin: 0; }
 .items-done { display: flex; justify-content: space-between; }
