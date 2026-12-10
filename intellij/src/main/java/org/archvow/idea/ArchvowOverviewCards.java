@@ -275,13 +275,15 @@ final class ArchvowOverviewCards {
             JPanel buttons = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 10, 4));
             buttons.setOpaque(false);
             buttons.setAlignmentX(0f);
-            JButton add = button(t(fr, "Add feature", "Ajouter une fonctionnalité"), true, actions::addFeature);
+            // 0020: Plan first, then Add feature - the steps' order; a feature can also be added straight away
+            buttons.add(button(t(fr, "Plan", "Planifier"), true, actions::plan));
+            JButton add = button(t(fr, "Add feature", "Ajouter une fonctionnalité"), false, actions::addFeature);
             add.setName("archvow.firstSteps.addFeature");
             buttons.add(add);
-            buttons.add(button(t(fr, "Plan", "Planifier"), false, actions::plan));
             card.add(buttons);
             card.add(gap(6));
-            card.add(wrapped(t(fr, "The steps come back for the new feature.", "Les étapes reviennent pour la nouvelle fonctionnalité."), muted(), 12f));
+            card.add(wrapped(t(fr, "Plan the next feature, or add it straight away - the steps come back for it.",
+                "Planifie la prochaine fonctionnalité, ou ajoute-la directement - les étapes reviennent pour elle."), muted(), 12f));
             JPanel run = testsLine(tests, running, fr, actions);
             if (run != null) {
                 card.add(gap(8));
@@ -464,22 +466,22 @@ final class ArchvowOverviewCards {
     /** 0019: the steps card's ⋯ beside {@code beside}: Next (archvow next's whole answer), Release check
      *  (check --complete), then Doctor, Audit, Briefs, Budget / Next, Diff, AI review, Test archvow. */
     static JPanel withMenu(JComponent beside, boolean fr, Actions actions) {
-        JPanel east = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        // 0020: the text and the ⋯ flush with the card's right edge, on the title's line (a JButton kept the IDE's
+        // minimum button width: the ⋯ floated mid-card, lower than the title)
+        JPanel east = new JPanel(new BorderLayout(10, 0));
         east.setOpaque(false);
-        east.add(beside);
+        east.add(beside, BorderLayout.CENTER);
         List<MenuCommand> commands = actions.projectCommands();
         if (commands.isEmpty()) return east;
         String label = t(fr, "Project commands", "Commandes du projet");
-        JButton dots = new JButton("⋯");
+        JPopupMenu menu = new JPopupMenu();
+        Link[] holder = new Link[1];
+        Link dots = link("⋯", () -> menu.show(holder[0], 0, holder[0].getHeight() + 4));
+        holder[0] = dots;
+        dots.setFont(dots.getFont().deriveFont(Font.BOLD, 15f));
         dots.setName("archvow.firstSteps.menu");
-        dots.putClientProperty(ArchvowUiIcons.NO_ICON, true);
-        dots.setFocusPainted(false);
-        dots.setContentAreaFilled(false);
-        dots.setBorderPainted(false);
-        dots.setMargin(new Insets(0, 4, 0, 4));
         dots.setToolTipText(label);
         dots.getAccessibleContext().setAccessibleName(label);
-        JPopupMenu menu = new JPopupMenu();
         for (MenuCommand c : commands) {
             if (c == null) { menu.addSeparator(); continue; }
             JMenuItem item = new JMenuItem(c.label());
@@ -488,8 +490,7 @@ final class ArchvowOverviewCards {
             item.addActionListener(e -> c.run().run());
             menu.add(item);
         }
-        dots.addActionListener(e -> menu.show(dots, 0, dots.getHeight() + 4));
-        east.add(dots);
+        east.add(dots, BorderLayout.EAST);
         return east;
     }
 

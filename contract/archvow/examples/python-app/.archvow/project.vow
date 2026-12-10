@@ -32,6 +32,7 @@ init_answers
   sonar no
   auto_approve yes
   sandbox yes
+  foundations all
   briefs briefs
   max_components ""
   max_code_lines ""
@@ -47,4 +48,4 @@ templates
   python-base
     version 3.7.5
     source archvow
-    digest f28a30c475c1
+    digest c288617d7622

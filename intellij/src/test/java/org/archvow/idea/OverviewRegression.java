@@ -170,6 +170,20 @@ public final class OverviewRegression {
         });
         check(did.equals(List.of("daily: ./entrypoint.sh daily --input-path data/in.xlsx --sheet Orders {DB_PASSWORD=secret}",
             "Not an environment variable name: 2X")), "the form's runs: " + did);
+        // 0022: it runs first - keeping the values can never stop the run; the Run window starts with the command line
+        did.clear();
+        ArchvowTryForm.Store broken = new ArchvowTryForm.Store() {
+            @Override public String[] last(String component) { return null; }
+            @Override public void keep(String component, String command, String parameters, String env) { throw new IllegalStateException("no password safe"); }
+        };
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            ArchvowTryForm form = new ArchvowTryForm(broken, runner);
+            form.show(runs, false);
+            form.run.doClick();
+        });
+        check(did.equals(List.of("daily: ./entrypoint.sh daily --input-path <input_path> {}", "Run; the values are not kept: no password safe")), "run first: " + did);
+        check(ArchvowTestRun.shown("make run", java.util.Map.of()).equals("$ make run\n")
+            && ArchvowTestRun.shown("make run", java.util.Map.of("TOKEN", "x", "DB_URL", "y")).equals("$ make run   (with DB_URL, TOKEN)\n"), "the command line, never a value");
     }
 
     static String texts(java.awt.Component c) {
@@ -291,6 +305,20 @@ public final class OverviewRegression {
             javax.swing.JPanel built = ArchvowOverviewCards.firstSteps(
                 ArchvowOverview.firstSteps(spec.getAsJsonArray("first_steps"), com.google.gson.JsonNull.INSTANCE), false, actions);
             check(texts(built).contains("All built"), "built: " + texts(built));
+            check(texts(built).indexOf("Plan") < texts(built).indexOf("Add feature"), "0020: Plan first, then Add feature");
+            check(!(named(ArchvowOverviewCards.firstSteps(ArchvowOverview.firstSteps(spec.getAsJsonArray("first_steps"), com.google.gson.JsonNull.INSTANCE),
+                false, new ArchvowOverviewCards.Actions() {
+                    @Override public void openComponents() {}
+                    @Override public void openItems(int list) {}
+                    @Override public void openProjectItems() {}
+                    @Override public void openChecks() {}
+                    @Override public void openFile(String path, int line) {}
+                    @Override public void step(ArchvowOverview.FirstStep step) {}
+                    @Override public void tryExample() {}
+                    @Override public List<ArchvowOverviewCards.MenuCommand> projectCommands() {
+                        return List.of(new ArchvowOverviewCards.MenuCommand("arrow", "Next", () -> {}));
+                    }
+                }), "archvow.firstSteps.menu") instanceof javax.swing.JButton), "0020: the ⋯ is a link, not a button (the IDE's button width pushed it mid-card)");
             press(built, "Add feature");
             press(built, "Plan");
             check(clicked.contains("add feature") && clicked.contains("plan"), "All built's buttons: " + clicked);
@@ -306,6 +334,11 @@ public final class OverviewRegression {
             press(quiet, "Components →");
             JsonObject failing = JsonParser.parseString("{\"errors\":1,\"warnings\":0,\"violations\":[{\"code\":\"ARCH005\",\"severity\":\"error\","
                 + "\"title\":\"Illegal dependency between layers\",\"file\":\"src/x/p1_domain/compute_vat.py\",\"line\":16}]}").getAsJsonObject();
+            // 0019: nothing to fix - the panel keeps "no failure" as "" (it said the Checks card with 0 errors · 0 warnings)
+            JsonObject clean = JsonParser.parseString("{\"errors\":0,\"warnings\":0,\"violations\":[]}").getAsJsonObject();
+            check(ArchvowOverview.nothingToFix(clean, "") && ArchvowOverview.nothingToFix(clean, null), "nothing to fix");
+            check(!ArchvowOverview.nothingToFix(clean, "archvow check could not run") && !ArchvowOverview.nothingToFix(null, "")
+                && !ArchvowOverview.nothingToFix(failing, ""), "a failure, no check yet, a finding: the Checks card");
             javax.swing.JPanel checks = ArchvowOverviewCards.checks(1, 0, ArchvowOverview.firstFinding(failing), false, actions);
             String c = texts(checks);
             check(c.contains("First finding") && c.contains("Illegal dependency between layers") && c.contains("ARCH005 · compute_vat.py:16")

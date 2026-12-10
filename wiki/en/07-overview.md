@@ -149,7 +149,7 @@ only); Write the brief sends the text with `--stdin`. Then Draft from a brief…
 IntelliJ `ArchvowOverview.firstSteps`) gives a `state`: `first` - Start a feature, the first feature, all its steps;
 `next` - Continue <feature>, a later feature in progress, its own steps (component, build, commit - found by name,
 `FEATURE_STEPS`: a project with no foundation has five steps) and any earlier step open again; `built` - All
-built, with Add feature and Plan. Without `in_progress` (an older archvow) the card goes once all are done.
+built, with Plan then Add feature (0021: the steps' order). Without `in_progress` (an older archvow) the card goes once all are done.
 `contract/overview/expected.json` holds the state of each example; `OverviewRegression` draws the three.
 
 **Tests and Try it locally (0018, archvow 3.7.5 + 0009)**: `testRun(workspace.tests)` and `tryLocally(workspace.runs)`

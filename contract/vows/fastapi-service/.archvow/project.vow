@@ -29,6 +29,7 @@ init_answers
   sonar no
   auto_approve yes
   sandbox yes
+  foundations all
   briefs briefs
   max_components ""
   max_code_lines ""
@@ -44,8 +45,8 @@ templates
   fastapi-service
     version 3.7.5
     source archvow
-    digest e02683019b89
+    digest d857aaedffd8
   python-base
     version 3.7.5
     source archvow
-    digest f28a30c475c1
+    digest c288617d7622

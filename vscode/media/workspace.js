@@ -970,7 +970,7 @@
     if (f.state === 'built') {
       return `<section class="card first-steps" aria-label="${esc(t('All built', 'Tout est construit'))}"><div class="card-head"><h3>${esc(t('All built', 'Tout est construit'))}</h3>
       <span class="muted">${esc(t('every feature built and committed', 'chaque fonctionnalité construite et commitée'))} ${cardMenu()}</span></div>
-      <p class="row">${btn(t('Add feature', 'Ajouter une fonctionnalité'), 'addFeature', '')}${btn(t('Plan', 'Planifier'), 'planProduct', '', false, 'secondary')}<span class="muted small">${esc(t('The steps come back for the new feature.', 'Les étapes reviennent pour la nouvelle fonctionnalité.'))}</span></p>${testsLine()}</section>`;
+      <p class="row">${btn(t('Plan', 'Planifier'), 'planProduct', '')}${btn(t('Add feature', 'Ajouter une fonctionnalité'), 'addFeature', '', false, 'secondary')}<span class="muted small">${esc(t('Plan the next feature, or add it straight away - the steps come back for it.', 'Planifie la prochaine fonctionnalité, ou ajoute-la directement - les étapes reviennent pour elle.'))}</span></p>${testsLine()}</section>`;  // 0020: Plan first, the steps' order
     }
     // 0019: the title says where you are - Start a feature, then Continue <feature>, then All built
     const title = f.state === 'next' && f.feature ? t(`Continue ${f.feature}`, `Continuer ${f.feature}`) : t('Start a feature', 'Commencer une fonctionnalité');

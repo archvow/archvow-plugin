@@ -1000,8 +1000,9 @@ export class ArchvowProject {
       }
       case 'openTryCopy':
         return this.openTryCopy(String(m.folder ?? ''));
-      case 'tryOpen':  // 1.2.0: the example's copy, in the system's file manager
-        if (fs.existsSync(String(m.folder ?? ''))) await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(String(m.folder)));
+      case 'tryOpen':  // 0022: the example's copy opens as a project, in a new window (this project stays open)
+        if (fs.existsSync(String(m.folder ?? ''))) await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(String(m.folder)), { forceNewWindow: true });
+        else void vscode.window.showWarningMessage(tr(this.state.fr, 'The example copy is gone: run Try again.', "La copie de l'exemple n'est plus là : relance l'essai."));
         return;
       case 'search':
         return this.search(String(m.name ?? ''));

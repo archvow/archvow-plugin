@@ -6616,7 +6616,8 @@ final class ArchvowPanel extends JPanel {
     /** The spec of the example archvow try copied (0.25.1): only a .archvow/project.vow in the folder it printed. */
     private void openTryFolder(String folder) {
         File dir = new File(folder);
-        if (dir.isDirectory()) com.intellij.ide.actions.RevealFileAction.openDirectory(dir);
+        // 0022: the example's copy opens as a project, in a new window (this project stays open), as in VS Code
+        if (dir.isDirectory()) com.intellij.ide.impl.ProjectUtil.openOrImport(dir.toPath(), null, true);
         else message(ArchvowI18n.text(project, "The example copy is gone: run Try again.", "La copie de l'exemple n'est plus là : relance l'essai."));
     }
 
@@ -6705,7 +6706,7 @@ final class ArchvowPanel extends JPanel {
         int errors = ArchvowGrammar.number(check, "errors");
         int warnings = ArchvowGrammar.number(check, "warnings");
         ArchvowOverview.Finding finding = ArchvowOverview.firstFinding(check);
-        boolean quiet = errors == 0 && warnings == 0 && finding == null && check != null && checkFailure == null;
+        boolean quiet = ArchvowOverview.nothingToFix(check, checkFailure);
         if (!quiet) checksHolder.add(ArchvowOverviewCards.checks(errors, warnings, finding, fr, actions), BorderLayout.CENTER);
         // 0019: the Architecture card's links, moved into one line (✓ Nothing to fix first when check found nothing)
         int open = 0;
@@ -6842,7 +6843,9 @@ final class ArchvowPanel extends JPanel {
             @Override public void keep(String component, String command, String parameters, String env) {
                 kept.setValue("archvow.try.command." + component, command);
                 kept.setValue("archvow.try.parameters." + component, parameters);
-                com.intellij.ide.passwordSafe.PasswordSafe.getInstance().setPassword(tryEnv(component), env.isBlank() ? null : env);
+                String kept = env.isBlank() ? null : env;  // 0022: the password safe off the UI thread (it can be slow)
+                com.intellij.openapi.application.ApplicationManager.getApplication().executeOnPooledThread(() ->
+                    com.intellij.ide.passwordSafe.PasswordSafe.getInstance().setPassword(tryEnv(component), kept));
             }
         };
         return new ArchvowTryForm(store, new ArchvowTryForm.Runner() {

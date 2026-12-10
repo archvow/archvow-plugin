@@ -48,6 +48,8 @@ test('1.7.5 + 0019: the card never goes - Start a feature, Continue <feature> (i
   const five = ['plan', 'feature', 'component', 'build', 'commit'].map((s) => step(s, s !== 'build' && s !== 'commit'));
   assert.deepEqual(firstSteps(five, { feature: 'refunds', first: false })?.steps.map((s) => s.step), ['component', 'build', 'commit']);
   assert.match(page, /'All built', 'Tout est construit'/);
+  // 0020: All built offers Plan first, then Add feature - the steps' order
+  assert.match(page, /btn\(t\('Plan', 'Planifier'\), 'planProduct', ''\)\}\$\{btn\(t\('Add feature', 'Ajouter une fonctionnalité'\), 'addFeature', '', false, 'secondary'\)/);
 });
 
 test('the first finding leads with its rule in words; the Architecture card counts its own items only', () => {

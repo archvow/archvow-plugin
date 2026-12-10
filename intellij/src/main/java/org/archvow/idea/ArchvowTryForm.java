@@ -144,8 +144,12 @@ final class ArchvowTryForm extends JPanel {
             return;
         }
         if (line.isEmpty()) return;
-        store.keep(r.component(), command.getText(), parameters.getText(), env.getText());
-        runner.run(r.component(), line, vars);
+        runner.run(r.component(), line, vars);  // 0022: run first - keeping the values can never stop the run
+        try {
+            store.keep(r.component(), command.getText(), parameters.getText(), env.getText());
+        } catch (RuntimeException notKept) {
+            runner.problem((fr ? "Lancé ; les valeurs ne sont pas gardées : " : "Run; the values are not kept: ") + notKept.getMessage());
+        }
     }
 
     private void layoutPage() {

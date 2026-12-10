@@ -89,5 +89,9 @@ console.log('try-it regression: OK (result on the sidebar under the Try card, sc
   const host = fs.readFileSync(path.join(root, 'vscode/src/workspace.ts'), 'utf8');
   assert.match(host, /this\.context\.secrets\.store\(`archvow\.tryEnv:\$\{this\.root\}`/, 'the environment in SecretStorage');
   assert.match(host, /return this\.runInTerminal\(component, line, false, env\);/, 'as environment variables of the task');
+  // 0022: the try result's Open opens the example's copy as a project, in a new window (it showed it in the file manager)
+  assert.match(host, /case 'tryOpen':[\s\S]{0,200}'vscode\.openFolder', vscode\.Uri\.file\(String\(m\.folder\)\), \{ forceNewWindow: true \}/);
+  const ij = fs.readFileSync(path.join(root, 'intellij/src/main/java/org/archvow/idea/ArchvowPanel.java'), 'utf8');
+  assert.match(ij, /private void openTryFolder[\s\S]{0,400}ProjectUtil\.openOrImport\(dir\.toPath\(\), null, true\)/, 'IntelliJ the same');
   console.log('try-it regression: OK (0019: Try it locally form - entry point, command, parameters, environment)');
 }

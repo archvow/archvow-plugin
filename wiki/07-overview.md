@@ -157,7 +157,8 @@ ouvre draft-spec dessus. VS Code : `planBrief()` dans `media/workspace.js` ; Int
 `overview.ts`, IntelliJ `ArchvowOverview.firstSteps`) donne un `state` : `first` - Commencer une fonctionnalité, la
 première, toutes ses étapes ; `next` - Continuer <feature>, une fonctionnalité suivante en cours, ses propres étapes
 (composant, construire, commiter - trouvées par leur nom, `FEATURE_STEPS` : un projet sans fondation a cinq étapes) et
-toute étape d'avant rouverte ; `built` - Tout est construit, avec Ajouter une fonctionnalité et Planifier. Sans
+toute étape d'avant rouverte ; `built` - Tout est construit, avec Planifier puis Ajouter une fonctionnalité (0021 :
+l'ordre des étapes). Sans
 `in_progress` (un archvow plus ancien) la carte part quand tout est fait. `contract/overview/expected.json` garde l'état
 de chaque exemple ; `OverviewRegression` dessine les trois.
 

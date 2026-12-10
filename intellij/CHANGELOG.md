@@ -66,6 +66,15 @@ Follow-up (patch 0019, same version; archvow 3.7.5 with its patch 0010) - a clea
 - **init's Foundations step**, right after Project: one checkbox per foundation with what it does, all ticked by
   default; a built one stays (ticked, greyed); a note says what a left-out one means.
 - The contract, its examples and the shared references are archvow 3.7.5 + 0010's.
+- Fix (patch 0020): IntelliJ showed the Checks card with 0 errors · 0 warnings where VS Code says "✓ Nothing to fix"
+  (it took "no failure" for a failure); the rule is now one tested function, `ArchvowOverview.nothingToFix`.
+- Patch 0021: **All built** offers **Plan** first, then **Add feature** (the steps' order; a feature can still be
+  added straight away). IntelliJ: the card's ⋯ sits on the title's line at the right edge (it floated mid-card).
+- Patch 0022: **Try archvow on an example**: the result's **Open** opens the example's copy as a project, in a new
+  window (it showed the folder in the file manager). IntelliJ **Try it locally**: the Run window starts with the command
+  line (and the names of the environment variables, never their values), as VS Code's terminal does; the command runs
+  first, then its values are kept (the password safe off the UI thread), so keeping them can never stop the run.
+- The contract and its examples are archvow 3.7.5 + 0011's (Draft from a brief proposes what the brief answers).
 
 ## 1.7.4 - 2026-12-04
 

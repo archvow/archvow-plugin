@@ -155,6 +155,13 @@ final class ArchvowOverview {
         return List.copyOf(lines);
     }
 
+    /** 0019: check ran and found nothing - no error, no warning, no finding, no failure to run it ("" when none, as
+     *  the panel keeps it): the Overview shows "✓ Nothing to fix" instead of the Checks card (as VS Code's). */
+    static boolean nothingToFix(JsonObject check, String failure) {
+        return check != null && (failure == null || failure.isBlank()) && ArchvowGrammar.number(check, "errors") == 0
+            && ArchvowGrammar.number(check, "warnings") == 0 && firstFinding(check) == null;
+    }
+
     /** The first of check's findings, or null. */
     static Finding firstFinding(JsonObject check) {
         List<JsonObject> violations = ArchvowGrammar.objects(check, "violations");

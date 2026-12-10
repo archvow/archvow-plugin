@@ -4,6 +4,9 @@ import com.intellij.execution.ExecutionException;
 import com.intellij.execution.RunContentExecutor;
 import com.intellij.execution.configurations.GeneralCommandLine;
 import com.intellij.execution.process.KillableColoredProcessHandler;
+import com.intellij.execution.process.ProcessEvent;
+import com.intellij.execution.process.ProcessListener;
+import com.intellij.execution.process.ProcessOutputTypes;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.SystemInfo;
@@ -24,6 +27,12 @@ final class ArchvowTestRun {
     /** The shell line for {@code command}: {@code cmd /c} on Windows, {@code /bin/sh -c} elsewhere. */
     static List<String> shell(String command, boolean windows) {
         return windows ? List.of("cmd", "/c", command) : List.of("/bin/sh", "-c", command);
+    }
+
+    /** 0022: the line the Run window starts with - the command, and the names of the environment variables it gets
+     *  (never their values). */
+    static String shown(String command, java.util.Map<String, String> env) {
+        return "$ " + command + (env.isEmpty() ? "" : "   (with " + String.join(", ", new java.util.TreeSet<>(env.keySet())) + ")") + "\n";
     }
 
     /** The PATH with the project's Python's folder first ({@code python} is then the project's), or as it is. */
@@ -48,7 +57,14 @@ final class ArchvowTestRun {
             .withEnvironment(env)
             .withEnvironment("PATH", path(ArchvowInterpreter.projectPython(project), System.getenv("PATH")));
         try {
-            RunContentExecutor executor = new RunContentExecutor(project, new KillableColoredProcessHandler(line))
+            KillableColoredProcessHandler process = new KillableColoredProcessHandler(line);
+            // 0022: the command line first, as VS Code's terminal shows it (the Run window showed only the output)
+            process.addProcessListener(new ProcessListener() {
+                @Override public void startNotified(@org.jetbrains.annotations.NotNull ProcessEvent event) {
+                    process.notifyTextAvailable(shown(command, env), ProcessOutputTypes.SYSTEM);
+                }
+            });
+            RunContentExecutor executor = new RunContentExecutor(project, process)
                 .withTitle(title).withActivateToolWindow(true);
             if (after != null) executor = executor.withAfterCompletion(() -> ApplicationManager.getApplication().invokeLater(after));
             executor.run();
