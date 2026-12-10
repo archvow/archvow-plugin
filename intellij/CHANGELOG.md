@@ -75,6 +75,10 @@ Follow-up (patch 0019, same version; archvow 3.7.5 with its patch 0010) - a clea
   line (and the names of the environment variables, never their values), as VS Code's terminal does; the command runs
   first, then its values are kept (the password safe off the UI thread), so keeping them can never stop the run.
 - The contract and its examples are archvow 3.7.5 + 0011's (Draft from a brief proposes what the brief answers).
+- Patch 0023 (IntelliJ): **Run the tests** and **Try it locally** start the IDE's way (`Application.invokeLater`): from
+  the Overview's buttons, recent IDEs did not open the Run tab, nothing showed and Run the tests waited for ever; a
+  failure to start is now said and the Overview stops waiting. The **▶ Try it locally…** button gets its own row under
+  its line (beside it, it showed as a grey bar).
 
 ## 1.7.4 - 2026-12-04
 

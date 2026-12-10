@@ -53,24 +53,30 @@ final class ArchvowTestRun {
                     java.util.function.Consumer<String> failed) {
         String base = project.getBasePath();
         if (command == null || command.isBlank() || base == null) return;
-        GeneralCommandLine line = new GeneralCommandLine(shell(command, SystemInfo.isWindows)).withWorkDirectory(base)
-            .withEnvironment(env)
-            .withEnvironment("PATH", path(ArchvowInterpreter.projectPython(project), System.getenv("PATH")));
-        try {
-            KillableColoredProcessHandler process = new KillableColoredProcessHandler(line);
-            // 0022: the command line first, as VS Code's terminal shows it (the Run window showed only the output)
-            process.addProcessListener(new ProcessListener() {
-                @Override public void startNotified(@org.jetbrains.annotations.NotNull ProcessEvent event) {
-                    process.notifyTextAvailable(shown(command, env), ProcessOutputTypes.SYSTEM);
-                }
-            });
-            RunContentExecutor executor = new RunContentExecutor(project, process)
-                .withTitle(title).withActivateToolWindow(true);
-            if (after != null) executor = executor.withAfterCompletion(() -> ApplicationManager.getApplication().invokeLater(after));
-            executor.run();
-        } catch (ExecutionException e) {
-            failed.accept(title + ": " + e.getMessage());
-            if (after != null) after.run();
-        }
+        // 0023: started the IDE's way (Application.invokeLater) - a click of a plain Swing button is not allowed to save
+        // the documents and open the Run tab in recent IDEs: nothing showed, and Run the tests waited for ever. Any
+        // failure is said, and the Overview stops waiting.
+        ApplicationManager.getApplication().invokeLater(() -> {
+            if (project.isDisposed()) return;
+            try {
+                GeneralCommandLine line = new GeneralCommandLine(shell(command, SystemInfo.isWindows)).withWorkDirectory(base)
+                    .withEnvironment(env)
+                    .withEnvironment("PATH", path(ArchvowInterpreter.projectPython(project), System.getenv("PATH")));
+                KillableColoredProcessHandler process = new KillableColoredProcessHandler(line);
+                // 0022: the command line first, as VS Code's terminal shows it (the Run window showed only the output)
+                process.addProcessListener(new ProcessListener() {
+                    @Override public void startNotified(@org.jetbrains.annotations.NotNull ProcessEvent event) {
+                        process.notifyTextAvailable(shown(command, env), ProcessOutputTypes.SYSTEM);
+                    }
+                });
+                RunContentExecutor executor = new RunContentExecutor(project, process)
+                    .withTitle(title).withActivateToolWindow(true);
+                if (after != null) executor = executor.withAfterCompletion(() -> ApplicationManager.getApplication().invokeLater(after));
+                executor.run();
+            } catch (ExecutionException | RuntimeException e) {
+                failed.accept(title + ": " + e.getMessage());
+                if (after != null) after.run();
+            }
+        });
     }
 }

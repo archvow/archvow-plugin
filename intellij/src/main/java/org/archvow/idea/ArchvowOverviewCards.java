@@ -432,8 +432,16 @@ final class ArchvowOverviewCards {
         JPanel card = card(border(), 1, null);
         JButton open = button(t(fr, "▶ Try it locally…", "▶ Essayer en local…"), false, actions::openTryLocally);
         open.setName("archvow.try.open");
-        card.add(row(wrapped(t(fr, "Run an entry point on this machine - never a deployment. You choose which one in the form.",
-            "Lance un point d'entrée sur cette machine - jamais un déploiement. Tu choisis lequel dans le formulaire."), muted(), 12f), open));
+        // 0023: the line, then the button under it in its own row (beside the wrapping text it got no height: a grey bar)
+        card.add(wrapped(t(fr, "Run an entry point on this machine - never a deployment. You choose which one in the form.",
+            "Lance un point d'entrée sur cette machine - jamais un déploiement. Tu choisis lequel dans le formulaire."), muted(), 12f));
+        card.add(gap(8));
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        buttons.setOpaque(false);
+        buttons.setAlignmentX(0f);
+        buttons.add(open);
+        buttons.setMaximumSize(new Dimension(Integer.MAX_VALUE, open.getPreferredSize().height));
+        card.add(buttons);
         return card;
     }
 

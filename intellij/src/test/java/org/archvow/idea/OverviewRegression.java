@@ -118,6 +118,13 @@ public final class OverviewRegression {
         return o;
     }
 
+    static void laidOut(java.awt.Component c) {
+        if (c instanceof java.awt.Container k) {
+            k.doLayout();
+            for (java.awt.Component child : k.getComponents()) laidOut(child);
+        }
+    }
+
     static java.awt.Component named(java.awt.Component c, String name) {
         if (name.equals(c.getName())) return c;
         if (c instanceof java.awt.Container k) for (java.awt.Component child : k.getComponents()) {
@@ -394,6 +401,13 @@ public final class OverviewRegression {
             javax.swing.JPanel tryIt = ArchvowOverviewCards.tryButton(lines, false, tested);
             String t = texts(tryIt);
             check(t.contains("▶ Try it locally…") && t.contains("You choose which one in the form") && !t.contains("python -m shop.main"), "try: " + t);
+            // 0023: laid out at a tool window's width, the button keeps its height (beside the text it was a grey bar)
+            for (int width : new int[] {300, 600}) {
+                tryIt.setSize(width, tryIt.getPreferredSize().height);
+                laidOut(tryIt);
+                java.awt.Component button = named(tryIt, "archvow.try.open");
+                check(button != null && button.getHeight() >= 20 && button.getWidth() >= 60, "the button at " + width + ": " + (button == null ? null : button.getSize()));
+            }
             press(tryIt, "▶ Try it locally…");
             check(ArchvowOverviewCards.tryButton(List.of(), false, tested) == null, "no entry point: no button");
         });
