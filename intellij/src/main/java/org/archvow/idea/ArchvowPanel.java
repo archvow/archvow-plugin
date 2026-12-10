@@ -145,8 +145,11 @@ final class ArchvowPanel extends JPanel {
     }
     /** The Overview's cards (0.25.0, ArchvowOverviewCards): rebuilt on each refresh. */
     private final JPanel firstStepsHolder = new JPanel(new BorderLayout());
-    private final JPanel architectureHolder = new JPanel(new BorderLayout());
     private final JPanel checksHolder = new JPanel(new BorderLayout());
+    /** 0019: the Overview's footer - the template chain and the version, then language · role · Settings…. */
+    private final JLabel footerSettings = new JLabel();
+    /** 0019: Try it locally, in the editor tab (index "try" of its home). */
+    private ArchvowTryForm tryForm;
     /** Contract 2.0 (0.24.0): each feature, as show <feature> --json; the Components tab groups by feature or by layer. */
     private Map<String, JsonObject> projectFeatures = new LinkedHashMap<>();
     private boolean groupByFeature = true;
@@ -474,8 +477,6 @@ final class ArchvowPanel extends JPanel {
     /** 1.6.0: the role (ArchvowRole; 1.6.1: this project's), at the bottom of the Overview as in VS Code. */
     private final JComboBox<String[]> roleChoice = new JComboBox<>();
     private boolean syncingRole;
-    private final JButton openSettingsButton = new JButton();
-    private final JButton testArchvowButton = new JButton();
 
     private JsonObject manifest, check, selectedView;
     private final Map<String, JsonObject> componentSnapshots = new LinkedHashMap<>();
@@ -915,6 +916,8 @@ final class ArchvowPanel extends JPanel {
                 ArchvowI18n.text(project, "Check & Gates", "Contrôles et validations")), BorderLayout.CENTER);
             detailHomeCards.add(resultPane, "result");
             detailHomeCards.add(checksPane, "checks");
+            tryForm = newTryForm();  // 0019
+            detailHomeCards.add(tryForm, "try");
             // A real briefs browser, not the `brief show` command form. Reuse the
             // same section-by-section HTML and links already fed by brief show --json.
             JPanel briefsDetail = new JPanel(new BorderLayout(0, 8));
@@ -1678,8 +1681,7 @@ final class ArchvowPanel extends JPanel {
         compatHeader.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 2));
         // small, as VS Code's (1.6.6)
         compatHeader.setFont(compatHeader.getFont().deriveFont(Math.max(10f, compatHeader.getFont().getSize2D() - 2f)));
-        warnings.add(compatHeader, BorderLayout.NORTH);
-        warnings.add(featureBranchWarning, BorderLayout.SOUTH);
+        warnings.add(featureBranchWarning, BorderLayout.SOUTH);  // 0019: the version is in the footer
         overviewHeading.add(warnings, BorderLayout.NORTH);
         firstStepsHolder.setOpaque(false);
         firstStepsHolder.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
@@ -1691,7 +1693,6 @@ final class ArchvowPanel extends JPanel {
         // Brief folders are managed in Commands; Overview stays a project snapshot.
         top.add(overviewHeading, BorderLayout.NORTH);
         JPanel actionsAndOutput = new JPanel(new BorderLayout(0, 4));
-        actionsAndOutput.add(buildToolbar(), BorderLayout.NORTH);
         overviewResultCard = inlineResultCard(overviewResult, () -> overviewResultCard.setVisible(false));
         actionsAndOutput.add(overviewResultCard, BorderLayout.SOUTH);
         top.add(actionsAndOutput, BorderLayout.SOUTH);
@@ -1729,17 +1730,11 @@ final class ArchvowPanel extends JPanel {
         JPanel overviewRows = new JPanel();
         overviewRows.setOpaque(false);
         overviewRows.setLayout(new BoxLayout(overviewRows, BoxLayout.Y_AXIS));
-        // 0.25.0: Architecture counts its own items, Checks shows the first finding (ArchvowOverviewCards)
-        for (JPanel holder : List.of(architectureHolder, checksHolder)) {
-            holder.setOpaque(false);
-            holder.setAlignmentX(0f);
-            overviewRows.add(holder);
-            overviewRows.add(Box.createVerticalStrut(12));
-        }
-        JPanel chain = overviewSummaryRow("Templates", overviewTemplatesChain,
-            ArchvowI18n.text(project, "Open Templates →", "Voir les templates →"), this::openTemplates);
-        chain.setAlignmentX(0f);  // 0.25.1: every row on the same left edge (a row at 0.5 pushed the cards right)
-        overviewRows.add(chain);
+        // 0.25.0: Checks shows the first finding (ArchvowOverviewCards); 0019: no Architecture card (Components →),
+        // the Templates chain is in the footer
+        checksHolder.setOpaque(false);
+        checksHolder.setAlignmentX(0f);
+        overviewRows.add(checksHolder);
         // 0.25.1: the warning, First steps, the commands and the cards scroll together when they are taller than
         // the tool window; the language and settings stay at the bottom
         ArchvowOverviewCards.Page content = new ArchvowOverviewCards.Page(new BorderLayout(0, 8));
@@ -1753,45 +1748,65 @@ final class ArchvowPanel extends JPanel {
         scrolled.setOpaque(false);
         scrolled.getViewport().setOpaque(false);
         page.add(scrolled, BorderLayout.CENTER);
-        page.add(settingsHintPanel(), BorderLayout.SOUTH);
+        page.add(overviewFooter(), BorderLayout.SOUTH);
         return page;
     }
 
-    /** The Templates card (0.25.0: no icon, as the Architecture and Checks cards of ArchvowOverviewCards). */
-    private JPanel overviewSummaryRow(String title, JLabel counts, String linkText, Runnable open) {
-        JPanel card = new JPanel(new BorderLayout(10, 0));
-        card.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(borderColor(), 1, true),
-            BorderFactory.createEmptyBorder(10, 12, 10, 12)));
-        JPanel copy = new JPanel();
-        copy.setOpaque(false);
-        copy.setLayout(new BoxLayout(copy, BoxLayout.Y_AXIS));
-        JLabel heading = new JLabel(title);
-        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 14f));
-        copy.add(heading);
-        counts.setForeground(mutedTextColor());
-        counts.setFont(counts.getFont().deriveFont(12f));
-        copy.add(counts);
-        card.add(copy, BorderLayout.CENTER);
-        JButton link = new JButton(linkText);
-        link.setForeground(darkTheme() ? new Color(235, 195, 105) : new Color(29, 99, 205));
-        link.setContentAreaFilled(false);
-        link.setBorderPainted(false);
-        link.setFocusPainted(false);
-        link.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        link.setToolTipText(linkText);
-        link.addActionListener(e -> open.run());
-        card.add(link, BorderLayout.EAST);
-        // Clicking anywhere in the row is equivalent to using its explicit link.
-        java.awt.event.MouseAdapter activateRow = new java.awt.event.MouseAdapter() {
-            @Override public void mouseClicked(java.awt.event.MouseEvent e) { open.run(); }
-        };
-        for (Component target : List.of(card, copy, heading, counts)) {
-            target.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            target.addMouseListener(activateRow);
+    /** 0019: the footer, as VS Code's overviewFooter(): the template chain (Templates in the editor tab) and the
+     *  version archvow said; language · role and Settings… (they are chosen in the settings). */
+    private JComponent overviewFooter() {
+        JPanel foot = new JPanel(new BorderLayout(8, 2));
+        foot.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        left.setOpaque(false);
+        overviewTemplatesChain.setFont(overviewTemplatesChain.getFont().deriveFont(11f));
+        overviewTemplatesChain.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        overviewTemplatesChain.setToolTipText(ArchvowI18n.text(project, "Open Templates", "Voir les templates"));
+        overviewTemplatesChain.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(java.awt.event.MouseEvent e) { openTemplates(); }
+        });
+        compatHeader.setFont(compatHeader.getFont().deriveFont(Math.max(10f, compatHeader.getFont().getSize2D() - 2f)));
+        left.add(overviewTemplatesChain);
+        left.add(compatHeader);
+        foot.add(left, BorderLayout.CENTER);
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        right.setOpaque(false);
+        footerSettings.setForeground(mutedTextColor());
+        footerSettings.setFont(footerSettings.getFont().deriveFont(11f));
+        right.add(footerSettings);
+        JButton settings = ArchvowSplitView.link(ArchvowI18n.text(project, "Settings…", "Paramètres…"));
+        settings.setName("archvow.overview.settings");
+        languageRefreshers.add(() -> settings.setText(ArchvowI18n.text(project, "Settings…", "Paramètres…")));
+        settings.addActionListener(e -> ShowSettingsUtil.getInstance().showSettingsDialog(project, ArchvowSettingsConfigurable.class));
+        right.add(settings);
+        foot.add(right, BorderLayout.EAST);
+        gitBranchLabel.setToolTipText(ArchvowI18n.text(project, "Current Git branch", "Branche Git courante"));
+        gitBranchLabel.setForeground(mutedTextColor());
+        gitBranchLabel.setBorder(BorderFactory.createEmptyBorder(3, 5, 2, 5));
+        return foot;
+    }
+
+    /** 0019: what the footer says of the settings - the language and the role. */
+    private void updateFooterSettings() {
+        String mode = ArchvowSettings.get(project).getState().languageMode;
+        String language = "FR".equals(mode) ? "Français" : "EN".equals(mode) || mode == null || mode.isBlank() ? "English"
+            : ArchvowI18n.text(project, "IDE language", "Langue de l'IDE");
+        String roleNow = ArchvowRole.get(project);
+        String roleText = "architect".equals(roleNow) ? ArchvowI18n.text(project, "Architect", "Architecte")
+            : "developer".equals(roleNow) ? ArchvowI18n.text(project, "Developer", "Développeur")
+            : ArchvowI18n.text(project, "Role not chosen", "Rôle pas choisi");
+        footerSettings.setText(language + " · " + roleText + " ·");
+    }
+
+    /** 0019: the settings were applied (the page, or the footer's Settings…): both panels follow the role and language. */
+    static void settingsApplied(com.intellij.openapi.project.Project project) {
+        ArchvowPanel nav = project.getUserData(ArchvowToolWindowFactory.PANEL);
+        ArchvowPanel editor = ArchvowEditorTab.openPanel(project);
+        for (ArchvowPanel panel : java.util.Arrays.asList(nav, editor)) {
+            if (panel == null) continue;
+            panel.languageChanged();
+            panel.roleChanged();
         }
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 82));
-        return card;
     }
 
     /**
@@ -1811,30 +1826,6 @@ final class ArchvowPanel extends JPanel {
         languageMode.setVisible(!detail);
         revalidate();
         repaint();
-    }
-
-    /** The project's commands (0.25.0): Next and Check named, More with the others - as VS Code's projectToolbar(). */
-    private JPanel buildToolbar() {
-        JPanel bar = new JPanel(new BorderLayout(8, 4));
-        bar.setBorder(BorderFactory.createEmptyBorder(6, 0, 6, 0));
-        List<ArchvowOverviewCards.MenuCommand> more = List.of(
-            new ArchvowOverviewCards.MenuCommand("health", "Doctor", () -> executeDirect("doctor", List.of("doctor", "--json"), null, false)),
-            new ArchvowOverviewCards.MenuCommand("search", "Audit", () -> executeDirect("audit", List.of("audit", "--json"), null, false)),
-            new ArchvowOverviewCards.MenuCommand("folder", ArchvowI18n.text(project, "Briefs", "Briefs"), this::openBriefsDetails),
-            new ArchvowOverviewCards.MenuCommand("list", "Budget / Next", () -> {
-                String ref = askBase(ArchvowI18n.text(project, "Compare this branch's change with:", "Comparer le changement de cette branche avec :"));
-                if (ref != null) executeDirect("next --base", List.of("next", "--base", ref, "--json"), null, false);
-            }),
-            new ArchvowOverviewCards.MenuCommand("compare", "Diff", () ->
-                openCommand("diff", branch.getText().isBlank() ? Map.of() : Map.of("base", branch.getText().trim()))),
-            new ArchvowOverviewCards.MenuCommand("spark", "AI review", () ->
-                openCommand("review", branch.getText().isBlank() ? Map.of() : Map.of("base", branch.getText().trim()))));
-        bar.add(ArchvowOverviewCards.toolbar(() -> executeDirect("next", List.of("next", "--json"), null, false),
-            this::runFullCheck, more, ArchvowI18n.isFrench(project), null), BorderLayout.CENTER);
-        gitBranchLabel.setToolTipText(ArchvowI18n.text(project, "Current Git branch", "Branche Git courante"));
-        gitBranchLabel.setForeground(mutedTextColor());
-        gitBranchLabel.setBorder(BorderFactory.createEmptyBorder(3, 5, 2, 5));
-        return bar;
     }
 
     private void chooseComparisonBase() {
@@ -2152,29 +2143,6 @@ final class ArchvowPanel extends JPanel {
                 arguments, ArchvowI18n.isFrench(project), darkTheme()), raw, ArchvowI18n.isFrench(project), ArchvowRole.get(project)),
                 exit == 0 ? arguments : "", raw, ArchvowI18n.isFrench(project)));
         destination.setCaretPosition(0);
-    }
-
-    private JComponent settingsHintPanel() {
-        JPanel panel = new JPanel(new BorderLayout(6, 0));
-        panel.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
-        JLabel hint = new JLabel("Python: /path/to/venv/bin/python3");
-        hint.setForeground(UIManager.getColor("Label.disabledForeground"));
-        hint.setToolTipText(ArchvowI18n.text(project, "A Python that has archvow: choose it in Settings → Tools → Archvow.", "Un Python qui a archvow : choisis-le dans Settings → Tools → Archvow."));
-        panel.add(hint, BorderLayout.CENTER);
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-        openSettingsButton.addActionListener(e -> ShowSettingsUtil.getInstance().showSettingsDialog(project, ArchvowSettingsConfigurable.class));
-        testArchvowButton.addActionListener(e -> executeDirect("version", List.of("--version"), null, false));
-        actions.add(openSettingsButton);
-        panel.add(actions, BorderLayout.EAST);
-        // the language, here rather than in the header (it cut the project's name in a narrow tool window)
-        JPanel language = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        if (languageLabel != null) language.add(languageLabel);
-        language.add(languageMode);
-        language.add(new JLabel(ArchvowI18n.text(project, "Role", "Rôle")));
-        language.add(roleChoice);
-        panel.add(language, BorderLayout.NORTH);
-        // The full Python help and test are available in Settings → Tools → Archvow.
-        return panel;
     }
 
     private JComponent componentPanel() {
@@ -3521,15 +3489,12 @@ final class ArchvowPanel extends JPanel {
         quickTabs.setTitleAt(1, ArchvowI18n.text(project, "Resolved", "Traités") + " (" + otherResolvedModel.size() + ")");
         componentOtherTabs.setTitleAt(0, ArchvowI18n.text(project, "Pending", "En attente") + " (" + componentOtherPendingModel.size() + ")");
         componentOtherTabs.setTitleAt(1, ArchvowI18n.text(project, "Resolved", "Traités") + " (" + componentOtherResolvedModel.size() + ")");
-        openSettingsButton.setText(ArchvowI18n.text(project, "Open settings", "Ouvrir les paramètres"));
-        testArchvowButton.setText(ArchvowI18n.text(project, "Test Archvow (--version)", "Tester Archvow (--version)"));
         quickPrimary.setText(ArchvowI18n.text(project, "Treat now", "Traiter maintenant"));
         quickSecondary.setText(ArchvowI18n.text(project, "Go to component", "Aller au composant"));
         componentOtherPrimary.setText(ArchvowI18n.text(project, "Treat now", "Traiter maintenant"));
         componentOtherSecondary.setText(ArchvowI18n.text(project, "Go to component", "Aller au composant"));
         quickSecondary.setIcon(loadLogoIcon(14, 14));
         componentOtherSecondary.setIcon(loadLogoIcon(14, 14));
-        openSettingsButton.setIcon(loadLogoIcon(14, 14));
         renderForm(constructed ? currentValues() : Map.of());  // what is typed in an open form stays
         // Reapply semantic icons to dynamically localized button labels.
         ArchvowUiIcons.decorateTree(this);
@@ -3818,6 +3783,9 @@ final class ArchvowPanel extends JPanel {
                         if (template instanceof JTextField input) input.setText(chosen);
                     }, own.isEmpty() ? "" : own.get(0));
                 initQuestions.onChange(this::updatePreview);
+                JsonObject answers = manifest != null && manifest.has("init_answers") && manifest.get("init_answers").isJsonObject()
+                    ? manifest.getAsJsonObject("init_answers") : null;  // 0019: the project's foundations, and which are built
+                initQuestions.project(id -> !"planned".equals(statusOf(id)), ArchvowGrammar.str(answers, "foundations"));
                 initQuestions.browseWith(current -> ArchvowChooser.choose(project, ArchvowChooser.Kind.FOLDER, ArchvowI18n.text(project,
                     "Choose the folder of a company template", "Choisir le dossier d'un modèle d'entreprise"), current));
                 initQuestions.useParentSteps(() -> {
@@ -6711,18 +6679,7 @@ final class ArchvowPanel extends JPanel {
     /** The Overview's cards (0.25.0): First steps, Architecture's own items, Checks' first finding. */
     private void refreshOverviewCards() {
         boolean fr = ArchvowI18n.isFrench(project);
-        int open = 0;
-        for (int i = 0; i < pendingModel.size(); i++) if (ownItem(pendingModel.get(i))) open++;
-        int done = 0;
-        for (int i = 0; i < resolvedModel.size(); i++) if (ownItem(resolvedModel.get(i))) done++;
-        int projectItems = 0;
-        for (int i = 0; i < otherPendingModel.size(); i++) {
-            QuickItem item = otherPendingModel.get(i);
-            if (item.componentId.isBlank() && ownItem(item)) projectItems++;
-        }
-        int components = 0;
-        for (JsonObject container : ArchvowGrammar.objects(manifest, "containers"))
-            components += ArchvowGrammar.objects(container, "components").size();
+        updateFooterSettings();
         ArchvowOverview.FirstSteps steps = ArchvowOverview.firstSteps(firstStepsJson,  // 1.7.5: where the card is
             workspaceJson != null && workspaceJson.has("in_progress") ? workspaceJson.get("in_progress") : null);
         ArchvowOverviewCards.Actions actions = overviewActions();
@@ -6737,33 +6694,32 @@ final class ArchvowPanel extends JPanel {
         more.setOpaque(false);
         more.setLayout(new BoxLayout(more, BoxLayout.Y_AXIS));
         for (JPanel card : java.util.Arrays.asList(ArchvowOverviewCards.tests(tests, testsRunning, fr, actions),
-                ArchvowOverviewCards.tryLocally(ArchvowOverview.tryLocally(workspaceJson == null ? null : workspaceJson.get("runs")), fr, actions))) {
+                ArchvowOverviewCards.tryButton(ArchvowOverview.tryLocally(workspaceJson == null ? null : workspaceJson.get("runs")), fr, actions))) {
             if (card == null) continue;
             more.add(Box.createVerticalStrut(12));
             more.add(card);
         }
         if (more.getComponentCount() > 0) firstStepsHolder.add(more, BorderLayout.SOUTH);
         firstStepsHolder.setVisible(first != null || ask != null || more.getComponentCount() > 0);
-        architectureHolder.removeAll();
-        architectureHolder.add(ArchvowOverviewCards.architecture(components, done, open, projectItems,
-            first != null && !"built".equals(steps.state()), fr, actions), BorderLayout.CENTER);
-        // 1.1.0: what is ready to build, one click from the Build walk (the first ready component's feature)
-        List<String> ready = workspaceJson == null ? List.of() : ArchvowWalks.readyToBuild(workspaceJson);
-        if (!ready.isEmpty()) {
-            JButton build = ArchvowSplitView.link(fr ? "Prêts à construire : " + ready.size() + " → Construire" : "Ready to build: " + ready.size() + " → Build");
-            build.setName("archvow.overview.build");
-            build.setToolTipText(String.join(", ", ready));
-            String feature = ArchvowWalks.featureOf(workspaceJson, ready.get(0));
-            build.addActionListener(e -> startBuild(feature));
-            JPanel line = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 8, 4));
-            line.setOpaque(false);
-            line.add(build);
-            architectureHolder.add(line, BorderLayout.SOUTH);
-        }
         checksHolder.removeAll();
-        checksHolder.add(ArchvowOverviewCards.checks(ArchvowGrammar.number(check, "errors"), ArchvowGrammar.number(check, "warnings"),
-            ArchvowOverview.firstFinding(check), fr, actions), BorderLayout.CENTER);
-        for (JPanel holder : List.of(firstStepsHolder, architectureHolder, checksHolder)) {
+        int errors = ArchvowGrammar.number(check, "errors");
+        int warnings = ArchvowGrammar.number(check, "warnings");
+        ArchvowOverview.Finding finding = ArchvowOverview.firstFinding(check);
+        boolean quiet = errors == 0 && warnings == 0 && finding == null && check != null && checkFailure == null;
+        if (!quiet) checksHolder.add(ArchvowOverviewCards.checks(errors, warnings, finding, fr, actions), BorderLayout.CENTER);
+        // 0019: the Architecture card's links, moved into one line (✓ Nothing to fix first when check found nothing)
+        int open = 0;
+        for (int i = 0; i < pendingModel.size(); i++) if (ownItem(pendingModel.get(i))) open++;
+        int done = 0;
+        for (int i = 0; i < resolvedModel.size(); i++) if (ownItem(resolvedModel.get(i))) done++;
+        int projectItems = 0;
+        for (int i = 0; i < otherPendingModel.size(); i++) {
+            QuickItem item = otherPendingModel.get(i);
+            if (item.componentId.isBlank() && ownItem(item)) projectItems++;
+        }
+        List<String> ready = workspaceJson == null ? List.of() : ArchvowWalks.readyToBuild(workspaceJson);
+        checksHolder.add(ArchvowOverviewCards.itemsLine(quiet, ready.size(), open, done, projectItems, fr, actions), BorderLayout.SOUTH);
+        for (JPanel holder : List.of(firstStepsHolder, checksHolder)) {
             holder.revalidate();
             holder.repaint();
         }
@@ -6797,7 +6753,7 @@ final class ArchvowPanel extends JPanel {
                     case "plan" -> openCommand("brief plan", Map.of());  // 1.7.5
                     case "feature" -> openCommand("feature add", Map.of());
                     case "component" -> openCommand("component add", Map.of());
-                    case "build" -> runFullCheck();
+                    case "build" -> executeDirect("check", List.of("check", "--json"), null, false);  // 0019: what blocks the commit
                     default -> { }
                 }
             }
@@ -6823,7 +6779,85 @@ final class ArchvowPanel extends JPanel {
                 Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(text), null);
                 message(ArchvowI18n.text(project, "Copied.", "Copié."));
             }
+            @Override public void openTryLocally() { ArchvowPanel.this.openTryLocally(); }
+            @Override public void build() {
+                List<String> ready = workspaceJson == null ? List.of() : ArchvowWalks.readyToBuild(workspaceJson);
+                if (!ready.isEmpty()) startBuild(ArchvowWalks.featureOf(workspaceJson, ready.get(0)));
+            }
+            @Override public List<ArchvowOverviewCards.MenuCommand> projectCommands() { return ArchvowPanel.this.projectCommands(); }
         };
+    }
+
+    /** 0019: the steps card's ⋯ - what the toolbar and More held, and Test archvow: Next (archvow next's whole
+     *  answer), Release check (check --complete), then Doctor, Audit, Briefs, Budget / Next, Diff, AI review. */
+    private List<ArchvowOverviewCards.MenuCommand> projectCommands() {
+        List<ArchvowOverviewCards.MenuCommand> all = new ArrayList<>(List.of(
+            new ArchvowOverviewCards.MenuCommand("arrow", "Next", () -> executeDirect("next", List.of("next", "--json"), null, false)),
+            new ArchvowOverviewCards.MenuCommand("check", ArchvowI18n.text(project, "Release check", "Contrôle de livraison"), this::runFullCheck)));
+        all.add(null);
+        all.addAll(List.of(
+            new ArchvowOverviewCards.MenuCommand("health", "Doctor", () -> executeDirect("doctor", List.of("doctor", "--json"), null, false)),
+            new ArchvowOverviewCards.MenuCommand("search", "Audit", () -> executeDirect("audit", List.of("audit", "--json"), null, false)),
+            new ArchvowOverviewCards.MenuCommand("folder", ArchvowI18n.text(project, "Briefs", "Briefs"), this::openBriefsDetails),
+            new ArchvowOverviewCards.MenuCommand("list", "Budget / Next", () -> {
+                String ref = askBase(ArchvowI18n.text(project, "Compare this branch's change with:", "Comparer le changement de cette branche avec :"));
+                if (ref != null) executeDirect("next --base", List.of("next", "--base", ref, "--json"), null, false);
+            }),
+            new ArchvowOverviewCards.MenuCommand("compare", "Diff", () ->
+                openCommand("diff", branch.getText().isBlank() ? Map.of() : Map.of("base", branch.getText().trim()))),
+            new ArchvowOverviewCards.MenuCommand("spark", "AI review", () ->
+                openCommand("review", branch.getText().isBlank() ? Map.of() : Map.of("base", branch.getText().trim()))),
+            new ArchvowOverviewCards.MenuCommand("health", ArchvowI18n.text(project, "Test archvow (--version)", "Tester archvow (--version)"),
+                () -> executeDirect("version", List.of("--version"), null, false))));
+        return all;
+    }
+
+    /** 0019: Try it locally, in the editor tab: the form of ArchvowTryForm, its last values per entry point (the
+     *  command and parameters in the project's properties, the environment in the IDE's password safe). */
+    void openTryLocally() {
+        if (role == Role.NAVIGATION) {
+            ArchvowEditorTab.withPanel(project, ArchvowPanel::openTryLocally);
+            return;
+        }
+        ArchvowPanel nav = navigation();
+        if (nav != null && nav.manifest != null) adoptFrom(nav);
+        showWorkspace();
+        if (tryForm == null) return;
+        tryForm.show(ArchvowOverview.tryLocally(workspaceJson == null ? null : workspaceJson.get("runs")), ArchvowI18n.isFrench(project));
+        resultLabel = ArchvowI18n.text(project, "Try it locally", "Essayer en local");
+        showDetailHome("try");
+        tabs.setSelectedIndex(0);
+        afterSelectionChange();
+    }
+
+    private ArchvowTryForm newTryForm() {
+        com.intellij.ide.util.PropertiesComponent kept = com.intellij.ide.util.PropertiesComponent.getInstance(project);
+        ArchvowTryForm.Store store = new ArchvowTryForm.Store() {
+            @Override public String[] last(String component) {
+                String command = kept.getValue("archvow.try.command." + component);
+                String parameters = kept.getValue("archvow.try.parameters." + component);
+                String env = com.intellij.ide.passwordSafe.PasswordSafe.getInstance().getPassword(tryEnv(component));
+                return command == null && parameters == null && env == null ? null : new String[] {command, parameters, env};
+            }
+            @Override public void keep(String component, String command, String parameters, String env) {
+                kept.setValue("archvow.try.command." + component, command);
+                kept.setValue("archvow.try.parameters." + component, parameters);
+                com.intellij.ide.passwordSafe.PasswordSafe.getInstance().setPassword(tryEnv(component), env.isBlank() ? null : env);
+            }
+        };
+        return new ArchvowTryForm(store, new ArchvowTryForm.Runner() {
+            @Override public void run(String component, String line, Map<String, String> env) {
+                ArchvowTestRun.run(project, component, line, env, null, ArchvowPanel.this::message);
+            }
+            @Override public void copy(String text) { overviewActions().copy(text); }
+            @Override public void cancel() { ArchvowEditorTab.close(project); }
+            @Override public void problem(String text) { message(text); }
+        });
+    }
+
+    private com.intellij.credentialStore.CredentialAttributes tryEnv(String component) {
+        return new com.intellij.credentialStore.CredentialAttributes(
+            com.intellij.credentialStore.CredentialAttributesKt.generateServiceName("Archvow", "try " + project.getLocationHash() + " " + component));
     }
 
     /** 0018: Run the tests was clicked and the run has not ended: the line says it runs. */

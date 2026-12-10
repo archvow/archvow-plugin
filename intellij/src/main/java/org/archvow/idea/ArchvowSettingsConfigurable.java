@@ -27,6 +27,8 @@ public final class ArchvowSettingsConfigurable implements Configurable {
     private final JTextField installFrom = new JTextField();
     private final JCheckBox useProjectInterpreter = new JCheckBox();
     private final JComboBox<String> languageMode = new JComboBox<>(ArchvowI18n.modes());
+    /** 0019: the role (ArchvowRole, this project's), here rather than on the Overview: "", architect, developer. */
+    private final JComboBox<String> role = new JComboBox<>(new String[] {"", "architect", "developer"});
     private final JLabel runs = new JLabel();
     /** The Pythons found ({@link ArchvowPythons}), null while they are looked for. */
     private List<ArchvowPythons.Found> found;
@@ -90,6 +92,16 @@ public final class ArchvowSettingsConfigurable implements Configurable {
         other.setBorder(BorderFactory.createTitledBorder(ArchvowSettingsText.otherTitle(fr)));
         int z = 0;
         row(other, z++, ArchvowSettingsText.language(fr), languageMode, null, ArchvowSettingsText.languageHint(fr));
+        role.setRenderer(new DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focus) {
+                String shown = String.valueOf(value);
+                for (String[] choice : ArchvowRole.choices(fr)) if (choice[0].equals(value)) shown = choice[1];
+                return super.getListCellRendererComponent(list, shown, index, selected, focus);
+            }
+        });
+        row(other, z++, fr ? "Rôle" : "Role", role, null, fr
+            ? "Pour ce projet. En développeur, init, freeze et les templates ne sont pas proposés ; toutes les commandes de la spec restent."
+            : "For this project. As a developer, init, freeze and the templates are not offered; every spec command stays.");
         row(other, z++, ArchvowSettingsText.timeout(fr), timeout, null, ArchvowSettingsText.timeoutHint(fr));
         JButton browseWheels = new JButton(ArchvowSettingsText.browse(fr));
         browseWheels.addActionListener(e -> chooseWheels());
@@ -290,7 +302,8 @@ public final class ArchvowSettingsConfigurable implements Configurable {
             || !timeout.getText().equals(Integer.toString(s.timeoutSeconds))
             || !String.valueOf(languageMode.getSelectedItem()).equals(s.languageMode)
             || useProjectInterpreter.isSelected() != s.useProjectInterpreter
-            || !installFrom.getText().trim().equals(s.installFrom == null ? "" : s.installFrom);
+            || !installFrom.getText().trim().equals(s.installFrom == null ? "" : s.installFrom)
+            || !String.valueOf(role.getSelectedItem()).equals(ArchvowRole.get(project));
     }
     @Override public void apply() throws ConfigurationException {
         boolean fr = fr();
@@ -305,6 +318,8 @@ public final class ArchvowSettingsConfigurable implements Configurable {
         s.languageMode = String.valueOf(languageMode.getSelectedItem());
         s.useProjectInterpreter = useProjectInterpreter.isSelected();
         s.installFrom = installFrom.getText().trim();
+        ArchvowRole.set(project, String.valueOf(role.getSelectedItem()));
+        ArchvowPanel.settingsApplied(project);  // 0019: both panels follow the language and the role
     }
     @Override public void reset() {
         var s = values();
@@ -315,6 +330,7 @@ public final class ArchvowSettingsConfigurable implements Configurable {
             languageMode.setSelectedItem(s.languageMode == null || s.languageMode.isBlank() ? "EN" : s.languageMode);
             useProjectInterpreter.setSelected(s.useProjectInterpreter);
             installFrom.setText(s.installFrom == null ? "" : s.installFrom);
+            role.setSelectedItem(ArchvowRole.get(project));
         } finally {
             filling = false;
         }

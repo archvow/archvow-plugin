@@ -95,7 +95,18 @@ for (const template of catalog.templates) {
     assert.equal(listed.filter(id => id === q.id).length, 1, `${template.name}: missing ${q.id}`);
     total++;
   }
+  // 0019 (archvow 0010): the Foundations step, right after Project - one checkbox per foundation, with what it does
+  const foundations = template.questions.find(q => q.id === 'foundations');
+  if (foundations) {
+    assert.equal(JSON.stringify([steps[0].title, steps[1].title, steps[1].questions]), JSON.stringify(['Project', 'Foundations', ['foundations']]), `${template.name}: Foundations second`);
+    const html = audit.initWizard(['foundations'], false);
+    for (const f of foundations.foundations) {
+      assert.ok(html.includes(`data-choice="${f.id}" checked`), `${template.name}: ${f.id} ticked`);
+      assert.ok(html.includes(f.description.split("'")[0].slice(0, 12)), `${template.name}: ${f.id} described`);
+    }
+  }
 }
+assert.ok(catalog.templates.some(t => t.questions.some(q => q.id === 'foundations')), 'the catalog gives the foundations');
 const component = commands.find(c => c.path.join(' ') === 'component add');
 audit.setCommand('component add', { type: 'reader', name: 'orders', description: 'Read orders', route: '/orders' }, '');
 for (const idx of [0, 1, 2, 3, 4]) {

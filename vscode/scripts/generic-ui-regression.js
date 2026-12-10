@@ -65,7 +65,7 @@ assert.match(nav.app.innerHTML, /data-tab="ai"/, 'fourth AI skills tab is presen
 assert.match(nav.app.innerHTML, /data-a="openComponents"/, 'Overview links to the Components browser');
 assert.doesNotMatch(nav.app.innerHTML, /Command reference|Brief folders|Base: origin/, 'Overview contains no redundant reference, briefs or base');
 assert.equal((nav.app.innerHTML.match(/data-a="refresh"/g) || []).length, 1, 'one reload in the header');
-assert.equal((nav.app.innerHTML.match(/title="Check"/g) || []).length, 1, 'one complete Check action');
+assert.equal((nav.app.innerHTML.match(/title="Check"/g) || []).length, 0, '0019: no Check bar - the release check is in the steps card\'s ⋯');
 nav.click('tab', { tab: 'components' });
 // 0.24.0 (contract 2.0): by feature first - what the product does, shared last - each with its "+"
 assert.match(nav.app.innerHTML, /data-a="groupBy" data-id="feature"/, 'the By feature / By layer switch');

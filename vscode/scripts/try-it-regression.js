@@ -55,3 +55,39 @@ assert.equal(scrolled.length, 2, 'scrolled into view when it arrives');
 send({ type: 'state', state: { readiness: 'NOT_INITIALIZED', fr: false, project: { root: '/work/new' }, install: {}, snapshots: {} } });
 assert.equal(scrolled.length, 2, 'a later re-render does not scroll again');
 console.log('try-it regression: OK (result on the sidebar under the Try card, scrolled into view)');
+
+// 3. 0019: Try it locally - one button on the Overview, the form in the editor tab (entry point, command, free
+// parameters and environment); the environment never on the command line.
+{
+  let handle = null;
+  let clicks = null;
+  let inputs = null;
+  const posted = [];
+  const page = { innerHTML: '' };
+  const doc = {
+    activeElement: null, getElementById: (id) => (id === 'app' ? page : null), querySelector: () => null, querySelectorAll: () => [],
+    body: { addEventListener: (name, fn) => { if (name === 'click') clicks = fn; if (name === 'input') inputs = fn; }, classList: { add() {}, remove() {}, toggle() {} } },
+  };
+  const win = { ARCHVOW_ROLE: 'editor', ARCHVOW_LOGO: 'logo', setTimeout, addEventListener: (name, fn) => { if (name === 'message') handle = fn; }, removeEventListener() {} };
+  vm.runInNewContext(script, { window: win, document: doc, console, setTimeout, clearTimeout,
+    acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m) }), CSS: { escape: String } });
+  const runs = [{ component: 'daily', ready: true, line: 'Try it locally: ./entrypoint.sh daily --day <day>', command: './entrypoint.sh daily --day <day>',
+    runnable: false, base: './entrypoint.sh daily', arguments: '--day <day>' },
+  { component: 'api', ready: false, line: 'Not ready to run yet: api needs router (planned)', command: '', runnable: false, base: '', arguments: '' }];
+  handle({ data: { type: 'init', commands: [], forms: {}, icons: {}, catalog: null, types: {}, rules: { en: '', fr: '' } } });
+  handle({ data: { type: 'state', state: { readiness: 'READY', fr: false, project: { name: 'p', root: '/p' }, spec: { containers: [] }, rows: [], snapshots: {}, derived: {},
+    work: { pending: [], resolved: [], otherPending: [], otherResolved: [] }, check: { violations: [] }, install: {}, briefs: { folders: [], files: [] }, overview: { runs } } } });
+  handle({ data: { type: 'tryForm', last: { daily: { command: './entrypoint.sh daily', parameters: '--day 2026-12-09 --input data/in.xlsx', env: 'DB_URL=postgres://x' } } } });
+  assert.match(page.innerHTML, /<option value="daily" selected/, 'the ready entry point is chosen');
+  assert.match(page.innerHTML, /<option value="api" {2}disabled title="Not ready to run yet/, 'one not ready is listed, not chosen');
+  assert.match(page.innerHTML, /value="--day 2026-12-09 --input data\/in.xlsx"/, 'the last parameters');
+  assert.match(page.innerHTML, /<code class="try-preview">\.\/entrypoint\.sh daily --day 2026-12-09 --input data\/in\.xlsx<\/code>/, 'the line it runs, no secret in it');
+  assert.match(page.innerHTML, / with DB_URL</, 'the environment named, its value not shown');
+  inputs({ target: { dataset: { input: 'tryField', field: 'parameters' }, value: '--day 2026-12-10' } });
+  clicks({ target: { closest: () => ({ dataset: { a: 'tryLocallyRun' }, disabled: false }) }, preventDefault() {} });
+  assert.deepEqual({ ...posted.at(-1) }, { type: 'tryLocallyRun', component: 'daily', command: './entrypoint.sh daily', parameters: '--day 2026-12-10', env: 'DB_URL=postgres://x' });
+  const host = fs.readFileSync(path.join(root, 'vscode/src/workspace.ts'), 'utf8');
+  assert.match(host, /this\.context\.secrets\.store\(`archvow\.tryEnv:\$\{this\.root\}`/, 'the environment in SecretStorage');
+  assert.match(host, /return this\.runInTerminal\(component, line, false, env\);/, 'as environment variables of the task');
+  console.log('try-it regression: OK (0019: Try it locally form - entry point, command, parameters, environment)');
+}

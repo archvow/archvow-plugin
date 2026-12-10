@@ -11377,7 +11377,12 @@
       "lists": {
        "config": [],
        "logging_setup": [],
-       "spark": [],
+       "spark": [
+        {
+         "value": "1",
+         "label": "1 — Spark settings every session sets, key=value separated by commas - e.g. spark.sql.session.timeZone=UTC, s…"
+        }
+       ],
        "clean_orders": [],
        "compute_vat": [],
        "order_totals": [],
@@ -14898,7 +14903,12 @@
       "lists": {
        "config": [],
        "logging_setup": [],
-       "spark": [],
+       "spark": [
+        {
+         "value": "1",
+         "label": "1 — Spark settings every session sets, key=value separated by commas - e.g. spark.sql.session.timeZone=UTC, s…"
+        }
+       ],
        "clean_orders": [],
        "compute_vat": [],
        "order_totals": [],

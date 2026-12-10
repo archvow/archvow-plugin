@@ -47,13 +47,13 @@ function webview(role) {
   return { app, posted, message, click };
 }
 const nav = webview('nav');
-// Overview (0.25.0): the Architecture card counts its own items (Open items), the Checks card the findings,
-// rather than duplicating the component and diagnostic lists that have their own destinations.
+// Overview (0.25.0; 0019): the items line counts the components' own items (Open items) - the Architecture card's
+// links, moved - the Checks card the findings, rather than duplicating the lists that have their own destinations.
 const pendingCount = (html) => {
   assert.doesNotMatch(html, /<nav class="tabs sub">/, 'no duplicate Overview sub-tabs');
   assert.match(html, /data-a="openComponents"/, 'one shortcut to Components');
   const total = html.match(/data-a="quickList" data-i="0">Open items \((\d+)\)<\/button>/);
-  assert.ok(total, 'the Architecture card shows its open items');
+  assert.ok(total, 'the items line shows the open items');
   return Number(total[1]);
 };
 assert.equal(pendingCount(nav.app.innerHTML), 0, 'a check violation counts in Checks, not in Architecture');
@@ -108,7 +108,13 @@ mixed.work.pending = [
 ];
 nav.message({ type: 'state', state: withOverview(mixed) });
 assert.equal(pendingCount(nav.app.innerHTML), 2, 'the decision and the safety question; the three check items count in Checks');
-assert.match(nav.app.innerHTML, /2 open: decisions, questions and tasks\. Check findings count in Checks\./);
+assert.doesNotMatch(nav.app.innerHTML, /Nothing to fix/, 'something to fix: no quiet line');
+const clean = structuredClone(mockState);
+clean.check = { ok: true, errors: 0, warnings: 0, counts: {}, violations: [] };
+clean.work.pending = []; clean.work.otherPending = [];
+nav.message({ type: 'state', state: withOverview(clean) });
+assert.match(nav.app.innerHTML, /✓ Nothing to fix · <button class="link" data-a="quickList" data-i="0">Open items \(0\)/, '0019: one quiet line');
+assert.doesNotMatch(nav.app.innerHTML, /class="card checks/, 'no Checks card when nothing is to fix');
 console.log('VS Code checks layout: summary-only Overview and editor diagnostic detail: OK');
 
 // A file is named by its actual type, never the ambiguous "Open file".

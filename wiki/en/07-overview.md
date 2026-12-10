@@ -21,9 +21,11 @@ only, without starting Python for a project that is not an archvow project:
 ## The top of Overview (0.25.0)
 
 From the top, the same in both IDEs (VS Code: `overviewTab()` in `vscode/media/workspace.js`; IntelliJ:
-`overviewPanel()`, the cards of `ArchvowOverviewCards`): the branch advice, **First steps** (for a new
-project), the commands bar, **Architecture**, **Checks**, **Templates**. The "Project status" strip (pending,
-resolved) is gone in 0.25.0: its counters are the Architecture card's links.
+`overviewPanel()`, the cards of `ArchvowOverviewCards`): the branch advice, the steps card (**Start a feature**,
+**Continue <feature>**, **All built**) with the project's commands in its **⋯**, the tests, **Checks**, **▶ Try it
+locally…**, then the footer. 0019: the Overview never holds a form - its buttons open an editor tab or run a command;
+nothing a developer needs went, it moved: Next / Check / More into the ⋯, Architecture's links into one line
+under Checks, Templates and the version into the footer, Language and Role into the settings.
 
 On `main`, `master`, `develop` or `development`, an advice: create a feature branch (`ArchvowBranchAdvice`,
 `needsFeatureBranch()`). It is advice, nothing more: the branch policy belongs to the repository and the CI.
@@ -38,39 +40,41 @@ on an example first" (`archvow try`). The card goes once the five are done: the 
 it. Reading: `firstSteps()` in `vscode/src/overview.ts`, `ArchvowOverview.firstSteps`; both read the examples
 the same (`contract/overview/expected.json`, `OverviewRegression`).
 
-## The commands bar
+## The steps card's ⋯ (0019)
 
-| Button | Command | Where the result goes |
+| Item | Command | Where the result goes |
 |---|---|---|
-| Next | `next --json` | the tab |
-| Check | `check --complete --json` | the tab; and Check & Gates is updated |
-| More ▾ › Doctor | `doctor --json` | the tab |
-| More ▾ › Audit | `audit --json` | the tab |
-| More ▾ › Briefs | the briefs browser | the tab |
-| More ▾ › Budget / Next | `next --base <Base> --json` | the tab |
-| More ▾ › Diff, AI review | the `diff` / `review` form, `--base` already filled | the tab |
+| Next | `next --json` (its whole answer: not a step's button) | the tab |
+| Release check | `check --complete --json` | the tab; and Check & Gates is updated |
+| Doctor | `doctor --json` | the tab |
+| Audit | `audit --json` | the tab |
+| Briefs | the briefs browser | the tab |
+| Budget / Next | `next --base <Base> --json` | the tab |
+| Diff, AI review | the `diff` / `review` form, `--base` already filled | the tab |
+| Test archvow (--version) | `--version` | the tab |
 
-Next and Check are named; **More ▾** opens the six others, each with its icon (`projectToolbar()`;
-`ArchvowOverviewCards.toolbar`). ↻ (read the project again) is in the header. The **project's vow** has no
+The build step's **Check** runs the normal `check --json` (what blocks the commit); the release check is in the ⋯
+(`cardMenu()`; `ArchvowOverviewCards.withMenu`, the panel's `projectCommands`). ↻ (read the project again) is in
+the header. The **project's vow** has no
 button (0.24.3): it is read through the commands and the pages. The **Base** is used by Budget, Diff and
 Review: the best branch that exists here (`bestBase`: `develop` on a Git flow feature branch, otherwise what
 `origin/HEAD` names, then `origin/main`, `main`, `master`...), until a person chooses one in the list of the
 repository's branches and tags (`git for-each-ref`, `refNames`). A base that does not exist is refused before
 anything runs, with the branches that do (`missingRef`, `refProblem`).
 
-## The Architecture and Checks cards (0.25.0)
+## The Checks card, the footer (0.25.0; 0019)
 
-**Architecture** counts its own items - decisions, questions, safety questions, assumptions, columns, tasks:
-"Items done 45 of 70", a bar, "25 open: decisions, questions and tasks. Check findings count in Checks." (except
-while First steps is there), then **Open items**, **Done items** and, when there are some, **Project items**:
-the first component with such work, on the right view and item (`openQuickList`), or the *Other / Project*
-view. The items come from `buildWork()` (`vscode/src/workItems.ts`) and `rebuildQuickModels` (IntelliJ);
-`check` findings do not count there (`overview()` in `vscode/src/overview.ts`, `ownItem` in `ArchvowPanel`).
-
-**Checks** gives the errors and warnings, then the **first finding**: its rule in words (the `title` of `check
+No Architecture card (0019): a component's items are in Components, its state in the steps. **Checks**, when there is
+something to fix, gives the errors and warnings, then the **first finding**: its rule in words (the `title` of `check
 --json`), `ARCH005 · compute_vat.py:16`, and the button that opens the file, named by what it is (Open source,
 Open vow, Show configuration folder: `checkFileLabel`, `ArchvowCheckActions.fileLabel`). Without a finding, one
-line: the totals and "Open Checks →".
+line: the totals and "Open Checks →". Nothing to fix: one quiet line, "✓ Nothing to fix · Components →"
+(`itemsLine()`, `ArchvowOverviewCards.itemsLine`), followed by the Architecture card's former links: Ready to build, Open / Done / Project items, Components →.
+
+**The footer**: the template chain (it opens Templates) and the version archvow said (in the warning tone when it
+does not fit), then the language · the role · **Settings…** (`overviewFooter()`; IntelliJ `overviewFooter`). The role
+is a setting: VS Code `archvow.role` (empty: chosen once per project on the Overview, kept for that project), IntelliJ
+Settings → Tools → Archvow › Role.
 
 ## Results
 
@@ -86,7 +90,7 @@ what to do at the top.
 ## The architecture
 
 One row per component: Component, Type, Layer, Container, **State**, **Pending**.
-`ArchvowArchitectureView` (VS Code: `architectureView()` and the `table.arch` table). The state comes
+`ArchvowArchitectureView` (VS Code: the `table.arch` table). The state comes
 from `check --json` when it gives one, otherwise from the component's `show`; it is translated
 (`localizedState`).
 
@@ -142,8 +146,9 @@ only); Write the brief sends the text with `--stdin`. Then Draft from a brief…
 `planBrief()` in `media/workspace.js`; IntelliJ: `ArchvowPlanBox` (tested by `PlanRegression`).
 
 **The card never goes (1.7.5 + 0016, archvow `in_progress`)**: `firstSteps(steps, in_progress)` (VS Code `overview.ts`,
-IntelliJ `ArchvowOverview.firstSteps`) gives a `state`: `first` - First steps, the first feature, all six steps;
-`next` - Next · <feature>, a later feature in progress, its steps 3-5 and any earlier step open again; `built` - All
+IntelliJ `ArchvowOverview.firstSteps`) gives a `state`: `first` - Start a feature, the first feature, all its steps;
+`next` - Continue <feature>, a later feature in progress, its own steps (component, build, commit - found by name,
+`FEATURE_STEPS`: a project with no foundation has five steps) and any earlier step open again; `built` - All
 built, with Add feature and Plan. Without `in_progress` (an older archvow) the card goes once all are done.
 `contract/overview/expected.json` holds the state of each example; `OverviewRegression` draws the three.
 
@@ -153,7 +158,11 @@ a marked test not passed, a run older than the code) decides the Tests card, oth
 step and on All built (`line`, `lineFr`). Run the tests runs the template's `test_run` command where the developer
 works: VS Code a task (`runInTerminal`, `ShellExecution`, refresh on `onDidEndTaskProcess`), IntelliJ the Run window
 (`ArchvowTestRun`: `GeneralCommandLine` through the shell, `RunContentExecutor`, refresh after); the project's Python's
-folder first on the PATH. Run on a run line only without a `<placeholder>`; Copy always. `contract/overview/expected.json`
+folder first on the PATH. 0019: the Overview has one **▶ Try it locally…** button; the form opens in the editor tab
+(VS Code `tryView()`, IntelliJ `ArchvowTryForm`) - general, not template-specific: the Entry point (one not ready is
+listed, never chosen), the Command (archvow 0010's `base`: the template's command without its arguments, when they
+come last), free Parameters (`arguments`), a free Environment (NAME=value lines, kept in VS Code's SecretStorage /
+IntelliJ's PasswordSafe, never on the command line); Run, Copy, Cancel; the last values kept per entry point. `contract/overview/expected.json`
 holds both readings of each example; `OverviewRegression` and `overview.test.ts` read the same failing run.
 
 **The Plan box (0017)**: it starts as `# <Name>` and the description (VS Code `planStart()`, IntelliJ

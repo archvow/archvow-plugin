@@ -1128,3 +1128,16 @@ button.file-open:hover code { text-decoration: underline; }
 .tab.drift-tab { color: var(--vscode-errorForeground); border-color: var(--vscode-errorForeground); }
 .drift-dot { color: var(--vscode-errorForeground); margin-left: 4px; font-size: .8em; }
 .drift-grid { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 6px 12px; margin: 8px 0; }
+
+/* 0019: the steps card's ⋯ (its menu opens to the left, under it), the quiet items line, Try it locally's button,
+   the footer, the Try it locally form, the init form's foundations */
+.card-menu .more-control { font-size: 16px; line-height: 1; padding: 0 4px; }
+.card-menu .project-more-menu { left: auto; right: 0; }
+.card-menu .project-more-menu hr { border: 0; border-top: 1px solid var(--vscode-panel-border); margin: 3px 0; }
+.items-line { margin: 4px 2px 10px; display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+.try-open { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.overview-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--vscode-panel-border); }
+.try-form .form-field { display: flex; flex-direction: column; gap: 3px; margin: 10px 0; }
+.try-form input, .try-form textarea, .try-form select { width: 100%; box-sizing: border-box; }
+.try-form textarea { font-family: var(--vscode-editor-font-family), monospace; }
+.foundations .foundation { display: block; margin: 3px 0; }

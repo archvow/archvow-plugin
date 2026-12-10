@@ -36,9 +36,16 @@ final class ArchvowTestRun {
     /** Runs {@code command} in the Run window titled {@code title}; {@code after} (on the UI thread) once it ends;
      *  {@code failed}: why it could not start. */
     static void run(Project project, String title, String command, Runnable after, java.util.function.Consumer<String> failed) {
+        run(project, title, command, java.util.Map.of(), after, failed);
+    }
+
+    /** 0019: with environment variables (Try it locally's Environment), never on the command line. */
+    static void run(Project project, String title, String command, java.util.Map<String, String> env, Runnable after,
+                    java.util.function.Consumer<String> failed) {
         String base = project.getBasePath();
         if (command == null || command.isBlank() || base == null) return;
         GeneralCommandLine line = new GeneralCommandLine(shell(command, SystemInfo.isWindows)).withWorkDirectory(base)
+            .withEnvironment(env)
             .withEnvironment("PATH", path(ArchvowInterpreter.projectPython(project), System.getenv("PATH")));
         try {
             RunContentExecutor executor = new RunContentExecutor(project, new KillableColoredProcessHandler(line))

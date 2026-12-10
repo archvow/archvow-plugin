@@ -44,7 +44,7 @@
     byHand: {},
     tab: 'overview', overSub: 'architecture', tryExample: 'pyspark-pipeline', reveal: '', forceWorkspace: false, filterMenu: false, projectMore: false,
     /** The editor tab: 'empty', 'feature', 'component', 'briefs', 'checks', 'templates' (1.6.1), 'project', 'command', 'result' or 'search'. */
-    mode: 'empty', resultLabel: '', title: '',
+    mode: 'empty', resultLabel: '', title: '', tryForm: {}, tryLast: {},
     component: '', view: 0, filter: 'all',
     sel: { decision: '', question: '', safety: '', assumption: '', data: '', example: '', other: -1 },
     /** 0.18.0: the output file shown per example (Examples view); the search (show <name> --json), its
@@ -313,6 +313,12 @@
         if (NAV) return;
         ui.forceWorkspace = true; ui.mode = 'briefs'; ui.back = null; ui.backArmed = null;
         break;
+      case 'tryForm':  // 0019: Try it locally, in the editor tab - the entry point chosen in the form; last values per entry point
+        if (NAV) return;
+        ui.forceWorkspace = true; ui.mode = 'try'; ui.back = null; ui.backArmed = null;
+        ui.tryLast = m.last || {};
+        tryPick(ui.tryForm.component || (((S.overview && S.overview.runs) || []).find((r) => r.ready) || {}).component || '');
+        break;
       case 'templates':  // 1.6.1: Overview › Open Templates, in the editor tab as IntelliJ
         if (NAV) return;
         ui.forceWorkspace = true; ui.mode = 'templates'; ui.back = null; ui.backArmed = null;
@@ -494,6 +500,7 @@
     if (ui.mode === 'checks') return 'archvow: ' + t('Check & Gates', 'Contrôles et validations');
     if (ui.mode === 'briefs') return 'archvow: Briefs';
     if (ui.mode === 'templates') return 'archvow: Templates';
+    if (ui.mode === 'try') return 'archvow: ' + t('Try it locally', 'Essayer en local');
     if (ui.mode === 'commandDocs') return 'archvow: ' + t('Command reference', 'Docs des commandes');
     if (ui.mode === 'project') return 'archvow: ' + t('Project items', 'Éléments du projet');
     if (ui.mode === 'command') return 'archvow: ' + ui.command;
@@ -517,6 +524,7 @@
       : ui.mode === 'checks' ? t('Check & Gates', 'Contrôles et validations')
         : ui.mode === 'briefs' ? 'Briefs'
         : ui.mode === 'templates' ? t('Templates', 'Templates')
+        : ui.mode === 'try' ? t('Try it locally', 'Essayer en local')
         : ui.mode === 'commandDocs' ? t('Command reference', 'Docs des commandes')
         : ui.mode === 'project' ? t('Project items', 'Éléments du projet')
         : ui.mode === 'command' ? 'archvow ' + ui.command : ui.mode === 'skill' ? skillLabel(ui.skill) : ui.mode === 'result' ? ui.resultLabel
@@ -525,6 +533,7 @@
       : ui.mode === 'skill' ? t('AI skill', 'Skill IA')
       : ui.mode === 'briefs' ? 'Briefs'
       : ui.mode === 'templates' ? t('Project', 'Projet')
+      : ui.mode === 'try' ? t('Project', 'Projet')
       : ui.mode === 'commandDocs' ? t('Reference', 'Référence')
       : ui.mode === 'checks' ? t('Checks', 'Contrôles') : ui.mode === 'project' ? t('Project', 'Projet') : ui.mode === 'result' ? t('Result', 'Résultat')
         : ui.mode === 'search' ? t('Find', 'Recherche') : '';
@@ -554,6 +563,7 @@
     if (ui.mode === 'feature') return `<section class="detail-only feature-page">${featureDetail()}</section>`;
     if (ui.mode === 'briefs') return `<section class="detail-only briefs-editor">${briefsView()}</section>`;
     if (ui.mode === 'templates') return `<section class="detail-only">${templatesView()}</section>`;
+    if (ui.mode === 'try') return `<section class="detail-only">${tryView()}</section>`;
     if (ui.mode === 'checks') return `<section class="detail-only checks-editor">${checksView(true)}</section>`;
     if (ui.mode === 'commandDocs') return `<section class="detail-only">${commandReference()}</section>`;
     if (ui.mode === 'project') return `<section class="detail-only"><div class="card"><h3>${esc(t('Project items', 'Éléments du projet'))}</h3>${otherView()}</div></section>`;
@@ -951,31 +961,6 @@
     return found.length ? found : [''];
   }
 
-  /** The project's commands (0.25.0): Next and Check named, the others in More - the same in IntelliJ. */
-  function projectToolbar() {
-    const run = (label, args) => attrs({ label, args, target: 'overview' });
-    const main = [
-      ['next', 'Next', 'run', run('next', 'next --json')],
-      ['check', 'Check', 'run', run('full check', 'check --complete --json')],
-    ];
-    const more = [
-      ['health', 'Doctor', 'run', run('doctor', 'doctor --json')],
-      ['search', 'Audit', 'run', run('audit', 'audit --json')],
-      ['folder', t('Briefs', 'Briefs'), 'openBriefCommands', ''],
-      ['list', 'Budget / Next', 'budget', ''],
-      ['compare', 'Diff', 'openCommand', attrs({ command: 'diff', field: 'base' })],
-      ['propose', 'AI review', 'openCommand', attrs({ command: 'review', field: 'base' })],
-    ];
-    const moreLabel = t('More project commands', 'Autres commandes du projet');
-    const chevron = '<svg class="ico chevron" viewBox="0 0 14 14" aria-hidden="true"><path d="m3 5 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    return `<div class="project-action-bar" role="toolbar" aria-label="${esc(t('Project commands', 'Commandes du projet'))}">`
-      + main.map(([kind, label, action, extra]) => `<button class="project-action labelled" data-a="${action}" ${extra} title="${esc(label)}">${icon(kind)}<span>${esc(label)}</span></button>`).join('')
-      + `<span class="action-more"><button class="project-action labelled more-control" data-a="projectMore" title="${esc(moreLabel)}" aria-label="${esc(moreLabel)}" aria-haspopup="menu" aria-expanded="${!!ui.projectMore}"><span>${esc(t('More', 'Plus'))}</span>${chevron}</button>`
-      + (ui.projectMore ? `<div class="project-more-menu" role="menu" aria-label="${esc(moreLabel)}">${more.map(([kind, label, action, extra]) =>
-        `<button role="menuitem" class="overflow-action" data-a="${action}" ${extra} title="${esc(label)}">${icon(kind)}<span>${esc(label)}</span></button>`).join('')}</div>` : '')
-      + '</span></div>';
-  }
-
   /** First steps (0.25.0): archvow's steps (workspace --json first_steps), read from the spec, the check and Git. The
    *  current step has the button that does it. 1.7.5: the card never goes - First steps (the first feature), Next ·
    *  feature (each later one: its steps), All built (Add feature, Plan); an older archvow: it goes once all are done. */
@@ -984,10 +969,11 @@
     if (!f) return '';
     if (f.state === 'built') {
       return `<section class="card first-steps" aria-label="${esc(t('All built', 'Tout est construit'))}"><div class="card-head"><h3>${esc(t('All built', 'Tout est construit'))}</h3>
-      <span class="muted">${esc(t('every feature built and committed', 'chaque fonctionnalité construite et commitée'))}</span></div>
+      <span class="muted">${esc(t('every feature built and committed', 'chaque fonctionnalité construite et commitée'))} ${cardMenu()}</span></div>
       <p class="row">${btn(t('Add feature', 'Ajouter une fonctionnalité'), 'addFeature', '')}${btn(t('Plan', 'Planifier'), 'planProduct', '', false, 'secondary')}<span class="muted small">${esc(t('The steps come back for the new feature.', 'Les étapes reviennent pour la nouvelle fonctionnalité.'))}</span></p>${testsLine()}</section>`;
     }
-    const title = f.state === 'next' ? (f.feature ? t(`Next · ${f.feature}`, `Suivant · ${f.feature}`) : t('Next', 'Suivant')) : t('First steps', 'Premiers pas');
+    // 0019: the title says where you are - Start a feature, then Continue <feature>, then All built
+    const title = f.state === 'next' && f.feature ? t(`Continue ${f.feature}`, `Continuer ${f.feature}`) : t('Start a feature', 'Commencer une fonctionnalité');
     const button = (step) => {
       // 1.1.0: Specify walks the foundations or the feature's components; Build walks the ready ones, then Check
       const specify = /^archvow specify (\S+)$/.exec(step.command);
@@ -999,7 +985,7 @@
       if (step.step === 'plan') return btn(t('Plan', 'Planifier'), 'planProduct', '');  // 1.7.5: the card starts here
       if (step.step === 'feature') return btn(t('Add feature', 'Ajouter une feature'), 'addFeature', '');
       if (step.step === 'component') return btn(t('Add component', 'Ajouter un composant'), 'addComponent', '');
-      if (step.step === 'build') return btn(t('Check', 'Vérifier'), 'run', attrs({ label: 'full check', args: 'check --complete --json', target: 'overview' }));
+      if (step.step === 'build') return btn(t('Check', 'Vérifier'), 'run', attrs({ label: 'check', args: 'check --json', target: 'overview' }));  // 0019: what blocks the commit; the release check is in ⋯
       return '';
     };
     // 1.4.2: what archvow says can still be done at a step (also): + Feature, + Component, Build the N specified
@@ -1022,11 +1008,32 @@
         ${also(step)}${now ? button(step) : ''}</li>`;
     }).join('');
     return `<section class="card first-steps" aria-label="${esc(title)}"><div class="card-head"><h3>${esc(title)}</h3>
-      <span class="muted">${esc(t(`${f.done} of ${f.steps.length} done`, `${f.done} sur ${f.steps.length} faits`))}</span></div>
+      <span class="muted">${esc(t(`${f.done} of ${f.steps.length} done`, `${f.done} sur ${f.steps.length} faits`))} ${cardMenu()}</span></div>
       <ol>${steps}</ol>
-      <p class="first-steps-foot muted small">${esc(t('Each step is read from the spec and Git, on this machine. Each new feature gets the same steps.',
-        'Chaque étape est lue dans la spec et Git, sur cette machine. Chaque nouvelle fonctionnalité a les mêmes étapes.'))}
-        ${f.state === 'first' ? `<button class="link" data-a="openTry">${esc(t('Try archvow on an example first', "Essayer archvow sur un exemple d'abord"))}</button>` : ''}</p></section>`;
+      ${f.state === 'first' ? `<p class="first-steps-foot muted small"><button class="link" data-a="openTry">${esc(t('Try archvow on an example first', "Essayer archvow sur un exemple d'abord"))}</button></p>` : ''}</section>`;
+  }
+
+  /** 0019: the card's ⋯ - Next (archvow next's whole answer), Release check (check --complete), the other project
+   *  commands (as More was), Test archvow (--version). */
+  function cardMenu() {
+    const run = (label, args) => attrs({ label, args, target: 'overview' });
+    const items = [
+      ['next', 'Next', 'run', run('next', 'next --json')],
+      ['check', t('Release check', 'Contrôle de livraison'), 'run', run('full check', 'check --complete --json')],
+      null,
+      ['health', 'Doctor', 'run', run('doctor', 'doctor --json')],
+      ['search', 'Audit', 'run', run('audit', 'audit --json')],
+      ['folder', t('Briefs', 'Briefs'), 'openBriefCommands', ''],
+      ['list', 'Budget / Next', 'budget', ''],
+      ['compare', 'Diff', 'openCommand', attrs({ command: 'diff', field: 'base' })],
+      ['propose', 'AI review', 'openCommand', attrs({ command: 'review', field: 'base' })],
+      ['health', t('Test archvow (--version)', 'Tester archvow (--version)'), 'run', run('version', '--version')],
+    ];
+    const label = t('Project commands', 'Commandes du projet');
+    return `<span class="action-more card-menu"><button class="link more-control" data-a="projectMore" title="${esc(label)}" aria-label="${esc(label)}" aria-haspopup="menu" aria-expanded="${!!ui.projectMore}">⋯</button>`
+      + (ui.projectMore ? `<div class="project-more-menu" role="menu" aria-label="${esc(label)}">${items.map((i) => i === null ? '<hr>'
+        : `<button role="menuitem" class="overflow-action" data-a="${i[2]}" ${i[3]} title="${esc(i[1])}">${icon(i[0])}<span>${esc(i[1])}</span></button>`).join('')}</div>` : '')
+      + '</span>';
   }
 
   /** 0018 (archvow workspace --json tests): the last local test run in one line, with Run the tests - under the
@@ -1056,30 +1063,16 @@
       <span class="muted small">${esc(t('CI runs the same tests, then archvow check --test-report test-results.xml.', 'La CI lance les mêmes tests, puis archvow check --test-report test-results.xml.'))}</span></p></section>`;
   }
 
-  /** 0018 (archvow's run lines, workspace --json runs): how to try each entry point on this machine - Copy always, Run
-   *  only without a <placeholder> to fill; an entry point not ready says what it needs. Never a deployment. */
-  function tryCard() {
-    const runs = (S.overview && S.overview.runs) || [];
-    if (!runs.length) return '';
-    const rows = runs.map((r) => r.ready
-      ? `<li><code>${esc(r.line.replace(/^Try it locally: /, ''))}</code><span class="row">
-        <button class="secondary" data-a="copyText" ${attrs({ text: r.command })}>${esc(t('Copy', 'Copier'))}</button>
-        ${r.runnable ? `<button class="secondary" data-a="tryRun" ${attrs({ component: r.component, command: r.command })}>${esc(t('Run', 'Lancer'))}</button>` : ''}</span></li>`
-      : `<li class="muted small">${esc(r.line)}</li>`).join('');
-    return `<section class="card try-card" aria-label="${esc(t('Try it locally', 'Essayer en local'))}"><div class="card-head"><h3>${esc(t('Try it locally', 'Essayer en local'))}</h3>
-      <span class="muted small">${esc(t('on this machine, never a deployment', 'sur cette machine, jamais un déploiement'))}</span></div><ul class="try-list">${rows}</ul></section>`;
-  }
-
   const ROLES = () => [['', t('Not chosen', 'Pas choisi')], ['architect', t('Architect: everything', 'Architecte : tout')],
     ['developer', t('Developer', 'Développeur')]];
 
   /** 1.6.0: asked once, until a role is chosen (archvow.role, the user's setting): a developer is not offered the
-   *  commands that set archvow up in the project. Changed any time at the bottom of the Overview. */
+   *  commands that set archvow up in the project. Changed any time in the settings (0019: Settings… in the footer). */
   function roleCard() {
     if (S.role) return '';
     return `<div class="card role-ask"><h3>${esc(t('How do you work on this project?', 'Comment travailles-tu sur ce projet ?'))}</h3>
-    <p class="muted small">${esc(t('As a developer, the commands that set archvow up in the project (init, freeze, templates) are not offered; the spec commands all stay - their changes still go through the architects in the merge request. Change it any time at the bottom of the Overview.',
-      "En développeur, les commandes qui installent archvow dans le projet (init, freeze, templates) ne sont pas proposées ; toutes les commandes de la spec restent - leurs changements passent toujours par les architectes dans la merge request. À changer quand tu veux en bas de la Vue d'ensemble."))}</p>
+    <p class="muted small">${esc(t('As a developer, the commands that set archvow up in the project (init, freeze, templates) are not offered; the spec commands all stay - their changes still go through the architects in the merge request. Change it any time in the settings (Settings… at the bottom of the Overview).',
+      "En développeur, les commandes qui installent archvow dans le projet (init, freeze, templates) ne sont pas proposées ; toutes les commandes de la spec restent - leurs changements passent toujours par les architectes dans la merge request. À changer quand tu veux dans les paramètres (Paramètres… en bas de la Vue d'ensemble)."))}</p>
     <div class="row wrap">${btn(t('Developer', 'Développeur'), 'role', attrs({ value: 'developer' }))}${btn(t('Architect', 'Architecte'), 'role', attrs({ value: 'architect' }), false, 'secondary')}</div></div>`;
   }
 
@@ -1087,24 +1080,96 @@
     const branchWarning = needsFeatureBranch(S.branch) ? `<div class="warning" title="${esc(t('Advice only. Archvow does not automatically change Git branches.',
       'Conseil uniquement. Archvow ne change pas automatiquement de branche Git.'))}">${esc(t(`⚠ You are on ${S.branch}. For development, create a feature branch (e.g. feature/my-change) first.`,
       `⚠ Branche ${S.branch} : crée une branche de fonctionnalité (ex. feature/ma-modification) avant de développer.`))}</div>` : '';
+    // 1.7.5 + 0019: the Overview never holds a form - cards, text, and buttons that open an editor tab or run a command;
+    // what repeated something moved (move, never drop): Next / Check / More into the card's ⋯, Architecture's links
+    // into one line under Checks, Templates and the version into the footer, Language and Role into the settings
     return `<section class="overview">
-  ${compatLine()}
   ${branchWarning}
   ${compatCard()}
   ${roleCard()}
   ${firstStepsCard()}
   ${testsCard()}
-  ${tryCard()}
-  <div class="project-action-container">${projectToolbar()}</div>
-  ${architectureView()}
   ${checksCard()}
-  ${templatesSummary()}
-  <footer class="hint"><label>${esc(t('Language', 'Langue'))} <select data-change="language">${[['auto', t('Follow VS Code', 'Suivre VS Code')], ['en', 'English'], ['fr', 'Français']]
-    .map(([v, l]) => `<option value="${v}" ${S.languageMode === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-    <label>${esc(t('Role', 'Rôle'))} <select data-change="role">${ROLES().map(([v, l]) => `<option value="${v}" ${(S.role || '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-    <span class="row wrap">${btn(t('Open settings', 'Ouvrir les paramètres'), 'openSettings', '', false, 'secondary')}
-    ${btn(t('Test Archvow (--version)', 'Tester Archvow (--version)'), 'run', attrs({ label: 'version', args: '--version', target: 'overview' }), false, 'secondary')}</span></footer>
+  ${itemsLine()}
+  ${tryButton()}
+  ${overviewFooter()}
 </section>`;
+  }
+
+  /** 0019: the Overview's last line - the templates and archvow's version (the problem in its colour when it does not
+   *  fit), the language and the role as text, Settings… (the IDE's archvow settings, where both are chosen). */
+  function overviewFooter() {
+    const c = S.compat || {};
+    const chain = ((S && S.templates) || []).filter((p) => str(p, 'name') !== 'project').map((p) => str(p, 'name')).join(' ← ');
+    const language = { auto: t('Language of VS Code', 'Langue de VS Code'), en: 'English', fr: 'Français' }[S.languageMode] || 'English';
+    const role = (ROLES().find(([v]) => v === (S.role || '')) || ['', ''])[1];
+    return `<footer class="overview-foot muted small"><span>${chain ? `<button class="link" data-a="openTemplates">${esc(chain)}</button> · ` : ''}`
+      + `<span class="${c.state && c.state !== 'ok' ? 'tone-warn' : ''}" title="${esc(c.header || '')}">${esc(c.state && c.state !== 'ok' ? c.header || '' : (c.header || '').split(' · ')[0])}</span></span>`
+      + `<span>${esc(language)} · ${esc(role)} · <button class="link" data-a="openSettings">${esc(t('Settings…', 'Paramètres…'))}</button></span></footer>`;
+  }
+
+  /** 0019: Try it locally on the Overview - one button and what it does; the entry point is chosen in its editor tab. */
+  function tryButton() {
+    const runs = (S.overview && S.overview.runs) || [];
+    if (!runs.length) return '';
+    return `<div class="card try-open row">${btn(t('▶ Try it locally…', '▶ Essayer en local…'), 'openTryLocally', '', false, 'secondary')}
+      <span class="muted small">${esc(t('Run an entry point on this machine - never a deployment. You choose which one in the form.',
+        'Lance un point d\'entrée sur cette machine - jamais un déploiement. Tu choisis lequel dans le formulaire.'))}</span></div>`;
+  }
+
+  /** 0019: the form's values for an entry point - its last ones on this machine, else archvow's run line (Command =
+   *  the command without its arguments, Parameters = the arguments; both empty when the template gives none). */
+  function tryPick(component) {
+    const run = ((S.overview && S.overview.runs) || []).find((r) => r.component === component) || {};
+    const last = ui.tryLast[component] || {};
+    ui.tryForm = { component, command: last.command !== undefined ? last.command : run.base || '',
+      parameters: last.parameters !== undefined ? last.parameters : run.arguments || '', env: last.env || '' };
+  }
+
+  function tryLine() {
+    return [ui.tryForm.command, ui.tryForm.parameters].map((x) => (x || '').trim()).filter(Boolean).join(' ');
+  }
+
+  /** 0019: Try it locally - general, not template-specific: an entry point, a command, free parameters, free
+   *  environment variables (kept in VS Code's secret storage, never on the command line). Runs in a terminal. */
+  function tryView() {
+    const runs = (S.overview && S.overview.runs) || [];
+    const f = ui.tryForm;
+    const options = runs.map((r) => `<option value="${esc(r.component)}" ${r.component === f.component ? 'selected' : ''} ${r.ready ? '' : `disabled title="${esc(r.line)}"`}>${esc(r.component)}${r.ready ? '' : ' - ' + esc(t('not ready', 'pas prêt'))}</option>`).join('');
+    const field = (name, label, hint, value, area) => `<label class="form-field"><span>${esc(label)}</span>`
+      + (area ? `<textarea rows="3" data-input="tryField" data-field="${name}" data-keep="try-${name}" spellcheck="false">${esc(value)}</textarea>`
+        : `<input type="text" data-input="tryField" data-field="${name}" data-keep="try-${name}" spellcheck="false" value="${esc(value)}">`)
+      + `<span class="muted small">${esc(hint)}</span></label>`;
+    const names = (f.env || '').split('\n').map((x) => x.split('=')[0].trim()).filter(Boolean);
+    return `<div class="card try-form"><h3>${esc(t('Try it locally', 'Essayer en local'))}</h3>
+      <p class="muted small">${esc(t('Runs an entry point on this machine, in a terminal - never a deployment. Nothing here is written to the project.',
+        'Lance un point d\'entrée sur cette machine, dans un terminal - jamais un déploiement. Rien ici n\'est écrit dans le projet.'))}</p>
+      <label class="form-field"><span>${esc(t('Entry point', 'Point d\'entrée'))}</span><select data-change="tryPick">${options}</select></label>
+      ${field('command', t('Command', 'Commande'), t('How to start it. The template\'s, when it gives one - change it as you need.', 'Comment le lancer. Celle du template s\'il en donne une - change-la si besoin.'), f.command, false)}
+      ${field('parameters', t('Parameters', 'Paramètres'), t('Anything after the command - a file, a date, a database URL, a sheet name...', 'Tout ce qui suit la commande - un fichier, une date, une URL de base, un nom de feuille...'), f.parameters, false)}
+      ${field('env', t('Environment', 'Environnement'), t('One NAME=value per line - passwords, keys. Kept in VS Code\'s secret storage, never on the command line.', 'Un NOM=valeur par ligne - mots de passe, clés. Gardé dans le stockage secret de VS Code, jamais sur la ligne de commande.'), f.env, true)}
+      <p class="small">${esc(t('Runs', 'Lance'))}: <code class="try-preview">${esc(tryLine())}</code><span class="try-env muted">${names.length ? esc(t(' with ', ' avec ') + names.join(', ')) : ''}</span></p>
+      <div class="row">${btn(t('▶ Run in terminal', '▶ Lancer dans un terminal'), 'tryLocallyRun', '', !f.component || !tryLine())}
+        ${btn(t('Copy', 'Copier'), 'tryLocallyCopy', '', !tryLine(), 'secondary')}
+        ${btn(t('Cancel', 'Annuler'), 'closeEditor', '', false, 'secondary')}</div></div>`;
+  }
+
+  /** 0019: one quiet line under Checks - what the Architecture card linked to (move, never drop): Ready to build,
+   *  Open / Done / Project items, Components →; "✓ Nothing to fix" first when check found nothing. */
+  function itemsLine() {
+    if (!S.spec) return '';
+    const o = S.overview || {};
+    const ready = W().ready || [];
+    const quiet = !o.errors && !o.warnings && !S.checkFailure;
+    const links = [
+      quiet ? `✓ ${esc(t('Nothing to fix', 'Rien à corriger'))}` : '',
+      ready.length ? `<button class="link" data-a="walk" ${attrs({ kind: 'build', scope: 'feature', value: (W().featureOf || {})[ready[0]] || '' })} title="${esc(ready.join(', '))}">${esc(t(`Ready to build: ${ready.length} → Build`, `Prêts à construire : ${ready.length} → Construire`))}</button>` : '',
+      `<button class="link" data-a="quickList" data-i="0">${esc(t(`Open items (${o.itemsOpen || 0})`, `Éléments ouverts (${o.itemsOpen || 0})`))}</button>`,
+      `<button class="link" data-a="quickList" data-i="1">${esc(t(`Done items (${o.itemsDone || 0})`, `Éléments faits (${o.itemsDone || 0})`))}</button>`,
+      o.projectItems ? `<button class="link" data-a="projectWork" title="${esc(t('Project-wide items, not attributed to components', 'Éléments du projet non attribués aux composants'))}">${esc(t(`Project items (${o.projectItems})`, `Éléments projet (${o.projectItems})`))}</button>` : '',
+      `<button class="link" data-a="openComponents">${esc(t('Components', 'Composants'))} →</button>`,
+    ].filter(Boolean);
+    return `<p class="items-line muted small">${links.join(' · ')}</p>`;
   }
 
   /** Overview › Checks (0.25.0): the totals and the first finding - its rule in words, where, Open file. */
@@ -1113,6 +1178,7 @@
     const totals = `<span class="${o.errors ? 'tone-bad' : 'tone-good'}">${Number(o.errors) || 0} ${esc(t('errors', 'erreurs'))}</span> · <span class="${o.warnings ? 'tone-warn' : (o.errors ? '' : 'tone-good')}">${Number(o.warnings) || 0} ${esc(t('warnings', 'avertissements'))}</span>`;
     const open = `<button class="link" data-a="openChecks">${esc(t('Open Checks', 'Voir les contrôles'))} →</button>`;
     const f = o.firstFinding;
+    if (!o.errors && !o.warnings && !S.checkFailure) return '';  // 0019: nothing to fix - said by itemsLine()
     if (!f) return `<div class="card checks-summary" data-a="openChecks" title="${esc(t('Open project diagnostics', 'Afficher les diagnostics du projet'))}"><div class="checks-summary-info"><div>
     <h3>${esc(t('Checks', 'Contrôles'))}</h3><p class="small">${totals}</p></div></div>${open}</div>`;
     return `<section class="card checks-card" aria-label="${esc(t('Checks', 'Contrôles'))}"><div class="card-head"><h3>${esc(t('Checks', 'Contrôles'))}</h3>${open}</div>
@@ -1120,18 +1186,6 @@
     <div class="first-finding"><div class="first-finding-text"><span class="muted small">${esc(t('First finding', 'Premier constat'))}</span>
       <b>${esc(f.title)}</b><span class="mono small muted">${esc(f.where)}</span></div>
       ${f.file ? btn(checkFileLabel(f.file), 'openFile', attrs({ file: f.file, line: f.line }), false, 'secondary') : btn(t('Open Checks', 'Voir les contrôles'), 'openChecks', '', false, 'secondary')}</div></section>`;
-  }
-
-  /** Overview › Templates (1.0.0): one row, as Architecture and Checks - the project's chain, the copies changed by hand. */
-  function templatesSummary() {
-    const chain = ((S && S.templates) || []).filter((p) => str(p, 'name') !== 'project');
-    const changed = chain.filter((p) => str(p, 'state') === 'changed').length;
-    const line = `${esc(chain.map((p) => str(p, 'name')).join(' ← ') || t('none', 'aucun'))}`
-      + (changed ? ` · <span class="tone-warn">${changed} ${esc(t('changed by hand', 'modifiés à la main'))}</span>` : '');
-    return `<div class="card templates-summary" data-a="openTemplates" title="${esc(t('Open Templates', 'Voir les templates'))}"><div class="checks-summary-info"><div>
-    <h3>${esc(t('Templates', 'Templates'))}</h3>
-    <p class="muted small">${line}</p></div></div>
-    <button class="link" data-a="openTemplates">${esc(t('Open Templates', 'Voir les templates'))} →</button></div>`;
   }
 
   /** Where a template came from, as archvow 3.0 records it: archvow's own, a folder by its path from the project's
@@ -1176,28 +1230,6 @@
         <p class="small">${ownLine || esc(t('None yet: a question or a rule for this project only.', 'Aucun pour l\'instant : une question ou une règle pour ce seul projet.'))}</p>
         <span class="row wrap">${offered('template question') ? btn(t('Add a question', 'Ajouter une question'), 'openCommand', attrs({ command: 'template question', templatename: 'project' }), false, 'secondary') : ''}
         ${offered('template rule') ? btn(t('Add a rule', 'Ajouter une règle'), 'openCommand', attrs({ command: 'template rule', templatename: 'project' }), false, 'secondary') : ''}</span></div></section>`;
-  }
-
-  /** Overview › Architecture (0.25.0): its own items only - decisions, questions and tasks; check findings are
-   *  counted in Checks. */
-  function architectureView() {
-    if (!S.spec) return `<div class="card"><h3>${esc(t('Architecture unavailable', 'Architecture indisponible'))}</h3></div>`;
-    const o = S.overview || {};
-    const total = Number(o.itemsTotal) || 0;
-    const done = Number(o.itemsDone) || 0;
-    const pct = total ? Math.round(done * 100 / total) : 0;
-    const label = t(`${done} of ${total} items done`, `${done} éléments faits sur ${total}`);
-    return `<section class="card architecture-card" aria-label="${esc(t('Architecture', 'Architecture'))}"><div class="card-head"><h3>${esc(t('Architecture', 'Architecture'))}</h3>
-      <button class="link" data-a="openComponents">${esc(t('Open Components for details', 'Voir les composants en détail'))} →</button></div>
-      <p class="arch-count">${S.rows.length} ${esc(t('components', 'composants'))}</p>
-      <div class="items-done"><span>${esc(t('Items done', 'Éléments faits'))}</span><b>${esc(t(`${done} of ${total}`, `${done} sur ${total}`))}</b></div>
-      <div class="items-bar" role="img" aria-label="${esc(label)}">${pct ? `<div data-style="width:${pct}%"></div>` : ''}</div>
-      ${o.itemsOpen && !(o.firstSteps && o.firstSteps.state !== 'built') ? `<p class="muted small">${esc(t(`${o.itemsOpen} open: decisions, questions and tasks. Check findings count in Checks.`,
-        `${o.itemsOpen} ouverts : décisions, questions et tâches. Les constats des contrôles comptent dans Contrôles.`))}</p>` : ''}
-      ${(W().ready || []).length ? `<p class="ready-line"><button class="link" data-a="walk" ${attrs({ kind: 'build', scope: 'feature', value: (W().featureOf || {})[W().ready[0]] || '' })} title="${esc(W().ready.join(', '))}">${esc(t(`Ready to build: ${W().ready.length} → Build`, `Prêts à construire : ${W().ready.length} → Construire`))}</button></p>` : ''}
-      <div class="row item-links"><button class="link" data-a="quickList" data-i="0">${esc(t(`Open items (${o.itemsOpen || 0})`, `Éléments ouverts (${o.itemsOpen || 0})`))}</button>
-      <button class="link" data-a="quickList" data-i="1">${esc(t(`Done items (${done})`, `Éléments faits (${done})`))}</button>
-      ${o.projectItems ? `<button class="link" data-a="projectWork" title="${esc(t('Project-wide items, not attributed to components', 'Éléments du projet non attribués aux composants'))}">${esc(t(`Project items (${o.projectItems})`, `Éléments projet (${o.projectItems})`))}</button>` : ''}</div></section>`;
   }
 
   /** The colour of a state, as in IntelliJ's table: done green, drift or missing amber. */
@@ -3267,6 +3299,7 @@
         matching.forEach((key) => used.add(key));
         if (matching.length) stages.push({ title: t(en, fr), names: [], questions: matching });
       };
+      qStage('Foundations', 'Fondations', ['foundations']);  // 0019 (archvow 0010): right after Project
       qStage('Governance', 'Gouvernance', ['language', 'architects', 'mode', 'sandbox', 'rules', 'auto_approve']);
       qStage('AI & briefs', 'IA et briefs', ['ai_tools', 'ai_runs', 'reviewers', 'briefs', 'ticket_pattern']);
       qStage('CI & quality', 'CI et qualité', ['platform', 'ci', 'sonar', 'git_hooks', 'branch_naming', 'line_length']);
@@ -3714,6 +3747,7 @@
   function questionControl(q, value, kind) {
     const id = str(q, 'id');
     if (q.multiple === true && Array.isArray(q.suggestions) && q.suggestions.length) return agentPicker(q, value, kind);
+    if (kind === 'init' && Array.isArray(q.foundations)) return foundationsPicker(q, value);
     const choices = Array.isArray(q.choices) ? q.choices.map(String) : [];
     if (q.multiple === true && choices.length) {
       const picked = new Set(value.split(',').map((x) => x.trim()));
@@ -3725,6 +3759,27 @@
     const bad = value && str(q, 'pattern') && !new RegExp(str(q, 'pattern')).test(value);
     return `<input class="${bad ? 'invalid' : ''}" data-input="${kind}Answer" data-id="${esc(id)}" data-keep="${kind}-${esc(id)}" value="${esc(value)}">`
       + (str(q, 'pattern_hint') ? `<div class="muted small">${esc(t('Format: ', 'Format : ') + str(q, 'pattern_hint'))}</div>` : '');
+  }
+
+  /** 0019 (archvow 0010): the template's foundations, one checkbox each with what it does - all kept by default. One
+   *  already built stays (checked, greyed): archvow refuses to leave out a foundation with code. */
+  function foundationsPicker(q, value) {
+    const id = str(q, 'id');
+    const kept = (S.spec && S.spec.init_answers && S.spec.init_answers.foundations);
+    const answer = ui.initTouched[id] || kept === undefined || kept === null ? value : String(kept);
+    const all = q.foundations.map((f) => str(f, 'id'));
+    const picked = new Set(answer === 'all' ? all : answer === 'none' ? [] : answer.split(',').map((x) => x.trim()));
+    const built = (fid) => ((S.rows || []).find((r) => r.id === fid) || { state: 'planned' }).state !== 'planned';
+    const rows = q.foundations.map((f) => {
+      const fid = str(f, 'id');
+      const fixed = built(fid);
+      return `<label class="check foundation"><input type="checkbox" data-change="foundation" data-id="${esc(id)}" data-choice="${esc(fid)}" ${picked.has(fid) || fixed ? 'checked' : ''} ${fixed ? 'disabled' : ''}>
+        <b>${esc(fid)}</b> <span class="muted small">${esc(str(f, 'description'))}${fixed ? esc(t(' - built: it stays', ' - construite : elle reste')) : ''}</span></label>`;
+    }).join('');
+    const out = all.filter((fid) => !picked.has(fid) && !built(fid));
+    return `<div class="foundations">${rows}</div>`
+      + (out.length ? `<p class="muted small">${esc(t(`Left out: ${out.join(', ')} - no component does their part until you add one (or tick it again, init --force).`,
+        `Laissées de côté : ${out.join(', ')} - aucun composant ne fait leur travail tant que tu n'en ajoutes pas un (ou recoche, init --force).`))}</p>` : '');
   }
 
   /** init: the template, chosen once here, and its questions (under the package's name). */
@@ -4270,6 +4325,11 @@
     openProjectVow: () => post({ type: 'openProjectVow' }),
     openChecks: () => post({ type: 'openChecks' }),
     openTemplates: () => post({ type: 'openTemplates' }),  // 1.6.1: in the editor tab, as IntelliJ
+    openTryLocally: () => post({ type: 'openTryLocally' }),  // 0019: the Try it locally form, in the editor tab
+    tryLocallyRun: () => post({ type: 'tryLocallyRun', component: ui.tryForm.component, command: ui.tryForm.command || '',
+      parameters: ui.tryForm.parameters || '', env: ui.tryForm.env || '' }),
+    tryLocallyCopy: () => post({ type: 'copy', text: tryLine() }),
+    closeEditor: () => post({ type: 'closeEditor' }),
     openChecksReference: () => post({ type: 'openChecksReference' }),
     projectWork: () => post({ type: 'showProjectWork', index: 0 }),
     openRule: (e) => post({ type: 'openRule', code: e.dataset.code }),
@@ -4851,6 +4911,19 @@
       case 'find':
         ui.findText = e.value;
         return;
+      case 'tryField': {  // 0019: typing keeps the focus - only the preview and the buttons follow
+        ui.tryForm[e.dataset.field] = e.value;
+        const preview = document.querySelector('.try-preview');
+        if (preview) preview.textContent = tryLine();
+        const names = (ui.tryForm.env || '').split('\n').map((x) => x.split('=')[0].trim()).filter(Boolean);
+        const env = document.querySelector('.try-env');
+        if (env) env.textContent = names.length ? t(' with ', ' avec ') + names.join(', ') : '';
+        for (const a of ['tryLocallyRun', 'tryLocallyCopy']) {
+          const b = document.querySelector(`[data-a="${a}"]`);
+          if (b) b.disabled = !tryLine() || (a === 'tryLocallyRun' && !ui.tryForm.component);
+        }
+        return;
+      }
       case 'planText':  // 1.7.5: what the Plan form writes; typed in, it no longer follows Name and description
         ui.planText = e.value;
         ui.planTouched = true;
@@ -4996,6 +5069,7 @@
       case 'language': post({ type: 'language', mode: e.value }); return;
       case 'role': post({ type: 'role', value: e.value }); return;
       case 'tryExample': ui.tryExample = e.value; return;
+      case 'tryPick': tryPick(e.value); render(); return;
       case 'severity': ui.severity[e.dataset.key] = e.value; watchSave(); return;
       case 'askWith': ui.asking[e.dataset.key + ':with'] = e.value; return;
       case 'form':
@@ -5037,6 +5111,16 @@
         render();
         return;
       case 'initAnswer': ui.initAnswers[e.dataset.id] = e.value; ui.initTouched[e.dataset.id] = true; refreshCommandStepIndicators(); return;
+      case 'foundation': {  // 0019: every one ticked = all, none = none, else the list
+        const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
+        const q = template && list(template, 'questions').find((x) => str(x, 'id') === e.dataset.id);
+        const boxes = [...document.querySelectorAll(`input[data-change="foundation"][data-id="${CSS.escape(e.dataset.id)}"]`)];
+        const on = boxes.filter((b) => b.checked).map((b) => b.dataset.choice);
+        ui.initAnswers[e.dataset.id] = on.length === boxes.length ? 'all' : on.length ? on.join(',') : 'none';
+        ui.initTouched[e.dataset.id] = true;
+        if (q) render();
+        return;
+      }
       case 'initMulti': {
         const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
         const q = template && list(template, 'questions').find((x) => str(x, 'id') === e.dataset.id);

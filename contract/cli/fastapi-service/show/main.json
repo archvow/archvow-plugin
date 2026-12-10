@@ -152,7 +152,9 @@
     "component": "main",
     "ready": true,
     "line": "Try it locally: make run, then curl localhost:8000<prefix>/orders/<order_id>",
-    "command": "make run"
+    "command": "make run",
+    "base": "make run",
+    "arguments": ""
   },
   "to_review": []
 }

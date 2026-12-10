@@ -24,7 +24,7 @@
       "number": 1,
       "question": "Spark settings every session sets, key=value separated by commas - e.g. spark.sql.session.timeZone=UTC, spark.sql.shuffle.partitions=200 - or none?",
       "answer": "spark.sql.session.timeZone=UTC, nothing else",
-      "template": true,
+      "template": false,
       "suggested": null,
       "by": "architect@example.com",
       "on": "2026-11-11",

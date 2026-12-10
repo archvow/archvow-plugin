@@ -36,6 +36,7 @@ const state = {
   fr: false, project: { name: 'sales-pipeline', root: '/tmp/sales-pipeline' }, readiness: 'READY',
   spec: { containers: [{ package: 'sales', components: [] }] }, check: { violations: [], errors: 0, warnings: 0 },
   rows: [], work: { pending: [], resolved: [], otherPending: [], otherResolved: [] }, snapshots: {}, derived: {},
+  overview: { firstSteps: { state: 'built', steps: [], done: 0, current: -1, feature: '' } },  // 0019: the card's ⋯
   branch: 'feature/test', base: '', briefs: { folders: ['briefs'], files: [] }, install: {}, aiTools: ['copilot'],
   briefStatus: { folders: ['briefs'], to_draft: 1, changed: 1, files: [{ file: 'briefs/specs.md', sections: [
     { section: 'should-run', items: [] },
@@ -46,13 +47,13 @@ for (const v of [nav, editor]) {
   v.message({ type: 'init', commands, forms, icons, catalog: null, types: {}, rules: {} });
   v.message({ type: 'state', state });
 }
-// The toolbar (0.25.0): Next and Check named; More opens the six others, each with its icon and name.
-const named = [...nav.app.innerHTML.matchAll(/class="project-action labelled" data-a="([^"]+)"[^>]*title="([^"]+)">/g)];
-assert.deepEqual(named.map(([, , label]) => label), ['Next', 'Check'], 'Next and Check named on the toolbar');
-assert.match(nav.app.innerHTML, /class="project-action labelled more-control" data-a="projectMore"[^>]*aria-haspopup="menu"/);
+// 0019: no toolbar - the steps card's ⋯ holds Next, Release check, then the others, each with its icon and name.
+assert.doesNotMatch(nav.app.innerHTML, /class="project-action labelled"/, 'no Next / Check bar');
+assert.match(nav.app.innerHTML, /class="link more-control" data-a="projectMore"[^>]*aria-haspopup="menu"/);
 nav.click('projectMore');
 const more = [...nav.app.innerHTML.matchAll(/role="menuitem" class="overflow-action" data-a="([^"]+)"[^>]*title="([^"]+)"><svg/g)];
-assert.deepEqual(more.map(([, , label]) => label), ['Doctor', 'Audit', 'Briefs', 'Budget / Next', 'Diff', 'AI review'], 'More holds the six others, each with its icon');
+assert.deepEqual(more.map(([, , label]) => label), ['Next', 'Release check', 'Doctor', 'Audit', 'Briefs', 'Budget / Next', 'Diff', 'AI review', 'Test archvow (--version)'],
+  'the ⋯ holds what the toolbar and More held, each with its icon');
 assert.ok(!more.some(([, action]) => action === 'openProjectVow'), 'no Project vow button on the Overview');
 assert.ok(more.some(([, action, label]) => action === 'openBriefCommands' && label === 'Briefs'));
 assert.ok(more.some(([, action, label]) => action === 'budget' && label === 'Budget / Next'));
@@ -61,7 +62,7 @@ assert.doesNotMatch(css, /action-slot/);
 // Open Briefs is a navigation -> host -> shared editor flow, not a replacement Overview page.
 nav.click('openBriefCommands');
 assert.equal(nav.posted.at(-1).type, 'openBriefs');
-assert.match(nav.app.innerHTML, /project-action-container/, 'Overview remains visible in the sidebar');
+assert.match(nav.app.innerHTML, /card-menu/, 'Overview remains visible in the sidebar');
 assert.doesNotMatch(nav.app.innerHTML, /class="briefs-card"/, 'the sidebar is not the briefs browser');
 editor.message({ type: 'briefs' });
 assert.match(editor.app.innerHTML, /archvow · Briefs/i, 'editor title identifies the browsable briefs');

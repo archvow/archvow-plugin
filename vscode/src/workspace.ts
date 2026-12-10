@@ -189,6 +189,10 @@ export class ArchvowProject {
       vscode.window.onDidChangeActiveTextEditor((e) => { if (e) this.lastEditor = e; }),
       vscode.workspace.onDidSaveTextDocument((d) => void this.checkFile(d)),
       vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration('archvow.role')) {  // 0019: the role is in the settings too
+          this.state.role = this.role();
+          this.publish();
+        }
         if (e.affectsConfiguration('archvow.language')) {
           this.state.fr = this.french();
           this.state.languageMode = this.languageMode();
@@ -244,7 +248,8 @@ export class ArchvowProject {
 
   /** 1.6.1: the role is chosen per project - kept in this workspace's state, never in a file of the project. */
   private role(): string {
-    const role = this.context.workspaceState.get<string>(`archvow.role:${this.root}`, '');
+    // 0019: the archvow.role setting, when set (User or Workspace), else the per-project choice
+    const role = vscode.workspace.getConfiguration('archvow').get<string>('role', '') || this.context.workspaceState.get<string>(`archvow.role:${this.root}`, '');
     void vscode.commands.executeCommand('setContext', 'archvow.developer', role === 'developer');
     return role === 'architect' || role === 'developer' ? role : '';
   }
@@ -977,6 +982,13 @@ export class ArchvowProject {
         return this.openProjectFile(String(m.file), Number(m.line) || 0);
       case 'runTests':  // 0018: the template's test command, in a terminal; the Overview reads the report when it ends
         return this.runInTerminal(tr(fr, 'Tests', 'Tests'), str(this.state.tests ?? null, 'command'), true);
+      case 'openTryLocally':  // 0019: the Try it locally form in the editor tab, with the last values per entry point
+        return this.toEditor({ type: 'tryForm', last: await this.tryLast() });
+      case 'tryLocallyRun':
+        return this.tryLocally(String(m.component ?? ''), String(m.command ?? ''), String(m.parameters ?? ''), String(m.env ?? ''));
+      case 'closeEditor':
+        this.panel?.dispose();
+        return;
       case 'tryRun':  // 0018: Try it locally - an entry point's command (one without a placeholder to fill)
         return this.runInTerminal(String(m.component ?? ''), String(m.command ?? ''), false);
       case 'revealFile': {  // 1.1.0: a file of "Where it is", in the explorer
@@ -1933,10 +1945,10 @@ export class ArchvowProject {
    * project's folder, the project's Python first on the PATH (the Python extension's interpreter). archvow runs
    * nothing: after the tests the Overview reads `workspace --json` again (the report changed its digest).
    */
-  private async runInTerminal(name: string, command: string, tests: boolean): Promise<void> {
+  private async runInTerminal(name: string, command: string, tests: boolean, extra: Record<string, string> = {}): Promise<void> {
     if (!command) return;
     const bin = this.interpreter ? path.dirname(this.interpreter) : '';
-    const env: Record<string, string> = bin ? { PATH: bin + path.delimiter + (process.env.PATH ?? '') } : {};
+    const env: Record<string, string> = { ...extra, ...(bin ? { PATH: bin + path.delimiter + (process.env.PATH ?? '') } : {}) };
     const task = new vscode.Task({ type: 'archvow', name }, vscode.TaskScope.Workspace, `archvow: ${name}`, 'archvow',
       new vscode.ShellExecution(command, { cwd: this.root, env }));
     task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Dedicated, clear: true };
@@ -1950,6 +1962,42 @@ export class ArchvowProject {
       this.state.testsRunning = false;
       void this.refresh(false, true);
     });
+  }
+
+  /** 0019: Try it locally's last values, per entry point: the command and parameters in the workspace state, the
+   *  environment in VS Code's secret storage (it can hold passwords). */
+  private async tryLast(): Promise<Record<string, Json>> {
+    const kept = this.context.workspaceState.get<Record<string, Json>>(`archvow.try:${this.root}`, {});
+    let env: Record<string, string> = {};
+    try { env = JSON.parse((await this.context.secrets.get(`archvow.tryEnv:${this.root}`)) ?? '{}') as Record<string, string>; } catch { env = {}; }
+    const last: Record<string, Json> = {};
+    for (const c of new Set([...Object.keys(kept), ...Object.keys(env)])) last[c] = { ...(kept[c] ?? {}), env: env[c] ?? '' };
+    return last;
+  }
+
+  /** 0019: runs the form's line in a terminal, its NAME=value lines as environment variables; keeps the values. */
+  private async tryLocally(component: string, command: string, parameters: string, envText: string): Promise<void> {
+    const line = [command.trim(), parameters.trim()].filter(Boolean).join(' ');
+    if (!component || !line) return;
+    const env: Record<string, string> = {};
+    for (const raw of envText.split('\n')) {
+      const at = raw.indexOf('=');
+      const name = (at < 0 ? raw : raw.slice(0, at)).trim();
+      if (!name) continue;
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+        void vscode.window.showWarningMessage(tr(this.state.fr, `Not an environment variable name: ${name}`, `Pas un nom de variable d'environnement : ${name}`));
+        return;
+      }
+      env[name] = at < 0 ? '' : raw.slice(at + 1);
+    }
+    const key = `archvow.try:${this.root}`;
+    await this.context.workspaceState.update(key, { ...this.context.workspaceState.get<Record<string, Json>>(key, {}), [component]: { command, parameters } });
+    const last = await this.tryLast();
+    const envs: Record<string, string> = {};
+    for (const [c, v] of Object.entries(last)) if (str(v, 'env')) envs[c] = str(v, 'env');
+    if (envText.trim()) envs[component] = envText; else delete envs[component];
+    await this.context.secrets.store(`archvow.tryEnv:${this.root}`, JSON.stringify(envs));
+    return this.runInTerminal(component, line, false, env);
   }
 
   private async openProjectFile(relative: string, line: number): Promise<void> {

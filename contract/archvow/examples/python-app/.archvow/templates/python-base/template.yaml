@@ -93,6 +93,11 @@ questions:
     # no default: every family but DORA (for banks and insurers)
     multiple: true
     choices_from: rule_families
+  - id: foundations
+    prompt: The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out
+    default: "all"
+    multiple: true
+    choices_from: foundations   # the template's starting components (initial_components); 3.7.5 + 0010
   - id: dependencies
     prompt: Approved third-party packages besides the template's own, comma-separated, as imported (e.g. yaml, requests)
     default: ""

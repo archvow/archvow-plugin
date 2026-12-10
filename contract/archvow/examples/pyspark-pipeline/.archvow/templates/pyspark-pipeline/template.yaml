@@ -676,7 +676,7 @@ initial_components:
     symbols:
       - {kind: function, name: get_spark_session, signature: "(app_name: str, master: str | None = None) -> SparkSession"}
     edge_cases:
-      - {id: spark_settings, question: "Spark settings every session sets, key=value separated by commas - e.g. spark.sql.session.timeZone=UTC, spark.sql.shuffle.partitions=200 - or none?"}
+      - {id: spark_settings, question: "Which Spark settings must every run use (a time zone, how many partitions)? Give each as key=value, separated by commas - e.g. spark.sql.session.timeZone=UTC, spark.sql.shuffle.partitions=200 - or none."}
   - id: config
     name: config
     type: foundation
@@ -687,7 +687,7 @@ initial_components:
     symbols:
       - {kind: class, name: JobConfig}
     edge_cases:
-      - {id: parameters, question: "The job's parameters, name: type = default separated by commas (no default = required) - e.g. input_path: str, run_date: date, output_format: str = \"parquet\" - or none?"}
+      - {id: parameters, question: "What does the job need to be told each time it runs (which folder to read, which day, which options)? Give each as name: type = default, separated by commas (no default = it must be given) - e.g. input_path: str, run_date: date, output_format: str = \"parquet\" - or none."}
       - {id: invalid_value, question: "What happens when a value is missing or invalid (which exception, raised where) - e.g. ConfigError(\"run_date is required\") raised in JobConfig, the entry point exits with code 2?", suggested: "ConfigError naming the value, raised when JobConfig is built; the entry point exits with code 2"}
   - id: logging_setup
     name: logging_setup

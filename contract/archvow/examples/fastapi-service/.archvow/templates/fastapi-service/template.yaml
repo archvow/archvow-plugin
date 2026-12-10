@@ -492,7 +492,7 @@ initial_components:
       - {kind: class, name: Settings}
       - {kind: function, name: get_settings, signature: "() -> Settings"}
     edge_cases:
-      - {id: settings, question: "Settings, name: type = default separated by commas (no default = required) - e.g. database_url: str, page_size: int = 50 - or none?"}
+      - {id: settings, question: "What can change from one environment to the next (a database address, a page size)? Give each as name: type = default, separated by commas (no default = it must be given) - e.g. database_url: str, page_size: int = 50 - or none."}
       - {id: secrets, question: "Which settings are secrets (never logged, never in a response), and where do they come from - e.g. database_url, from an environment variable?"}
   - id: logging_setup
     name: logging_setup

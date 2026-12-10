@@ -30,7 +30,7 @@ const status = {
 };
 
 function fns(ui: any): Record<string, (...a: any[]) => string> {
-  const source = piece('  /**\n   * Overview › Briefs (0.16.0)', "  /** The project's commands (0.25.0)");
+  const source = piece('  /**\n   * Overview › Briefs (0.16.0)', '  /** First steps (0.25.0)');
   const helpers: Record<string, unknown> = {
     t: (en: string) => en, esc, str, list, ui, S: { briefStatus: status, spec: {} }, offered: () => false,
     btn: (label: string, a: string, extra = '', disabled = false, cls = '') => `<button class="${cls}" data-a="${a}" ${extra}${disabled ? ' disabled' : ''}>${esc(label)}</button>`,
@@ -136,7 +136,8 @@ test('1.7.5: after Plan, the next step archvow names - Draft from a brief, or Ad
   assert.match(page, /archvow feature add \(\\w\+\)/, 'the feature add archvow answers with');
   assert.match(page, /'featureFromPlan', attrs\(\{ name: by\[1\], brief: by\[2\] \}\)/);
   assert.match(page, /featureFromPlan: \(e\) => post\(\{ type: 'openCommand', command: 'feature add', values: \{ name:/);
-  assert.match(page, /Each new feature gets the same steps\./, 'no number of steps; the card stays (1.7.5 + 0016)');
+  // 0019: the title says it - Start a feature, then Continue <feature>; no number of steps, the card stays
+  assert.match(page, /t\('Start a feature', 'Commencer une fonctionnalité'\)/, 'no number of steps; the card stays (1.7.5 + 0016 + 0019)');
 });
 
 test('1.7.5 + 0017: The brief starts as # Name and the description, follows them until typed in; ✦ in its corner completes it', () => {

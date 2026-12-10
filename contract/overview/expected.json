@@ -92,7 +92,9 @@
     "ready": true,
     "line": "Try it locally: make run, then curl localhost:8000<prefix>/orders/<order_id>",
     "command": "make run",
-    "runnable": true
+    "runnable": true,
+    "base": "make run",
+    "arguments": ""
    }
   ],
   "suggested": []
@@ -200,7 +202,9 @@
     "ready": false,
     "line": "Not ready to run yet: my_pipeline_main needs config (planned), logging_setup (planned), spark (planned), orders_schema (planned), orders_reader (planned), clean_orders (planned), compute_vat (planned), vat_schema (planned), vat_writer (planned), my_pipeline_job (planned), my_pipeline_main (planned)",
     "command": "",
-    "runnable": false
+    "runnable": false,
+    "base": "",
+    "arguments": ""
    }
   ],
   "suggested": [
@@ -304,7 +308,9 @@
     "ready": true,
     "line": "Try it locally: python -m invoicing.p4_entrypoints.invoices_cli --data-dir <data_dir> --help",
     "command": "python -m invoicing.p4_entrypoints.invoices_cli --data-dir <data_dir> --help",
-    "runnable": false
+    "runnable": false,
+    "base": "python -m invoicing.p4_entrypoints.invoices_cli --data-dir <data_dir> --help",
+    "arguments": ""
    }
   ],
   "suggested": []

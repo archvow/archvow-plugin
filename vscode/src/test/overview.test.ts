@@ -27,7 +27,7 @@ test('the first steps: the first not done is the current one; all done, the card
   assert.deepEqual(spec.steps.map((s) => s.step), ['plan', 'foundations', 'feature', 'component', 'build', 'commit']);
 });
 
-test('1.7.5: the card never goes - First steps, Next · feature (its own steps), All built', () => {
+test('1.7.5 + 0019: the card never goes - Start a feature, Continue <feature> (its own steps), All built', () => {
   const step = (name: string, done: boolean): Json => ({ step: name, title: name, detail: '', command: 'archvow ' + name, done });
   const six = (open: string[]) => ['plan', 'foundations', 'feature', 'component', 'build', 'commit'].map((s) => step(s, !open.includes(s)));
   const first = firstSteps(six(['component', 'build', 'commit']), { feature: 'orders', first: true });
@@ -42,7 +42,11 @@ test('1.7.5: the card never goes - First steps, Next · feature (its own steps),
   assert.equal(firstSteps(six([]), undefined), null, 'an archvow without in_progress: the card goes, as before');
   const page = fs.readFileSync(path.join(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
   assert.match(page, /f\.state === 'built'/);
-  assert.match(page, /Next · \$\{f\.feature\}/);
+  assert.match(page, /'Start a feature', 'Commencer une fonctionnalité'/);
+  assert.match(page, /`Continue \$\{f\.feature\}`, `Continuer \$\{f\.feature\}`/);
+  // 0019 (archvow 0010): a project with every foundation left out has five steps - the feature's are found by name
+  const five = ['plan', 'feature', 'component', 'build', 'commit'].map((s) => step(s, s !== 'build' && s !== 'commit'));
+  assert.deepEqual(firstSteps(five, { feature: 'refunds', first: false })?.steps.map((s) => s.step), ['component', 'build', 'commit']);
   assert.match(page, /'All built', 'Tout est construit'/);
 });
 

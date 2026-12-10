@@ -57,6 +57,9 @@ export interface Overview {
 
 /** archvow's `first_steps` (workspace --json, contract 2.1) and, 1.7.5, `in_progress`: the card never goes - First
  *  steps, Next · feature, All built. Without in_progress (an older archvow) the card goes once all are done. */
+/** A feature's own steps, shown again for every later feature. */
+export const FEATURE_STEPS = ['component', 'build', 'commit'];
+
 export function firstSteps(raw: unknown, where?: unknown): FirstSteps | null {
   const steps: FirstStep[] = (Array.isArray(raw) ? raw : []).filter((s) => s !== null && typeof s === 'object')
     .map((s: Json) => ({ step: str(s, 'step'), title: str(s, 'title'), detail: str(s, 'detail'), command: str(s, 'command'), done: s.done === true,
@@ -69,7 +72,8 @@ export function firstSteps(raw: unknown, where?: unknown): FirstSteps | null {
   if (where === null || typeof where !== 'object') return { steps, done, current: -1, state: 'built', feature: '' };
   const feature = str(where as Json, 'feature');
   if ((where as Json).first === true) return { steps, done, current: steps.findIndex((s) => !s.done), state: 'first', feature };
-  const shown = steps.filter((s, i) => i >= 3 || !s.done);  // a later feature: its own steps, and what is open again
+  // a later feature: its own steps (by name - 0019: five steps when the project has no foundations) and what is open again
+  const shown = steps.filter((s) => FEATURE_STEPS.includes(s.step) || !s.done);
   return { steps: shown, done: shown.filter((s) => s.done).length, current: shown.findIndex((s) => !s.done), state: 'next', feature };
 }
 
@@ -96,7 +100,12 @@ export interface TestRun {
 
 /** One way to try an entry point locally (archvow's run lines). A ready one has its command; Run only without a
  *  `<placeholder>` to fill (Copy always). */
-export interface TryLine { component: string; ready: boolean; line: string; command: string; runnable: boolean }
+export interface TryLine {
+  component: string; ready: boolean; line: string; command: string; runnable: boolean;
+  /** 0019 (archvow 0010): the command without its arguments, and the arguments - the Try it locally form's Command and
+   *  Parameters ("" with an older archvow: the whole command is the Command). */
+  base: string; arguments: string;
+}
 
 /** `workspace --json` tests: null with an archvow that does not say it (nothing is shown). */
 export function testRun(raw: unknown): TestRun | null {
@@ -131,8 +140,9 @@ export function testLine(run: TestRun, fr: boolean): string {
 export function tryLocally(raw: unknown): TryLine[] {
   return (Array.isArray(raw) ? raw : []).filter((r) => r !== null && typeof r === 'object').map((r: Json) => {
     const command = str(r, 'command');
+    const base = 'base' in r ? str(r, 'base') : command;
     return { component: str(r, 'component'), ready: r.ready === true, line: str(r, 'line'), command,
-      runnable: command !== '' && !/<[^>]+>/.test(command) };
+      runnable: command !== '' && !/<[^>]+>/.test(command), base, arguments: 'base' in r ? str(r, 'arguments') : '' };
   });
 }
 

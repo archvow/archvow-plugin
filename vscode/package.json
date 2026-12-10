@@ -311,6 +311,21 @@
           ],
           "default": "en",
           "description": "The language of the workspace (archvow's own messages stay as archvow prints them)."
+        },
+        "archvow.role": {
+          "type": "string",
+          "enum": [
+            "",
+            "architect",
+            "developer"
+          ],
+          "enumDescriptions": [
+            "Asked once per project on the Overview, kept for that project (never in a file of the project)",
+            "Architect: the Overview shows what the architect decides",
+            "Developer: the Overview shows the features to build"
+          ],
+          "default": "",
+          "description": "Your role. Empty: chosen per project on the Overview. Set here (User or Workspace) to fix it."
         }
       }
     },

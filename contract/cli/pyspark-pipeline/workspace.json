@@ -719,12 +719,12 @@
       "pyspark-pipeline": {
         "version": "3.7.5",
         "source": "archvow",
-        "digest": "263c6e6bd3db"
+        "digest": "ef971ac67a6f"
       },
       "python-base": {
         "version": "3.7.5",
         "source": "archvow",
-        "digest": "4ed1fd4e7594"
+        "digest": "f28a30c475c1"
       }
     },
     "features": [
@@ -1368,7 +1368,7 @@
           "number": 1,
           "question": "Spark settings every session sets, key=value separated by commas - e.g. spark.sql.session.timeZone=UTC, spark.sql.shuffle.partitions=200 - or none?",
           "answer": "spark.sql.session.timeZone=UTC, nothing else",
-          "template": true,
+          "template": false,
           "suggested": null,
           "by": "architect@example.com",
           "on": "2026-11-11",
@@ -4628,6 +4628,35 @@
             "required": false
           },
           {
+            "id": "foundations",
+            "prompt": "The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out",
+            "default": "all",
+            "multiple": true,
+            "choices_from": "foundations",
+            "required": false,
+            "choices": [
+              "spark",
+              "config",
+              "logging_setup",
+              "all",
+              "none"
+            ],
+            "foundations": [
+              {
+                "id": "spark",
+                "description": "Creates the SparkSession with the project's Spark settings (spark.* keys); with master local[*] it also sets spark.driver.bindAddress=127.0.0.1 and spark.driver.host=127.0.0.1, so Spark starts on a laptop (VPN, several networks)."
+              },
+              {
+                "id": "config",
+                "description": "The job's own parameters (paths, run date, options), given by the entry point to the job."
+              },
+              {
+                "id": "logging_setup",
+                "description": "Configures logging once, for the entry point - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). Level from the config, one line per event on stderr - the cluster keeps it - with the run id and the run date, never a secret, a row or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py - later logs, Spark's too, must not write to a test's closed stream)."
+              }
+            ]
+          },
+          {
             "id": "dependencies",
             "prompt": "Approved third-party packages besides pyspark, pytest and hypothesis, comma-separated, as imported (e.g. yaml, requests)",
             "default": "",
@@ -5208,6 +5237,30 @@
             "required": false
           },
           {
+            "id": "foundations",
+            "prompt": "The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out",
+            "default": "all",
+            "multiple": true,
+            "choices_from": "foundations",
+            "required": false,
+            "choices": [
+              "settings",
+              "logging_setup",
+              "all",
+              "none"
+            ],
+            "foundations": [
+              {
+                "id": "settings",
+                "description": "The service's settings, read from the environment (pydantic-settings), never from code."
+              },
+              {
+                "id": "logging_setup",
+                "description": "Configures logging once, at the app's startup - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). Level from the settings, one line per event with the request id, never a secret, a token or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py - later logs must not write to a test's closed stream)."
+              }
+            ]
+          },
+          {
             "id": "dependencies",
             "prompt": "Approved third-party packages besides fastapi, pydantic, uvicorn, httpx, pytest and hypothesis, comma-separated, as imported (e.g. sqlalchemy, jwt)",
             "default": "",
@@ -5766,6 +5819,50 @@
               "none"
             ],
             "required": false
+          },
+          {
+            "id": "foundations",
+            "prompt": "The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out",
+            "default": "all",
+            "multiple": true,
+            "choices_from": "foundations",
+            "required": false,
+            "choices": [
+              "settings",
+              "models",
+              "logging_setup",
+              "access",
+              "documents",
+              "memory",
+              "all",
+              "none"
+            ],
+            "foundations": [
+              {
+                "id": "settings",
+                "description": "The assistant's settings, read from the environment (pydantic-settings), never from code - keys and passwords included."
+              },
+              {
+                "id": "models",
+                "description": "The only place that knows the models - one per role, created here and nowhere else (AGT001, AGT002); the agents ask models.chat(\"<role>\") and models.embeddings(). Timeouts, retries, fallbacks and cost limits live here; the tests get fake models from here (fake(messages), a model that answers these messages in turn), never a real one."
+              },
+              {
+                "id": "logging_setup",
+                "description": "Configures logging once, at startup - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). One line per event with the request id and the conversation (thread) id, never a secret, a prompt, an answer's text or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py)."
+              },
+              {
+                "id": "access",
+                "description": "The access scope - who asks: the user, their groups, the tenant. Built by the API from the signed-in user, given to the graph in its config and to the tools by the runtime; never filled by the model."
+              },
+              {
+                "id": "documents",
+                "description": "The shapes of the company's data. A Document is one piece of content from any source - a file, an e-mail, a database row, a dashboard's description, a page - with source_id, source_kind, text, url, modified_at and allowed (the groups that may read it). A Passage is a piece of a Document that is indexed and cited - source_id, chunk_id, text, url, allowed, score."
+              },
+              {
+                "id": "memory",
+                "description": "The conversations' memory - the checkpointer every graph is compiled with (AGT003), and the long-term memory if any. Where they are kept, for how long, and how one user's history is erased."
+              }
+            ]
           },
           {
             "id": "dependencies",
@@ -6435,6 +6532,30 @@
             "required": false
           },
           {
+            "id": "foundations",
+            "prompt": "The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out",
+            "default": "all",
+            "multiple": true,
+            "choices_from": "foundations",
+            "required": false,
+            "choices": [
+              "config",
+              "logging_setup",
+              "all",
+              "none"
+            ],
+            "foundations": [
+              {
+                "id": "config",
+                "description": "The program's settings, read from the environment and the command line, never from code."
+              },
+              {
+                "id": "logging_setup",
+                "description": "Configures logging once, for the entry points - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). Level from the config, one line per event with an id that follows one run, never a secret or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py - later logs must not write to a test's closed stream)."
+              }
+            ]
+          },
+          {
             "id": "dependencies",
             "prompt": "Approved third-party packages besides pytest and hypothesis, comma-separated, as imported (e.g. requests, yaml)",
             "default": "",
@@ -6731,7 +6852,7 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "263c6e6bd3db"
+        "digest": "ef971ac67a6f"
       },
       {
         "name": "python-base",
@@ -6753,7 +6874,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "4ed1fd4e7594"
+        "digest": "f28a30c475c1"
       }
     ],
     "agents": [

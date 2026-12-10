@@ -43,8 +43,8 @@ templates
   python-app
     version 3.7.5
     source archvow
-    digest 6e3abf8e831b
+    digest f5bd149f9cce
   python-base
     version 3.7.5
     source archvow
-    digest 4ed1fd4e7594
+    digest f28a30c475c1

@@ -48,6 +48,10 @@ final class ArchvowInitQuestions extends JPanel {
     private final JCheckBox expanded = new JCheckBox();
     private final Map<String, JComponent> inputs = new LinkedHashMap<>();
     private final Map<String, String> retained = new LinkedHashMap<>();
+    /** 0019: a foundation already built stays (checked, greyed) - archvow refuses to leave out one with code. */
+    private java.util.function.Predicate<String> built = id -> false;
+    /** 0019: the project's foundations answer (its vow's init_answers), shown until changed; '' outside a project. */
+    private String keptFoundations = "";
     private final LinkedHashSet<String> touched = new LinkedHashSet<>();
     private final List<JsonObject> catalog = new ArrayList<>();
     private JsonObject active;
@@ -272,6 +276,12 @@ final class ArchvowInitQuestions extends JPanel {
                 : "Custom template path: retaining your input; its questions are not in this catalog.");
     }
 
+    /** 0019: what the panel knows of the project - which foundations are built, and the foundations answer kept. */
+    void project(java.util.function.Predicate<String> built, String keptFoundations) {
+        this.built = built == null ? id -> false : built;
+        this.keptFoundations = keptFoundations == null ? "" : keptFoundations;
+    }
+
     void setCatalogSource(String message) {
         if (!manual) status.setText(message);  // a company folder keeps its own line, as in VS Code (1.6.4)
     }
@@ -339,7 +349,11 @@ final class ArchvowInitQuestions extends JPanel {
             JPanel block = new JPanel(new BorderLayout(0, 3));
             JComponent field;
             boolean multi = question.has("multiple") && question.get("multiple").getAsBoolean();
-            if (ArchvowAgentPicker.names(question)) {
+            if (question.has("foundations") && question.get("foundations").isJsonArray()) {
+                // 0019 (archvow 0010): one checkbox per foundation, with what it does; all kept by default
+                String answer = retained.containsKey(id) || keptFoundations.isBlank() ? def : keptFoundations;
+                field = new Foundations(question.getAsJsonArray("foundations"), answer, built, french);
+            } else if (ArchvowAgentPicker.names(question)) {
                 // AI assistants (0.26.1): picked from those archvow knows, or any other by name
                 field = new ArchvowAgentPicker(ArchvowAgentPicker.suggestions(question), def, french);
             } else if (multi && !choices.isEmpty()) {
@@ -369,6 +383,7 @@ final class ArchvowInitQuestions extends JPanel {
                 });
             } else if (field instanceof ArchvowAgentPicker picker) picker.onChange(() -> answerChanged(id));
             else if (field instanceof JComboBox<?> box) box.addActionListener(e -> answerChanged(id));
+            else if (field instanceof Foundations f) f.onChange(() -> answerChanged(id));
             else if (field instanceof JPanel chips) for (java.awt.Component x : chips.getComponents())
                 if (x instanceof JCheckBox cb) cb.addItemListener(e -> answerChanged(id));
             block.add(field, BorderLayout.NORTH);
@@ -402,8 +417,8 @@ final class ArchvowInitQuestions extends JPanel {
         questionPageNames.clear();
         questionPages.clear();
         for (String name : french
-                ? List.of("Gouvernance", "IA et briefs", "CI et qualité", "Exécution", "Limites et intégration")
-                : List.of("Governance", "AI & briefs", "CI & quality", "Runtime", "Limits & integration")) {
+                ? List.of("Fondations", "Gouvernance", "IA et briefs", "CI et qualité", "Exécution", "Limites et intégration")
+                : List.of("Foundations", "Governance", "AI & briefs", "CI & quality", "Runtime", "Limits & integration")) {
             List<JComponent> page = byGroup.remove(name);
             if (page != null) { questionPageNames.add(name); questionPages.add(page); }
         }
@@ -421,6 +436,7 @@ final class ArchvowInitQuestions extends JPanel {
     }
 
     private String questionGroup(String id) {
+        if ("foundations".equals(id)) return french ? "Fondations" : "Foundations";  // 0019: right after Project
         if (List.of("language", "architects", "mode", "sandbox", "rules", "auto_approve").contains(id))
             return french ? "Gouvernance" : "Governance";
         if (List.of("ai_tools", "ai_runs", "reviewers", "briefs", "ticket_pattern").contains(id))
@@ -526,6 +542,8 @@ final class ArchvowInitQuestions extends JPanel {
             String value;
             if (field instanceof ArchvowAgentPicker picker) {
                 value = picker.value();
+            } else if (field instanceof Foundations f) {
+                value = f.value();
             } else if (field instanceof JComboBox<?> combo) {
                 value = combo.getSelectedItem() == null ? "" : combo.getSelectedItem().toString();
             } else if (field instanceof JTextField free) {
@@ -541,6 +559,64 @@ final class ArchvowInitQuestions extends JPanel {
             values.put(entry.getKey(), value);
         }
         return values;
+    }
+
+    /** 0019: the template's foundations, one checkbox each with its description; every one ticked = all, none = none,
+     *  else the list. A built one stays ticked and greyed; a note says what is left out. */
+    static final class Foundations extends JPanel {
+        private final List<JCheckBox> boxes = new ArrayList<>();
+        private final ArchvowWrapLabel note = new ArchvowWrapLabel();
+        private final boolean french;
+        private Runnable changed = () -> {};
+
+        Foundations(com.google.gson.JsonArray list, String answer, java.util.function.Predicate<String> built, boolean french) {
+            super();
+            this.french = french;
+            setLayout(new javax.swing.BoxLayout(this, javax.swing.BoxLayout.Y_AXIS));
+            setName("archvow.init.foundations");
+            List<String> picked = List.of(answer.split(","));
+            for (JsonElement e : list) {
+                if (!e.isJsonObject()) continue;
+                String id = string(e.getAsJsonObject(), "id");
+                boolean fixed = built.test(id);
+                JCheckBox box = new JCheckBox(id, fixed || "all".equals(answer.trim()) || picked.stream().anyMatch(x -> x.trim().equals(id)));
+                box.setEnabled(!fixed);
+                String description = string(e.getAsJsonObject(), "description");
+                box.setToolTipText(description + (fixed ? (french ? " - construite : elle reste" : " - built: it stays") : ""));
+                box.setAlignmentX(0f);
+                box.addItemListener(x -> { follow(); changed.run(); });
+                boxes.add(box);
+                add(box);
+                JLabel what = new JLabel(description + (fixed ? (french ? " - construite : elle reste" : " - built: it stays") : ""));
+                what.setFont(what.getFont().deriveFont(11f));
+                what.setForeground(UIManager.getColor("Label.disabledForeground"));
+                what.setBorder(BorderFactory.createEmptyBorder(0, 24, 4, 0));
+                what.setAlignmentX(0f);
+                add(what);
+            }
+            note.setOpaque(false);
+            note.setFont(note.getFont().deriveFont(11f));
+            note.setAlignmentX(0f);
+            add(note);
+            follow();
+        }
+
+        void onChange(Runnable run) { changed = run; }
+
+        String value() {
+            List<String> on = new ArrayList<>();
+            for (JCheckBox b : boxes) if (b.isSelected()) on.add(b.getText());
+            return on.size() == boxes.size() ? "all" : on.isEmpty() ? "none" : String.join(",", on);
+        }
+
+        private void follow() {
+            List<String> out = new ArrayList<>();
+            for (JCheckBox b : boxes) if (!b.isSelected()) out.add(b.getText());
+            note.setText(out.isEmpty() ? "" : french
+                ? "Laissées de côté : " + String.join(", ", out) + " - aucun composant ne fait leur travail tant que tu n'en ajoutes pas un (ou recoche, init --force)."
+                : "Left out: " + String.join(", ", out) + " - no component does their part until you add one (or tick it again, init --force).");
+            note.setVisible(!out.isEmpty());
+        }
     }
 
     private static String string(JsonObject obj, String name) {

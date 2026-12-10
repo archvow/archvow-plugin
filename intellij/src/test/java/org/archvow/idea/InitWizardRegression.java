@@ -61,7 +61,8 @@ public final class InitWizardRegression {
             if (shipped == null) throw new AssertionError("Missing bundled init catalog");
             wizard.setCatalog(shipped, "pyspark-pipeline");
             List<String> pages = wizard.pageNames();
-            if (!pages.equals(List.of("Governance", "AI & briefs", "CI & quality",
+            // 0019 (archvow 0010): Foundations first, right after Project - all kept by default
+            if (!pages.equals(List.of("Foundations", "Governance", "AI & briefs", "CI & quality",
                     "Runtime", "Limits & integration")))
                 throw new AssertionError("Missing optional-question steps: " + pages);
             var review = wizard.reviewAnswers();
@@ -71,6 +72,21 @@ public final class InitWizardRegression {
                     spark = item.getAsJsonObject();
             if (spark == null || review.size() != spark.getAsJsonArray("questions").size())
                 throw new AssertionError("Review must contain all catalog questions: " + review);
+            if (!review.contains(java.util.Map.entry("foundations", "all")))
+                throw new AssertionError("Foundations: all by default: " + review);
+            // one checkbox per foundation; a built one stays ticked and greyed; the value all / none / the list
+            com.google.gson.JsonArray three = com.google.gson.JsonParser.parseString("[{\"id\": \"spark\", \"description\": \"The session\"},"
+                + " {\"id\": \"config\", \"description\": \"The parameters\"}, {\"id\": \"logging_setup\", \"description\": \"Logging\"}]").getAsJsonArray();
+            ArchvowInitQuestions.Foundations f = new ArchvowInitQuestions.Foundations(three, "all", "spark"::equals, false);
+            List<javax.swing.JCheckBox> boxes = new java.util.ArrayList<>();
+            for (java.awt.Component c : f.getComponents()) if (c instanceof javax.swing.JCheckBox b) boxes.add(b);
+            if (!f.value().equals("all") || boxes.get(0).isEnabled()) throw new AssertionError("all; spark built: " + f.value());
+            boxes.get(2).setSelected(false);
+            if (!f.value().equals("spark,config")) throw new AssertionError("the list: " + f.value());
+            boxes.get(1).setSelected(false);
+            if (!f.value().equals("spark")) throw new AssertionError("the built one stays: " + f.value());
+            if (!new ArchvowInitQuestions.Foundations(three, "none", id -> false, false).value().equals("none"))
+                throw new AssertionError("none");
             if (!review.contains(java.util.Map.entry("python_version", "3.11"))
                     || !review.contains(java.util.Map.entry("max_components", ""))
                     || !review.contains(java.util.Map.entry("pip_index_url", "")))

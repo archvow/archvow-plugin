@@ -47,6 +47,26 @@ Follow-up (patch 0014, same version; archvow 3.7.5 with its patch 0006):
   not prove, Run the tests again. **Try it locally** lists archvow's run lines: Copy always, Run when the command has
   no `<placeholder>` to fill; an entry point not ready says what it needs. archvow runs nothing itself.
 
+Follow-up (patch 0019, same version; archvow 3.7.5 with its patch 0010) - a cleaner Overview, nothing dropped:
+
+- **The steps card says where you are**: **Start a feature**, then **Continue <feature>**, then **All built**. A
+  feature's own steps are found by name: a project with no foundation has five steps.
+- **The project's commands are in the card's ⋯**: Next (archvow next's whole answer), **Release check** (`check
+  --complete`), Doctor, Audit, Briefs, Budget / Next, Diff, AI review, Test archvow. The build step's **Check** runs
+  the normal `check` (what blocks the commit).
+- **No Architecture card**: its links (Ready to build, Open / Done / Project items, Components →) are one quiet line
+  under Checks, which starts with **✓ Nothing to fix** when check found nothing (then no Checks card).
+- **The footer**: the template chain (it opens Templates) and archvow's version, then the language · the role ·
+  **Settings…**. The role is a setting (VS Code `archvow.role`, IntelliJ Settings › Archvow › Role); the branch
+  warning stays as it was.
+- **▶ Try it locally…**: one button on the Overview; the form opens in the editor tab - the Entry point (one not
+  ready is listed, never chosen), the Command (the template's without its arguments, when they come last), free
+  Parameters (a file, a date, a database URL...), a free Environment (NAME=value lines, kept in the IDE's secret
+  storage, never on the command line); Run, Copy, Cancel; the last values kept per entry point.
+- **init's Foundations step**, right after Project: one checkbox per foundation with what it does, all ticked by
+  default; a built one stays (ticked, greyed); a note says what a left-out one means.
+- The contract, its examples and the shared references are archvow 3.7.5 + 0010's.
+
 ## 1.7.4 - 2026-12-04
 
 Works with archvow >=3.7.4,<4. Built on archvow 3.7.4 (contract 3.4): faster on big projects.

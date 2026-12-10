@@ -284,7 +284,7 @@ initial_components:
       - {kind: class, name: Config}
       - {kind: function, name: load_config, signature: "(environ: Mapping[str, str] | None = None) -> Config"}
     edge_cases:
-      - {id: settings, question: "Settings, name: type = default separated by commas (no default = required) - e.g. data_dir: str, log_level: str = \"INFO\" - or none?"}
+      - {id: settings, question: "What can change from one run or one machine to the next (a folder, a level, an address)? Give each as name: type = default, separated by commas (no default = it must be given) - e.g. data_dir: str, log_level: str = \"INFO\" - or none."}
       - {id: secrets, question: "Which settings are secrets (never logged, never printed), and where do they come from - e.g. smtp_password, from an environment variable - or none?"}
   - id: logging_setup
     name: logging_setup

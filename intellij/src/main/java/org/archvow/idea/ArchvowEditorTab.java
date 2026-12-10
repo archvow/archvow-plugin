@@ -130,6 +130,14 @@ final class ArchvowEditorTab extends LightVirtualFile {
         if (manager instanceof FileEditorManagerEx ex && manager.isFileOpen(file)) ex.updateFilePresentation(file);
     }
 
+    /** 0019: the tab closed (a form's Cancel, as VS Code's closeEditor). */
+    static void close(Project project) {
+        if (project == null || project.isDisposed()) return;
+        ArchvowEditorTab file;
+        synchronized (FILES) { file = FILES.get(project); }
+        if (file != null) FileEditorManager.getInstance(project).closeFile(file);
+    }
+
     /** The Archvow tool window, shown and focused. */
     static void showNavigation(Project project) {
         if (project == null || project.isDisposed()) return;

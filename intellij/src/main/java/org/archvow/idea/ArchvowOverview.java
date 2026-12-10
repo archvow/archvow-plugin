@@ -28,10 +28,13 @@ final class ArchvowOverview {
 
     /**
      * The steps, how many are done, and the first not done: the one with the action button (-1: all done). 1.7.5
-     * (archvow in_progress), as VS Code's overview.ts: state "first" - First steps, the first feature (all six steps);
-     * "next" - Next · feature, a later one (its steps, and an earlier one only if open again); "built" - All built.
+     * (archvow in_progress), as VS Code's overview.ts: state "first" - Start a feature, the first one (all its steps);
+     * "next" - Continue feature, a later one (its steps, and an earlier one only if open again); "built" - All built.
      */
     record FirstSteps(List<FirstStep> steps, int done, int current, String state, String feature) {}
+
+    /** 0019: each feature's own steps, as VS Code's FEATURE_STEPS; the others are drawn again only when open. */
+    static final List<String> FEATURE_STEPS = List.of("component", "build", "commit");
 
     /** A finding as the Checks card shows it: its rule in words, then "ARCH005 · compute_vat.py:16". */
     record Finding(String title, String code, String severity, String file, int line, String where) {}
@@ -64,7 +67,8 @@ final class ArchvowOverview {
         String feature = ArchvowGrammar.str(at, "feature");
         if (at.has("first") && at.get("first").isJsonPrimitive() && at.get("first").getAsBoolean()) return of(steps, "first", feature);
         List<FirstStep> shown = new ArrayList<>();  // a later feature: its own steps, and what is open again
-        for (int i = 0; i < steps.size(); i++) if (i >= 3 || !steps.get(i).done()) shown.add(steps.get(i));
+        // 0019 (archvow 0010): found by name - a project with no foundation has five steps, not six
+        for (FirstStep s : steps) if (FEATURE_STEPS.contains(s.step()) || !s.done()) shown.add(s);
         return of(shown, "next", feature);
     }
 
@@ -89,7 +93,13 @@ final class ArchvowOverview {
                    List<Failure> failures, List<Evidence> evidence, boolean attention, String line, String lineFr) {}
 
     /** 0018: one way to try an entry point locally (archvow's run lines); Run only without a {@code <placeholder>}. */
-    record TryLine(String component, boolean ready, String line, String command, boolean runnable) {}
+    record TryLine(String component, boolean ready, String line, String command, boolean runnable, String base, String arguments) {
+        /** 0019 (archvow 0010): the Try it locally form's Command (base) and Parameters (arguments); with an older
+         *  archvow, the whole command is the Command. */
+        TryLine(String component, boolean ready, String line, String command, boolean runnable) {
+            this(component, ready, line, command, runnable, command, "");
+        }
+    }
 
     /** {@code workspace --json} tests, or null with an archvow that does not say it (nothing is shown). */
     static TestRun testRun(JsonElement raw) {
@@ -137,8 +147,10 @@ final class ArchvowOverview {
             JsonObject r = e.getAsJsonObject();
             String command = ArchvowGrammar.str(r, "command");
             boolean ready = r.has("ready") && r.get("ready").isJsonPrimitive() && r.get("ready").getAsBoolean();
+            boolean split = r.has("base");
             lines.add(new TryLine(ArchvowGrammar.str(r, "component"), ready, ArchvowGrammar.str(r, "line"), command,
-                !command.isEmpty() && !command.matches("(?s).*<[^>]+>.*")));
+                !command.isEmpty() && !command.matches("(?s).*<[^>]+>.*"), split ? ArchvowGrammar.str(r, "base") : command,
+                split ? ArchvowGrammar.str(r, "arguments") : ""));
         }
         return List.copyOf(lines);
     }

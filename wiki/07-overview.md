@@ -21,9 +21,12 @@ disque seulement, sans lancer Python pour un projet qui n'est pas un projet arch
 ## Le haut d'Overview (0.25.0)
 
 De haut en bas, le même dans les deux IDE (VS Code : `overviewTab()` dans `vscode/media/workspace.js` ;
-IntelliJ : `overviewPanel()`, les cartes d'`ArchvowOverviewCards`) : le conseil de branche, **Premiers pas**
-(pour un nouveau projet), la barre des commandes, **Architecture**, **Contrôles**, **Templates**. La bande « État
-du projet » (en attente, traités) a disparu en 0.25.0 : ses compteurs sont les liens de la carte Architecture.
+IntelliJ : `overviewPanel()`, les cartes d'`ArchvowOverviewCards`) : le conseil de branche, la carte des étapes
+(**Commencer une fonctionnalité**, **Continuer <feature>**, **Tout est construit**) avec les commandes du projet dans
+son **⋯**, les tests, **Contrôles**, **▶ Essayer en local…**, puis le pied. 0019 : la Vue d'ensemble ne porte jamais
+de formulaire - ses boutons ouvrent un onglet d'éditeur ou lancent une commande ; rien d'utile au développeur n'est
+parti, tout a bougé : Next / Check / Plus dans le ⋯, les liens d'Architecture dans une ligne sous Contrôles, Templates et la
+version dans le pied, Langue et Rôle dans les paramètres.
 
 Sur `main`, `master`, `develop` ou `development`, un conseil : créer une branche de fonctionnalité
 (`ArchvowBranchAdvice`, `needsFeatureBranch()`). C'est un conseil, rien de plus : la politique de branches
@@ -40,20 +43,22 @@ Ajouter un composant, Check ; aucun pour Commiter) et le lien « Essayer archvow
 Lecture : `firstSteps()` dans `vscode/src/overview.ts`, `ArchvowOverview.firstSteps` ; les deux lisent les
 exemples à l'identique (`contract/overview/expected.json`, `OverviewRegression`).
 
-## La barre des commandes
+## Le ⋯ de la carte des étapes (0019)
 
-| Bouton | Commande | Où va le résultat |
+| Élément | Commande | Où va le résultat |
 |---|---|---|
-| Next | `next --json` | l'onglet |
-| Check | `check --complete --json` | l'onglet ; et Check & Gates se met à jour |
-| Plus ▾ › Doctor | `doctor --json` | l'onglet |
-| Plus ▾ › Audit | `audit --json` | l'onglet |
-| Plus ▾ › Briefs | le navigateur des briefs | l'onglet |
-| Plus ▾ › Budget / Next | `next --base <Base> --json` | l'onglet |
-| Plus ▾ › Diff, AI review | le formulaire de `diff` / `review`, `--base` déjà rempli | l'onglet |
+| Next | `next --json` (sa réponse entière : pas le bouton d'une étape) | l'onglet |
+| Contrôle de livraison | `check --complete --json` | l'onglet ; et Check & Gates se met à jour |
+| Doctor | `doctor --json` | l'onglet |
+| Audit | `audit --json` | l'onglet |
+| Briefs | le navigateur des briefs | l'onglet |
+| Budget / Next | `next --base <Base> --json` | l'onglet |
+| Diff, AI review | le formulaire de `diff` / `review`, `--base` déjà rempli | l'onglet |
+| Tester archvow (--version) | `--version` | l'onglet |
 
-Next et Check sont nommés ; **Plus ▾** ouvre les six autres, chacune avec son icône (`projectToolbar()` ;
-`ArchvowOverviewCards.toolbar`). ↻ (relire le projet) est dans l'en-tête. Le **.vow du projet** n'a pas de
+Le **Vérifier** de l'étape Construire lance le `check --json` normal (ce qui bloque le commit) ; le contrôle de
+livraison est dans le ⋯ (`cardMenu()` ; `ArchvowOverviewCards.withMenu`, `projectCommands` du panneau). ↻ (relire le
+projet) est dans l'en-tête. Le **.vow du projet** n'a pas de
 bouton (0.24.3) : il se lit par les commandes et les pages. La **Base** sert à Budget, Diff et Review :
 la meilleure branche qui existe ici (`bestBase` : `develop` sur une branche de fonctionnalité Git flow, sinon
 ce que nomme `origin/HEAD`, puis `origin/main`, `main`, `master`...), jusqu'à ce qu'une personne en
@@ -61,20 +66,19 @@ choisisse une dans la liste des branches et tags du dépôt (`git for-each-ref`,
 n'existe pas est refusée avant de lancer quoi que ce soit, avec les branches qui existent (`missingRef`,
 `refProblem`).
 
-## Les cartes Architecture et Contrôles (0.25.0)
+## La carte Contrôles, le pied (0.25.0 ; 0019)
 
-**Architecture** compte ses propres éléments - décisions, questions, questions de sûreté, hypothèses,
-colonnes, tâches : « Éléments faits 45 sur 70 », une barre, « 25 ouverts : décisions, questions et tâches.
-Les constats des contrôles comptent dans Contrôles. » (sauf tant que Premiers pas est là), puis **Éléments
-ouverts**, **Éléments faits** et, s'il y en a, **Éléments projet** : le premier composant qui a de ce travail,
-sur la bonne vue et le bon élément (`openQuickList`), ou la vue *Autres / Projet*. Les éléments viennent de
-`buildWork()` (`vscode/src/workItems.ts`) et `rebuildQuickModels` (IntelliJ) ; les constats de `check` n'y
-comptent pas (`overview()` dans `vscode/src/overview.ts`, `ownItem` dans `ArchvowPanel`).
-
-**Contrôles** donne les erreurs et avertissements, puis le **premier constat** : sa règle en mots (le
+Plus de carte Architecture (0019) : les éléments d'un composant sont dans Composants, son état dans les étapes.
+**Contrôles**, quand il y a quelque chose à corriger, donne les erreurs et avertissements, puis le **premier constat** : sa règle en mots (le
 `title` de `check --json`), `ARCH005 · compute_vat.py:16`, et le bouton qui ouvre le fichier, nommé par ce
 qu'il est (Ouvrir le code source, Ouvrir la vow, Afficher le dossier de configuration : `checkFileLabel`,
-`ArchvowCheckActions.fileLabel`). Sans constat, une ligne : les totaux et « Voir les contrôles → ».
+`ArchvowCheckActions.fileLabel`). Sans constat, une ligne : les totaux et « Voir les contrôles → ». Rien à corriger :
+une ligne discrète, « ✓ Rien à corriger · Composants → » (`itemsLine()`, `ArchvowOverviewCards.itemsLine`), suivie des anciens liens de la carte Architecture : Prêts à construire, Éléments ouverts / faits / projet, Composants →.
+
+**Le pied** : la chaîne de templates (elle ouvre Templates) et la version dite par archvow (en ton d'alerte quand elle
+ne convient pas), puis la langue · le rôle · **Paramètres…** (`overviewFooter()` ; IntelliJ `overviewFooter`). Le rôle
+est un paramètre : VS Code `archvow.role` (vide : choisi une fois par projet sur la Vue d'ensemble, gardé pour ce
+projet), IntelliJ Settings → Tools → Archvow › Rôle.
 
 ## Les résultats
 
@@ -90,7 +94,7 @@ Pour une erreur connue (« No module named archvow », un exécutable introuvabl
 ## L'architecture
 
 Une ligne par composant : Composant, Type, Couche, Conteneur, **État**, **En attente**.
-`ArchvowArchitectureView` (VS Code : `architectureView()` et le tableau `table.arch`). L'état vient de
+`ArchvowArchitectureView` (VS Code : le tableau `table.arch`). L'état vient de
 `check --json` quand il le donne, sinon du `show` du composant ; il est traduit (`localizedState`).
 
 Dans une barre latérale étroite, **Composant, État et En attente restent visibles** : Conteneur
@@ -150,8 +154,9 @@ ouvre draft-spec dessus. VS Code : `planBrief()` dans `media/workspace.js` ; Int
 `PlanRegression`).
 
 **La carte ne part plus (1.7.5 + 0016, archvow `in_progress`)** : `firstSteps(steps, in_progress)` (VS Code
-`overview.ts`, IntelliJ `ArchvowOverview.firstSteps`) donne un `state` : `first` - Premiers pas, la première
-fonctionnalité, les six étapes ; `next` - Suivant · <feature>, une fonctionnalité suivante en cours, ses étapes 3-5 et
+`overview.ts`, IntelliJ `ArchvowOverview.firstSteps`) donne un `state` : `first` - Commencer une fonctionnalité, la
+première, toutes ses étapes ; `next` - Continuer <feature>, une fonctionnalité suivante en cours, ses propres étapes
+(composant, construire, commiter - trouvées par leur nom, `FEATURE_STEPS` : un projet sans fondation a cinq étapes) et
 toute étape d'avant rouverte ; `built` - Tout est construit, avec Ajouter une fonctionnalité et Planifier. Sans
 `in_progress` (un archvow plus ancien) la carte part quand tout est fait. `contract/overview/expected.json` garde l'état
 de chaque exemple ; `OverviewRegression` dessine les trois.
@@ -162,8 +167,13 @@ de chaque exemple ; `OverviewRegression` dessine les trois.
 seulement la ligne sous l'étape Construire et sur Tout est construit (`line`, `lineFr`). Lancer les tests lance la
 commande `test_run` du template là où le développeur travaille : VS Code une tâche (`runInTerminal`, `ShellExecution`,
 relecture sur `onDidEndTaskProcess`), IntelliJ la fenêtre Run (`ArchvowTestRun` : `GeneralCommandLine` par le shell,
-`RunContentExecutor`, relecture à la fin) ; le dossier du Python du projet en tête du PATH. Lancer sur une ligne
-seulement sans `<paramètre>` ; Copier toujours. `contract/overview/expected.json` garde les deux lectures de chaque
+`RunContentExecutor`, relecture à la fin) ; le dossier du Python du projet en tête du PATH. 0019 : la Vue d'ensemble a
+un bouton **▶ Essayer en local…** ; le formulaire s'ouvre dans l'onglet d'éditeur (VS Code `tryView()`, IntelliJ
+`ArchvowTryForm`) - général, pas propre à un template : le Point d'entrée (un pas prêt est listé, jamais choisi), la
+Commande (le `base` d'archvow 0010 : la commande du template sans ses arguments, quand ils viennent en dernier), des
+Paramètres libres (`arguments`), un Environnement libre (lignes NOM=valeur, gardées dans le SecretStorage de VS Code /
+le PasswordSafe d'IntelliJ, jamais sur la ligne de commande) ; Lancer, Copier, Annuler ; les dernières valeurs gardées
+par point d'entrée. `contract/overview/expected.json` garde les deux lectures de chaque
 exemple ; `OverviewRegression` et `overview.test.ts` lisent le même lancement en échec.
 
 **La case du Plan (0017)** : elle commence par `# <Nom>` et la description (VS Code `planStart()`, IntelliJ

@@ -99,6 +99,8 @@ public final class OverviewRegression {
             o.addProperty("line", r.line());
             o.addProperty("command", r.command());
             o.addProperty("runnable", r.runnable());
+            o.addProperty("base", r.base());  // 0019: the Try it locally form's Command and Parameters
+            o.addProperty("arguments", r.arguments());
             all.add(o);
         }
         return all;
@@ -114,6 +116,60 @@ public final class OverviewRegression {
         o.addProperty("line", f.line());
         o.addProperty("where", f.where());
         return o;
+    }
+
+    static java.awt.Component named(java.awt.Component c, String name) {
+        if (name.equals(c.getName())) return c;
+        if (c instanceof java.awt.Container k) for (java.awt.Component child : k.getComponents()) {
+            java.awt.Component found = named(child, name);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /** 0019: the Try it locally form - the template's command split (archvow 0010's base and arguments), a not-ready
+     *  entry point listed but never chosen, the last values kept, the environment apart from the command line. */
+    static void tryForm(List<ArchvowOverview.TryLine> older) throws Exception {
+        JsonArray split = JsonParser.parseString("[{\"component\": \"daily\", \"ready\": true, \"line\": \"Try it locally: ./entrypoint.sh daily --input-path <input_path>\","
+            + " \"command\": \"./entrypoint.sh daily --input-path <input_path>\", \"base\": \"./entrypoint.sh daily\", \"arguments\": \"--input-path <input_path>\"},"
+            + " {\"component\": \"api\", \"ready\": false, \"line\": \"Not ready to run yet: api needs router (planned)\"}]").getAsJsonArray();
+        List<ArchvowOverview.TryLine> runs = ArchvowOverview.tryLocally(split);
+        check(runs.get(0).base().equals("./entrypoint.sh daily") && runs.get(0).arguments().equals("--input-path <input_path>"), "split: " + runs.get(0));
+        check(older.get(0).base().equals("python -m shop.main --help") && older.get(0).arguments().isEmpty(), "an older archvow: the whole command");
+        check(ArchvowTryForm.line(" ./run.sh ", "") .equals("./run.sh") && ArchvowTryForm.line("", "x").equals("x"), "the line");
+        StringBuilder bad = new StringBuilder();
+        check(ArchvowTryForm.environment("DB_URL=postgres://u:p@h/db?a=b\n\nTOKEN=", bad).equals(java.util.Map.of("DB_URL", "postgres://u:p@h/db?a=b", "TOKEN", "")), "NAME=value lines");
+        check(ArchvowTryForm.environment("1BAD=x", bad) == null && bad.toString().equals("1BAD"), "not a variable's name");
+        java.util.Map<String, String[]> kept = new java.util.HashMap<>();
+        List<String> did = new java.util.ArrayList<>();
+        ArchvowTryForm.Store store = new ArchvowTryForm.Store() {
+            @Override public String[] last(String component) { return kept.get(component); }
+            @Override public void keep(String component, String command, String parameters, String env) { kept.put(component, new String[] {command, parameters, env}); }
+        };
+        ArchvowTryForm.Runner runner = new ArchvowTryForm.Runner() {
+            @Override public void run(String component, String line, java.util.Map<String, String> env) { did.add(component + ": " + line + " " + env); }
+            @Override public void copy(String text) { did.add("copy " + text); }
+            @Override public void cancel() { did.add("cancel"); }
+            @Override public void problem(String message) { did.add(message); }
+        };
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            ArchvowTryForm form = new ArchvowTryForm(store, runner);
+            form.show(runs, false);
+            check(form.command.getText().equals("./entrypoint.sh daily") && form.parameters.getText().equals("--input-path <input_path>"), "the template's command, split");
+            form.entry.setSelectedIndex(1);  // not ready: listed, never chosen
+            check(((ArchvowOverview.TryLine) form.entry.getSelectedItem()).component().equals("daily"), "a not-ready entry point is not chosen");
+            form.parameters.setText("--input-path data/in.xlsx --sheet Orders");
+            form.env.setText("DB_PASSWORD=secret");
+            check(form.preview.getText().equals("./entrypoint.sh daily --input-path data/in.xlsx --sheet Orders with DB_PASSWORD"), "preview: " + form.preview.getText());
+            form.run.doClick();
+            form.env.setText("2X=1");
+            form.run.doClick();
+            ArchvowTryForm again = new ArchvowTryForm(store, runner);
+            again.show(runs, false);
+            check(again.parameters.getText().equals("--input-path data/in.xlsx --sheet Orders") && again.env.getText().equals("DB_PASSWORD=secret"), "the last values");
+        });
+        check(did.equals(List.of("daily: ./entrypoint.sh daily --input-path data/in.xlsx --sheet Orders {DB_PASSWORD=secret}",
+            "Not an environment variable name: 2X")), "the form's runs: " + did);
     }
 
     static String texts(java.awt.Component c) {
@@ -223,28 +279,31 @@ public final class OverviewRegression {
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             javax.swing.JPanel first = ArchvowOverviewCards.firstSteps(steps, false, actions);
             String text = texts(first);
-            check(text.contains("First steps") && text.contains("3 of 6 done") && text.contains("Build them, then Check"), "first steps: " + text);
+            check(text.contains("Start a feature") && text.contains("3 of 6 done") && text.contains("Build them, then Check"), "first steps: " + text);
             press(first, "Specify");  // six steps since 1.7.5: the current one is the components
             press(first, "Try archvow on an example first");
-            // 1.7.5: the card never goes - Next · feature (its own steps, no Try) and All built (Add feature, Plan)
+            // 1.7.5 + 0019: the card never goes - Continue feature (its own steps, no Try) and All built (Add feature, Plan)
             JsonObject later = new JsonObject();
             later.addProperty("feature", "returns");
             later.addProperty("first", false);
             String next = texts(ArchvowOverviewCards.firstSteps(ArchvowOverview.firstSteps(spec.getAsJsonArray("first_steps"), later), false, actions));
-            check(next.contains("Next · returns") && !next.contains("Plan the product") && !next.contains("Try archvow"), "next: " + next);
+            check(next.contains("Continue returns") && !next.contains("Plan the product") && !next.contains("Try archvow"), "next: " + next);
             javax.swing.JPanel built = ArchvowOverviewCards.firstSteps(
                 ArchvowOverview.firstSteps(spec.getAsJsonArray("first_steps"), com.google.gson.JsonNull.INSTANCE), false, actions);
             check(texts(built).contains("All built"), "built: " + texts(built));
             press(built, "Add feature");
             press(built, "Plan");
             check(clicked.contains("add feature") && clicked.contains("plan"), "All built's buttons: " + clicked);
-            javax.swing.JPanel arch = ArchvowOverviewCards.architecture(11, 45, 25, 2, false, false, actions);
-            String a = texts(arch);
-            check(a.contains("11 components") && a.contains("45 of 70") && a.contains("25 open: decisions, questions and tasks. Check findings count in Checks.")
-                && a.contains("Open items (25)") && a.contains("Done items (45)") && a.contains("Project items (2)"), "architecture: " + a);
-            check(!texts(ArchvowOverviewCards.architecture(3, 0, 4, 0, true, false, actions)).contains("open: decisions"), "the First steps card says it");
-            press(arch, "Open items (25)");
-            press(arch, "Project items (2)");
+            // 0019: no Architecture card - its links moved into one line under Checks (move, never drop)
+            javax.swing.JPanel quiet = ArchvowOverviewCards.itemsLine(true, 2, 25, 45, 2, false, actions);
+            String q = texts(quiet);
+            check(q.contains("✓ Nothing to fix") && q.contains("Ready to build: 2 → Build") && q.contains("Open items (25)")
+                && q.contains("Done items (45)") && q.contains("Project items (2)") && q.contains("Components →"), "items line: " + q);
+            String busy = texts(ArchvowOverviewCards.itemsLine(false, 0, 1, 0, 0, false, actions));
+            check(!busy.contains("Nothing to fix") && !busy.contains("Ready to build") && !busy.contains("Project items"), "something to fix: " + busy);
+            press(quiet, "Open items (25)");
+            press(quiet, "Project items (2)");
+            press(quiet, "Components →");
             JsonObject failing = JsonParser.parseString("{\"errors\":1,\"warnings\":0,\"violations\":[{\"code\":\"ARCH005\",\"severity\":\"error\","
                 + "\"title\":\"Illegal dependency between layers\",\"file\":\"src/x/p1_domain/compute_vat.py\",\"line\":16}]}").getAsJsonObject();
             javax.swing.JPanel checks = ArchvowOverviewCards.checks(1, 0, ArchvowOverview.firstFinding(failing), false, actions);
@@ -252,11 +311,25 @@ public final class OverviewRegression {
             check(c.contains("First finding") && c.contains("Illegal dependency between layers") && c.contains("ARCH005 · compute_vat.py:16")
                 && c.contains("Open source"), "checks: " + c);
             press(checks, "Open source");
-            javax.swing.JPanel bar = ArchvowOverviewCards.toolbar(() -> clicked.add("next"), () -> clicked.add("check"),
-                List.of(new ArchvowOverviewCards.MenuCommand("health", "Doctor", () -> clicked.add("doctor"))), false, null);
-            check(texts(bar).contains("Next") && texts(bar).contains("Check") && texts(bar).contains("More"), "toolbar: " + texts(bar));
+            // 0019: the project's commands are in the steps card's ⋯ (none given: no ⋯)
+            check(named(first, "archvow.firstSteps.menu") == null, "no commands: no ⋯");
+            ArchvowOverviewCards.Actions withCommands = new ArchvowOverviewCards.Actions() {
+                @Override public void openComponents() {}
+                @Override public void openItems(int list) {}
+                @Override public void openProjectItems() {}
+                @Override public void openChecks() {}
+                @Override public void openFile(String path, int line) {}
+                @Override public void step(ArchvowOverview.FirstStep step) {}
+                @Override public void tryExample() {}
+                @Override public List<ArchvowOverviewCards.MenuCommand> projectCommands() {
+                    return java.util.Arrays.asList(new ArchvowOverviewCards.MenuCommand("arrow", "Next", () -> clicked.add("next")), null);
+                }
+            };
+            check(named(ArchvowOverviewCards.firstSteps(steps, false, withCommands), "archvow.firstSteps.menu") != null, "the ⋯ of the steps card");
+            check(named(ArchvowOverviewCards.firstSteps(ArchvowOverview.firstSteps(spec.getAsJsonArray("first_steps"), com.google.gson.JsonNull.INSTANCE),
+                false, withCommands), "archvow.firstSteps.menu") != null, "the ⋯ on All built too");
         });
-        check(clicked.equals(List.of("step component", "try", "add feature", "plan", "items 0", "project", "file src/x/p1_domain/compute_vat.py:16")), "actions: " + clicked);
+        check(clicked.equals(List.of("step component", "try", "add feature", "plan", "items 0", "project", "components", "file src/x/p1_domain/compute_vat.py:16")), "actions: " + clicked);
         // 0018: the line under the Build step, the Tests card only when something needs the developer, Try it locally
         List<String> ran = new java.util.ArrayList<>();
         ArchvowOverviewCards.Actions tested = new ArchvowOverviewCards.Actions() {
@@ -270,6 +343,7 @@ public final class OverviewRegression {
             @Override public void runTests() { ran.add("tests"); }
             @Override public void tryRun(ArchvowOverview.TryLine line) { ran.add("run " + line.component()); }
             @Override public void copy(String text) { ran.add("copy " + text); }
+            @Override public void openTryLocally() { ran.add("open try"); }
         };
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             javax.swing.JPanel first = ArchvowOverviewCards.firstSteps(steps, read, false, false, tested);
@@ -283,13 +357,15 @@ public final class OverviewRegression {
             press(card, "Open the test");
             press(card, "Run the tests again");
             check(ArchvowOverviewCards.tests(fine, false, false, tested) == null && ArchvowOverviewCards.tests(read, true, false, tested) == null, "no Tests card");
-            javax.swing.JPanel tryIt = ArchvowOverviewCards.tryLocally(lines, false, tested);
+            // 0019: Try it locally on the Overview is one button; the entry point is chosen in the editor tab's form
+            javax.swing.JPanel tryIt = ArchvowOverviewCards.tryButton(lines, false, tested);
             String t = texts(tryIt);
-            check(t.contains("Try it locally") && t.contains("python -m shop.main --help") && t.contains("Not ready to run yet: api needs router (planned)"), "try: " + t);
-            press(tryIt, "Run");
-            check(ArchvowOverviewCards.tryLocally(List.of(), false, tested) == null, "no entry point: no card");
+            check(t.contains("▶ Try it locally…") && t.contains("You choose which one in the form") && !t.contains("python -m shop.main"), "try: " + t);
+            press(tryIt, "▶ Try it locally…");
+            check(ArchvowOverviewCards.tryButton(List.of(), false, tested) == null, "no entry point: no button");
         });
-        check(ran.equals(List.of("tests", "file tests/p1_domain/test_clean_orders.py", "tests", "run main")), "0018 actions: " + ran);
+        check(ran.equals(List.of("tests", "file tests/p1_domain/test_clean_orders.py", "tests", "open try")), "0018 actions: " + ran);
+        tryForm(lines);
         // try's form says where the example goes (0.25.1)
         check(ArchvowOverview.tryWhere("", "", "/tmp", false).equals("/tmp/archvow-try-…/pyspark-pipeline"), "try: the temporary folder");
         check(ArchvowOverview.tryWhere("python-app", "/home/me/demo/", "/tmp", false).equals("/home/me/demo/python-app"), "try: the chosen folder");
