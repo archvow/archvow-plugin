@@ -29,6 +29,7 @@ import { overview, Overview, reconcileQuestioned } from './overview';
 import { RunLog } from './runlog';
 import { moduleFiles } from './vow/links';
 import { architectureRows, buildWork, Json, objects, str, Work } from './workItems';
+import { ruleMap } from './guidance';
 import { componentTypes, derive, Derived, readiness, Readiness, ruleExplanation } from './projectState';
 import { folderToOpen } from './initTarget';
 import { archvowText, automaticOrder, Found, placesHere, probe, runsText, whereText } from './pythons';
@@ -75,6 +76,8 @@ export interface State {
   addable: Record<string, { type: string; description: string }[]>;
   /** 1.7.5 + 0032: entry-point component types of the project's template (catalog.run_types). */
   entryTypes: string[];
+  /** 1.7.5 + 0034: rulebook rows (code -> {when, fix}) from rules.md / rules.fr.md, for the Drift tab. */
+  ruleRows?: Record<string, { when: string; fix: string }>;
   /** Per component, where each item came from, what the AI added that waits for a person, the next skill (0.16.0). */
   ai: Record<string, AiView>;
   /** The skills a person started from here, per component (kept in the workspace), so the suggestion moves on. */
@@ -383,8 +386,9 @@ export class ArchvowProject {
 
   private recompute(): void {
     const s = this.state;
-    s.work = buildWork(s.spec, s.check, s.checkFailure, s.snapshots, s.fr,
-      fs.readFileSync(path.join(this.resources, s.fr ? 'rules.fr.md' : 'rules.md'), 'utf8'), this.commands);
+    const rulesMd = fs.readFileSync(path.join(this.resources, s.fr ? 'rules.fr.md' : 'rules.md'), 'utf8');
+    s.ruleRows = ruleMap(rulesMd);
+    s.work = buildWork(s.spec, s.check, s.checkFailure, s.snapshots, s.fr, rulesMd, this.commands);
     s.rows = architectureRows(s.spec, s.check, s.snapshots, s.work.pendingByComponent);
     s.overview = overview(s.work, s.check, s.firstSteps, s.inProgress, s.tests, s.tryRuns);
     s.walks = walkState({ project: s.spec ?? {}, check: s.check ?? {}, next: s.next ?? [], features: s.features });

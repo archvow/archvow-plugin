@@ -105,3 +105,62 @@ test('the Drift tab lists the reasons; each leads to its place and says how to f
   assert.match(html, /data-a="driftGo" data-item="decision 2">Go to decision 2/);
   assert.match(html, /<span>ann@acme\.io · 2026-12-03<\/span>/);
 });
+
+test('0034: Drift tab gives actionable fixes for ARCH006, ARCH004, PRIV001, .vow compliance, and ARCH017', () => {
+  const source = piece('  /** 1.7.1: Save shows once', '  function assumptionsView(view) {');
+  const ruleRows = {
+    ARCH006: { when: 'a component imports another one not listed in its uses', fix: 'archvow component edit <component> -u a,b' },
+    ARCH004: { when: 'signature differs from the spec', fix: 'align code or spec' },
+    PRIV001: { when: 'column not classified', fix: 'archvow column set' },
+  };
+  const renderDrift = (v: any): string => {
+    const ui: any = { component: v.component, sel: {}, drafts: {}, severity: {}, asking: {}, aiDraft: {}, aiDrafting: {}, aiError: {} };
+    const helpers = {
+      S: { ruleRows }, t: (en: string) => en, esc, str, list, ui, short: (s: string) => s, open0: () => false,
+      btn: (label: string, a: string, extra = '', disabled = false, cls = '') => `<button class="${cls}" data-a="${a}" ${extra}${disabled ? ' disabled' : ''}>${esc(label)}</button>`,
+      attrs: (o: Record<string, string>) => Object.entries(o).map(([k, val]) => `data-${k}="${esc(val)}"`).join(' '),
+      draft: (_k: string, initial: string) => initial,
+      cards: (_k: string, rows: any[], _l: any, card: any) => rows.map((r, i) => `<li>${esc(card(r, i).title)}</li>`).join(''),
+      current: (_k: string, rows: any[]) => rows[0] || null,
+      split: (l: string, r: string) => `<div class="list">${l}</div><aside>${r}</aside>`,
+      answerHead: (text: string) => `<h3>${esc(text)}</h3>`,
+      confirmation: () => '', resultCard: () => '', aiOf: () => null, originTag: () => '', snapshot: () => v, draftCorner: () => '',
+    };
+    const names = Object.keys(helpers);
+    const fn = new Function(...names, `${source}; return driftView;`)(...names.map((n) => (helpers as any)[n]));
+    return fn(v);
+  };
+  const h006 = renderDrift({
+    component: 'circle_cli', uses: ['config'],
+    drift: [{ code: 'ARCH006', place: 'code', text: "'circle_cli' imports 'process_circle' but does not declare it in `uses`", file: 'src/acotr/p4_entrypoints/circle_cli.py', line: 17 }],
+  });
+  assert.match(h006, /ARCH006 — a component imports another one not listed in its uses/);
+  assert.match(h006, /data-a="openCommand" data-command="component edit" data-component="circle_cli" data-uses="config,process_circle">Add &#39;process_circle&#39; to uses…|data-a="openCommand" data-command="component edit" data-component="circle_cli" data-uses="config,process_circle">Add 'process_circle' to uses…/);
+  assert.match(h006, /data-a="openFile" data-file="src\/acotr\/p4_entrypoints\/circle_cli\.py"/);
+
+  const h004 = renderDrift({
+    component: 'circle_cli',
+    drift: [{ code: 'ARCH004', place: 'code', text: 'signature differs', file: 'src/acotr/p4_entrypoints/circle_cli.py', line: 29 }],
+  });
+  assert.match(h004, /data-a="openCommand" data-command="component edit" data-component="circle_cli">Edit spec…/);
+
+  const hPriv = renderDrift({
+    component: 'orders_schema',
+    drift: [{ code: 'PRIV001', place: 'decisions', text: 'column email not classified', file: '.archvow/features/orders/components/orders_schema.vow', line: 1 }],
+  });
+  assert.match(hPriv, /data-a="openCommand" data-command="column set" data-component="orders_schema">Classify columns…/);
+  assert.ok(!hPriv.includes('openFile'), 'PRIV001 must not open raw .vow');
+
+  const hRegime = renderDrift({
+    component: 'orders_schema',
+    drift: [{ code: 'GDPR002', place: 'decisions', text: 'P1 open', file: '.archvow/features/orders/components/orders_schema.vow', line: 1 }],
+  });
+  assert.match(hRegime, /data-a="driftGo" data-place="questions" data-item="">Go to Questions/);
+  assert.ok(!hRegime.includes('openFile'), 'GDPR002 must not open raw .vow');
+
+  const h017 = renderDrift({
+    component: 'circle_cli',
+    drift: [{ code: 'ARCH017', place: 'tests', text: 'no unit test yet: tests/p4_entrypoints/test_circle_cli.py' }],
+  });
+  assert.match(h017, /data-a="driftGo" data-place="tests" data-item="">Open code/);
+});

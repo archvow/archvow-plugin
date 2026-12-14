@@ -336,8 +336,10 @@ final class ArchvowPanel extends JPanel {
     private final JTextArea cardDetails = new JTextArea();
     /** archvow 1.19: the answers a question without a safe default offers to start from, one button each. */
     private final JPanel decisionChoices = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 4, 4));
-    /** 1.7.5 + 0027: purple questioned banner (or muted kept line) under the decision answer box, matching Safety. */
-    private final JPanel decisionQuestionedBelow = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 6, 3));
+    /** 1.7.5 + 0027 & 0033: purple questioned banner (or muted kept line) under the decision answer box, wrapping full text like VS Code. */
+    private final JPanel decisionQuestionedBelow = new JPanel() {
+        @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+    };
     private final ArchvowColumnAnswerPanel columnAnswerPanel = new ArchvowColumnAnswerPanel(decisionAnswer);
     private final JPanel specCards = new JPanel(new CardLayout());
     private ArchvowSegmented specPart;
@@ -2312,8 +2314,9 @@ final class ArchvowPanel extends JPanel {
             noDecisionInlineButtons, decisionConfirmSlot);
         decisionInlineResultCard = inlineResultCard(decisionInlineResult, () -> decisionInlineResultCard.setVisible(false));
         decisionInlineResultCard.setVisible(false);
+        decisionQuestionedBelow.setLayout(new BoxLayout(decisionQuestionedBelow, BoxLayout.Y_AXIS));
         decisionQuestionedBelow.setOpaque(false);
-        decisionQuestionedBelow.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        decisionQuestionedBelow.setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 8));
         decisionQuestionedBelow.setVisible(false);
         // The question, the field and its buttons stay together; the full text stays selectable above the field.
         // No fixed height on the editor: it grows when the inline confirmation appears.
@@ -2457,6 +2460,7 @@ final class ArchvowPanel extends JPanel {
             @Override public boolean french() { return ArchvowI18n.isFrench(project); }
             @Override public void go(String place, String item) { goToItem(place, item); }
             @Override public void openFile(String file, int line) { openViolationFile(file, line); }
+            @Override public void openCommand(String command, Map<String, String> values) { ArchvowPanel.this.openCommand(command, values); }
         });
         addComponentView(viewBar, detailCards, 9, ArchvowI18n.text(project, "Drift", "Dérive"), driftView.component(), 3);
         if (componentViewButtons.size() > 9) {
@@ -5944,7 +5948,7 @@ final class ArchvowPanel extends JPanel {
         decisionRefusal.setText(""); decisionRefusal.setVisible(false);
     }
 
-    /** 1.7.5 + 0027: purple questioned banner (or muted kept line) under a decision's answer box, matching Safety. */
+    /** 1.7.5 + 0027 & 0033: purple questioned banner (or muted kept line) under a decision's answer box, wrapping full text like VS Code. */
     private void updateDecisionQuestioned(JsonObject row) {
         decisionQuestionedBelow.removeAll();
         if (row == null) { decisionQuestionedBelow.setVisible(false); return; }
@@ -5956,20 +5960,31 @@ final class ArchvowPanel extends JPanel {
             Color purple = ArchvowSafetyState.color("purple", dark);
             String conflict = ArchvowGrammar.str(asked, "conflicts_with");
             if (!conflict.isBlank()) {
+                JPanel conflictRow = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 4, 1));
+                conflictRow.setOpaque(false);
+                conflictRow.setAlignmentX(Component.LEFT_ALIGNMENT);
                 JLabel lbl = new JLabel(fr ? "Contredit" : "Contradicts");
                 lbl.setForeground(purple); lbl.setFont(lbl.getFont().deriveFont(Font.BOLD, 12f));
-                decisionQuestionedBelow.add(lbl);
+                conflictRow.add(lbl);
                 JButton go = ArchvowSplitView.link(conflict + " ›");
                 go.addActionListener(e -> goToItem("", conflict));
-                decisionQuestionedBelow.add(go);
+                conflictRow.add(go);
+                decisionQuestionedBelow.add(conflictRow);
             }
             String who = ArchvowGrammar.str(asked, "added_by").isBlank() ? ArchvowGrammar.str(asked, "by") : ArchvowGrammar.str(asked, "added_by");
-            JLabel why = new JLabel("“" + ArchvowGrammar.str(asked, "why") + "” · " + who + " · " + (fr ? "sa tâche attend" : "its task waits"));
-            why.setForeground(purple); why.setFont(why.getFont().deriveFont(12f));
+            ArchvowWrapLabel why = new ArchvowWrapLabel();
+            why.setText("“" + ArchvowGrammar.str(asked, "why") + "” · " + who + " · " + (fr ? "sa tâche attend" : "its task waits"));
+            why.setForeground(purple); why.setFont(why.getFont().deriveFont(Font.PLAIN, 12f));
+            why.setOpaque(false);
+            why.setBorder(BorderFactory.createEmptyBorder(0, 2, 2, 2));
+            why.setAlignmentX(Component.LEFT_ALIGNMENT);
             decisionQuestionedBelow.add(why);
+            JPanel actions = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 6, 1));
+            actions.setOpaque(false);
+            actions.setAlignmentX(Component.LEFT_ALIGNMENT);
             JButton edit = ArchvowSplitView.link(fr ? "Modifier" : "Edit");
             edit.addActionListener(e -> decisionAnswer.requestFocusInWindow());
-            decisionQuestionedBelow.add(edit);
+            actions.add(edit);
             String number = ArchvowGrammar.str(row, "number");
             JButton keep = ArchvowSplitView.link(fr ? "Garder, car…" : "Keep, because…");
             keep.addActionListener(e -> {
@@ -5986,18 +6001,25 @@ final class ArchvowPanel extends JPanel {
                     () -> runInlineComponentAction("decision accept", args, id, number, false,
                         decisionInlineResult, decisionInlineResultCard, decisionRefusal, null), true);
             });
-            decisionQuestionedBelow.add(keep);
+            actions.add(keep);
             JLabel owners = new JLabel(fr ? "(les propriétaires de la spec)" : "(the spec's owners)");
             owners.setForeground(UIManager.getColor("Label.disabledForeground")); owners.setFont(owners.getFont().deriveFont(12f));
-            decisionQuestionedBelow.add(owners);
+            actions.add(owners);
+            decisionQuestionedBelow.add(actions);
+            decisionQuestionedBelow.setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 8));
             decisionQuestionedBelow.setBackground(ArchvowMotion.blend(getBackground() == null ? Color.DARK_GRAY : getBackground(), purple, .14));
             decisionQuestionedBelow.setOpaque(true);
             decisionQuestionedBelow.setVisible(true);
         } else if (kept != null) {
-            JLabel note = new JLabel((fr ? "Gardé après une question (« " : "Kept after a question (“") + ArchvowGrammar.str(kept, "question")
+            ArchvowWrapLabel note = new ArchvowWrapLabel();
+            note.setText((fr ? "Gardé après une question (« " : "Kept after a question (“") + ArchvowGrammar.str(kept, "question")
                 + (fr ? " ») : " : "”): ") + ArchvowGrammar.str(kept, "because"));
-            note.setForeground(UIManager.getColor("Label.disabledForeground")); note.setFont(note.getFont().deriveFont(12f));
+            note.setForeground(UIManager.getColor("Label.disabledForeground")); note.setFont(note.getFont().deriveFont(Font.PLAIN, 12f));
+            note.setOpaque(false);
+            note.setBorder(BorderFactory.createEmptyBorder());
+            note.setAlignmentX(Component.LEFT_ALIGNMENT);
             decisionQuestionedBelow.add(note);
+            decisionQuestionedBelow.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
             decisionQuestionedBelow.setOpaque(false);
             decisionQuestionedBelow.setVisible(true);
         } else {
@@ -6138,6 +6160,7 @@ final class ArchvowPanel extends JPanel {
         }
         switch (place == null ? "" : place) {
             case "decisions" -> selectComponentView(0);
+            case "questions" -> selectComponentView(1);
             case "safety" -> selectComponentView(2);
             case "assumptions" -> selectComponentView(3);
             case "tests", "code" -> openCode();

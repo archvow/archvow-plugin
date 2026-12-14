@@ -2855,8 +2855,8 @@
   function driftView(view) {
     const reasons = list(view, 'drift');
     const label = (r, i) => 'R' + (i + 1);
-    const placeWord = { code: t('Code', 'Code'), decisions: t('Decisions', 'Décisions'), assumptions: t('Assumptions', 'Hypothèses'),
-      tests: t('Tests', 'Tests'), safety: t('Safety', 'Sécurité') };
+    const placeWord = { code: t('Code', 'Code'), decisions: t('Decisions', 'Décisions'), questions: t('Questions', 'Questions'),
+      assumptions: t('Assumptions', 'Hypothèses'), tests: t('Tests', 'Tests'), safety: t('Safety', 'Sécurité') };
     const sub = (r) => [str(r, 'file') ? `${str(r, 'file')}:${str(r, 'line')}` : placeWord[str(r, 'place')] || str(r, 'place'), str(r, 'code')].filter((x) => x).join(' · ');
     const row = current('drift', reasons, label, () => true);
     const left = cards('drift', reasons, label, (r) => ({ number: '', title: str(r, 'text'), open: false, answer: sub(r) }));
@@ -2865,22 +2865,62 @@
       const i = reasons.indexOf(row);
       const item = str(row, 'item');
       const conflict = str(row, 'conflicts_with');
-      const howToFix = str(row, 'code') === 'ARCH064'
-        ? (str(row, 'place') === 'decisions'
+      const place = str(row, 'place');
+      const file = str(row, 'file');
+      const code = str(row, 'code');
+      const msg = str(row, 'text');
+      const compId = str(view, 'component') || ui.component;
+      const rules = (typeof S !== 'undefined' && S && S.ruleRows) ? S.ruleRows : {};
+      const rule = rules[code] || { when: '', fix: '' };
+      const impMatch = code === 'ARCH006' ? /'[^']+'\s+imports\s+'([^']+)'/.exec(msg) : null;
+      const target = impMatch ? impMatch[1] : '';
+      const vowFile = file.endsWith('.vow');
+      let howToFix;
+      if (code === 'ARCH064') {
+        howToFix = place === 'decisions'
           ? t('Go to Decisions, edit the answer (or click ✦ Draft with AI) and Save — or click Keep, because… if it still holds.',
             'Va dans Décisions, modifie la réponse (ou clique sur ✦ Brouillon IA) et enregistre — ou clique sur Garder, car… si elle tient toujours.')
           : t('Go to Safety, edit or remove the item, or click Keep, because… if it still holds.',
-            'Va dans Sécurité, modifie ou supprime l\'élément, ou clique sur Garder, car… s\'il tient toujours.'))
-        : str(row, 'file')
-          ? t('Open the file at this line, fix the finding, then run Check.',
-            'Ouvre le fichier à cette ligne, corrige le constat, puis lance Vérifier.')
-          : str(row, 'place') === 'safety'
-            ? t('Go to Safety, add a marked test for this invariant, then run the tests.',
-              'Va dans Sécurité, ajoute un test marqué pour cet invariant, puis lance les tests.')
-            : t('Go to this section, update the spec, then run Check.',
-              'Va dans cette section, mets à jour la spec, puis lance Vérifier.');
-      let detail = `<p class="answer-q">${esc(str(row, 'text'))}</p>`;
-      if (str(row, 'code') === 'ARCH064') {
+            'Va dans Sécurité, modifie ou supprime l\'élément, ou clique sur Garder, car… s\'il tient toujours.');
+      } else if (code === 'ARCH006') {
+        howToFix = target
+          ? t(`Add '${target}' to uses (architect review), or remove the import at this line, then run Check.`,
+            `Ajoute « ${target} » à uses (revue d'un architecte), ou retire l'import à cette ligne, puis lance Vérifier.`)
+          : t('Add the imported component to uses (Edit spec…), or remove the import, then run Check.',
+            'Ajoute le composant importé à uses (Modifier la spec…), ou retire l\'import, puis lance Vérifier.');
+      } else if (code === 'ARCH002' || code === 'ARCH004') {
+        howToFix = t('Align the code at this line, or update the spec with Edit spec…, then run Check.',
+          'Aligne le code à cette ligne, ou mets à jour la spec avec Modifier la spec…, puis lance Vérifier.');
+      } else if (code === 'PRIV001') {
+        howToFix = t('Classify each column with Classify columns… (archvow column set), then run Check.',
+          'Classe chaque colonne avec Classer les colonnes… (archvow column set), puis lance Vérifier.');
+      } else if (vowFile) {
+        howToFix = t('Go to Questions and answer the open compliance question(s), then run Check.',
+          'Va dans Questions et réponds aux questions de conformité ouvertes, puis lance Vérifier.');
+      } else if (code === 'ARCH033') {
+        howToFix = t('Go to Decisions and answer each open decision, then run Check.',
+          'Va dans Décisions et réponds à chaque décision ouverte, puis lance Vérifier.');
+      } else if (code === 'ARCH034') {
+        howToFix = t('Go to Assumptions and accept each assumption that holds, or reject it and remove it from the code.',
+          'Va dans Hypothèses et accepte chaque hypothèse qui tient, ou rejette-la et retire-la du code.');
+      } else if (code === 'ARCH017' || place === 'tests') {
+        howToFix = t("Create the missing test file (or run the component's task) and run the tests.",
+          'Crée le fichier de test manquant (ou exécute la tâche du composant) et lance les tests.');
+      } else if (code === 'ARCH031' || place === 'safety') {
+        howToFix = t('Go to Safety, add a marked test for this invariant, then run the tests.',
+          'Va dans Sécurité, ajoute un test marqué pour cet invariant, puis lance les tests.');
+      } else if (file) {
+        howToFix = rule.fix
+          ? rule.fix + t(' — open the file at this line, fix the finding, then run Check.',
+            ' — ouvre le fichier à cette ligne, corrige le constat, puis lance Vérifier.')
+          : t('Open the file at this line, fix the finding, then run Check.',
+            'Ouvre le fichier à cette ligne, corrige le constat, puis lance Vérifier.');
+      } else {
+        howToFix = rule.fix || t('Go to this section, update the spec, then run Check.',
+          'Va dans cette section, mets à jour la spec, puis lance Vérifier.');
+      }
+      let detail = `<p class="answer-q">${esc(msg)}</p>`;
+      if (code === 'ARCH064') {
         const asked = driftAsked(view, item);
         detail += `<div class="drift-grid"><span class="muted">${esc(t('Questioned', 'Mis en question'))}</span><span>${esc(item)}</span>`
           + (conflict ? `<span class="muted">${esc(t('Contradicts', 'Contredit'))}</span><span>${esc(conflict)}</span>` : '')
@@ -2889,13 +2929,40 @@
             'les propriétaires de la spec : ceux de la fonctionnalité, ou les architectes (sur un projet d\'une personne, toi)'))}</span>`
           + `<span class="muted">${esc(t('How to fix', 'Comment corriger'))}</span><span>${esc(howToFix)}</span></div>`;
       } else {
-        detail += `<div class="drift-grid"><span class="muted">${esc(t('How to fix', 'Comment corriger'))}</span><span>${esc(howToFix)}</span></div>`;
+        detail += `<div class="drift-grid">`
+          + (rule.when ? `<span class="muted">${esc(t('Rule', 'Règle'))}</span><span>${esc(`${code} — ${rule.when}`)}</span>` : '')
+          + `<span class="muted">${esc(t('How to fix', 'Comment corriger'))}</span><span>${esc(howToFix)}</span></div>`;
       }
-      const go = str(row, 'file') ? btn(t('Open ', 'Ouvrir ') + str(row, 'file'), 'openFile', attrs({ file: str(row, 'file'), line: str(row, 'line') }), false, 'secondary')
-        : btn(t('Go to ', 'Aller à ') + (placeWord[str(row, 'place')] || str(row, 'place')), 'driftGo', attrs({ place: str(row, 'place'), item }), false, 'secondary');
-      const other = conflict ? btn(t('Go to ', 'Aller à ') + conflict, 'driftGo', attrs({ item: conflict }), false, 'secondary') : '';
+      const actions = [];
+      if (code === 'ARCH006') {
+        if (target) {
+          const merged = Array.from(new Set([...list(view, 'uses').map((u) => String(u).trim()), target].filter(Boolean))).join(',');
+          actions.push(btn(t(`Add '${target}' to uses…`, `Ajouter « ${target} » à uses…`), 'openCommand',
+            attrs({ command: 'component edit', component: compId, uses: merged }), false, 'primary'));
+        } else {
+          actions.push(btn(t('Edit spec…', 'Modifier la spec…'), 'openCommand',
+            attrs({ command: 'component edit', component: compId }), false, 'primary'));
+        }
+        if (file) actions.push(btn(t('Open ', 'Ouvrir ') + file, 'openFile', attrs({ file, line: str(row, 'line') }), false, 'secondary'));
+      } else if (code === 'ARCH002' || code === 'ARCH004') {
+        if (file) actions.push(btn(t('Open ', 'Ouvrir ') + file, 'openFile', attrs({ file, line: str(row, 'line') }), false, 'secondary'));
+        actions.push(btn(t('Edit spec…', 'Modifier la spec…'), 'openCommand',
+          attrs({ command: 'component edit', component: compId }), false, 'secondary'));
+      } else if (code === 'PRIV001') {
+        actions.push(btn(t('Classify columns…', 'Classer les colonnes…'), 'openCommand',
+          attrs({ command: 'column set', component: compId }), false, 'primary'));
+      } else if (vowFile && code !== 'ARCH064') {
+        actions.push(btn(t('Go to Questions', 'Aller à Questions'), 'driftGo', attrs({ place: 'questions', item: '' }), false, 'primary'));
+      } else if (code === 'ARCH017' || place === 'tests') {
+        actions.push(btn(t('Open code', 'Ouvrir le code'), 'driftGo', attrs({ place: 'tests', item: '' }), false, 'secondary'));
+      } else if (file) {
+        actions.push(btn(t('Open ', 'Ouvrir ') + file, 'openFile', attrs({ file, line: str(row, 'line') }), false, 'secondary'));
+      } else {
+        actions.push(btn(t('Go to ', 'Aller à ') + (placeWord[place] || place), 'driftGo', attrs({ place, item }), false, 'secondary'));
+      }
+      if (conflict) actions.push(btn(t('Go to ', 'Aller à ') + conflict, 'driftGo', attrs({ item: conflict }), false, 'secondary'));
       right = answerHead(`${t('Drift', 'Dérive')} · ${i + 1} ${t('of', 'sur')} ${reasons.length}`, '', 'bad') + detail
-        + `<div class="row wrap">${go}${other}</div><p class="muted small">${esc(t('Each reason is also marked where it lives: the dot on its tab, the chip in the list, the line under the field.',
+        + `<div class="row wrap">${actions.join('')}</div><p class="muted small">${esc(t('Each reason is also marked where it lives: the dot on its tab, the chip in the list, the line under the field.',
           'Chaque raison est aussi marquée là où elle se trouve : le point sur son onglet, la pastille dans la liste, la ligne sous le champ.'))}</p>`;
     }
     return split(left, right);
@@ -4614,6 +4681,7 @@
     openCommand: (e) => {
       const values = {};
       if (e.dataset.component) values.component = e.dataset.component;
+      if (e.dataset.uses) values.uses = e.dataset.uses;  // 0034: ARCH006 Add '<target>' to uses… from Drift
       if (e.dataset.type) values.type = e.dataset.type;  // 0032: + Add <entry point> from Overview
       if (e.dataset.feature) values.feature = e.dataset.feature;  // feature rename / remove, from its page (0.24.0)
       if (e.dataset.command === 'feature edit') values.owners = e.dataset.owners || '';  // its owners now (1.7.0)
@@ -4813,6 +4881,7 @@
       if (q) { ui.view = 2; ui.sel.safety = 'S' + str(q, 'number'); return; }
       const place = e.dataset.place;
       if (place === 'decisions') ui.view = 0;
+      else if (place === 'questions') ui.view = 1;
       else if (place === 'safety') ui.view = 2;
       else if (place === 'assumptions') ui.view = 3;
       else if (place === 'tests' || place === 'code') post({ type: 'openCode', component: ui.component });

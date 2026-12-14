@@ -91,6 +91,28 @@ public final class SafetyFormRegression {
             check(form.words().contains("Flag conflict…"), "answered non-questioned offers Flag conflict…: " + form.words());
             form.startAsking();
             check(form.asking() && form.words().contains("Save") && form.words().contains("Cancel") && !form.words().contains("Flag conflict…"), "asking");
+            // 1.7.5 + 0033: a long questioned reason wraps across multiple lines inside ArchvowWrapLabel (never clipped to one line)
+            JsonObject longQuestioned = JsonParser.parseString(
+                "{\"number\":2,\"guide_word\":\"more\",\"question\":\"Too many rows?\",\"status\":\"answered\",\"state\":\"questioned\",\"implemented\":false,"
+                + "\"hazards\":[{\"id\":\"ibpc_reader.H1\",\"severity\":\"high\",\"description\":\"rows are counted twice\",\"prevented_by\":["
+                + "{\"id\":\"ibpc_reader.INV1\",\"statement\":\"the output has at most one row per key\",\"tested\":false,"
+                + "\"questioned\":{\"why\":\"Decision 4 says setup_logging is not needed and the CLI should call process_circle directly without any service wrapper or config foundation, which contradicts the architecture layer rule\",\"conflicts_with\":\"decision 4\",\"by\":\"copilot\",\"on\":\"2026-12-14\"}}]}]}"
+            ).getAsJsonObject();
+            form.show(longQuestioned);
+            form.setSize(420, 600);
+            for (int pass = 0; pass < 4; pass++) layout(form);
+            List<ArchvowWrapLabel> wrapped = new java.util.ArrayList<>();
+            collect(form, wrapped);
+            ArchvowWrapLabel reasonLabel = wrapped.stream()
+                .filter(w -> w.getText().contains("Decision 4 says setup_logging is not needed"))
+                .findFirst().orElse(null);
+            check(reasonLabel != null && reasonLabel.isVisible(), "wrapped questioned reason label present");
+            check(reasonLabel.getWidth() > 200 && reasonLabel.getWidth() <= 420,
+                "wrapped reason width fits pane: " + reasonLabel.getWidth());
+            check(reasonLabel.getHeight() >= 36,
+                "wrapped reason spans multiple lines instead of clipping to one line: height=" + reasonLabel.getHeight());
+            check(form.words().stream().anyMatch(w -> w.contains("Decision 4 says setup_logging is not needed")),
+                "wrapped reason still collected by words()");
         });
 
         // the Drift tab: the reasons, each leads to its place
@@ -112,6 +134,47 @@ public final class SafetyFormRegression {
             collect(page, values);
             check(!values.isEmpty(), "grid values");
             for (ArchvowWrapLabel v : values) check(v.getWidth() > 250, "a value " + v.getWidth() + " px wide: " + v.getText());
+            // 1.7.5 + 0034: ARCH006 offers Add '<target>' to uses… prefilled with existing uses + target;
+            // ARCH004 offers Edit spec…; PRIV001 offers Classify columns…; .vow compliance offers Go to Questions
+            List<String> cmds = new ArrayList<>();
+            ArchvowDriftView actionable = new ArchvowDriftView(new ArchvowDriftView.Actions() {
+                @Override public boolean french() { return false; }
+                @Override public void go(String place, String item) { went.add(place + ":" + item); }
+                @Override public void openFile(String file, int line) { went.add(file + "@" + line); }
+                @Override public void openCommand(String command, java.util.Map<String, String> vals) { cmds.add(command + ":" + vals); }
+            });
+            JsonObject v006 = JsonParser.parseString(
+                "{\"component\":\"circle_cli\",\"uses\":[\"config\"],\"drift\":["
+                + "{\"code\":\"ARCH006\",\"place\":\"code\",\"text\":\"'circle_cli' imports 'process_circle' but does not declare it in `uses`\",\"file\":\"src/acotr/p4_entrypoints/circle_cli.py\",\"line\":17}]}"
+            ).getAsJsonObject();
+            actionable.show(v006);
+            check(actionable.buttons().equals(List.of("Add 'process_circle' to uses…", "Open src/acotr/p4_entrypoints/circle_cli.py")),
+                "ARCH006 buttons: " + actionable.buttons());
+            click((java.awt.Container) actionable.component(), "Add 'process_circle' to uses…");
+            check(cmds.size() == 1 && cmds.get(0).contains("component edit:") && cmds.get(0).contains("component=circle_cli")
+                && cmds.get(0).contains("uses=config,process_circle"), "ARCH006 prefill: " + cmds);
+
+            JsonObject vPriv = JsonParser.parseString(
+                "{\"component\":\"orders_schema\",\"drift\":["
+                + "{\"code\":\"PRIV001\",\"place\":\"decisions\",\"text\":\"column email not classified\",\"file\":\".archvow/features/orders/components/orders_schema.vow\",\"line\":1}]}"
+            ).getAsJsonObject();
+            actionable.show(vPriv);
+            check(actionable.buttons().equals(List.of("Classify columns…")), "PRIV001 never opens raw .vow: " + actionable.buttons());
+
+            JsonObject vRegime = JsonParser.parseString(
+                "{\"component\":\"orders_schema\",\"drift\":["
+                + "{\"code\":\"GDPR002\",\"place\":\"decisions\",\"text\":\"P1 open\",\"file\":\".archvow/features/orders/components/orders_schema.vow\",\"line\":1}]}"
+            ).getAsJsonObject();
+            actionable.show(vRegime);
+            check(actionable.buttons().equals(List.of("Go to Questions")), "GDPR002 routes to Questions: " + actionable.buttons());
+
+            JsonObject vSig = JsonParser.parseString(
+                "{\"component\":\"circle_cli\",\"drift\":["
+                + "{\"code\":\"ARCH004\",\"place\":\"code\",\"text\":\"signature differs\",\"file\":\"src/acotr/p4_entrypoints/circle_cli.py\",\"line\":29}]}"
+            ).getAsJsonObject();
+            actionable.show(vSig);
+            check(actionable.buttons().equals(List.of("Open src/acotr/p4_entrypoints/circle_cli.py", "Edit spec…")),
+                "ARCH004 offers Edit spec: " + actionable.buttons());
         });
         // Questioned decision card & heading show purple Questioned (1.7.5 + 0027)
         JsonObject qDec = JsonParser.parseString("{\"number\":1,\"question\":\"Formula?\",\"answer\":\"not specified\",\"questioned\":{\"why\":\"missing\",\"by\":\"copilot\"}}").getAsJsonObject();

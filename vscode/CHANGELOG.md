@@ -123,6 +123,11 @@ Follow-up (patch 0019, same version; archvow 3.7.5 with its patch 0010) - a clea
   custom template's own) with `Entry point · ` (`Point d'entrée · `), and the Overview shows a quiet hint with
   **+ Add `<type>`** when a project has components but no entry point yet (becoming **▶ Try it locally…** once added).
   Contract regenerated from archvow 3.7.5 + 0016.
+- Patch 0034 (both IDEs): actionable **Drift** tab across every drift kind — shows the rulebook **Rule** meaning and
+  specific **How to fix** from `rules.md`/`rules.fr.md` (all 123 codes), adds **`Add '<target>' to uses…`** on `ARCH006`
+  (prefilling `component edit` with existing `uses` + target), adds **`Edit spec…`** on `ARCH002`/`ARCH004`, routes
+  `PRIV001` to **`Classify columns…`** (`column set`) and `.vow` compliance drifts (`GDPR*`/`DORA*`/`USP*`/`GLBA*`) to
+  **`Go to Questions`** instead of opening raw `.vow` files, and gives tailored guidance for `ARCH033`/`ARCH034`/`ARCH017`.
 
 ## 1.7.4 - 2026-12-04
 

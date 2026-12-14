@@ -50,6 +50,18 @@ export function ruleRow(markdown: string, code: string): { when: string; fix: st
   return { when: '', fix: '' };
 }
 
+/** 1.7.5 + 0034: every rule code row in archvow's rules.md / rules.fr.md, keyed by code, for the Drift tab. */
+export function ruleMap(markdown: string): Record<string, { when: string; fix: string }> {
+  const out: Record<string, { when: string; fix: string }> = {};
+  for (const line of (markdown ?? '').split('\n')) {
+    const m = /^\s*\|\s*([A-Z]{2,6}\d{3})\s*\|(.*)\|\s*$/.exec(line);
+    if (!m) continue;
+    const cells = m[2].split(/(?<!\\)\|/).map((c) => clean(c.replace(/\\\|/g, '|')));
+    out[m[1]] = { when: cells[0] ?? '', fix: cells.slice(1).join(' ').trim() };
+  }
+  return out;
+}
+
 /** A cell as plain text: links as their words, the severity in brackets left to `blocking`. */
 function clean(cell: string): string {
   return cell.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/^\s*\((?:a )?warning[^)]*\)\s*/i, '')
