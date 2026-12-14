@@ -154,7 +154,8 @@
     "line": "Try it locally: make run, then curl localhost:8000<prefix>/orders/<order_id>",
     "command": "make run",
     "base": "make run",
-    "arguments": ""
+    "arguments": "",
+    "pythonpath": "src"
   },
   "to_review": []
 }

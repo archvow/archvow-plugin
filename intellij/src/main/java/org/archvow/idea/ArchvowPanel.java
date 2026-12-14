@@ -7132,7 +7132,10 @@ final class ArchvowPanel extends JPanel {
         };
         return new ArchvowTryForm(store, new ArchvowTryForm.Runner() {
             @Override public void run(String component, String line, Map<String, String> env) {
-                ArchvowTestRun.run(project, component, line, env, null, ArchvowPanel.this::message);
+                ArchvowTestRun.run(project, component, line, env, "", null, ArchvowPanel.this::message);
+            }
+            @Override public void run(String component, String line, Map<String, String> env, String pythonpath) {
+                ArchvowTestRun.run(project, component, line, env, pythonpath, null, ArchvowPanel.this::message);
             }
             @Override public void copy(String text) { overviewActions().copy(text); }
             @Override public void cancel() { ArchvowEditorTab.close(project); }

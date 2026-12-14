@@ -25,7 +25,7 @@ import { isFrench, tr } from './i18n';
 import { installCommand, installPython, installSource, InstallOffer, InstallReason, offer } from './install';
 import { componentView, knownVersion, parseVersion, problemsOf, readWorkspace } from './model';
 import { ArchvowRange, compatibility, Compatibility, headerLine, parseRange, projectPin } from './compat';
-import { overview, Overview, reconcileQuestioned } from './overview';
+import { mergePythonPath, overview, Overview, reconcileQuestioned } from './overview';
 import { RunLog } from './runlog';
 import { moduleFiles } from './vow/links';
 import { architectureRows, buildWork, Json, objects, str, Work } from './workItems';
@@ -1968,7 +1968,7 @@ export class ArchvowProject {
    * project's folder, the project's Python first on the PATH (the Python extension's interpreter). archvow runs
    * nothing: after the tests the Overview reads `workspace --json` again (the report changed its digest).
    */
-  private async runInTerminal(name: string, command: string, tests: boolean, extra: Record<string, string> = {}): Promise<void> {
+  private async runInTerminal(name: string, command: string, tests: boolean, extra: Record<string, string> = {}, pythonpath = ''): Promise<void> {
     if (!command) return;
     const windows = process.platform === 'win32';
     const envPath = process.env.PATH ?? process.env.Path ?? '';
@@ -1976,7 +1976,8 @@ export class ArchvowProject {
       (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
     const prepared = prepareShellExecution(command, python, this.root, windows);
     const bin = !prepared.isWsl && (python.includes('/') || python.includes('\\')) ? path.dirname(python) : '';
-    const env: Record<string, string> = { ...extra, ...(bin ? { PATH: bin + path.delimiter + envPath } : {}) };
+    const envBase = mergePythonPath(extra, pythonpath, windows && !prepared.isWsl, prepared.isWsl ? '' : (process.env.PYTHONPATH ?? ''));
+    const env: Record<string, string> = { ...envBase, ...(bin ? { PATH: bin + path.delimiter + envPath } : {}) };
     const exec = prepared.kind === 'argv'
       ? new vscode.ShellExecution(prepared.executable, prepared.args, { cwd: this.root, env })
       : new vscode.ShellExecution(prepared.line, { cwd: this.root, env });
@@ -2027,7 +2028,8 @@ export class ArchvowProject {
     for (const [c, v] of Object.entries(last)) if (str(v, 'env')) envs[c] = str(v, 'env');
     if (envText.trim()) envs[component] = envText; else delete envs[component];
     await this.context.secrets.store(`archvow.tryEnv:${this.root}`, JSON.stringify(envs));
-    return this.runInTerminal(component, line, false, env);
+    const run = this.state.overview.runs.find((r) => r.component === component);
+    return this.runInTerminal(component, line, false, env, run?.pythonpath ?? '');
   }
 
   private async openProjectFile(relative: string, line: number): Promise<void> {

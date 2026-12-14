@@ -88,7 +88,7 @@ console.log('try-it regression: OK (result on the sidebar under the Try card, sc
   assert.deepEqual({ ...posted.at(-1) }, { type: 'tryLocallyRun', component: 'daily', command: './entrypoint.sh daily', parameters: '--day 2026-12-10', env: 'DB_URL=postgres://x' });
   const host = fs.readFileSync(path.join(root, 'vscode/src/workspace.ts'), 'utf8');
   assert.match(host, /this\.context\.secrets\.store\(`archvow\.tryEnv:\$\{this\.root\}`/, 'the environment in SecretStorage');
-  assert.match(host, /return this\.runInTerminal\(component, line, false, env\);/, 'as environment variables of the task');
+  assert.match(host, /return this\.runInTerminal\(component, line, false, env, run\?\.pythonpath \?\? ''\);/, 'as environment variables of the task with pythonpath');
   // 0022: the try result's Open opens the example's copy as a project, in a new window (it showed it in the file manager)
   assert.match(host, /case 'tryOpen':[\s\S]{0,200}'vscode\.openFolder', vscode\.Uri\.file\(String\(m\.folder\)\), \{ forceNewWindow: true \}/);
   const ij = fs.readFileSync(path.join(root, 'intellij/src/main/java/org/archvow/idea/ArchvowPanel.java'), 'utf8');
@@ -119,4 +119,33 @@ console.log('try-it regression: OK (result on the sidebar under the Try card, sc
   clicks({ target: { closest: () => ({ dataset: { a: 'openCommand', command: 'component add', type: 'cli' }, disabled: false }) }, preventDefault() {} });
   assert.deepEqual(JSON.parse(JSON.stringify(posted.at(-1))), { type: 'openCommand', command: 'component add', values: { type: 'cli' }, selected: '' });
   console.log('try-it regression: OK (0032: Overview no-entry-point hint and + Add <type> button)');
+}
+
+// 5. 0035: Try it locally shows PYTHONPATH hint, params_hint, and pre-fills discovered env vars on first open
+{
+  let handle = null;
+  const page = { innerHTML: '' };
+  const doc = {
+    activeElement: null, getElementById: (id) => (id === 'app' ? page : null), querySelector: () => null, querySelectorAll: () => [],
+    body: { addEventListener() {}, classList: { add() {}, remove() {}, toggle() {} } },
+  };
+  const win = { ARCHVOW_ROLE: 'editor', ARCHVOW_LOGO: 'logo', setTimeout, addEventListener: (name, fn) => { if (name === 'message') handle = fn; }, removeEventListener() {} };
+  vm.runInNewContext(script, { window: win, document: doc, console, setTimeout, clearTimeout,
+    acquireVsCodeApi: () => ({ postMessage() {} }), CSS: { escape: String } });
+  const runs = [{
+    component: 'circle_cli', ready: true, line: 'Try it locally: python -m acotr.p4_entrypoints.circle_cli --radius <radius>',
+    command: 'python -m acotr.p4_entrypoints.circle_cli --radius <radius>', runnable: true,
+    base: 'python -m acotr.p4_entrypoints.circle_cli', arguments: '--radius <radius>',
+    env: ['API_KEY', 'LOG_LEVEL'], pythonpath: 'scripts',
+    paramsHint: 'Required: --radius (Decimal); optional: --verbose',
+  }];
+  handle({ data: { type: 'init', commands: [], forms: {}, icons: {}, catalog: null, types: {}, rules: { en: '', fr: '' } } });
+  handle({ data: { type: 'state', state: { readiness: 'READY', fr: false, project: { name: 'acotr', root: '/acotr' }, spec: { containers: [] }, rows: [], snapshots: {}, derived: {},
+    work: { pending: [], resolved: [], otherPending: [], otherResolved: [] }, check: { violations: [] }, install: {}, briefs: { folders: [], files: [] }, overview: { runs } } } });
+  handle({ data: { type: 'tryForm', last: {} } });
+  assert.match(page.innerHTML, /PYTHONPATH automatically includes scripts\//, 'shows automatic PYTHONPATH hint');
+  assert.match(page.innerHTML, /Required: --radius \(Decimal\); optional: --verbose/, 'shows discovered params_hint');
+  assert.match(page.innerHTML, /API_KEY=\nLOG_LEVEL=/, 'pre-fills discovered env vars on first open');
+  assert.match(page.innerHTML, /Detected environment variable\(s\): API_KEY, LOG_LEVEL/, 'shows detected env hint');
+  console.log('try-it regression: OK (0035: Try it locally PYTHONPATH, params_hint, and env pre-fill)');
 }

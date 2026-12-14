@@ -105,6 +105,8 @@ export interface TryLine {
   /** 0019 (archvow 0010): the command without its arguments, and the arguments - the Try it locally form's Command and
    *  Parameters ("" with an older archvow: the whole command is the Command). */
   base: string; arguments: string;
+  /** 0035 (archvow 0020): detected environment variables, source root for PYTHONPATH, and parameter hint. */
+  env: string[]; pythonpath: string; paramsHint: string;
 }
 
 /** `workspace --json` tests: null with an archvow that does not say it (nothing is shown). */
@@ -141,9 +143,23 @@ export function tryLocally(raw: unknown): TryLine[] {
   return (Array.isArray(raw) ? raw : []).filter((r) => r !== null && typeof r === 'object').map((r: Json) => {
     const command = str(r, 'command');
     const base = 'base' in r ? str(r, 'base') : command;
+    const env = Array.isArray(r.env) ? r.env.map((v) => String(v ?? '').trim()).filter(Boolean) : [];
     return { component: str(r, 'component'), ready: r.ready === true, line: str(r, 'line'), command,
-      runnable: command !== '' && !/<[^>]+>/.test(command), base, arguments: 'base' in r ? str(r, 'arguments') : '' };
+      runnable: command !== '' && !/<[^>]+>/.test(command), base, arguments: 'base' in r ? str(r, 'arguments') : '',
+      env, pythonpath: str(r, 'pythonpath'), paramsHint: str(r, 'params_hint') };
   });
+}
+
+/** 0035: prepend `pythonpath` (e.g. 'src' or 'scripts') to PYTHONPATH unless the user already supplied it. */
+export function mergePythonPath(env: Record<string, string>, pythonpath: string, windows: boolean,
+  existingPythonPath = ''): Record<string, string> {
+  const out: Record<string, string> = { ...env };
+  if (!pythonpath || !pythonpath.trim()) return out;
+  if (Object.entries(out).some(([k, v]) => k.toLowerCase() === 'pythonpath' && v.trim() !== '')) return out;
+  const entry = windows ? pythonpath.replace(/\//g, '\\') : pythonpath;
+  const sep = windows ? ';' : ':';
+  out.PYTHONPATH = existingPythonPath.trim() ? `${entry}${sep}${existingPythonPath}` : entry;
+  return out;
 }
 
 /** The first of check's findings, as the Checks card shows it. */

@@ -1138,32 +1138,50 @@
   function tryPick(component) {
     const run = ((S.overview && S.overview.runs) || []).find((r) => r.component === component) || {};
     const last = ui.tryLast[component] || {};
+    const defaultEnv = Array.isArray(run.env) && run.env.length ? run.env.map((v) => `${v}=`).join('\n') : '';
     ui.tryForm = { component, command: last.command !== undefined ? last.command : run.base || '',
-      parameters: last.parameters !== undefined ? last.parameters : run.arguments || '', env: last.env || '' };
+      parameters: last.parameters !== undefined ? last.parameters : run.arguments || '',
+      env: last.env !== undefined ? last.env : defaultEnv };
   }
 
   function tryLine() {
     return [ui.tryForm.command, ui.tryForm.parameters].map((x) => (x || '').trim()).filter(Boolean).join(' ');
   }
 
-  /** 0019: Try it locally - general, not template-specific: an entry point, a command, free parameters, free
-   *  environment variables (kept in VS Code's secret storage, never on the command line). Runs in a terminal. */
+  /** 0019 & 0035: Try it locally - general, not template-specific: an entry point, a command, parameters (auto-filled
+   *  from foundations / AST when detected), environment variables (kept in VS Code's secret storage, never on the command
+   *  line), and automatic PYTHONPATH from archvow's run line. Runs in a terminal. */
   function tryView() {
     const runs = (S.overview && S.overview.runs) || [];
     const f = ui.tryForm;
+    const activeRun = runs.find((r) => r.component === f.component) || {};
     const options = runs.map((r) => `<option value="${esc(r.component)}" ${r.component === f.component ? 'selected' : ''} ${r.ready ? '' : `disabled title="${esc(r.line)}"`}>${esc(r.component)}${r.ready ? '' : ' - ' + esc(t('not ready', 'pas prêt'))}</option>`).join('');
     const field = (name, label, hint, value, area) => `<label class="form-field"><span>${esc(label)}</span>`
       + (area ? `<textarea rows="3" data-input="tryField" data-field="${name}" data-keep="try-${name}" spellcheck="false">${esc(value)}</textarea>`
         : `<input type="text" data-input="tryField" data-field="${name}" data-keep="try-${name}" spellcheck="false" value="${esc(value)}">`)
       + `<span class="muted small">${esc(hint)}</span></label>`;
     const names = (f.env || '').split('\n').map((x) => x.split('=')[0].trim()).filter(Boolean);
+    const cmdHint = activeRun.pythonpath
+      ? t(`✓ PYTHONPATH automatically includes ${activeRun.pythonpath}/ (from project.vow).`,
+          `✓ PYTHONPATH inclut automatiquement ${activeRun.pythonpath}/ (depuis project.vow).`)
+      : t('How to start it. The template\'s, when it gives one - change it as you need.',
+          'Comment le lancer. Celle du template s\'il en donne une - change-la si besoin.');
+    const paramsHint = activeRun.paramsHint
+      ? `${activeRun.paramsHint}${t(' — replace <...> with values.', ' — remplace <...> par des valeurs.')}`
+      : t('Anything after the command - a file, a date, a database URL, a sheet name...',
+          'Tout ce qui suit la commande - un fichier, une date, une URL de base, un nom de feuille...');
+    const envHint = Array.isArray(activeRun.env) && activeRun.env.length
+      ? t(`Detected environment variable(s): ${activeRun.env.join(', ')}. One NAME=value per line, kept in VS Code's secret storage.`,
+          `Variables détectées : ${activeRun.env.join(', ')}. Un NOM=valeur par ligne, gardé dans le stockage secret de VS Code.`)
+      : t('One NAME=value per line - passwords, keys. Kept in VS Code\'s secret storage, never on the command line.',
+          'Un NOM=valeur par ligne - mots de passe, clés. Gardé dans le stockage secret de VS Code, jamais sur la ligne de commande.');
     return `<div class="card try-form"><h3>${esc(t('Try it locally', 'Essayer en local'))}</h3>
       <p class="muted small">${esc(t('Runs an entry point on this machine, in a terminal - never a deployment. Nothing here is written to the project.',
         'Lance un point d\'entrée sur cette machine, dans un terminal - jamais un déploiement. Rien ici n\'est écrit dans le projet.'))}</p>
       <label class="form-field"><span>${esc(t('Entry point', 'Point d\'entrée'))}</span><select data-change="tryPick">${options}</select></label>
-      ${field('command', t('Command', 'Commande'), t('How to start it. The template\'s, when it gives one - change it as you need.', 'Comment le lancer. Celle du template s\'il en donne une - change-la si besoin.'), f.command, false)}
-      ${field('parameters', t('Parameters', 'Paramètres'), t('Anything after the command - a file, a date, a database URL, a sheet name...', 'Tout ce qui suit la commande - un fichier, une date, une URL de base, un nom de feuille...'), f.parameters, false)}
-      ${field('env', t('Environment', 'Environnement'), t('One NAME=value per line - passwords, keys. Kept in VS Code\'s secret storage, never on the command line.', 'Un NOM=valeur par ligne - mots de passe, clés. Gardé dans le stockage secret de VS Code, jamais sur la ligne de commande.'), f.env, true)}
+      ${field('command', t('Command', 'Commande'), cmdHint, f.command, false)}
+      ${field('parameters', t('Parameters', 'Paramètres'), paramsHint, f.parameters, false)}
+      ${field('env', t('Environment', 'Environnement'), envHint, f.env, true)}
       <p class="small">${esc(t('Runs', 'Lance'))}: <code class="try-preview">${esc(tryLine())}</code><span class="try-env muted">${names.length ? esc(t(' with ', ' avec ') + names.join(', ')) : ''}</span></p>
       <div class="row">${btn(t('▶ Run in terminal', '▶ Lancer dans un terminal'), 'tryLocallyRun', '', !f.component || !tryLine())}
         ${btn(t('Copy', 'Copier'), 'tryLocallyCopy', '', !tryLine(), 'secondary')}

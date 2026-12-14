@@ -133,6 +133,11 @@ Follow-up (patch 0019, same version; archvow 3.7.5 with its patch 0010) - a clea
   `PRIV001` to **`Classify columns…`** (`column set`) and `.vow` compliance drifts (`GDPR*`/`DORA*`/`USP*`/`GLBA*`) to
   **`Go to Questions`** instead of opening raw `.vow` files, gives tailored guidance for `ARCH033`/`ARCH034`/`ARCH017`,
   and hugs IntelliJ's narrow stacked Drift list to its item count (`1–4` rows) so the fix box stays visible.
+- Patch 0035 (both IDEs, archvow 3.7.5 + 0020): smarter **Try it locally** — automatically prepends `runs[].pythonpath`
+  (`src`, `scripts`, etc.) to `PYTHONPATH` across macOS, Linux, Windows and WSL (never overwriting user-typed
+  `PYTHONPATH`, fixing `ModuleNotFoundError`), pre-fills detected environment variables (`VAR=`) and parameter hints
+  (`params_hint` from foundations + static AST `argparse` flags), and keeps `Command` clean without `--help` blocking
+  real arguments. Contract regenerated from archvow 3.7.5 + 0020.
 
 ## 1.7.4 - 2026-12-04
 

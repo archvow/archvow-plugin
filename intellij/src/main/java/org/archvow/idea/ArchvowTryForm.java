@@ -22,6 +22,7 @@ final class ArchvowTryForm extends JPanel {
 
     interface Runner {
         void run(String component, String line, Map<String, String> env);
+        default void run(String component, String line, Map<String, String> env, String pythonpath) { run(component, line, env); }
         void copy(String text);
         void cancel();
         void problem(String message);
@@ -33,6 +34,9 @@ final class ArchvowTryForm extends JPanel {
     final JTextField command = new JTextField();
     final JTextField parameters = new JTextField();
     final JTextArea env = new JTextArea(3, 30);
+    final JLabel commandHint = hint("");
+    final JLabel parametersHint = hint("");
+    final JLabel envHint = hint("");
     final JLabel preview = new JLabel();
     final JButton run = new JButton();
     final JButton copy = new JButton();
@@ -117,9 +121,31 @@ final class ArchvowTryForm extends JPanel {
         try {
             command.setText(last != null && last[0] != null ? last[0] : r.base());
             parameters.setText(last != null && last[1] != null ? last[1] : r.arguments());
-            env.setText(last != null && last[2] != null ? last[2] : "");
+            String defaultEnv = r.env().isEmpty() ? "" : String.join("\n", r.env().stream().map(v -> v + "=").toList());
+            env.setText(last != null && last[2] != null ? last[2] : defaultEnv);
         } finally { filling = false; }
+        updateHints(r);
         follow();
+    }
+
+    private void updateHints(ArchvowOverview.TryLine r) {
+        String cmdText = r != null && !r.pythonpath().isBlank()
+            ? (fr ? "✓ PYTHONPATH inclut automatiquement " + r.pythonpath() + "/ (depuis project.vow)."
+                  : "✓ PYTHONPATH automatically includes " + r.pythonpath() + "/ (from project.vow).")
+            : (fr ? "Comment le lancer. Celle du template s'il en donne une - change-la si besoin."
+                  : "How to start it. The template's, when it gives one - change it as you need.");
+        String paramText = r != null && !r.paramsHint().isBlank()
+            ? r.paramsHint() + (fr ? " — remplace <...> par des valeurs." : " — replace <...> with values.")
+            : (fr ? "Tout ce qui suit la commande - un fichier, une date, une URL de base, un nom de feuille..."
+                  : "Anything after the command - a file, a date, a database URL, a sheet name...");
+        String envText = r != null && !r.env().isEmpty()
+            ? (fr ? "Variables détectées : " + String.join(", ", r.env()) + ". Un NOM=valeur par ligne, gardé dans le coffre de l'IDE."
+                  : "Detected environment variable(s): " + String.join(", ", r.env()) + ". One NAME=value per line, kept in the IDE's password safe.")
+            : (fr ? "Un NOM=valeur par ligne - mots de passe, clés. Gardé dans le coffre de mots de passe de l'IDE, jamais sur la ligne de commande."
+                  : "One NAME=value per line - passwords, keys. Kept in the IDE's password safe, never on the command line.");
+        commandHint.setText(html(cmdText));
+        parametersHint.setText(html(paramText));
+        envHint.setText(html(envText));
     }
 
     /** Typing keeps the focus: only the preview and the buttons follow. */
@@ -144,7 +170,7 @@ final class ArchvowTryForm extends JPanel {
             return;
         }
         if (line.isEmpty()) return;
-        runner.run(r.component(), line, vars);  // 0022: run first - keeping the values can never stop the run
+        runner.run(r.component(), line, vars, r.pythonpath());  // 0022 & 0035: run first with automatic PYTHONPATH
         try {
             store.keep(r.component(), command.getText(), parameters.getText(), env.getText());
         } catch (RuntimeException notKept) {
@@ -169,14 +195,11 @@ final class ArchvowTryForm extends JPanel {
         c.gridy++;
         form.add(hint(fr ? "Lance un point d'entrée sur cette machine, dans la fenêtre Run - jamais un déploiement. Rien ici n'est écrit dans le projet."
             : "Runs an entry point on this machine, in the Run window - never a deployment. Nothing here is written to the project."), c);
-        field(form, c, fr ? "Point d'entrée" : "Entry point", entry, "");
-        field(form, c, fr ? "Commande" : "Command", command,
-            fr ? "Comment le lancer. Celle du template s'il en donne une - change-la si besoin." : "How to start it. The template's, when it gives one - change it as you need.");
-        field(form, c, fr ? "Paramètres" : "Parameters", parameters,
-            fr ? "Tout ce qui suit la commande - un fichier, une date, une URL de base, un nom de feuille..." : "Anything after the command - a file, a date, a database URL, a sheet name...");
-        field(form, c, fr ? "Environnement" : "Environment", new JScrollPane(env),
-            fr ? "Un NOM=valeur par ligne - mots de passe, clés. Gardé dans le coffre de mots de passe de l'IDE, jamais sur la ligne de commande."
-                : "One NAME=value per line - passwords, keys. Kept in the IDE's password safe, never on the command line.");
+        field(form, c, fr ? "Point d'entrée" : "Entry point", entry, null);
+        field(form, c, fr ? "Commande" : "Command", command, commandHint);
+        field(form, c, fr ? "Paramètres" : "Parameters", parameters, parametersHint);
+        field(form, c, fr ? "Environnement" : "Environment", new JScrollPane(env), envHint);
+        updateHints(entry.getSelectedItem() instanceof ArchvowOverview.TryLine r ? r : null);
         c.gridy++;
         c.insets = new Insets(10, 0, 4, 0);
         JPanel runs = new JPanel(new BorderLayout(6, 0));
@@ -204,20 +227,24 @@ final class ArchvowTryForm extends JPanel {
         repaint();
     }
 
-    private static void field(JPanel form, GridBagConstraints c, String label, JComponent input, String hint) {
+    private static void field(JPanel form, GridBagConstraints c, String label, JComponent input, JLabel hintLabel) {
         c.gridy++;
         c.insets = new Insets(10, 0, 2, 0);
         form.add(new JLabel(label), c);
         c.gridy++;
         c.insets = new Insets(0, 0, 2, 0);
         form.add(input, c);
-        if (hint.isEmpty()) return;
+        if (hintLabel == null) return;
         c.gridy++;
-        form.add(hint(hint), c);
+        form.add(hintLabel, c);
+    }
+
+    private static String html(String text) {
+        return "<html>" + text.replace("&", "&amp;").replace("<", "&lt;") + "</html>";
     }
 
     private static JLabel hint(String text) {
-        JLabel l = new JLabel("<html>" + text.replace("&", "&amp;").replace("<", "&lt;") + "</html>");
+        JLabel l = new JLabel(html(text));
         l.setForeground(ArchvowOverviewCards.muted());
         l.setFont(l.getFont().deriveFont(12f));
         return l;

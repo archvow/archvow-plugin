@@ -159,9 +159,31 @@ final class ArchvowTestRun {
         run(project, title, command, java.util.Map.of(), after, failed);
     }
 
+    /** 0035: prepend {@code pythonpath} (e.g. 'src' or 'scripts') to PYTHONPATH unless the user already supplied it. */
+    static java.util.Map<String, String> mergePythonPath(java.util.Map<String, String> env, String pythonpath,
+                                                         boolean windows, String existingPythonPath) {
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+        if (env != null) out.putAll(env);
+        if (pythonpath == null || pythonpath.isBlank()) return out;
+        for (java.util.Map.Entry<String, String> e : out.entrySet()) {
+            if ("PYTHONPATH".equalsIgnoreCase(e.getKey()) && e.getValue() != null && !e.getValue().isBlank()) return out;
+        }
+        String entry = windows ? pythonpath.replace('/', '\\') : pythonpath;
+        String sep = windows ? ";" : ":";
+        String value = existingPythonPath == null || existingPythonPath.isBlank() ? entry : entry + sep + existingPythonPath;
+        out.put("PYTHONPATH", value);
+        return out;
+    }
+
     /** 0019: with environment variables (Try it locally's Environment), never on the command line. */
     static void run(Project project, String title, String command, java.util.Map<String, String> env, Runnable after,
                     java.util.function.Consumer<String> failed) {
+        run(project, title, command, env, "", after, failed);
+    }
+
+    /** 0035: with automatic PYTHONPATH from archvow's run line when present. */
+    static void run(Project project, String title, String command, java.util.Map<String, String> env, String pythonpath,
+                    Runnable after, java.util.function.Consumer<String> failed) {
         String base = project.getBasePath();
         if (command == null || command.isBlank() || base == null) return;
         // 0023: started the IDE's way (Application.invokeLater) - a click of a plain Swing button is not allowed to save
@@ -177,15 +199,17 @@ final class ArchvowTestRun {
                 ArchvowWsl.Target wsl = ArchvowWsl.program(python, SystemInfo.isWindows);
                 String display = wsl != null ? resolveCommand(command, wsl.path(), false)
                     : resolveCommand(command, python, SystemInfo.isWindows);
+                java.util.Map<String, String> runEnv = mergePythonPath(env, pythonpath, SystemInfo.isWindows && wsl == null,
+                    wsl == null ? System.getenv("PYTHONPATH") : "");
                 GeneralCommandLine line = new GeneralCommandLine(shell(command, python, base, SystemInfo.isWindows))
                     .withWorkDirectory(base)
-                    .withEnvironment(env);
+                    .withEnvironment(runEnv);
                 if (wsl == null) line = line.withEnvironment("PATH", path(python, System.getenv("PATH")));
                 KillableColoredProcessHandler process = new KillableColoredProcessHandler(line);
                 // 0022: the command line first, as VS Code's terminal shows it (the Run window showed only the output)
                 process.addProcessListener(new ProcessListener() {
                     @Override public void startNotified(@org.jetbrains.annotations.NotNull ProcessEvent event) {
-                        process.notifyTextAvailable(shown(display, env), ProcessOutputTypes.SYSTEM);
+                        process.notifyTextAvailable(shown(display, runEnv), ProcessOutputTypes.SYSTEM);
                     }
                 });
                 RunContentExecutor executor = new RunContentExecutor(project, process)

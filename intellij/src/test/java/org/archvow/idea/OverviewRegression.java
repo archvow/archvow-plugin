@@ -9,6 +9,7 @@ import com.google.gson.JsonParser;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The Overview's cards read archvow's examples exactly as in VS Code (0.25.0): the first steps, the first finding and
@@ -101,6 +102,11 @@ public final class OverviewRegression {
             o.addProperty("runnable", r.runnable());
             o.addProperty("base", r.base());  // 0019: the Try it locally form's Command and Parameters
             o.addProperty("arguments", r.arguments());
+            JsonArray env = new JsonArray();
+            r.env().forEach(env::add);
+            o.add("env", env);
+            o.addProperty("pythonpath", r.pythonpath());
+            o.addProperty("paramsHint", r.paramsHint());
             all.add(o);
         }
         return all;
@@ -460,6 +466,39 @@ public final class OverviewRegression {
         check(ArchvowOverview.tryWhere("", "", "/tmp", false).equals("/tmp/archvow-try-…/pyspark-pipeline"), "try: the temporary folder");
         check(ArchvowOverview.tryWhere("python-app", "/home/me/demo/", "/tmp", false).equals("/home/me/demo/python-app"), "try: the chosen folder");
         check(ArchvowOverview.tryWhere("python-app", "", "C:\\Temp", false).equals("C:\\Temp\\archvow-try-…\\python-app"), "try: Windows");
+        // 1.7.5 + 0035: Try it locally reads pythonpath/env/params_hint, pre-fills env, and merges PYTHONPATH across platforms
+        JsonArray enriched = JsonParser.parseString(
+            "[{\"component\":\"circle_cli\",\"ready\":true,\"line\":\"Try it locally: PYTHONPATH=scripts python -m acotr.p4_entrypoints.circle_cli --radius <radius>\","
+            + "\"command\":\"python -m acotr.p4_entrypoints.circle_cli --radius <radius>\",\"base\":\"python -m acotr.p4_entrypoints.circle_cli\","
+            + "\"arguments\":\"--radius <radius>\",\"env\":[\"ACOTR_TOKEN\"],\"pythonpath\":\"scripts\",\"params_hint\":\"Required: --radius (Decimal)\"}]"
+        ).getAsJsonArray();
+        List<ArchvowOverview.TryLine> eLines = ArchvowOverview.tryLocally(enriched);
+        check(eLines.size() == 1 && eLines.get(0).pythonpath().equals("scripts")
+            && eLines.get(0).env().equals(List.of("ACOTR_TOKEN"))
+            && eLines.get(0).paramsHint().equals("Required: --radius (Decimal)"), "0035 TryLine fields: " + eLines);
+        check(ArchvowTestRun.mergePythonPath(Map.of(), "scripts", false, "").equals(Map.of("PYTHONPATH", "scripts")), "0035 POSIX pythonpath");
+        check(ArchvowTestRun.mergePythonPath(Map.of("API_KEY", "x"), "src", false, "/other").get("PYTHONPATH").equals("src:/other"), "0035 prepend POSIX");
+        check(ArchvowTestRun.mergePythonPath(Map.of(), "packages/app", true, "C:\\lib").get("PYTHONPATH").equals("packages\\app;C:\\lib"), "0035 Windows pythonpath");
+        check(ArchvowTestRun.mergePythonPath(Map.of("PYTHONPATH", "custom"), "scripts", false, "/other").get("PYTHONPATH").equals("custom"), "0035 keeps user PYTHONPATH");
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            List<String> gotPyPath = new java.util.ArrayList<>();
+            ArchvowTryForm f = new ArchvowTryForm(new ArchvowTryForm.Store() {
+                @Override public String[] last(String c) { return null; }
+                @Override public void keep(String c, String cmd, String p, String e) {}
+            }, new ArchvowTryForm.Runner() {
+                @Override public void run(String c, String l, Map<String, String> env) {}
+                @Override public void run(String c, String l, Map<String, String> env, String py) { gotPyPath.add(py); }
+                @Override public void copy(String t) {}
+                @Override public void cancel() {}
+                @Override public void problem(String m) {}
+            });
+            f.show(eLines, false);
+            check(f.env.getText().equals("ACOTR_TOKEN="), "0035 env prefilled: " + f.env.getText());
+            check(f.commandHint.getText().contains("PYTHONPATH automatically includes scripts/"), "0035 pypath hint: " + f.commandHint.getText());
+            check(f.parametersHint.getText().contains("Required: --radius (Decimal)"), "0035 params hint: " + f.parametersHint.getText());
+            f.run.doClick();
+            check(gotPyPath.equals(List.of("scripts")), "0035 passes pythonpath to runner: " + gotPyPath);
+        });
         System.out.println("OverviewRegression OK");
     }
 }

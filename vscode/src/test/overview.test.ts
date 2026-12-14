@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { suggested } from '../formatter';
-import { firstFinding, firstSteps, overview, reconcileQuestioned, testRun, tryLocally } from '../overview';
+import { firstFinding, firstSteps, mergePythonPath, overview, reconcileQuestioned, testRun, tryLocally } from '../overview';
 import { prepareShellExecution, resolveRunPython, resolveShellCommand } from '../cli';
 import { buildWork, Json } from '../workItems';
 
@@ -172,4 +172,33 @@ test('1.7.5 + 0031: cross-platform Run the tests / Try it locally Python resolut
   assert.equal(resolveShellCommand('make test', macPy, false), 'make test');
   assert.equal(resolveShellCommand('pytest -q', macPy, false), 'pytest -q');
   assert.equal(resolveShellCommand('python3.12 -m pytest', macPy, false), 'python3.12 -m pytest');
+});
+
+test('1.7.5 + 0035: Try it locally exposes pythonpath, params_hint, env and merges PYTHONPATH safely', () => {
+  const runs = tryLocally([{
+    component: 'circle_cli', ready: true, line: 'Try it locally: python -m acotr.p4_entrypoints.circle_cli --radius <radius>',
+    command: 'python -m acotr.p4_entrypoints.circle_cli --radius <radius>', runnable: true,
+    base: 'python -m acotr.p4_entrypoints.circle_cli', arguments: '--radius <radius>',
+    env: ['API_KEY', 'DB_URL'], pythonpath: 'scripts',
+    params_hint: 'Required: --radius (Decimal); optional: --verbose',
+  }]);
+  assert.equal(runs.length, 1);
+  assert.deepEqual(runs[0].env, ['API_KEY', 'DB_URL']);
+  assert.equal(runs[0].pythonpath, 'scripts');
+  assert.equal(runs[0].paramsHint, 'Required: --radius (Decimal); optional: --verbose');
+
+  // Contract example python-app now exposes split base/arguments, pythonpath, params_hint
+  const pyRuns = tryLocally(workspace('python-app').runs);
+  assert.equal(pyRuns.length, 1);
+  assert.equal(pyRuns[0].base, 'python -m invoicing.p4_entrypoints.invoices_cli');
+  assert.equal(pyRuns[0].pythonpath, 'src');
+  assert.match(pyRuns[0].arguments, /--data-dir/);
+  assert.match(pyRuns[0].paramsHint, /Required:/);
+
+  // mergePythonPath: POSIX, Windows, existing PYTHONPATH, and never overriding explicit user PYTHONPATH
+  assert.deepEqual(mergePythonPath({}, 'scripts', false, ''), { PYTHONPATH: 'scripts' });
+  assert.deepEqual(mergePythonPath({ API_KEY: 'abc' }, 'scripts', false, '/extra'), { API_KEY: 'abc', PYTHONPATH: 'scripts:/extra' });
+  assert.deepEqual(mergePythonPath({}, 'src', true, 'C:\\lib'), { PYTHONPATH: 'src;C:\\lib' });
+  assert.deepEqual(mergePythonPath({ PYTHONPATH: '/custom' }, 'scripts', false, '/extra'), { PYTHONPATH: '/custom' });
+  assert.deepEqual(mergePythonPath({ API_KEY: 'abc' }, '', false, ''), { API_KEY: 'abc' });
 });

@@ -92,12 +92,16 @@ final class ArchvowOverview {
     record TestRun(String command, String ran, int passed, int failed, int skipped, boolean olderThanCode,
                    List<Failure> failures, List<Evidence> evidence, boolean attention, String line, String lineFr) {}
 
-    /** 0018: one way to try an entry point locally (archvow's run lines); Run only without a {@code <placeholder>}. */
-    record TryLine(String component, boolean ready, String line, String command, boolean runnable, String base, String arguments) {
+    /** 0018 & 0035: one way to try an entry point locally (archvow's run lines); Run only without a {@code <placeholder>}. */
+    record TryLine(String component, boolean ready, String line, String command, boolean runnable, String base, String arguments,
+                   List<String> env, String pythonpath, String paramsHint) {
         /** 0019 (archvow 0010): the Try it locally form's Command (base) and Parameters (arguments); with an older
          *  archvow, the whole command is the Command. */
         TryLine(String component, boolean ready, String line, String command, boolean runnable) {
-            this(component, ready, line, command, runnable, command, "");
+            this(component, ready, line, command, runnable, command, "", List.of(), "", "");
+        }
+        TryLine(String component, boolean ready, String line, String command, boolean runnable, String base, String arguments) {
+            this(component, ready, line, command, runnable, base, arguments, List.of(), "", "");
         }
     }
 
@@ -148,9 +152,19 @@ final class ArchvowOverview {
             String command = ArchvowGrammar.str(r, "command");
             boolean ready = r.has("ready") && r.get("ready").isJsonPrimitive() && r.get("ready").getAsBoolean();
             boolean split = r.has("base");
+            List<String> envVars = new ArrayList<>();
+            if (r.has("env") && r.get("env").isJsonArray()) {
+                for (JsonElement v : r.getAsJsonArray("env")) {
+                    if (v != null && v.isJsonPrimitive()) {
+                        String s = v.getAsString().trim();
+                        if (!s.isBlank()) envVars.add(s);
+                    }
+                }
+            }
             lines.add(new TryLine(ArchvowGrammar.str(r, "component"), ready, ArchvowGrammar.str(r, "line"), command,
                 !command.isEmpty() && !command.matches("(?s).*<[^>]+>.*"), split ? ArchvowGrammar.str(r, "base") : command,
-                split ? ArchvowGrammar.str(r, "arguments") : ""));
+                split ? ArchvowGrammar.str(r, "arguments") : "", List.copyOf(envVars),
+                ArchvowGrammar.str(r, "pythonpath"), ArchvowGrammar.str(r, "params_hint")));
         }
         return List.copyOf(lines);
     }
