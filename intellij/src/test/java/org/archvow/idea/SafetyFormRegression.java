@@ -64,28 +64,33 @@ public final class SafetyFormRegression {
             // an open question: pre-filled with the template's text, Save writes the hazard then its invariant
             form.show(rows.get(0));
             check(form.headingText().equals("SAFETY S1 · MISSING") && form.prefilledShown() && form.saveShown(), "open form");
-            // Draft with AI (1.2.0) stays on the hazard field, for the question shown (archvow draft ibpc_reader S1)
+            // Draft with AI: on the hazard field AND on editable invariants (archvow draft ibpc_reader S1 / I1)
             check(form.draftBox().getParent() != null && form.draftBox().isVisible(), "the AI box on the hazard field");
+            check(form.invariantDraftBox().getParent() != null && form.invariantDraftBox().isVisible(), "the AI box on the editable invariant field");
             check(form.hazardText().equals("an absent input is processed as complete")
                 && form.invariantText().equals("an absent input stops the job"), "pre-filled");
             click(form, "Save");
             check(saved.get(0).equals(List.of(
                 List.of("hazard", "add", "ibpc_reader", "missing", "high", "an absent input is processed as complete", "--json"),
                 List.of("invariant", "add", "ibpc_reader", "an absent input stops the job", "--json"))), "save " + saved);
-            // a questioned invariant: the line under it, the architects' three answers; Save hidden until a change
+            // a questioned invariant: the line under it, the architects' three answers; Save hidden until a change;
+            // Flag conflict… is hidden when the item is already questioned (1.7.5 + 0026)
             form.show(rows.get(1));
             List<String> words = form.words();
             check(form.stateText().equals("Questioned") && !form.saveShown(), "questioned form");
             check(words.containsAll(List.of("Contradicts", "decision 2 ›", "Edit", "Remove", "Keep, because…", "Not applicable…",
-                "Question it…", "Remove…")), "words " + words);
+                "Remove…")), "words " + words);
+            check(!words.contains("Flag conflict…"), "already questioned hides Flag conflict…: " + words);
             click(form, "decision 2 ›");
             check(went.equals(List.of("decision 2")), "go " + went);
             click(form, "Keep, because…");
             check(saved.get(1).equals(List.of(List.of("invariant", "accept", "ibpc_reader.INV1", "--because", "the brief keeps every row", "--json"))),
                 "keep " + saved.get(1));
-            // Question it…: the area under the invariant
+            // Answered & not questioned: Flag conflict… is offered and opens the conflict area under the invariant
+            form.show(rows.get(2));
+            check(form.words().contains("Flag conflict…"), "answered non-questioned offers Flag conflict…: " + form.words());
             form.startAsking();
-            check(form.asking() && form.words().contains("Save") && form.words().contains("Cancel") && !form.words().contains("Question it…"), "asking");
+            check(form.asking() && form.words().contains("Save") && form.words().contains("Cancel") && !form.words().contains("Flag conflict…"), "asking");
         });
 
         // the Drift tab: the reasons, each leads to its place
@@ -108,7 +113,22 @@ public final class SafetyFormRegression {
             check(!values.isEmpty(), "grid values");
             for (ArchvowWrapLabel v : values) check(v.getWidth() > 250, "a value " + v.getWidth() + " px wide: " + v.getText());
         });
-        System.out.println("OK: the Safety form (states, pre-filled, questioned in place, Question it…) and the Drift tab");
+        // Questioned decision card & heading show purple Questioned (1.7.5 + 0027)
+        JsonObject qDec = JsonParser.parseString("{\"number\":1,\"question\":\"Formula?\",\"answer\":\"not specified\",\"questioned\":{\"why\":\"missing\",\"by\":\"copilot\"}}").getAsJsonObject();
+        ArchvowItemCards.Card qCard = ArchvowItemCards.decision(qDec, false);
+        check("Questioned".equals(qCard.state()) && "purple".equals(qCard.tone()), "questioned decision card: " + qCard);
+        JTextPane decPane = ArchvowDecisionView.create();
+        ArchvowDecisionView.display(decPane, qDec, false, true);
+        check(decPane.getText().contains("QUESTIONED") && !decPane.getText().contains("ANSWERED"), "questioned decision heading: " + decPane.getText());
+        // 1.7.5 + 0028: reconcileQuestioned drops resolved ARCH064 violations in-memory without a full workspace refresh
+        JsonObject chk = JsonParser.parseString(
+            "{\"errors\":0,\"warnings\":2,\"violations\":["
+            + "{\"code\":\"ARCH064\",\"severity\":\"warning\",\"message\":\"process_circle decision 2 is questioned: missing\"},"
+            + "{\"code\":\"ARCH064\",\"severity\":\"warning\",\"message\":\"process_circle.INV1 is questioned: missing\"}]}").getAsJsonObject();
+        JsonObject clearedView = JsonParser.parseString("{\"component\":\"process_circle\",\"drift\":[]}").getAsJsonObject();
+        ArchvowOverview.reconcileQuestioned(chk, "process_circle", clearedView);
+        check(ArchvowGrammar.objects(chk, "violations").isEmpty() && ArchvowGrammar.number(chk, "warnings") == 0, "reconcileQuestioned: " + chk);
+        System.out.println("OK: the Safety form (states, pre-filled, questioned in place, Flag conflict…, invariant draft), questioned decision, and the Drift tab");
     }
 
     private static void click(java.awt.Container container, String text) {

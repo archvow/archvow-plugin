@@ -276,6 +276,9 @@ export const inline = {
     ['decision', 'propose', required(component, 'component'), required(number, 'question number'), required(answer, 'proposal'), '--json'],
   accept: (component: string, number: string): string[] =>
     ['decision', 'accept', required(component, 'component'), required(number, 'question number'), '--json'],
+  /** 1.7.5 + 0024: record what a `Missing:` draft says is missing as an open question to answer later. */
+  questionAdd: (component: string, question: string): string[] =>
+    ['question', 'add', required(component, 'component'), required(question, 'question'), '--json'],
   hazard: (component: string, question: string, severity: string, description: string): string[] => {
     const base = ['hazard', 'add', required(component, 'component'), required(question, 'safety question'), required(severity, 'severity')];
     const text = (description ?? '').trim();

@@ -305,6 +305,12 @@ ce fichier s'appliquent dans tous les cas, avec ou sans skill.
    Un changement demandé qui contredit une décision ou une règle de la tâche est aussi un manque :
    n'écrivez rien, dites laquelle, et donnez la commande qui la change, pour qu'une personne la lance
    (`archvow decision make <composant> <n> "..."`, `archvow rule edit R<n> "..."`).
+   Une réponse que le développeur donne dans le chat ne reste jamais seulement dans le chat - {% if mode == 'strict' %}n'écrivez
+   rien et donnez les commandes `archvow decision make <composant> <n> "<réponse>"` en un seul bloc pour qu'il les lance
+   d'abord{% else %}enregistrez-la d'abord avec `archvow decision propose <composant> <n> "<réponse>"` (ou donnez
+   `archvow decision make` si la question a déjà une réponse){% endif %}. Une décision enregistrée dont la réponse dit que
+   quelque chose manque, est inconnu ou non précisé n'est pas une décision : lancez
+   `archvow decision question <composant> <n> "<ce qui manque>"` et arrêtez-vous.
 
 ## Pendant le codage
 4. Créez exactement le fichier et les noms publics de sa tâche. Rien d'autre de public ;

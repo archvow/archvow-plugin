@@ -176,6 +176,9 @@ apply in every case, with or without a skill.
    A change you are asked for that contradicts a decision or a rule of the task is a gap too: write
    nothing, say which one, and give the command that changes it for a person to run
    (`archvow decision make <component> <n> "..."`, `archvow rule edit R<n> "..."`).
+   An answer the developer gives in the chat never stays only in the chat - write nothing and
+   give the `archvow decision make <component> <n> "<answer>"` commands in one block for them to run first. A recorded decision whose answer says something is missing, unknown or not specified
+   is not a decision: run `archvow decision question <component> <n> "<what is missing>"` and stop.
 
 ## While coding
 4. Create exactly the file and public names of its task. Nothing else public;

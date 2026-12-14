@@ -7,7 +7,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { suggested } from '../formatter';
-import { firstFinding, firstSteps, overview, testRun, tryLocally } from '../overview';
+import { firstFinding, firstSteps, overview, reconcileQuestioned, testRun, tryLocally } from '../overview';
+import { prepareShellExecution, resolveRunPython, resolveShellCommand } from '../cli';
 import { buildWork, Json } from '../workItems';
 
 const CONTRACT = path.resolve(__dirname, '..', '..', '..', 'contract');
@@ -119,4 +120,56 @@ test('the last test run: its line, what needs the developer, the test file of a 
     { component: 'job', ready: true, line: 'Try it locally: ./entrypoint.sh job --day <day>', command: './entrypoint.sh job --day <day>' },
     { component: 'api', ready: false, line: 'Not ready to run yet: api needs router (planned)' }]);
   assert.deepEqual(lines.map((l) => l.runnable), [true, false, false]);  // Run only without a placeholder; Copy always
+});
+
+test('1.7.5 + 0028: reconcileQuestioned drops resolved ARCH064 violations in-memory without a full workspace refresh', () => {
+  const check = {
+    errors: 0, warnings: 3,
+    violations: [
+      { code: 'ARCH064', severity: 'warning', message: 'process_circle decision 1 is questioned: missing' },
+      { code: 'ARCH064', severity: 'warning', message: 'process_circle decision 2 is questioned: missing' },
+      { code: 'ARCH064', severity: 'warning', message: 'process_circle.INV1 is questioned - contradicts decision 2: missing' },
+    ],
+  };
+  const after = reconcileQuestioned(check, 'process_circle', {
+    component: 'process_circle',
+    drift: [{ code: 'ARCH064', place: 'decisions', item: 'process_circle decision 1', text: 'decision 1 is questioned' }],
+  });
+  assert.ok(after !== null);
+  assert.equal(after.warnings, 1);
+  assert.equal((after.violations as Json[]).length, 1);
+  assert.equal((after.violations as Json[])[0].message, 'process_circle decision 1 is questioned: missing');
+});
+
+test('1.7.5 + 0031: cross-platform Run the tests / Try it locally Python resolution (macOS, Linux, Windows, WSL)', () => {
+  // macOS/Linux without bare `python`: resolves python3 instead of failing with `python: command not found`
+  const macPy = resolveRunPython('/proj', { interpreter: '', python: '', executable: '/opt/homebrew/bin/archvow' },
+    '/usr/bin:/bin', '/Users/me', false, (p) => p === '/opt/homebrew/bin/python3');
+  assert.equal(macPy, '/opt/homebrew/bin/python3');
+  assert.deepEqual(prepareShellExecution('python -m pytest --junitxml=test-results.xml', macPy, '/proj', false), {
+    kind: 'argv', executable: '/opt/homebrew/bin/python3', args: ['-m', 'pytest', '--junitxml=test-results.xml'], isWsl: false,
+  });
+  // POSIX with nothing on disk falls back to python3 (never bare python)
+  assert.equal(resolveRunPython('/proj', { interpreter: '', python: '', executable: 'archvow' }, '', '/Users/me', false, () => false), 'python3');
+  // Project .venv wins over PATH; legacy `-m archvow` setting is stripped cleanly
+  assert.equal(resolveRunPython('/proj', { interpreter: '', python: '', executable: 'archvow' }, '/usr/bin', '/Users/me', false,
+    (p) => p === '/proj/.venv/bin/python3' || p === '/usr/bin/python3'), '/proj/.venv/bin/python3');
+  assert.equal(resolveRunPython('/proj', { interpreter: '', python: '/opt/py/bin/python3 -m archvow', executable: 'archvow' },
+    '', '/Users/me', false, () => false), '/opt/py/bin/python3');
+  // Windows path with spaces: uses ShellExecution(executable, args) so PowerShell & cmd both work natively
+  assert.deepEqual(prepareShellExecution('python -m pytest --junitxml=test-results.xml', 'C:\\Program Files\\Python312\\python.exe', 'C:\\proj', true), {
+    kind: 'argv', executable: 'C:\\Program Files\\Python312\\python.exe', args: ['-m', 'pytest', '--junitxml=test-results.xml'], isWsl: false,
+  });
+  // Windows + WSL interpreter runs via wsl.exe with Linux paths
+  assert.deepEqual(prepareShellExecution('python -m pytest', '\\\\wsl.localhost\\Ubuntu\\home\\me\\.venv\\bin\\python3',
+    '\\\\wsl.localhost\\Ubuntu\\home\\me\\proj', true), {
+    kind: 'argv', executable: 'wsl.exe', args: ['-d', 'Ubuntu', '--cd', '/home/me/proj', '--', '/bin/sh', '-c', '/home/me/.venv/bin/python3 -m pytest'], isWsl: true,
+  });
+  // Complex shell commands with pipes stay shell-mode with leading python rewritten; non-Python commands stay untouched
+  assert.deepEqual(prepareShellExecution('python -m pytest | tee out.log', '/opt/homebrew/bin/python3', '/proj', false), {
+    kind: 'shell', line: '/opt/homebrew/bin/python3 -m pytest | tee out.log', isWsl: false,
+  });
+  assert.equal(resolveShellCommand('make test', macPy, false), 'make test');
+  assert.equal(resolveShellCommand('pytest -q', macPy, false), 'pytest -q');
+  assert.equal(resolveShellCommand('python3.12 -m pytest', macPy, false), 'python3.12 -m pytest');
 });

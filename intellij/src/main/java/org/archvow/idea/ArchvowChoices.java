@@ -129,6 +129,34 @@ final class ArchvowChoices {
         return list != null && list.isJsonArray() ? objects(byTemplate.getAsJsonObject(), type) : List.of();
     }
 
+    /** 1.7.5 + 0032: the project template's addable entry-point types ({@code catalog.templates[].run_types}, archvow 0016). */
+    static List<String> entryPointTypes(JsonObject spec, JsonObject catalog) {
+        List<String> wanted = projectTemplates(spec);
+        List<JsonObject> all = objects(catalog, "templates");
+        List<String> out = new ArrayList<>();
+        if (wanted.isEmpty()) return out;
+        for (JsonObject template : all) {
+            if (!wanted.contains(str(template, "name"))) continue;
+            JsonElement declared = template.get("component_types");
+            if (declared == null || !declared.isJsonObject()) continue;
+            JsonObject typesObj = declared.getAsJsonObject();
+            for (String name : runTypesOf(template)) {
+                JsonElement def = typesObj.get(name);
+                if (def != null && def.isJsonObject() && isTrue(def.getAsJsonObject(), "addable") && !out.contains(name)) out.add(name);
+            }
+        }
+        return out;
+    }
+
+    private static List<String> runTypesOf(JsonObject template) {
+        List<String> out = new ArrayList<>();
+        if (template == null || !template.has("run_types") || !template.get("run_types").isJsonArray()) return out;
+        for (JsonElement e : template.getAsJsonArray("run_types")) {
+            if (e != null && e.isJsonPrimitive()) out.add(e.getAsString());
+        }
+        return out;
+    }
+
     /** The types a person can add in this project (its template's), each with its kinds. */
     private static void types(Input input, List<Choice> type, Map<String, List<Choice>> kinds) {
         List<String> wanted = projectTemplates(input.spec());
@@ -139,11 +167,15 @@ final class ArchvowChoices {
         for (JsonObject template : from) {
             JsonElement declared = template.get("component_types");
             if (declared == null || !declared.isJsonObject()) continue;
+            List<String> runTypes = runTypesOf(template);
             for (Map.Entry<String, JsonElement> e : declared.getAsJsonObject().entrySet()) {
                 String name = e.getKey();
                 JsonObject definition = e.getValue().isJsonObject() ? e.getValue().getAsJsonObject() : null;
                 if (definition == null || !isTrue(definition, "addable") || type.stream().anyMatch(c -> c.value().equals(name))) continue;
-                type.add(item(name, str(definition, "description")));
+                String desc = str(definition, "description");
+                String lower = desc.toLowerCase(java.util.Locale.ROOT);
+                boolean isEntry = runTypes.contains(name) && !lower.startsWith("entry point") && !lower.startsWith("point d'entr");
+                type.add(item(name, (isEntry ? tr(input.fr(), "Entry point · ", "Point d'entrée · ") : "") + desc));
                 List<Choice> offered = new ArrayList<>();
                 for (JsonObject k : kindsOf(str(template, "name"), name, definition, input.kinds()))
                     offered.add(item(str(k, "name"), (isTrue(k, "default") ? tr(input.fr(), "(default) ", "(par défaut) ") : "") + str(k, "description")));

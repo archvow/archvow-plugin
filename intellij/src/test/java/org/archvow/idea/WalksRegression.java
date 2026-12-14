@@ -108,9 +108,19 @@ public final class WalksRegression {
             check(strip.buttonLabels().equals(List.of("Specify next ▸", "Stop")), String.valueOf(strip.buttonLabels()));
             check(strip.progressText().contains("1 of 3"), strip.progressText());
             boolean[] ran = {false};
-            strip.show(ArchvowWalkStrip.Tone.INFO, "", "orders_schema", "1 · The code ✓ copied   2 · Check   3 · Next",
-                List.of(new ArchvowWalkStrip.Action("Build next ▸", true, false, () -> ran[0] = true)));
+            strip.show(ArchvowWalkStrip.Tone.INFO, "Building process_circle · 1 of 1", 0, 1, "process_circle", "1 · The code   2 · Check   3 · Next",
+                List.of(new ArchvowWalkStrip.Action("Copy AI prompt", true, () -> { }),
+                    new ArchvowWalkStrip.Action("Check", false, () -> { }),
+                    new ArchvowWalkStrip.Action("Build next ▸", false, false, () -> ran[0] = true)));
             check(!strip.button("Build next ▸").isEnabled(), "Build next waits for a passing Check");
+            // 1.7.5 + 0030: wide strip puts title + detail + buttons on one compact row (<= 84 px), narrow wraps cleanly
+            strip.setSize(900, 120);
+            strip.doLayout();
+            int wideH = strip.getPreferredSize().height;
+            strip.setSize(340, 200);
+            strip.doLayout();
+            int narrowH = strip.getPreferredSize().height;
+            check(wideH <= 84 && narrowH > wideH, "compact walk strip: wide=" + wideH + " narrow=" + narrowH);
             strip.close();
             check(!strip.isVisible(), "Stop closes the strip");
             // the feature page: the main button follows what Copy AI prompt does

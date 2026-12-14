@@ -35,6 +35,8 @@ final class ArchvowOverviewCards {
         default void build() {}
         /** 0019: the Try it locally form, in the editor tab (the entry point is chosen there). */
         default void openTryLocally() {}
+        /** 0032: open `component add` prefilled with the template's entry-point type when none exists yet. */
+        default void addEntryPoint(String type) {}
         /** 0019: the steps card's ⋯ - Next, Release check, then the other project commands. */
         default List<MenuCommand> projectCommands() { return List.of(); }
     }
@@ -428,7 +430,30 @@ final class ArchvowOverviewCards {
     /** 0019: Try it locally on the Overview - one button and what it does; the form opens in the editor tab, where
      *  the entry point is chosen (as VS Code's tryButton()). No entry point: nothing. */
     static JPanel tryButton(List<ArchvowOverview.TryLine> lines, boolean fr, Actions actions) {
-        if (lines == null || lines.isEmpty()) return null;
+        return tryButton(lines, List.of(), false, fr, actions);
+    }
+
+    /** 0032: when no entry point exists yet and the project has components + a template entry-point type
+     *  ({@code catalog.run_types}), show a quiet hint and {@code + Add <type>} button (as VS Code's tryButton()). */
+    static JPanel tryButton(List<ArchvowOverview.TryLine> lines, List<String> entryTypes, boolean hasComponents,
+                            boolean fr, Actions actions) {
+        if (lines == null || lines.isEmpty()) {
+            if (!hasComponents || entryTypes == null || entryTypes.isEmpty()) return null;
+            String ep = entryTypes.get(0);
+            JPanel card = card(border(), 1, null);
+            JButton add = button(t(fr, "+ Add " + ep, "+ Ajouter " + ep), false, () -> actions.addEntryPoint(ep));
+            add.setName("archvow.try.add");
+            card.add(wrapped(t(fr, "No entry point yet — add a " + ep + " component to run this project locally.",
+                "Pas encore de point d'entrée — ajoute un composant " + ep + " pour lancer ce projet en local."), muted(), 12f));
+            card.add(gap(8));
+            JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+            buttons.setOpaque(false);
+            buttons.setAlignmentX(0f);
+            buttons.add(add);
+            buttons.setMaximumSize(new Dimension(Integer.MAX_VALUE, add.getPreferredSize().height));
+            card.add(buttons);
+            return card;
+        }
         JPanel card = card(border(), 1, null);
         JButton open = button(t(fr, "▶ Try it locally…", "▶ Essayer en local…"), false, actions::openTryLocally);
         open.setName("archvow.try.open");

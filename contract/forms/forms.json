@@ -11,6 +11,7 @@
     "tool": ["AI assistant (empty: the first of the project's installed here)", "Assistant IA (vide : le premier du projet installé ici)"],
     "language": ["Language of what to do (empty: the example's, English)", "Langue de ce qu'il faut faire (vide : celle de l'exemple, l'anglais)"],
     "prompt": ["Only the prompt, nothing run", "Seulement le prompt, rien n'est lancé"],
+    "suggest": ["Suggest a concrete default answer when the brief is silent", "Proposer une réponse concrète par défaut quand le brief ne dit rien"],
     "feature": ["Feature", "Fonctionnalité"],
     "type": ["Type", "Type"],
     "kind": ["Kind", "Sorte"],

@@ -27,21 +27,26 @@ final class ArchvowWalkStrip extends JPanel {
     private Runnable onLeave = () -> { };
     private final JLabel title = new JLabel();
     private final ArchvowWrapLabel detail = new ArchvowWrapLabel();
-    private final JPanel buttons = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 6, 2));
+    private final JLabel inlineDetail = new JLabel();
+    private final JPanel wordsInline = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+    private final JPanel wordsStacked = new JPanel(new BorderLayout(0, 2));
+    private final JPanel body = new JPanel(new BorderLayout(10, 2));
+    private final JPanel buttons = new JPanel(new ArchvowWrapLayout(FlowLayout.RIGHT, 6, 2));
+    private boolean stacked;
     private Tone tone = Tone.DONE;
 
     ArchvowWalkStrip() {
-        super(new BorderLayout(10, 4));
+        super(new BorderLayout(8, 2));
         setName("archvow.walk");
         setOpaque(false);
         progress.setFont(progress.getFont().deriveFont(11.5f));
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 13.5f));
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 13f));
         detail.setOpaque(false);
+        inlineDetail.setFont(detail.getFont());
+        wordsInline.setOpaque(false);
+        wordsStacked.setOpaque(false);
+        body.setOpaque(false);
         buttons.setOpaque(false);
-        JPanel words = new JPanel(new BorderLayout(0, 2));
-        words.setOpaque(false);
-        words.add(title, BorderLayout.NORTH);
-        words.add(detail, BorderLayout.CENTER);
         count.setFont(progress.getFont());
         JPanel line = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         line.setOpaque(false);
@@ -49,7 +54,7 @@ final class ArchvowWalkStrip extends JPanel {
         line.add(steps);
         line.add(count);
         leave.setName("archvow.walk.leave");
-        leave.setFont(leave.getFont().deriveFont(15f));
+        leave.setFont(leave.getFont().deriveFont(14f));
         leave.setBorderPainted(false);
         leave.setContentAreaFilled(false);
         leave.setFocusPainted(false);
@@ -65,14 +70,70 @@ final class ArchvowWalkStrip extends JPanel {
         top.add(line, BorderLayout.CENTER);
         top.add(leave, BorderLayout.EAST);
         add(top, BorderLayout.NORTH);
-        add(words, BorderLayout.CENTER);
+        add(body, BorderLayout.CENTER);
+        applyRowLayout(false);
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override public void componentResized(java.awt.event.ComponentEvent e) { adaptLayout(); }
+        });
         getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke("ESCAPE"), "archvow.walk.leave");
         getActionMap().put("archvow.walk.leave", new AbstractAction() {
             @Override public void actionPerformed(java.awt.event.ActionEvent e) { if (isShowing()) onLeave.run(); }
         });
-        add(buttons, BorderLayout.SOUTH);
-        setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
         setVisible(false);
+    }
+
+    /** Compact 2-row layout when wide enough (title + detail on left, buttons right-aligned, matching VS Code);
+     *  wraps to stacked rows with wrapping detail when narrow or when detail is long/multiline (1.7.5 + 0030). */
+    private void applyRowLayout(boolean stack) {
+        stacked = stack;
+        body.removeAll();
+        wordsInline.removeAll();
+        wordsStacked.removeAll();
+        if (stack) {
+            wordsStacked.add(title, BorderLayout.NORTH);
+            wordsStacked.add(detail, BorderLayout.CENTER);
+            buttons.setLayout(new ArchvowWrapLayout(FlowLayout.LEFT, 6, 2));
+            body.add(wordsStacked, BorderLayout.CENTER);
+            body.add(buttons, BorderLayout.SOUTH);
+        } else {
+            wordsInline.add(title);
+            if (inlineDetail.isVisible()) {
+                wordsInline.add(Box.createHorizontalStrut(10));
+                wordsInline.add(inlineDetail);
+            }
+            buttons.setLayout(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+            JPanel wordsHolder = new JPanel(new GridBagLayout());
+            wordsHolder.setOpaque(false);
+            GridBagConstraints gc = new GridBagConstraints();
+            gc.anchor = GridBagConstraints.WEST;
+            gc.weightx = 1.0;
+            gc.fill = GridBagConstraints.HORIZONTAL;
+            wordsHolder.add(wordsInline, gc);
+            JPanel btnHolder = new JPanel(new GridBagLayout());
+            btnHolder.setOpaque(false);
+            btnHolder.add(buttons);
+            body.add(wordsHolder, BorderLayout.CENTER);
+            body.add(btnHolder, BorderLayout.EAST);
+        }
+        revalidate();
+        repaint();
+    }
+
+    @Override public void doLayout() {
+        adaptLayout();
+        super.doLayout();
+    }
+
+    private void adaptLayout() {
+        int width = getWidth() - getInsets().left - getInsets().right;
+        String text = detail.getText() == null ? "" : detail.getText();
+        boolean longDetail = text.contains("\n") || text.length() > 80;
+        int inlineWordsW = title.getPreferredSize().width + (inlineDetail.isVisible() ? 10 + inlineDetail.getPreferredSize().width : 0);
+        int buttonsW = 0;
+        for (Component c : buttons.getComponents()) buttonsW += c.getPreferredSize().width + 6;
+        boolean needStack = longDetail || (width > 0 && width < inlineWordsW + buttonsW + 24);
+        if (needStack != stacked) applyRowLayout(needStack);
     }
 
     /** What × and Esc do (leave the walk), and the ×'s hover text. */
@@ -102,11 +163,15 @@ final class ArchvowWalkStrip extends JPanel {
         steps.setVisible(drawn);
         progress.setVisible(!text.isBlank());
         title.setText(titleText);
-        detail.setText(detailText == null ? "" : detailText);
-        detail.setVisible(detailText != null && !detailText.isBlank());
+        String cleanDetail = detailText == null ? "" : detailText;
+        detail.setText(cleanDetail);
+        detail.setVisible(!cleanDetail.isBlank());
+        inlineDetail.setText(cleanDetail);
+        inlineDetail.setVisible(!cleanDetail.isBlank());
         buttons.removeAll();
         for (Action a : actions) {
             JButton b = a.primary() ? ArchvowSplitView.primary(a.label()) : new JButton(a.label());
+            b.setMargin(new Insets(2, 9, 2, 9));
             b.setEnabled(a.enabled());
             b.addActionListener(e -> a.run().run());
             buttons.add(b);
@@ -117,6 +182,9 @@ final class ArchvowWalkStrip extends JPanel {
         count.setForeground(c[3]);
         leave.setForeground(c[3]);
         detail.setForeground(c[3]);
+        inlineDetail.setForeground(c[3]);
+        applyRowLayout(stacked);
+        adaptLayout();
         setVisible(true);
         revalidate();
         repaint();

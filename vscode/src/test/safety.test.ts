@@ -69,11 +69,15 @@ test('the form: hazard above invariant, the question in place under the invarian
   assert.match(html, /<b>Contradicts<\/b> <button class="link" data-a="driftGo" data-item="decision 2">decision 2 ›<\/button>/);
   assert.match(html, /“no unique key” · ann@acme\.io · its task waits/);
   assert.match(html, /data-a="keepItem" data-kind="invariant" data-id="ibpc_reader\.INV1">Keep, because…/);
-  for (const b of ['safetySave', "data-action=\"hazard dismiss\"", 'askQuestion', 'hazardRemove']) assert.ok(html.includes(b), b);
+  for (const b of ['safetySave', "data-action=\"hazard dismiss\"", 'hazardRemove']) assert.ok(html.includes(b), b);
+  assert.ok(!html.includes('askQuestion'), 'already questioned: Flag conflict… is hidden');
   assert.match(html, /Not verified: no marked test yet/);
-  // Draft with AI (1.2.0) stays on the hazard field, as in Decisions and Questions; not on the invariant
+  // Draft with AI: on the hazard field AND on editable invariants (hidden when from_decision makes the invariant read-only)
   assert.match(html, /<div class="answer-box"><textarea[^>]*data-key="s:ibpc_reader:2"[^>]*>[^<]*<\/textarea><div class="draft-ai" data-key="s:ibpc_reader:2">/);
-  assert.ok(!html.includes('data-key="i:ibpc_reader:2">✦'));
+  assert.match(html, /<div class="answer-box"><textarea[^>]*data-key="i:ibpc_reader:2"[^>]*>[^<]*<\/textarea><div class="draft-ai" data-key="i:ibpc_reader:2">/);
+  // An answered safety item that is not questioned offers Flag conflict…
+  const s3 = draw('S3');
+  assert.match(s3, /data-a="askQuestion"[^>]*>Flag conflict…<\/button>/);
 });
 
 test('an open question opens pre-filled with the template\'s text; nothing is written until Save', () => {
@@ -84,17 +88,19 @@ test('an open question opens pre-filled with the template\'s text; nothing is wr
   assert.ok(!html.includes('askQuestion'), 'nothing to question before a hazard exists');
 });
 
-test('Question it… asks why and what it contradicts, under the field', () => {
-  const html = draw('S2', { 'q:ibpc_reader:2': true });
+test('Flag conflict… asks why and what it contradicts, under the field', () => {
+  const html = draw('S3', { 'q:ibpc_reader:3': true });
   assert.match(html, /Why can't this invariant hold\?/);
   assert.match(html, /<option value="2" >decision 2 · Keep every row as it is<\/option>/);
-  assert.match(html, /data-a="saveQuestion" data-key="q:ibpc_reader:2" data-kind="invariant"/);
+  assert.match(html, /data-a="saveQuestion" data-key="q:ibpc_reader:3" data-kind="invariant"/);
+  assert.ok(!html.includes('Flag conflict…'), 'hidden while the conflict form is open');
 });
 
-test('the Drift tab lists the reasons; each leads to its place', () => {
+test('the Drift tab lists the reasons; each leads to its place and says how to fix', () => {
   const html = draw('', {}, 'driftView');
   assert.match(html, /INV1 contradicts decision 2: no unique key/);
   assert.match(html, /Drift · 1 of 1/);
+  assert.match(html, /How to fix/);
   assert.match(html, /data-a="driftGo" data-place="safety" data-item="ibpc_reader\.INV1">Go to Safety/);
   assert.match(html, /data-a="driftGo" data-item="decision 2">Go to decision 2/);
   assert.match(html, /<span>ann@acme\.io · 2026-12-03<\/span>/);

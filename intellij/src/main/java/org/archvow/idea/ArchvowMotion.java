@@ -171,7 +171,7 @@ final class ArchvowMotion {
             setBorderPainted(false);
             setFocusPainted(false);
             setMargin(new Insets(0, 0, 0, 0));
-            setBorder(BorderFactory.createEmptyBorder(7, 14, 7, 14));
+            setBorder(BorderFactory.createEmptyBorder(4, 11, 4, 11));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             setFont(UIManager.getFont("Label.font") == null ? getFont()
                 : UIManager.getFont("Label.font"));
@@ -196,12 +196,21 @@ final class ArchvowMotion {
 
         @Override protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();
+            boolean drift = Boolean.TRUE.equals(getClientProperty("archvow.tab.drift"));
             try {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 paintEditorTab(g, 2, 2, Math.max(0, getWidth()-4), Math.max(0, getHeight()-4),
-                    isSelected(), hoverAmount);
+                    isSelected(), hoverAmount, drift);
             } finally { g.dispose(); }
             super.paintComponent(graphics);
+            if (Boolean.TRUE.equals(getClientProperty("archvow.tab.driftDot"))) {
+                Graphics2D dot = (Graphics2D) graphics.create();
+                try {
+                    dot.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    dot.setColor(driftColor());
+                    dot.fillOval(Math.max(4, getWidth() - 14), (getHeight() - 6) / 2, 6, 6);
+                } finally { dot.dispose(); }
+            }
         }
 
         @Override public void updateUI() {
@@ -209,7 +218,7 @@ final class ArchvowMotion {
             setContentAreaFilled(false);
             setOpaque(false);
             setBorderPainted(false);
-            setBorder(BorderFactory.createEmptyBorder(7, 14, 7, 14));
+            setBorder(BorderFactory.createEmptyBorder(4, 11, 4, 11));
         }
     }
 
@@ -221,8 +230,15 @@ final class ArchvowMotion {
         updateViewButton(button);
     }
 
+    /** Error red matching VS Code's errorForeground, for the Drift tab and drift dots (1.7.5 + 0025). */
+    static Color driftColor() {
+        return dark() ? new Color(0xF4, 0x87, 0x71) : new Color(0xC7, 0x22, 0x22);
+    }
+
     static void updateViewButton(JToggleButton button) {
-        Color text = UIManager.getColor("Label.foreground");
+        Color text = Boolean.TRUE.equals(button.getClientProperty("archvow.tab.drift"))
+            ? driftColor()
+            : UIManager.getColor("Label.foreground");
         if (text == null) text = dark() ? new Color(224, 228, 236) : new Color(43, 49, 61);
         button.setForeground(button.isEnabled() ? text : blend(text, button.getBackground(), .45));
         button.repaint();
@@ -231,21 +247,32 @@ final class ArchvowMotion {
     /** The selected tab is more distinct than hover, matching the IDE editor-tab language. */
     private static void paintEditorTab(Graphics2D g, int x, int y, int width, int height,
             boolean selected, float hover) {
+        paintEditorTab(g, x, y, width, height, selected, hover, false);
+    }
+
+    private static void paintEditorTab(Graphics2D g, int x, int y, int width, int height,
+            boolean selected, float hover, boolean drift) {
         if (width < 4 || height < 4) return;
+        Color red = driftColor();
         if (selected || hover > .01f) {
             Color base = dark() ? new Color(35, 37, 42) : new Color(250, 251, 253);
-            Color fill = selected
-                ? (dark() ? new Color(38, 54, 80) : new Color(227, 237, 253))
-                : blend(base, accent(), (dark() ? .12 : .07) * hover);
+            Color fill = drift
+                ? (selected ? (dark() ? new Color(0x4A, 0x1F, 0x1C) : new Color(0xFD, 0xEC, 0xEA))
+                    : blend(base, red, (dark() ? .18 : .10) * hover))
+                : (selected
+                    ? (dark() ? new Color(38, 54, 80) : new Color(227, 237, 253))
+                    : blend(base, accent(), (dark() ? .12 : .07) * hover));
             g.setColor(fill);
             g.fill(new RoundRectangle2D.Float(x, y, width, height, 10, 10));
         }
         // An unselected tab still has a light rounded outline: its label and icon
         // remain untouched, and selection keeps the exact existing highlighted style.
-        Color outline = selected
-            ? (dark() ? new Color(70, 113, 184) : new Color(124, 160, 221))
-            : (dark() ? new Color(91, 97, 108) : new Color(197, 204, 215));
-        if (!selected && hover > 0f) outline = blend(outline, accent(), .30 * hover);
+        Color outline = drift
+            ? red
+            : (selected
+                ? (dark() ? new Color(70, 113, 184) : new Color(124, 160, 221))
+                : (dark() ? new Color(91, 97, 108) : new Color(197, 204, 215)));
+        if (!drift && !selected && hover > 0f) outline = blend(outline, accent(), .30 * hover);
         g.setColor(outline);
         g.setStroke(new BasicStroke(selected ? 1.3f : 1.0f));
         g.draw(new RoundRectangle2D.Float(x + .65f, y + .65f,

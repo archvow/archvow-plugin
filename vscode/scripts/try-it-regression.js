@@ -95,3 +95,28 @@ console.log('try-it regression: OK (result on the sidebar under the Try card, sc
   assert.match(ij, /private void openTryFolder[\s\S]{0,400}ProjectUtil\.openOrImport\(dir\.toPath\(\), null, true\)/, 'IntelliJ the same');
   console.log('try-it regression: OK (0019: Try it locally form - entry point, command, parameters, environment)');
 }
+
+// 4. 0032: Overview when no entry point exists yet (runs empty, components exist, template has run_types)
+{
+  let handle = null;
+  let clicks = null;
+  const posted = [];
+  const page = { innerHTML: '' };
+  const doc = {
+    activeElement: null, getElementById: (id) => (id === 'app' ? page : null), querySelector: () => null, querySelectorAll: () => [],
+    body: { addEventListener: (name, fn) => { if (name === 'click') clicks = fn; }, classList: { add() {}, remove() {}, toggle() {} } },
+  };
+  const win = { ARCHVOW_ROLE: 'sidebar', ARCHVOW_LOGO: 'logo', setTimeout, addEventListener: (name, fn) => { if (name === 'message') handle = fn; }, removeEventListener() {} };
+  vm.runInNewContext(script, { window: win, document: doc, console, setTimeout, clearTimeout,
+    acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m) }), CSS: { escape: String } });
+  handle({ data: { type: 'init', commands: [], forms: {}, icons: {}, catalog: null, types: {}, rules: { en: '', fr: '' } } });
+  handle({ data: { type: 'state', state: { readiness: 'READY', fr: false, project: { name: 'acotr', root: '/acotr' }, spec: { containers: [] },
+    rows: [{ id: 'process_circle', state: 'verified', open: 0 }], snapshots: {}, derived: {}, entryTypes: ['cli'],
+    work: { pending: [], resolved: [], otherPending: [], otherResolved: [] }, check: { violations: [] }, install: {}, briefs: { folders: [], files: [] },
+    overview: { runs: [] } } } });
+  assert.match(page.innerHTML, /No entry point yet — add a cli component to run this project locally\./, 'quiet entry-point hint');
+  assert.match(page.innerHTML, /data-command="component add"[^>]*data-type="cli"[^>]*>\+ Add cli</, '+ Add cli prefilled button');
+  clicks({ target: { closest: () => ({ dataset: { a: 'openCommand', command: 'component add', type: 'cli' }, disabled: false }) }, preventDefault() {} });
+  assert.deepEqual(JSON.parse(JSON.stringify(posted.at(-1))), { type: 'openCommand', command: 'component add', values: { type: 'cli' }, selected: '' });
+  console.log('try-it regression: OK (0032: Overview no-entry-point hint and + Add <type> button)');
+}

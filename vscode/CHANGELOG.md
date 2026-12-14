@@ -78,6 +78,51 @@ Follow-up (patch 0019, same version; archvow 3.7.5 with its patch 0010) - a clea
   the Overview's buttons, recent IDEs did not open the Run tab, nothing showed and Run the tests waited for ever; a
   failure to start is now said and the Overview stops waiting. The **▶ Try it locally…** button gets its own row under
   its line (beside it, it showed as a grey bar).
+- Patch 0024 (both IDEs, archvow 3.7.5 + 0012): a `Missing:` draft in a decision or question answer box offers **Keep
+  it open** (the decision stays unanswered) and **Ask it** (`archvow question add`, for a person to keep and answer
+  later) instead of Save; editing the text out of `Missing:` brings Save back. Any refusal message from `decision make`
+  shows directly under Save. The contract and its examples are regenerated from archvow 3.7.5 + 0012.
+- Patch 0025 (both IDEs): when decisions or safety items are questioned, or the component has drifts, the progress bars
+  keep their counts (`3/3`, `1/1`) at full width in **amber** (never green) with `· N questioned` or `· drift`, the
+  header badge shows **Drift · N** instead of green `✓ resolved`, drifting `Decisions`/`Safety` tabs drop their `✓` and
+  replace green `all done` with a red link to `Drift`. IntelliJ's **Drift · N** tab button and drift dots now use error
+  red matching VS Code.
+- Patch 0026 (both IDEs): **Remove question** (`archvow question remove`) now shows on every added (non-template)
+  decision, while template decisions remain protected; on a `Missing:` draft, **Keep it open** is the primary button,
+  **Ask it** is secondary and is hidden on an already-open non-template question to prevent duplicates; on Safety,
+  **Flag conflict…** (formerly *Question it…*) explains its purpose in its label and tooltip and is hidden when the item
+  is already questioned.
+- Patch 0027 (both IDEs, archvow 3.7.5 + 0013): **questioned decisions** now show in place just like Safety (purple
+  `Questioned` chip on the card, purple `QUESTIONED` header, purple banner under the answer box with **Contradicts**,
+  **Edit**, and **Keep, because…** → `decision accept --because`); **✦ Draft with AI** is now offered on editable Safety
+  invariants (`archvow draft <c> I<n>`, hidden when read-only `from_decision`) and uses archvow 0013's drift-aware
+  prompts; the **Drift** tab adds a **How to fix** line per reason; and the end of a Specify walk shows an amber
+  **Resolve drift →** strip instead of `Ready to build` while drifts remain. Contract regenerated from archvow 3.7.5 + 0013.
+- Patch 0028 (both IDEs, archvow 3.7.5 + 0014): in VS Code, the **Questioned** (and Safety state) chip moves to the
+  start of line 2 (`.card-a`, coloured by tone) so it matches IntelliJ and is never clipped by single-line ellipsis on
+  long questions; after an inline edit resolves a drift, both IDEs reconcile resolved `ARCH064` findings in-memory from
+  the component's `show --json` (zero extra CLI calls, keeping big projects fast). Wheel updated to archvow 3.7.5 + 0014.
+- Patch 0029 (both IDEs, archvow 3.7.5 + 0015): on a `Missing:` draft, **Ask it** (which created duplicate open questions)
+  is replaced by **✦ Suggest a concrete answer** (`archvow draft --suggest`, text-only for the person to review, edit and
+  save as their own decision; hidden when AI drafts are off); components with items waiting review after a change
+  (`ARCH057`, `to_review`) now show a clear amber banner with **Confirm still holds…** (`archvow component accept`); and
+  **Build ▸** shows the real `blocked:` reason from `archvow next` instead of blindly saying `Specify first.`. Contract
+  regenerated from archvow 3.7.5 + 0015.
+- Patch 0030 (both IDEs): compact header and panel spacing with zero information or controls removed — IntelliJ's editor
+  tab trims the top bar (`28×28` logo, tighter padding), removes Swing `<p>` default gaps in component and feature HTML,
+  collapses `ArchvowWalkStrip` into a responsive 2-row strip matching VS Code (title + steps left, buttons right, wrapping
+  when narrow), compacts action/view tabs and removes double padding inside Safety & answer panels; VS Code removes the
+  redundant `.progress` padding stacked over its margin and tightens component header spacing.
+- Patch 0031 (both IDEs): **Run the tests** and **Try it locally** now work across macOS, Linux, Windows (PowerShell and
+  cmd) and WSL without requiring a `python` symlink — both plugins resolve the project's Python (IDE interpreter →
+  `.venv`/`venv` → `archvow.python` → sibling of `archvow` → `PATH` / standard Python 3 locations → `python3` on POSIX
+  or `python` on Windows) and rewrite a leading `python`/`python3` command token cleanly while leaving non-Python
+  commands untouched.
+- Patch 0032 (both IDEs, archvow 3.7.5 + 0016): entry-point discoverability across all templates — `Add a component` ›
+  `Type` marks each template's runnable entry-point type (`catalog.run_types`: `cli`, `app`, `api`, `entrypoint`, or a
+  custom template's own) with `Entry point · ` (`Point d'entrée · `), and the Overview shows a quiet hint with
+  **+ Add `<type>`** when a project has components but no entry point yet (becoming **▶ Try it locally…** once added).
+  Contract regenerated from archvow 3.7.5 + 0016.
 
 ## 1.7.4 - 2026-12-04
 

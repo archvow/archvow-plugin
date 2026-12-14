@@ -247,14 +247,16 @@ body.editor .detail-only > .card.result .card-body { max-height: calc(100vh - 17
 
 /* a component (0.11.0): its head, actions and view chips over the whole width; for the views whose items
    are answered, the items as cards on the left and the selected one's answer panel on the right */
-.component-head h2 { font-size: 1.7em; margin: 12px 0 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.component-head .meta { margin: 2px 0 8px; }
-.component-head .description { margin: 6px 0; }
-.badge-open, .badge-done { font-size: .5em; font-weight: 600; border-radius: 10px; padding: 2px 9px; }
+.component-head h2 { font-size: 1.7em; margin: 8px 0 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.component-head .meta { margin: 2px 0 4px; }
+.component-head .description { margin: 4px 0 2px; }
+.component-head .links, .component-head .drawn-from { margin: 2px 0; }
+.badge-open, .badge-done, .badge-drift { font-size: .5em; font-weight: 600; border-radius: 10px; padding: 2px 9px; }
 .badge-open { background: rgba(209, 134, 22, .22); color: var(--vscode-editorWarning-foreground, #b07e24); }
 .badge-done { background: rgba(56, 138, 52, .18); color: var(--vscode-testing-iconPassed, #2ea043); }
-.row.actions { margin: 10px 0 8px; }
-.tabs.views { border-bottom: none; gap: 6px; margin: 8px 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--vscode-panel-border); }
+.badge-drift { background: rgba(224, 108, 117, .18); color: var(--vscode-errorForeground, #e06c75); }
+.row.actions { margin: 6px 0 5px; }
+.tabs.views { border-bottom: none; gap: 6px; margin: 5px 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--vscode-panel-border); }
 .tabs.views .tab { border: 1px solid var(--vscode-panel-border); border-radius: 12px; padding: 3px 11px; }
 .tabs.views .tab.current { background: var(--archvow); border-color: var(--archvow); color: #fff; font-weight: 600; }
 .tabs.views .tab.has-pending:not(.current) { border-color: var(--vscode-charts-orange, #d18616); }
@@ -287,6 +289,9 @@ body.editor .detail-only > .card.result .card-body { max-height: calc(100vh - 17
 .item-card.selected { background: var(--vscode-list-inactiveSelectionBackground, rgba(128, 128, 128, .16)); box-shadow: inset 3px 0 0 var(--vscode-focusBorder); }
 .item-card .card-q { line-height: 1.35; }
 .item-card .card-a { color: var(--vscode-testing-iconPassed, #2ea043); margin-top: 3px; }
+.item-card .card-a.tone-purple { color: #b48ee8; }
+.item-card .card-a.tone-warn { color: var(--vscode-editorWarning-foreground, #b07e24); }
+.item-card .card-a.tone-grey { color: var(--vscode-descriptionForeground); }
 .item-card .card-open { color: var(--vscode-editorWarning-foreground, #b07e24); margin-top: 3px; font-size: .92em; }
 .item-card .card-note { color: var(--vscode-descriptionForeground); margin-top: 2px; font-size: .9em; }
 .item-card .card-by { font-size: .82em; margin-top: 2px; }
@@ -325,13 +330,14 @@ button.back { white-space: nowrap; flex-shrink: 0; }
 .card.install .command { font-family: var(--vscode-editor-font-family, monospace), monospace; white-space: pre-wrap; word-break: break-all; }
 
 /* the component's progress (0.12.0): decisions made, safety answered, tasks done, examples tested */
-.progress { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 8px; }
+.progress { display: flex; gap: 10px; flex-wrap: wrap; padding: 0; margin: 4px 0 6px; }
 .progress-part { flex: 1 1 120px; min-width: 110px; }
 .progress-label { opacity: .9; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .progress-track { height: 6px; border-radius: 3px; background: var(--vscode-editorWidget-border, rgba(128, 128, 128, .3)); overflow: hidden; }
 .progress-fill { height: 100%; border-radius: 3px; }
 .progress-part.complete .progress-fill { background: var(--vscode-charts-green, #388a34); }
 .progress-part.partial .progress-fill { background: var(--vscode-charts-orange, #d18616); }
+.progress-note { color: var(--vscode-charts-orange, #d18616); font-weight: 600; }
 .progress-fill.p0 { width: 0%; } .progress-fill.p10 { width: 10%; } .progress-fill.p20 { width: 20%; } .progress-fill.p30 { width: 30%; } .progress-fill.p40 { width: 40%; } .progress-fill.p50 { width: 50%; } .progress-fill.p60 { width: 60%; } .progress-fill.p70 { width: 70%; } .progress-fill.p80 { width: 80%; } .progress-fill.p90 { width: 90%; } .progress-fill.p100 { width: 100%; }
 
 /* Expanded results use the *entire editor webview*, not the narrow column
@@ -593,7 +599,7 @@ button.file-chip svg { width: 13px; height: 13px; }
 button.link { background: none; border: none; padding: 0; color: var(--vscode-textLink-foreground); cursor: pointer; }
 .count.brief-count { color: var(--vscode-editorWarning-foreground, #b07e24); }
 /* 0.17.0: a calmer component tab - small text filter in the list, links instead of buttons, one Save */
-.list-filter { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 2px 2px 6px; margin: 2px 0 8px;
+.list-filter { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 2px 2px 4px; margin: 0 0 6px;
   border-bottom: 1px solid var(--vscode-panel-border, #8884); }
 button.filter-word { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 1px 2px;
   color: var(--vscode-descriptionForeground); font: inherit; font-size: .9em; cursor: pointer; }
@@ -1025,7 +1031,7 @@ button.file-open:hover code { text-decoration: underline; }
 .ctx-menu .ctx-remove { color: var(--vscode-errorForeground); }
 
 /* 1.1.0: the strip of a walk (Specify, Build) at the top of a component's page */
-.walk-strip { border-radius: 8px; padding: 10px 12px; margin: 8px 0; border: 1px solid; position: relative; }
+.walk-strip { border-radius: 8px; padding: 7px 12px; margin: 6px 0; border: 1px solid; position: relative; }
 .walk-strip .walk-leave { position: absolute; top: 6px; right: 8px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px;
   background: transparent; color: var(--vscode-descriptionForeground); font-size: 16px; line-height: 24px; cursor: pointer; }
 .walk-strip .walk-leave:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127, 127, 127, .2)); color: var(--vscode-foreground); }
@@ -1120,7 +1126,7 @@ button.file-open:hover code { text-decoration: underline; }
 .chip.state-grey { color: var(--vscode-descriptionForeground); } .chip.state-good { color: var(--vscode-testing-iconPassed, #2ea043); }
 .chip.state-warn { color: var(--vscode-editorWarning-foreground, #b07e24); } .chip.state-purple { color: #b48ee8; }
 .safety-field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
-.safety-field.questioned .answer-field { border-color: #8f6bc4; }
+.safety-field.questioned .answer-field, .answer-box.questioned .answer-field { border-color: #8f6bc4; }
 .questioned-line { font-size: .9em; color: #b48ee8; background: rgba(143, 107, 196, .12); border-radius: 0 0 6px 6px; padding: 4px 10px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .questioned-line button.link { color: var(--vscode-textLink-foreground); }
 .ask-area { border: 1px solid #8f6bc4; border-radius: 0 0 6px 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: rgba(143, 107, 196, .08); }

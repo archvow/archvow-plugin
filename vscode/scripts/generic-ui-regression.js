@@ -220,6 +220,147 @@ drafting.message({ type: 'select', component: 'schema' });
 assert.match(drafting.app.innerHTML, /archvow does not start AI drafts in this project \(ai_runs in project.vow\)/, 'not in ai_runs: said');
 console.log('Draft with AI: icon, menu, draft marked, saved as the person\'s, off here with archvow\'s reason: OK');
 
+// 1.7.5 + 0024 / 0029: a `Missing:` draft offers Keep it open and ✦ Suggest a concrete answer (draft --suggest) instead of Save;
+// decision make refusal shows under Save
+const missingDraft = make('editor');
+missingDraft.message({ type: 'state', state: { ...state, aiTools: ['claude-code'], aiDrafts } });
+missingDraft.message({ type: 'select', component: 'schema' });
+missingDraft.click('draftRun', { key: 'd:schema:1' });
+missingDraft.message({ type: 'drafted', key: 'd:schema:1', draft: 'Missing: the formula for the area', tool: 'claude-code', title: 'Claude Code' });
+assert.match(missingDraft.app.innerHTML, /<button class="" data-a="keepOpen"[^>]*>Keep it open</, 'Missing draft offers Keep it open as primary');
+assert.match(missingDraft.app.innerHTML, /<button class="secondary" data-a="suggestMissing"[^>]*>✦ Suggest a concrete answer</, 'Missing draft offers Suggest a concrete answer as secondary');
+assert.doesNotMatch(missingDraft.app.innerHTML, /data-a="askMissing"/, 'Missing draft no longer creates duplicate questions with Ask it');
+assert.doesNotMatch(missingDraft.app.innerHTML, />Save answer</, 'Missing draft hides Save answer');
+assert.doesNotMatch(missingDraft.app.innerHTML, />Save as a proposal</, 'Missing draft hides Save as a proposal');
+// Suggest a concrete answer posts draft with suggest: true (never writes to the spec)
+missingDraft.click('suggestMissing', { key: 'd:schema:1', tool: 'claude-code' });
+assert.equal(JSON.stringify(missingDraft.posted.at(-1)), JSON.stringify({
+  type: 'draft', key: 'd:schema:1', component: 'schema', ref: '1', tool: 'claude-code', suggest: true }));
+// When the AI replies with a concrete suggestion, Save answer returns so the person reviews and saves it as their own decision
+missingDraft.message({ type: 'drafted', key: 'd:schema:1', draft: 'area = pi * r**2', tool: 'claude-code', title: 'Claude Code' });
+assert.match(missingDraft.app.innerHTML, />Save answer</, 'after concrete suggestion arrives, Save answer returns');
+// Keep it open drops the draft and keeps the decision open
+missingDraft.click('draftRun', { key: 'd:schema:1' });
+missingDraft.message({ type: 'drafted', key: 'd:schema:1', draft: 'Missing: domain error', tool: 'claude-code', title: 'Claude Code' });
+assert.match(missingDraft.app.innerHTML, />Keep it open</);
+missingDraft.click('keepOpen', { key: 'd:schema:1', target: 'decision' });
+assert.match(missingDraft.app.innerHTML, />Save answer</, 'Keep it open restores the open box');
+assert.doesNotMatch(missingDraft.app.innerHTML, /Missing: domain error/, 'Keep it open clears the Missing draft');
+// Refusal message from decision make shows under Save
+missingDraft.message({ type: 'result', target: 'decision', ok: false, label: 'decision make', html: '<p>Error</p>', raw: '{}',
+  args: 'archvow decision make', refusal: 'the draft says what is missing, not the decision - write the answer itself, or leave the question open' });
+assert.match(missingDraft.app.innerHTML, /class="tone-bad small answer-refusal"[^>]*>the draft says what is missing/, 'decision make refusal shows under Save');
+// French labels
+const missingFr = make('editor');
+missingFr.message({ type: 'state', state: { ...state, fr: true, aiTools: ['claude-code'], aiDrafts } });
+missingFr.message({ type: 'select', component: 'schema' });
+missingFr.click('draftRun', { key: 'd:schema:1' });
+missingFr.message({ type: 'drafted', key: 'd:schema:1', draft: 'Missing: formule', tool: 'claude-code', title: 'Claude Code' });
+assert.match(missingFr.app.innerHTML, />Laisser ouverte</);
+assert.match(missingFr.app.innerHTML, />✦ Proposer une réponse concrète</);
+// 1.7.5 + 0026 / 0029: any non-template decision shows Remove question (template decisions do not);
+// when AI drafts are off, Suggest a concrete answer is hidden on a Missing: draft (only Keep it open remains)
+const customQ = make('editor');
+const customSnap = {
+  ...state.snapshots.schema,
+  decisions: [
+    { number: 1, template: true, question: 'Formula?', answer: 'area = pi * r**2' },
+    { number: 2, template: false, question: 'Inputs and outputs?', answer: '' },
+  ],
+};
+customQ.message({ type: 'state', state: { ...state, aiTools: ['claude-code'], aiDrafts, snapshots: { ...state.snapshots, schema: customSnap } } });
+customQ.message({ type: 'select', component: 'schema' });
+assert.match(customQ.app.innerHTML, /data-command="question remove"[^>]*>Remove question</, 'non-template decision offers Remove question');
+customQ.click('draftRun', { key: 'd:schema:2' });
+customQ.message({ type: 'drafted', key: 'd:schema:2', draft: 'Missing: circle inputs', tool: 'claude-code', title: 'Claude Code' });
+customQ.message({ type: 'state', state: { ...state, aiTools: ['claude-code'], aiDrafts: { ...aiDrafts, on: false }, snapshots: { ...state.snapshots, schema: customSnap } } });
+assert.match(customQ.app.innerHTML, /data-a="keepOpen"[^>]*>Keep it open</, 'Missing draft keeps Keep it open when AI drafts are off');
+assert.doesNotMatch(customQ.app.innerHTML, /data-a="suggestMissing"/, 'Suggest a concrete answer is hidden when AI drafts are off');
+customQ.click('keepOpen', { key: 'd:schema:2', target: 'decision' });
+// Template decision (1) does NOT show Remove question
+customQ.click('sel', { kind: 'decision', key: 'D1' });
+assert.doesNotMatch(customQ.app.innerHTML, /data-command="question remove"/, 'template decision does not offer Remove question');
+// 1.7.5 + 0029: to_review (ARCH057) banner offers Confirm still holds… (component accept)
+const toReview = make('editor');
+toReview.message({ type: 'state', state: { ...state, snapshots: { ...state.snapshots, schema: {
+  ...state.snapshots.schema,
+  to_review: [{ item: 'hazard H1', why: 'decision 2 changed on 2026-12-13' }],
+} } } });
+toReview.message({ type: 'select', component: 'schema' });
+assert.match(toReview.app.innerHTML, /1 item to review after its change \(ARCH057\)/, 'to_review banner shows review count');
+assert.match(toReview.app.innerHTML, /hazard H1 \(decision 2 changed on 2026-12-13\)/, 'to_review banner lists item and reason');
+assert.match(toReview.app.innerHTML, /data-command="component accept"[^>]*>Confirm still holds…/, 'to_review banner offers Confirm still holds…');
+// 1.7.5 + 0029: Build ▸ empty queue reports the real blocked readiness from next instead of blindly saying Specify first
+const blockedBuild = make('editor');
+blockedBuild.message({ type: 'state', state: {
+  ...state,
+  next: [{ component: 'schema', readiness: 'blocked: 1 item to review after its change' }],
+  walks: { ...(state.walks || {}), build: { orders: [] }, featureOf: { schema: 'orders' }, budget: false },
+} });
+blockedBuild.message({ type: 'walk', kind: 'build', scope: 'feature', value: 'orders' });
+assert.equal(blockedBuild.posted.at(-1).text, 'Nothing ready to build in orders: schema — blocked: 1 item to review after its change.');
+console.log('Missing draft (Keep it open / Suggest a concrete answer / refusal under Save), non-template Remove question, to_review banner & blocked Build: OK');
+
+// 1.7.5 + 0025: questioned decisions/safety and drifts keep progress bars amber (never green), replace ✓ resolved with Drift · N,
+// drop contradictory ✓ on drifting tabs, and replace "all done" with a link to Drift
+const drifting = make('editor');
+const driftedSnap = {
+  ...state.snapshots.schema,
+  decisions: [
+    { number: 1, question: 'Formula?', answer: 'not specified', questioned: { why: 'missing', by: 'copilot' } },
+    { number: 2, question: 'Error?', answer: 'not specified', questioned: { why: 'missing', by: 'copilot' } },
+    { number: 3, question: 'Precision?', answer: 'not specified', questioned: { why: 'missing', by: 'copilot' } },
+  ],
+  safety: [
+    { number: 1, guide_word: 'WRONG', question: 'Wrong input?', status: 'answered', state: 'questioned',
+      hazards: [{ id: 'schema.H1', severity: 'high', description: 'bad input',
+        prevented_by: [{ id: 'schema.INV1', statement: 'check', questioned: { why: 'missing', by: 'copilot' } }] }] },
+  ],
+  drift: [
+    { code: 'ARCH064', place: 'decisions', text: 'decision 1 is questioned', item: 'schema decision 1' },
+    { code: 'ARCH064', place: 'decisions', text: 'decision 2 is questioned', item: 'schema decision 2' },
+    { code: 'ARCH064', place: 'decisions', text: 'decision 3 is questioned', item: 'schema decision 3' },
+    { code: 'ARCH064', place: 'safety', text: 'INV1 contradicts decision 2', item: 'schema.INV1' },
+  ],
+};
+drifting.message({ type: 'state', state: { ...state, snapshots: { schema: driftedSnap },
+  derived: { schema: { counts: { pending: [0, 0, 0, 0, 0, 0], total: [3, 0, 1, 0, 0, 0] }, safety: [{ status: 'RESOLVED' }] } },
+  work: { ...state.work, pending: [], pendingByComponent: {} } } });
+drifting.message({ type: 'select', component: 'schema' });
+assert.match(drifting.app.innerHTML, /class="progress-part partial" data-part="decisions"/, 'questioned 3/3 decisions bar is amber, not green');
+assert.match(drifting.app.innerHTML, /Decisions made <b>3\/3<\/b> <span class="progress-note">· 3 questioned<\/span>/, 'decisions keeps 3/3 with · 3 questioned');
+assert.match(drifting.app.innerHTML, /class="progress-part partial" data-part="safety"/, 'questioned 1/1 safety bar is amber, not green');
+assert.match(drifting.app.innerHTML, /Safety answered <b>1\/1<\/b> <span class="progress-note">· 1 questioned<\/span>/, 'safety keeps 1/1 with · 1 questioned');
+assert.match(drifting.app.innerHTML, /class="progress-fill p100"/, '3/3 bar stays 100% wide in amber');
+assert.match(drifting.app.innerHTML, /<span class="badge-drift">Drift · 4<\/span>/, 'header badge shows Drift · 4 instead of ✓ resolved');
+assert.doesNotMatch(drifting.app.innerHTML, /badge-done">✓ resolved/, 'no green ✓ resolved while drifting');
+assert.doesNotMatch(drifting.app.innerHTML, /Decisions ✓<span class="drift-dot">/, 'no contradictory ✓ beside drift dot on Decisions');
+assert.doesNotMatch(drifting.app.innerHTML, /Safety ✓<span class="drift-dot">/, 'no contradictory ✓ beside drift dot on Safety');
+assert.match(drifting.app.innerHTML, /Decisions: 3 drifts ›/, 'filter bar shows link to Drift instead of green all done');
+assert.doesNotMatch(drifting.app.innerHTML, /Decisions: all done/, 'no green Decisions: all done while drifting');
+// 1.7.5 + 0027 & 0028: questioned decisions show purple Questioned chip on line 2 (card-a, never clipped), QUESTIONED heading, purple banner with Edit & Keep, because…
+assert.match(drifting.app.innerHTML, /class="card-a tone-purple"[^>]*><span class="chip state-purple">Questioned<\/span> · not specified/, 'questioned decision card shows purple Questioned chip on line 2 (not clipped)');
+assert.match(drifting.app.innerHTML, /class="tone-purple">QUESTIONED</, 'questioned decision heading shows purple QUESTIONED');
+assert.match(drifting.app.innerHTML, /class="questioned-line"/, 'questioned decision shows purple banner under answer box');
+assert.match(drifting.app.innerHTML, /data-a="keepItem" data-kind="decision" data-id="1"[^>]*>Keep, because…/, 'questioned decision offers Keep, because…');
+drifting.click('keepItem', { kind: 'decision', id: '1' });
+assert.equal(drifting.posted.at(-1).action, 'keep', 'Keep, because… on decision posts inline keep');
+assert.equal(drifting.posted.at(-1).kind, 'decision');
+assert.equal(drifting.posted.at(-1).id, '1');
+// non-questioned code drift also keeps 3/3 amber with · drift
+const codeDriftSnap = {
+  ...state.snapshots.schema,
+  decisions: [{ number: 1, question: 'Formula?', answer: 'pi * r**2' }],
+  safety: [{ number: 1, guide_word: 'WRONG', question: 'Wrong input?', status: 'answered', state: 'verified', hazards: [] }],
+  drift: [{ code: 'ARCH005', place: 'code', text: 'illegal import' }],
+};
+drifting.message({ type: 'state', state: { ...state, snapshots: { schema: codeDriftSnap }, work: { ...state.work, pending: [], pendingByComponent: {} } } });
+drifting.message({ type: 'select', component: 'schema' });
+assert.match(drifting.app.innerHTML, /class="progress-part partial" data-part="decisions"/, 'code drift keeps decisions bar amber');
+assert.match(drifting.app.innerHTML, /Decisions made <b>1\/1<\/b> <span class="progress-note">· drift<\/span>/, 'code drift says · drift');
+assert.match(drifting.app.innerHTML, /<span class="badge-drift">Drift · 1<\/span>/);
+console.log('Questioned & drift progress bars, header badge, and tabs: OK');
+
 // 1.2.1: layouts that squeezed or cut at some width (the real widths are measured in a browser; here, their markup)
 const css = fs.readFileSync(path.join(root, 'vscode/media/workspace.css'), 'utf8');
 const shaped = make('editor');

@@ -68,7 +68,7 @@
       "choices": [
        {
         "value": "cli",
-        "label": "cli — The command line - parses the arguments, calls a service, prints the result, sets the exit code."
+        "label": "cli — Entry point · The command line - parses the arguments, calls a service, prints the result, sets the exi…"
        },
        {
         "value": "client",
@@ -2142,7 +2142,7 @@
       "choices": [
        {
         "value": "cli",
-        "label": "cli — The command line - parses the arguments, calls a service, prints the result, sets the exit code."
+        "label": "cli — Point d'entrée · The command line - parses the arguments, calls a service, prints the result, sets the …"
        },
        {
         "value": "client",
@@ -4216,7 +4216,7 @@
       "choices": [
        {
         "value": "app",
-        "label": "app — The FastAPI app - routers, prefix, lifespan, error mapping. Run with uvicorn --factory."
+        "label": "app — Entry point · The FastAPI app - routers, prefix, lifespan, error mapping. Run with uvicorn --factory."
        },
        {
         "value": "client",
@@ -7451,7 +7451,7 @@
       "choices": [
        {
         "value": "app",
-        "label": "app — The FastAPI app - routers, prefix, lifespan, error mapping. Run with uvicorn --factory."
+        "label": "app — Point d'entrée · The FastAPI app - routers, prefix, lifespan, error mapping. Run with uvicorn --factory."
        },
        {
         "value": "client",
@@ -10686,7 +10686,7 @@
       "choices": [
        {
         "value": "entrypoint",
-        "label": "entrypoint — Process entry point that parses arguments and runs one job."
+        "label": "entrypoint — Entry point · Process entry point that parses arguments and runs one job."
        },
        {
         "value": "job",
@@ -14212,7 +14212,7 @@
       "choices": [
        {
         "value": "entrypoint",
-        "label": "entrypoint — Process entry point that parses arguments and runs one job."
+        "label": "entrypoint — Point d'entrée · Process entry point that parses arguments and runs one job."
        },
        {
         "value": "job",

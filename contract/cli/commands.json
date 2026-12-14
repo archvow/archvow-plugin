@@ -3685,7 +3685,7 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "the question's number in archvow show: 2, P1, or a safety question S1",
+          "help": "the question's number in archvow show: 2, P1, or a safety question S1 (or its invariant I1)",
           "hidden": false,
           "metavar": "question"
         },
@@ -3718,6 +3718,21 @@
           "help": "print what the AI assistant would read, and run nothing",
           "hidden": false,
           "metavar": "prompt"
+        },
+        {
+          "name": "suggest",
+          "flags": [
+            "--suggest"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "ask the AI to propose a sensible concrete default answer to review when the brief is silent",
+          "hidden": false,
+          "metavar": "suggest"
         }
       ]
     },

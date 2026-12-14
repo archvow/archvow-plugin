@@ -46,6 +46,29 @@ public final class ProgressRegression {
         check(new ArchvowProgress.Part("tasks", "Tasks done", 19, 20).fill() == 90, "nearly done shown full");
         check(new ArchvowProgress.Part("tasks", "Tasks done", 1, 50).fill() == 10, "started shown empty");
         check(ArchvowProgress.html(new JsonObject(), false, false).isEmpty(), "a bar with nothing to count");
-        System.out.println("OK: progress bar (decisions, safety, tasks, examples)");
+        // 1.7.5 + 0025: questioned decisions/safety and component drift keep 3/3 full width in amber (never green)
+        JsonObject questioned = JsonParser.parseString("{"
+            + "\"decisions\":[{\"answer\":\"not specified\",\"questioned\":{\"why\":\"missing\"}},"
+            + "{\"answer\":\"not specified\",\"questioned\":{\"why\":\"missing\"}},"
+            + "{\"answer\":\"not specified\",\"questioned\":{\"why\":\"missing\"}}],"
+            + "\"safety\":[{\"status\":\"answered\",\"state\":\"questioned\"}],"
+            + "\"drift\":[{\"code\":\"ARCH064\",\"place\":\"decisions\",\"text\":\"q\"}]}").getAsJsonObject();
+        List<ArchvowProgress.Part> qp = ArchvowProgress.parts(questioned, false);
+        check(said(qp).equals("decisions 3/3-;safety 1/1-;"), "questioned 3/3 and 1/1 are not green-complete: " + said(qp));
+        check(qp.get(0).fill() == 100 && qp.get(1).fill() == 100, "questioned bars stay full width (3/3, 1/1)");
+        check(ArchvowProgress.tooltip(qp).equals("Decisions made: 3/3 · 3 questioned · Safety answered: 1/1 · 1 questioned"),
+            "questioned tooltip: " + ArchvowProgress.tooltip(qp));
+        check(ArchvowProgress.tooltip(ArchvowProgress.parts(questioned, true))
+            .equals("Décisions prises: 3/3 · 3 mises en question · Sûreté traitée: 1/1 · 1 mise en question"), "questioned tooltip FR");
+        String qHtml = ArchvowProgress.html(questioned, false, false);
+        check(!qHtml.contains("#388A34") && qHtml.contains("bgcolor='#D18616'") && qHtml.contains("· 3 questioned") && qHtml.contains("· 1 questioned"),
+            "questioned HTML uses amber, never green: " + qHtml);
+        // non-questioned code drift: 1/1 stays amber with · drift
+        JsonObject codeDrift = JsonParser.parseString("{\"decisions\":[{\"answer\":\"pi * r**2\"}],\"safety\":[],"
+            + "\"drift\":[{\"code\":\"ARCH005\",\"place\":\"code\",\"text\":\"illegal import\"}]}").getAsJsonObject();
+        List<ArchvowProgress.Part> dp = ArchvowProgress.parts(codeDrift, false);
+        check(said(dp).equals("decisions 1/1-;") && dp.get(0).fill() == 100 && ArchvowProgress.tooltip(dp).equals("Decisions made: 1/1 · drift"),
+            "code drift keeps 1/1 in amber with · drift: " + ArchvowProgress.tooltip(dp));
+        System.out.println("OK: progress bar (decisions, safety, tasks, examples, questioned & drift)");
     }
 }

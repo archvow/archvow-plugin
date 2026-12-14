@@ -12,10 +12,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { ArchvowCli, CliResult, CliSettings, failure } from './cli';
+import { ArchvowCli, CliResult, CliSettings, failure, prepareShellExecution, resolveRunPython } from './cli';
 import { aiView, AiView } from './aiSkills';
 import { Briefs, locate, readBriefs } from './briefs';
-import { bestBase, Book, choiceBook, missingRef, refKinds, refNames } from './choices';
+import { bestBase, Book, choiceBook, entryPointTypes, missingRef, refKinds, refNames } from './choices';
 import { renderResult } from './formatter';
 import { alerts, Command, featurePromptCommand, findCommand, inline, isMutating, itemId, needsFullCard, planForm, prefill, preview, previewWithOutput, promptCommand,
   withPluginParameters } from './grammar';
@@ -25,7 +25,7 @@ import { isFrench, tr } from './i18n';
 import { installCommand, installPython, installSource, InstallOffer, InstallReason, offer } from './install';
 import { componentView, knownVersion, parseVersion, problemsOf, readWorkspace } from './model';
 import { ArchvowRange, compatibility, Compatibility, headerLine, parseRange, projectPin } from './compat';
-import { overview, Overview } from './overview';
+import { overview, Overview, reconcileQuestioned } from './overview';
 import { RunLog } from './runlog';
 import { moduleFiles } from './vow/links';
 import { architectureRows, buildWork, Json, objects, str, Work } from './workItems';
@@ -73,6 +73,8 @@ export interface State {
   choices: Book;
   /** The types a person can add in each layer (the Components tab's "+", 0.15.0). */
   addable: Record<string, { type: string; description: string }[]>;
+  /** 1.7.5 + 0032: entry-point component types of the project's template (catalog.run_types). */
+  entryTypes: string[];
   /** Per component, where each item came from, what the AI added that waits for a person, the next skill (0.16.0). */
   ai: Record<string, AiView>;
   /** The skills a person started from here, per component (kept in the workspace), so the suggestion moves on. */
@@ -265,7 +267,7 @@ export class ArchvowProject {
       next: null, snapshots: {}, work: buildWork(null, null, '', {}, false), rows: [], vows: {}, knownVersion: this.known, derived: {},
       install: { reason: '', version: this.known, python: '', command: '', source: '' }, briefs: { folders: [], files: [] },
       runs: { program: '', source: '', version: '' }, compat: { state: 'ok', text: '', header: '' },
-      refs: [], refKinds: {}, base: '', choices: {}, addable: {}, ai: {},
+      refs: [], refKinds: {}, base: '', choices: {}, addable: {}, entryTypes: [], ai: {},
       launched: this.context.workspaceState.get<Record<string, string[]>>('archvow.launched', {}), briefStatus: null, templates: [], features: {}, aiTools: [], firstSteps: [], aiDrafts: null, aiSkills: null, reviewers: [],
       overview: overview(buildWork(null, null, '', {}, false), null, []),
       walks: walkState({}),
@@ -400,6 +402,7 @@ export class ArchvowProject {
     s.choices = choiceBook(this.commands, { spec: s.spec, snapshots: s.snapshots, catalog: this.projectCatalog ?? this.bundledCatalog, refKinds: s.refKinds,
       kinds: this.bundledKinds, refs: s.refs, base: s.base, fr: s.fr, firstCommit: this.firstCommit });
     s.addable = addableByLayer(s.spec, this.projectCatalog ?? this.bundledCatalog);
+    s.entryTypes = entryPointTypes(s.spec, this.projectCatalog ?? this.bundledCatalog);
   }
 
   private async checkVersion(): Promise<void> {
@@ -586,6 +589,11 @@ export class ArchvowProject {
     if (view !== null) {
       this.state.snapshots = { ...this.state.snapshots, [id]: view };
       delete this.state.vows[id];
+      const nextCheck = reconcileQuestioned(this.state.check, id, view);
+      if (nextCheck !== this.state.check) {
+        this.state.check = nextCheck;
+        if (nextCheck) this.showProblems(nextCheck);
+      }
       this.recompute();
       this.publish();
     }
@@ -1216,7 +1224,7 @@ export class ArchvowProject {
   private async draft(m: Json): Promise<void> {
     const fr = this.state.fr;
     const key = String(m.key ?? '');
-    const args = ['draft', String(m.component ?? ''), String(m.ref ?? ''), ...(m.prompt === true ? ['--prompt'] : ['--with', String(m.tool ?? '')]), '--json'];
+    const args = ['draft', String(m.component ?? ''), String(m.ref ?? ''), ...(m.prompt === true ? ['--prompt'] : ['--with', String(m.tool ?? '')]), ...(m.suggest === true ? ['--suggest'] : []), '--json'];
     const result = await this.cli.run(args, undefined, true);
     let answer: Json | null = null;
     try { answer = JSON.parse(result.stdout) as Json; } catch { answer = null; }
@@ -1614,6 +1622,15 @@ export class ArchvowProject {
           summary = `${m.key} — ${m.question ?? ''}\n\n${tr(fr, 'Answer', 'Réponse')}: ${answer}`;
           break;
         }
+        case 'question add': {
+          target = m.target === 'question' ? 'question' : 'decision';
+          const text = String(m.text ?? '').trim();
+          if (!text) throw new Error(tr(fr, 'Write the question to ask.', 'Écris la question à poser.'));
+          args = inline.questionAdd(component, text);
+          summary = tr(fr, 'Record as an open question to answer later:\n\n', 'Enregistrer comme question ouverte pour y répondre plus tard :\n\n')
+            + text + '\n\n' + tr(fr, 'This changes the archvow specification. Confirm?', 'Cette action modifie la spécification archvow. Confirmer ?');
+          break;
+        }
         case 'hazard dismiss': {
           // 1.7.1: the field holds the hazard's words; the reason is asked here (a decision may give it)
           target = 'safety';
@@ -1683,12 +1700,13 @@ export class ArchvowProject {
           break;
         }
         case 'keep': {
-          target = 'safety';
           const kind = String(m.kind ?? 'invariant');
-          const because = await vscode.window.showInputBox({ prompt: tr(fr, `Keep ${m.id} as it is: why does it hold?`, `Garder ${m.id} tel quel : pourquoi tient-il ?`), ignoreFocusOut: true });
+          target = kind === 'decision' ? 'decision' : 'safety';
+          const label = kind === 'decision' ? tr(fr, `decision ${m.id}`, `la décision ${m.id}`) : String(m.id ?? '');
+          const because = await vscode.window.showInputBox({ prompt: tr(fr, `Keep ${label} as it is: why does it hold?`, `Garder ${label} tel quel : pourquoi tient-il ?`), ignoreFocusOut: true });
           if (because === undefined) return;
           args = inline.keep(kind, component, String(m.id ?? ''), because);
-          summary = tr(fr, `Keep ${m.id}, because: `, `Garder ${m.id}, car : `) + because;
+          summary = tr(fr, `Keep ${label}, because: `, `Garder ${label}, car : `) + because;
           break;
         }
         case 'invariant remove': {
@@ -1948,10 +1966,17 @@ export class ArchvowProject {
    */
   private async runInTerminal(name: string, command: string, tests: boolean, extra: Record<string, string> = {}): Promise<void> {
     if (!command) return;
-    const bin = this.interpreter ? path.dirname(this.interpreter) : '';
-    const env: Record<string, string> = { ...extra, ...(bin ? { PATH: bin + path.delimiter + (process.env.PATH ?? '') } : {}) };
-    const task = new vscode.Task({ type: 'archvow', name }, vscode.TaskScope.Workspace, `archvow: ${name}`, 'archvow',
-      new vscode.ShellExecution(command, { cwd: this.root, env }));
+    const windows = process.platform === 'win32';
+    const envPath = process.env.PATH ?? process.env.Path ?? '';
+    const python = resolveRunPython(this.root, this.cliSettings(), envPath, os.homedir(), windows,
+      (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
+    const prepared = prepareShellExecution(command, python, this.root, windows);
+    const bin = !prepared.isWsl && (python.includes('/') || python.includes('\\')) ? path.dirname(python) : '';
+    const env: Record<string, string> = { ...extra, ...(bin ? { PATH: bin + path.delimiter + envPath } : {}) };
+    const exec = prepared.kind === 'argv'
+      ? new vscode.ShellExecution(prepared.executable, prepared.args, { cwd: this.root, env })
+      : new vscode.ShellExecution(prepared.line, { cwd: this.root, env });
+    const task = new vscode.Task({ type: 'archvow', name }, vscode.TaskScope.Workspace, `archvow: ${name}`, 'archvow', exec);
     task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Dedicated, clear: true };
     const running = await vscode.tasks.executeTask(task);
     if (!tests) return;

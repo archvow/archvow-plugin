@@ -162,6 +162,43 @@ final class ArchvowOverview {
             && ArchvowGrammar.number(check, "warnings") == 0 && firstFinding(check) == null;
     }
 
+    /** 1.7.5 + 0028: drop resolved ARCH064 violations for {@code componentId} from cached {@code check} using the
+     *  freshly loaded {@code show <component> --json} view (in-memory, zero extra CLI calls). */
+    static void reconcileQuestioned(JsonObject check, String componentId, JsonObject view) {
+        if (check == null || componentId == null || componentId.isBlank() || view == null) return;
+        List<JsonObject> violations = ArchvowGrammar.objects(check, "violations");
+        if (violations.isEmpty()) return;
+        java.util.Set<String> active = new java.util.HashSet<>();
+        for (JsonObject d : ArchvowGrammar.objects(view, "drift")) {
+            if ("ARCH064".equals(ArchvowGrammar.str(d, "code"))) {
+                String item = ArchvowGrammar.str(d, "item");
+                if (!item.isBlank()) active.add(item);
+            }
+        }
+        com.google.gson.JsonArray kept = new com.google.gson.JsonArray();
+        int errors = 0, warnings = 0;
+        for (JsonObject v : violations) {
+            boolean drop = false;
+            if ("ARCH064".equals(ArchvowGrammar.str(v, "code"))) {
+                String msg = ArchvowGrammar.str(v, "message");
+                if (msg.startsWith(componentId + " ") || msg.startsWith(componentId + ".")) {
+                    int idx = msg.indexOf(" is questioned");
+                    if (idx > 0 && !active.contains(msg.substring(0, idx))) drop = true;
+                }
+            }
+            if (!drop) {
+                kept.add(v);
+                String sev = ArchvowGrammar.str(v, "severity").toLowerCase(java.util.Locale.ROOT);
+                if ("error".equals(sev)) errors++;
+                else if ("warning".equals(sev)) warnings++;
+            }
+        }
+        if (kept.size() == violations.size()) return;
+        check.add("violations", kept);
+        check.addProperty("errors", errors);
+        check.addProperty("warnings", warnings);
+    }
+
     /** The first of check's findings, or null. */
     static Finding firstFinding(JsonObject check) {
         List<JsonObject> violations = ArchvowGrammar.objects(check, "violations");

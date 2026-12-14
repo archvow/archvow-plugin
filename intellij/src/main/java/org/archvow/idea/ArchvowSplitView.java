@@ -57,7 +57,7 @@ final class ArchvowSplitView {
         box.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(ArchvowMotion.blend(UIManager.getColor("Panel.background"),
                 UIManager.getColor("Label.foreground"), .18), 1, true),
-            BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+            BorderFactory.createEmptyBorder(6, 9, 6, 9)));
         box.add(answer, BorderLayout.CENTER);
         if (pinned != null) {
             JPanel bottom = new JPanel(new BorderLayout());
@@ -66,7 +66,7 @@ final class ArchvowSplitView {
             bottom.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, ArchvowMotion.blend(UIManager.getColor("Panel.background"),
                     UIManager.getColor("Label.foreground"), .14)),
-                BorderFactory.createEmptyBorder(6, 0, 0, 0)));
+                BorderFactory.createEmptyBorder(4, 0, 0, 0)));
             bottom.add(pinned, BorderLayout.CENTER);
             box.add(bottom, BorderLayout.SOUTH);
         }
@@ -445,7 +445,8 @@ final class ArchvowSplitView {
             }
 
             @Override protected void paintComponent(Graphics graphics) {
-                setForeground(isEnabled() ? linkColor() : UIManager.getColor("Label.disabledForeground"));
+                Color active = Boolean.TRUE.equals(getClientProperty("archvow.link.drift")) ? ArchvowMotion.driftColor() : linkColor();
+                setForeground(isEnabled() ? active : UIManager.getColor("Label.disabledForeground"));
                 super.paintComponent(graphics);
                 if (isEnabled() && getModel().isRollover()) {
                     FontMetrics m = graphics.getFontMetrics();

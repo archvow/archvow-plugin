@@ -232,3 +232,9 @@ test('1.7.4: a component\'s state and open items stay next to its name, as in In
     .map((f) => fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', f), 'utf8')).join('\n');
   assert.match(css, /\.component-head h2 \.component-state \{ font-size: \.48em; margin-left: 0; \}/);
 });
+
+test('1.7.5 + 0024: inline questionAdd builds archvow question add --json', () => {
+  assert.deepEqual(inline.questionAdd('process_circle', 'What is the formula for the area?'),
+    ['question', 'add', 'process_circle', 'What is the formula for the area?', '--json']);
+  assert.throws(() => inline.questionAdd('process_circle', '  '), /Missing question/);
+});

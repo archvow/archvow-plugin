@@ -191,6 +191,31 @@ public final class OverviewRegression {
         check(did.equals(List.of("daily: ./entrypoint.sh daily --input-path <input_path> {}", "Run; the values are not kept: no password safe")), "run first: " + did);
         check(ArchvowTestRun.shown("make run", java.util.Map.of()).equals("$ make run\n")
             && ArchvowTestRun.shown("make run", java.util.Map.of("TOKEN", "x", "DB_URL", "y")).equals("$ make run   (with DB_URL, TOKEN)\n"), "the command line, never a value");
+        // 1.7.5 + 0031: cross-platform Python resolution (macOS/Linux python3, Windows with spaces, WSL, non-Python untouched)
+        String macPy = ArchvowTestRun.resolvePython("/proj", "", "", "/opt/homebrew/bin/archvow", "/usr/bin:/bin", "/Users/me", false,
+            p -> p.equals("/opt/homebrew/bin/python3"));
+        check(macPy.equals("/opt/homebrew/bin/python3"), "macOS fallback finds python3: " + macPy);
+        check(ArchvowTestRun.resolveCommand("python -m pytest --junitxml=test-results.xml", macPy, false)
+            .equals("/opt/homebrew/bin/python3 -m pytest --junitxml=test-results.xml"), "rewrites leading python on macOS/Linux");
+        String macNoPython = ArchvowTestRun.resolvePython("/proj", "", "", "", "", "/Users/me", false, p -> false);
+        check(macNoPython.equals("python3"), "POSIX falls back to python3, never bare python: " + macNoPython);
+        String venvPy = ArchvowTestRun.resolvePython("/proj", "", "", "", "/usr/bin", "/Users/me", false,
+            p -> p.equals("/proj/.venv/bin/python3") || p.equals("/usr/bin/python3"));
+        check(venvPy.equals("/proj/.venv/bin/python3"), "project .venv wins over PATH: " + venvPy);
+        String legacyPy = ArchvowTestRun.resolvePython("/proj", "", "/opt/py/bin/python3 -m archvow", "", "", "/Users/me", false, p -> false);
+        check(legacyPy.equals("/opt/py/bin/python3"), "strips legacy -m archvow: " + legacyPy);
+        String winQuoted = ArchvowTestRun.resolveCommand("python -m pytest --junitxml=test-results.xml", "C:\\Program Files\\Python312\\python.exe", true);
+        check(winQuoted.equals("\"C:\\Program Files\\Python312\\python.exe\" -m pytest --junitxml=test-results.xml"), "Windows quotes spaces: " + winQuoted);
+        check(ArchvowTestRun.resolveCommand("make test", macPy, false).equals("make test")
+            && ArchvowTestRun.resolveCommand("pytest -q", macPy, false).equals("pytest -q")
+            && ArchvowTestRun.resolveCommand("python3.12 -m pytest", macPy, false).equals("python3.12 -m pytest"),
+            "non-Python or explicit-version commands stay unchanged");
+        List<String> wslShell = ArchvowTestRun.shell("python -m pytest", "\\\\wsl.localhost\\Ubuntu\\home\\me\\.venv\\bin\\python3",
+            "\\\\wsl.localhost\\Ubuntu\\home\\me\\proj", true);
+        check(wslShell.equals(List.of("wsl.exe", "-d", "Ubuntu", "--cd", "/home/me/proj", "--", "/bin/sh", "-c", "/home/me/.venv/bin/python3 -m pytest")),
+            "WSL test run goes through wsl.exe: " + wslShell);
+        check(ArchvowTestRun.path("\\\\wsl.localhost\\Ubuntu\\home\\me\\.venv\\bin\\python3", "C:\\Windows").equals("C:\\Windows"),
+            "WSL python does not corrupt Windows PATH");
     }
 
     static String texts(java.awt.Component c) {
@@ -410,6 +435,24 @@ public final class OverviewRegression {
             }
             press(tryIt, "▶ Try it locally…");
             check(ArchvowOverviewCards.tryButton(List.of(), false, tested) == null, "no entry point: no button");
+            // 0032: when no entry point exists yet, project has components, and template has run_types -> + Add <type> hint
+            List<String> added = new java.util.ArrayList<>();
+            ArchvowOverviewCards.Actions withAdd = new ArchvowOverviewCards.Actions() {
+                @Override public void openComponents() {}
+                @Override public void openItems(int list) {}
+                @Override public void openProjectItems() {}
+                @Override public void openChecks() {}
+                @Override public void openFile(String path, int line) {}
+                @Override public void step(ArchvowOverview.FirstStep s) {}
+                @Override public void tryExample() {}
+                @Override public void addEntryPoint(String type) { added.add(type); }
+            };
+            javax.swing.JPanel hint = ArchvowOverviewCards.tryButton(List.of(), List.of("cli"), true, false, withAdd);
+            check(hint != null && texts(hint).contains("No entry point yet — add a cli component") && texts(hint).contains("+ Add cli"),
+                "0032 hint: " + (hint == null ? null : texts(hint)));
+            press(hint, "+ Add cli");
+            check(added.equals(List.of("cli")), "0032 addEntryPoint callback: " + added);
+            check(ArchvowOverviewCards.tryButton(List.of(), List.of("cli"), false, false, withAdd) == null, "no components yet: no hint");
         });
         check(ran.equals(List.of("tests", "file tests/p1_domain/test_clean_orders.py", "tests", "open try")), "0018 actions: " + ran);
         tryForm(lines);

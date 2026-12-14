@@ -52,13 +52,14 @@ final class ArchvowSafetyForm extends JPanel {
     private String hazardInitial = "", invariantInitial = "", severityInitial = "";
     private boolean asking;
     private final ArchvowDraftBox draftBox;
+    private final ArchvowDraftBox invariantDraftBox;
 
     ArchvowSafetyForm(Host host) {
         super();
         this.host = host;
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
         setOpaque(false);
-        setBorder(BorderFactory.createEmptyBorder(9, 12, 9, 12));
+        setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
         heading.setFont(heading.getFont().deriveFont(Font.BOLD, 11f));
         stateLabel.setFont(stateLabel.getFont().deriveFont(Font.BOLD, 11f));
         question.setFont(question.getFont().deriveFont(14f));
@@ -80,17 +81,23 @@ final class ArchvowSafetyForm extends JPanel {
         severity.addActionListener(e -> watchSave());
         buttons.setOpaque(false);
         for (JComponent part : List.of(head, question, prefilled)) add(left(part));
-        add(Box.createVerticalStrut(8));
+        add(Box.createVerticalStrut(5));
         JScrollPane hazardScroll = fieldScroll(hazardField);
         // ✦ drafts the hazard with the project's assistant (archvow draft <component> S<n>), ▾ another one
         draftBox = new ArchvowDraftBox(host.draftHost(() -> row == null || !ArchvowGrammar.str(row, "dismissed").isBlank()
             ? null : "S" + ArchvowGrammar.str(row, "number")), hazardField, hazardScroll);
         add(left(fieldBlock(label("Must never happen", "Ne doit jamais arriver"), severityBox(), draftBox, hazardBelow)));
-        add(Box.createVerticalStrut(8));
-        add(left(fieldBlock(label("Always true, so it can't happen", "Toujours vrai, donc ça ne peut pas arriver"), null, fieldScroll(invariantField), invariantBelow)));
-        add(Box.createVerticalStrut(6));
+        add(Box.createVerticalStrut(5));
+        JScrollPane invariantScroll = fieldScroll(invariantField);
+        // 1.7.5 + 0027: ✦ drafts the invariant (archvow draft <component> I<n>) when editable (hidden when from_decision)
+        invariantDraftBox = new ArchvowDraftBox(host.draftHost(() -> {
+            if (row == null || !ArchvowGrammar.str(row, "dismissed").isBlank() || isFromDecision(row)) return null;
+            return "I" + ArchvowGrammar.str(row, "number");
+        }), invariantField, invariantScroll);
+        add(left(fieldBlock(label("Always true, so it can't happen", "Toujours vrai, donc ça ne peut pas arriver"), null, invariantDraftBox, invariantBelow)));
+        add(Box.createVerticalStrut(4));
         add(left(verified));
-        add(Box.createVerticalStrut(6));
+        add(Box.createVerticalStrut(4));
         add(left(buttons));
         show(null);
     }
@@ -103,6 +110,13 @@ final class ArchvowSafetyForm extends JPanel {
         asking = false;
         render();
         draftBox.follow();
+        invariantDraftBox.follow();
+    }
+
+    private static boolean isFromDecision(JsonObject question) {
+        JsonObject hazard = first(ArchvowGrammar.objects(question, "hazards"));
+        JsonObject guard = hazard == null ? null : first(ArchvowGrammar.objects(hazard, "prevented_by"));
+        return guard != null && guard.has("from_decision");
     }
 
     private void render() {
@@ -169,7 +183,16 @@ final class ArchvowSafetyForm extends JPanel {
         save.setText(fr ? "Enregistrer" : "Save");
         buttons.add(save);
         buttons.add(button(fr ? "Non applicable…" : "Not applicable…", () -> dismiss(number)));
-        if (hazard != null && !asking) buttons.add(button(fr ? "Le mettre en question…" : "Question it…", () -> { asking = true; render(); }));
+        boolean alreadyQuestioned = "questioned".equals(ArchvowSafetyState.state(row))
+            || (hazard != null && hazard.has("questioned") && hazard.get("questioned").isJsonObject())
+            || (guard != null && guard.has("questioned") && guard.get("questioned").isJsonObject());
+        if (hazard != null && !asking && !alreadyQuestioned) {
+            JButton flagBtn = button(fr ? "Signaler un conflit…" : "Flag conflict…", () -> { asking = true; render(); });
+            flagBtn.setToolTipText(fr
+                ? "Signaler que ce hazard ou cet invariant ne peut pas tenir ou contredit un autre élément (archvow hazard/invariant question)"
+                : "Flag that this hazard or invariant cannot hold or contradicts another item (archvow hazard/invariant question)");
+            buttons.add(flagBtn);
+        }
         if (hazard != null) {
             String id = ArchvowGrammar.str(hazard, "id");
             buttons.add(button(fr ? "Supprimer…" : "Remove…", () -> host.save("hazard remove",
@@ -248,6 +271,7 @@ final class ArchvowSafetyForm extends JPanel {
         host.save(steps.get(0).get(0) + " " + steps.get(0).get(1), steps,
             "S" + number + " — " + ArchvowGrammar.str(row, "question") + "\n\n" + String.join("\n", lines), number);
         draftBox.saved();
+        invariantDraftBox.saved();
     }
 
     private void dismiss(String number) {
@@ -468,6 +492,7 @@ final class ArchvowSafetyForm extends JPanel {
     boolean prefilledShown() { return prefilled.isVisible(); }
     boolean asking() { return asking; }
     ArchvowDraftBox draftBox() { return draftBox; }
+    ArchvowDraftBox invariantDraftBox() { return invariantDraftBox; }
     void startAsking() { asking = true; render(); }
 
     /** The words of every button and label under the fields and in the row, in order. */

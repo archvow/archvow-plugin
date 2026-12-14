@@ -170,3 +170,27 @@ export function overview(work: Work, check: Json | null, steps: unknown, where?:
     errors: count('errors', 'error'), warnings: count('warnings', 'warning'), firstFinding: firstFinding(check),
     tests: testRun(tests), runs: tryLocally(runs) };
 }
+
+/** 1.7.5 + 0028: drop resolved ARCH064 violations for `componentId` from cached `check` using the freshly loaded
+ *  `show <component> --json` view (O(1) in-memory, zero extra CLI calls). */
+export function reconcileQuestioned(check: Json | null, componentId: string, view: Json | null): Json | null {
+  if (!check || !componentId || !view) return check;
+  const violations = objects(check, 'violations');
+  if (!violations.length) return check;
+  const active = new Set(objects(view, 'drift')
+    .filter((d) => str(d, 'code') === 'ARCH064')
+    .map((d) => str(d, 'item'))
+    .filter(Boolean));
+  const kept = violations.filter((v) => {
+    if (str(v, 'code') !== 'ARCH064') return true;
+    const msg = str(v, 'message');
+    if (!msg.startsWith(componentId + ' ') && !msg.startsWith(componentId + '.')) return true;
+    const idx = msg.indexOf(' is questioned');
+    if (idx <= 0) return true;
+    return active.has(msg.slice(0, idx));
+  });
+  if (kept.length === violations.length) return check;
+  const errors = kept.filter((v) => str(v, 'severity').toLowerCase() === 'error').length;
+  const warnings = kept.filter((v) => str(v, 'severity').toLowerCase() === 'warning').length;
+  return { ...check, violations: kept, errors, warnings };
+}

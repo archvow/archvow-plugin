@@ -36,6 +36,14 @@ final class ArchvowDraftBox extends JPanel {
         default List<String> draftArguments(String component, String ref, String tool) {
             return List.of("draft", component, ref, "--with", tool, "--json");
         }
+        /** 1.7.5 + 0029: with {@code suggest == true}, passes {@code --suggest} to propose a concrete default answer. */
+        default List<String> draftArguments(String component, String ref, String tool, boolean suggest) {
+            List<String> base = draftArguments(component, ref, tool);
+            if (!suggest) return base;
+            List<String> out = new ArrayList<>(base);
+            out.add("--suggest");
+            return List.copyOf(out);
+        }
         /** The archvow call that prints the prompt (Copy the prompt instead): its JSON's prompt, or its text. */
         default List<String> promptArguments(String component, String ref) {
             return List.of("draft", component, ref, "--prompt", "--json");
@@ -56,6 +64,20 @@ final class ArchvowDraftBox extends JPanel {
             return fr ? "Relis-le et corrige ce qui ne va pas : quand tu enregistres, c'est ta réponse."
                 : "Read it and change what is wrong: when you save, it is your answer.";
         }
+        // 1.7.5 + 0024 & 0029: a `Missing:` draft in a decision/question answer box offers Keep it open and Suggest a concrete answer instead of Save
+        default boolean missingActions() { return false; }
+        default void onMissingChanged(boolean missing, String question) { }
+    }
+
+    /** True when {@code text} is a draft reporting what is missing ({@code Missing: ...}), not a decision. */
+    static boolean isMissingDraft(String text) {
+        return text != null && text.stripLeading().toLowerCase(java.util.Locale.ROOT).startsWith("missing:");
+    }
+
+    /** The text after {@code Missing:}, trimmed (what to record with {@code archvow question add}). */
+    static String missingQuestion(String text) {
+        if (!isMissingDraft(text)) return "";
+        return text.stripLeading().substring("missing:".length()).trim();
     }
 
     /** A draft in the field: the tool, its title, the draft's text, the field's text before it. */
@@ -118,7 +140,43 @@ final class ArchvowDraftBox extends JPanel {
         add(layers, BorderLayout.CENTER);
         add(under, BorderLayout.SOUTH);
         field.setMargin(new Insets(4, 6, 4, 64));
+        field.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { syncMissing(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { syncMissing(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { }
+        });
         refresh();
+    }
+
+    boolean isMissing() {
+        return host.missingActions() && isMissingDraft(field.getText());
+    }
+
+    private void syncMissing() {
+        if (!host.missingActions()) return;
+        boolean missing = isMissingDraft(field.getText());
+        updateNote(missing);
+        host.onMissingChanged(missing, missing ? missingQuestion(field.getText()) : "");
+        revalidate();
+        repaint();
+    }
+
+    boolean canSuggest() {
+        return on() && tool() != null;
+    }
+
+    private void updateNote(boolean missing) {
+        if (missing) {
+            note.setText(canSuggest()
+                ? t("The draft says what is missing — write your own answer, keep this decision open, or ask the AI to suggest a concrete answer to review.",
+                    "Le brouillon dit ce qui manque — écris ta réponse, laisse cette décision ouverte ou demande à l'IA de proposer une réponse concrète à relire.")
+                : t("The draft says what is missing — write the answer itself or keep this decision open.",
+                    "Le brouillon dit ce qui manque — écris la réponse elle-même ou laisse cette décision ouverte."));
+            note.setVisible(true);
+        } else {
+            note.setText(host.afterDraft(host.french()));
+            note.setVisible(draft != null);
+        }
     }
 
     private static String kept() {
@@ -200,7 +258,15 @@ final class ArchvowDraftBox extends JPanel {
     Draft draft() { return draft; }
     boolean drafting() { return drafting; }
 
-    void ask(String toolName) {
+    void ask(String toolName) { ask(toolName, false); }
+
+    /** 1.7.5 + 0029: re-draft with {@code --suggest} so the AI proposes a concrete default answer to review. */
+    void suggest() {
+        String toolName = draft != null ? draft.tool() : ArchvowGrammar.str(tool(), "name");
+        if (toolName != null && !toolName.isBlank()) ask(toolName, true);
+    }
+
+    void ask(String toolName, boolean suggest) {
         String component = host.component();
         String ref = host.ref();
         if (component == null || ref == null || toolName == null || toolName.isBlank() || !host.waiting().isBlank()) return;
@@ -210,7 +276,7 @@ final class ArchvowDraftBox extends JPanel {
         problem.setVisible(false);
         spin.start();
         refresh();
-        host.run(host.draftArguments(component, ref, toolName), host.input(start), result -> {
+        host.run(host.draftArguments(component, ref, toolName, suggest), host.input(start), result -> {
             if (token != asked || !drafting) return;  // stopped, or asked again meanwhile
             stopDrafting();
             JsonObject answer = ArchvowGrammar.parseObject(result.stdout);
@@ -312,8 +378,9 @@ final class ArchvowDraftBox extends JPanel {
         }
         tag.setText(draft == null ? "" : t("AI draft · ", "Brouillon IA · ") + draft.title());
         tag.setVisible(draft != null);
-        note.setText(host.afterDraft(host.french()));
-        note.setVisible(draft != null);
+        boolean missing = isMissing();
+        updateNote(missing);
+        if (host.missingActions()) host.onMissingChanged(missing, missing ? missingQuestion(field.getText()) : "");
         fieldScroll.setBorder(draft != null || drafting
             ? BorderFactory.createMatteBorder(0, 3, 0, 0, new Color(0xE5, 0xA5, 0x4B)) : UIManager.getBorder("ScrollPane.border"));
         corner.revalidate();

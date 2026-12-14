@@ -63,10 +63,10 @@ final class ArchvowFeatureView extends JPanel {
     void attach(ArchvowAttach attach) { this.attach = attach; }
 
     ArchvowFeatureView(Actions actions) {
-        super(new BorderLayout(0, 8));
+        super(new BorderLayout(0, 5));
         this.actions = actions;
         setName("archvow.feature");
-        setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
         page.setEditable(false);
         page.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
         page.addHyperlinkListener(e -> {
@@ -304,17 +304,17 @@ final class ArchvowFeatureView extends JPanel {
         if (!tickets.isEmpty()) meta.add("tickets " + esc(String.join(", ", tickets)));
         List<String> who = owners(view);  // 1.7.0: who approves its spec (CODEOWNERS)
         meta.add(esc((fr ? "approuvée par " : "approved by ") + (who.isEmpty() ? (fr ? "les architectes" : "the architects") : String.join(" ", who))));
-        out.append("<p style='color:#8c8c8c'>").append(String.join(" · ", meta)).append("</p>");
+        out.append("<p style='color:#8c8c8c; margin:3px 0 0 0'>").append(String.join(" · ", meta)).append("</p>");
         if (attach != null && !brief.isEmpty()) out.append(attach.area("feature:" + name, brief, sections, null, false));
         if (attach != null && brief.isEmpty()) out.append(attach.area("feature:" + name, name, List.of(), "", false, true));
         String description = ArchvowGrammar.str(view, "description");
-        if (!description.isEmpty()) out.append("<p>").append(esc(description)).append("</p>");
-        out.append("<p style='color:#8c8c8c'>").append(esc(fr ? verified + " composants vérifiés sur " + comps.size()
+        if (!description.isEmpty()) out.append("<p style='margin:4px 0 0 0'>").append(esc(description)).append("</p>");
+        out.append("<p style='color:#8c8c8c; margin:3px 0 0 0'>").append(esc(fr ? verified + " composants vérifiés sur " + comps.size()
             : verified + " of " + comps.size() + " components verified")).append("</p>");
         JsonObject uses = view.get("uses") instanceof JsonObject u ? u : new JsonObject();
         JsonObject usedBy = view.get("used_by") instanceof JsonObject u ? u : new JsonObject();
         if (uses.size() > 0 || usedBy.size() > 0) {
-            out.append("<p>");
+            out.append("<p style='margin:3px 0 0 0'>");
             if (uses.size() > 0) out.append(esc(fr ? "Utilise " : "Uses ")).append(pairs(uses));
             if (uses.size() > 0 && usedBy.size() > 0) out.append(" &nbsp;·&nbsp; ");
             if (usedBy.size() > 0) out.append(esc(fr ? "Utilisée par " : "Used by ")).append(pairs(usedBy));

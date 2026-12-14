@@ -94,11 +94,29 @@ final class ArchvowDriftView {
         add(text);
         String item = ArchvowGrammar.str(r, "item");
         String conflict = ArchvowGrammar.str(r, "conflicts_with");
-        if ("ARCH064".equals(ArchvowGrammar.str(r, "code"))) {
-            JPanel grid = new JPanel(new GridBagLayout());
-            grid.setOpaque(false);
+        String place = ArchvowGrammar.str(r, "place");
+        String file = ArchvowGrammar.str(r, "file");
+        String code = ArchvowGrammar.str(r, "code");
+        String howToFix;
+        if ("ARCH064".equals(code)) {
+            howToFix = "decisions".equals(place)
+                ? (fr ? "Va dans Décisions, modifie la réponse (ou clique sur ✦ Brouillon IA) et enregistre — ou clique sur Garder, car… si elle tient toujours."
+                      : "Go to Decisions, edit the answer (or click ✦ Draft with AI) and Save — or click Keep, because… if it still holds.")
+                : (fr ? "Va dans Sécurité, modifie ou supprime l'élément, ou clique sur Garder, car… s'il tient toujours."
+                      : "Go to Safety, edit or remove the item, or click Keep, because… if it still holds.");
+        } else if (!file.isBlank()) {
+            howToFix = fr ? "Ouvre le fichier à cette ligne, corrige le constat, puis lance Vérifier."
+                : "Open the file at this line, fix the finding, then run Check.";
+        } else if ("safety".equals(place)) {
+            howToFix = fr ? "Va dans Sécurité, ajoute un test marqué pour cet invariant, puis lance les tests."
+                : "Go to Safety, add a marked test for this invariant, then run the tests.";
+        } else {
+            howToFix = fr ? "Va dans cette section, mets à jour la spec, puis lance Vérifier."
+                : "Go to this section, update the spec, then run Check.";
+        }
+        List<String[]> rows = new ArrayList<>();
+        if ("ARCH064".equals(code)) {
             JsonObject asked = asked(item);
-            List<String[]> rows = new ArrayList<>();
             rows.add(new String[] {fr ? "Mis en question" : "Questioned", item});
             if (!conflict.isBlank()) rows.add(new String[] {fr ? "Contredit" : "Contradicts", conflict});
             if (asked != null) rows.add(new String[] {fr ? "Par" : "By", (ArchvowGrammar.str(asked, "added_by").isBlank()
@@ -106,35 +124,37 @@ final class ArchvowDriftView {
             rows.add(new String[] {fr ? "Fermé par" : "Closed by", fr
                 ? "les propriétaires de la spec : ceux de la fonctionnalité, ou les architectes (sur un projet d'une personne, toi)"
                 : "the spec's owners: the feature's owners, or the architects (on a one-person project, you)"});
-            GridBagConstraints c = new GridBagConstraints();
-            c.anchor = GridBagConstraints.NORTHWEST;
-            c.insets = new Insets(3, 0, 3, 12);
-            for (int n = 0; n < rows.size(); n++) {
-                c.gridy = n;
-                c.gridx = 0;
-                c.weightx = 0;
-                c.fill = GridBagConstraints.NONE;
-                JLabel name = new JLabel(rows.get(n)[0]);
-                name.setForeground(UIManager.getColor("Label.disabledForeground"));
-                grid.add(name, c);
-                // the value takes the rest of the width and wraps between words (an html label shrank to a
-                // narrow column and cut words: "ibpc_reade / r")
-                c.gridx = 1;
-                c.weightx = 1;
-                c.fill = GridBagConstraints.HORIZONTAL;
-                ArchvowWrapLabel value = new ArchvowWrapLabel();
-                value.setOpaque(false);
-                value.setText(rows.get(n)[1]);
-                grid.add(value, c);
-            }
-            add(grid);
         }
+        rows.add(new String[] {fr ? "Comment corriger" : "How to fix", howToFix});
+        JPanel grid = new JPanel(new GridBagLayout());
+        grid.setOpaque(false);
+        GridBagConstraints c = new GridBagConstraints();
+        c.anchor = GridBagConstraints.NORTHWEST;
+        c.insets = new Insets(3, 0, 3, 12);
+        for (int n = 0; n < rows.size(); n++) {
+            c.gridy = n;
+            c.gridx = 0;
+            c.weightx = 0;
+            c.fill = GridBagConstraints.NONE;
+            JLabel name = new JLabel(rows.get(n)[0]);
+            name.setForeground(UIManager.getColor("Label.disabledForeground"));
+            grid.add(name, c);
+            // the value takes the rest of the width and wraps between words (an html label shrank to a
+            // narrow column and cut words: "ibpc_reade / r")
+            c.gridx = 1;
+            c.weightx = 1;
+            c.fill = GridBagConstraints.HORIZONTAL;
+            ArchvowWrapLabel value = new ArchvowWrapLabel();
+            value.setOpaque(false);
+            value.setText(rows.get(n)[1]);
+            grid.add(value, c);
+        }
+        add(grid);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
         buttons.setOpaque(false);
-        String file = ArchvowGrammar.str(r, "file");
         if (!file.isBlank()) buttons.add(button((fr ? "Ouvrir " : "Open ") + file, () -> actions.openFile(file, number(ArchvowGrammar.str(r, "line")))));
-        else buttons.add(button((fr ? "Aller à " : "Go to ") + placeWord(ArchvowGrammar.str(r, "place")),
-            () -> actions.go(ArchvowGrammar.str(r, "place"), item)));
+        else buttons.add(button((fr ? "Aller à " : "Go to ") + placeWord(place),
+            () -> actions.go(place, item)));
         if (!conflict.isBlank()) buttons.add(button((fr ? "Aller à " : "Go to ") + conflict, () -> actions.go("", conflict)));
         add(buttons);
         JLabel note = new JLabel("<html>" + escape(fr

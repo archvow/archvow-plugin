@@ -37,11 +37,16 @@ final class ArchvowDecisionView {
                 return;
             }
             boolean pending = ArchvowGrammar.str(row, "answer").isBlank();
+            boolean questioned = row.has("questioned") && row.get("questioned").isJsonObject();
             String number = ArchvowGrammar.str(row, "number");
             // the answer panel's heading (the split view's right side): what is answered, then the question
             add(doc, pending ? (fr ? "RÉPONDRE À LA DÉCISION " : "ANSWER DECISION ") + number
                 : (fr ? "DÉCISION " : "DECISION ") + number, secondary, true, 11);
-            if (!pending) add(doc, "   " + (fr ? "● TRAITÉE" : "● ANSWERED"), green, true, 11);
+            if (!pending) {
+                if (questioned) add(doc, "   " + (fr ? "● MIS EN QUESTION" : "● QUESTIONED"),
+                    ArchvowSafetyState.color("purple", dark), true, 11);
+                else add(doc, "   " + (fr ? "● TRAITÉE" : "● ANSWERED"), green, true, 11);
+            }
             String tag = ArchvowItemCards.tag(origin, fr);
             if (!tag.isEmpty()) add(doc, "   " + tag, "ai".equals(origin.tag()) ? blue : secondary, true, 11);
             add(doc, "\n", secondary, false, 6);

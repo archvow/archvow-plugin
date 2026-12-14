@@ -612,12 +612,12 @@
       "fastapi-service": {
         "version": "3.7.5",
         "source": "archvow",
-        "digest": "d857aaedffd8"
+        "digest": "b4e8abbf2847"
       },
       "python-base": {
         "version": "3.7.5",
         "source": "archvow",
-        "digest": "c288617d7622"
+        "digest": "c624d64ac829"
       }
     },
     "features": [
@@ -4118,6 +4118,9 @@
             "kinds": []
           }
         },
+        "run_types": [
+          "app"
+        ],
         "source": "archvow",
         "abstract": false
       },
@@ -4831,6 +4834,9 @@
             "kinds": []
           }
         },
+        "run_types": [
+          "api"
+        ],
         "source": "<archvow>/templates/langgraph-agent",
         "abstract": false
       },
@@ -5440,6 +5446,9 @@
             "kinds": []
           }
         },
+        "run_types": [
+          "entrypoint"
+        ],
         "source": "<archvow>/templates/pyspark-pipeline",
         "abstract": false
       },
@@ -5978,6 +5987,9 @@
             "kinds": []
           }
         },
+        "run_types": [
+          "cli"
+        ],
         "source": "<archvow>/templates/python-app",
         "abstract": false
       }
@@ -6000,7 +6012,7 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "d857aaedffd8"
+        "digest": "b4e8abbf2847"
       },
       {
         "name": "python-base",
@@ -6022,7 +6034,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "c288617d7622"
+        "digest": "c624d64ac829"
       }
     ],
     "agents": [

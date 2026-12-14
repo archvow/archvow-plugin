@@ -581,6 +581,9 @@
           "kinds": []
         }
       },
+      "run_types": [
+        "app"
+      ],
       "source": "<archvow>/templates/fastapi-service",
       "abstract": false
     },
@@ -1294,6 +1297,9 @@
           "kinds": []
         }
       },
+      "run_types": [
+        "api"
+      ],
       "source": "<archvow>/templates/langgraph-agent",
       "abstract": false
     },
@@ -1903,6 +1909,9 @@
           "kinds": []
         }
       },
+      "run_types": [
+        "entrypoint"
+      ],
       "source": "<archvow>/templates/pyspark-pipeline",
       "abstract": false
     },
@@ -2441,6 +2450,9 @@
           "kinds": []
         }
       },
+      "run_types": [
+        "cli"
+      ],
       "source": "<archvow>/templates/python-app",
       "abstract": false
     }

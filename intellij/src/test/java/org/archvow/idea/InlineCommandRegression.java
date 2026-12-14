@@ -10,6 +10,8 @@ public final class InlineCommandRegression {
             ArchvowInlineCommands.propose("config", "1", "an AI answer"));
         assertEq(List.of("decision", "accept", "config", "1", "--json"),
             ArchvowInlineCommands.accept("config", "1"));
+        assertEq(List.of("question", "add", "process_circle", "What is the formula?", "--json"),
+            ArchvowInlineCommands.questionAdd("process_circle", "What is the formula?"));
         assertEq(List.of("hazard", "add", "config", "S1", "high", "hazard text", "--json"),
             ArchvowInlineCommands.hazard("config", "S1", "high", "hazard text"));
         assertEq(List.of("hazard", "add", "config", "S1", "low", "--json"),
