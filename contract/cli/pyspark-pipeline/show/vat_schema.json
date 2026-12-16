@@ -20,6 +20,7 @@
   "used_by": [
     "vat_writer"
   ],
+  "exposes": [],
   "evidence": [
     {
       "item": "decision 1",

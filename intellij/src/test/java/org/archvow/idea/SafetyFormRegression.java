@@ -148,7 +148,7 @@ public final class SafetyFormRegression {
                 + "{\"code\":\"ARCH006\",\"place\":\"code\",\"text\":\"'circle_cli' imports 'process_circle' but does not declare it in `uses`\",\"file\":\"src/acotr/p4_entrypoints/circle_cli.py\",\"line\":17}]}"
             ).getAsJsonObject();
             actionable.show(v006);
-            check(actionable.buttons().equals(List.of("Add 'process_circle' to uses…", "Open src/acotr/p4_entrypoints/circle_cli.py")),
+            check(actionable.buttons().equals(List.of("Add 'process_circle' to uses…", "View code")),
                 "ARCH006 buttons: " + actionable.buttons());
             click((java.awt.Container) actionable.component(), "Add 'process_circle' to uses…");
             check(cmds.size() == 1 && cmds.get(0).contains("component edit:") && cmds.get(0).contains("component=circle_cli")
@@ -173,8 +173,18 @@ public final class SafetyFormRegression {
                 + "{\"code\":\"ARCH004\",\"place\":\"code\",\"text\":\"signature differs\",\"file\":\"src/acotr/p4_entrypoints/circle_cli.py\",\"line\":29}]}"
             ).getAsJsonObject();
             actionable.show(vSig);
-            check(actionable.buttons().equals(List.of("Open src/acotr/p4_entrypoints/circle_cli.py", "Edit spec…")),
-                "ARCH004 offers Edit spec: " + actionable.buttons());
+            check(actionable.buttons().equals(List.of("Edit spec…", "View code")),
+                "ARCH004 offers Edit spec + View code: " + actionable.buttons());
+
+            // 0046: ARCH002 public symbol offers Expose ▾ dropdown + View code (not dead-end Edit spec…)
+            JsonObject v002 = JsonParser.parseString(
+                "{\"component\":\"process_ohlcv\",\"exposes\":[],\"drift\":["
+                + "{\"code\":\"ARCH002\",\"place\":\"code\",\"text\":\"'InvalidOhlcvInput' is not declared in component 'process_ohlcv' (make it private with a leading underscore or declare it)\",\"file\":\"src/acotr2/p1_domain/process_ohlcv.py\",\"line\":21},"
+                + "{\"code\":\"ARCH002\",\"place\":\"code\",\"text\":\"'MIN_ROWS' is not declared in component 'process_ohlcv' (make it private with a leading underscore or declare it)\",\"file\":\"src/acotr2/p1_domain/process_ohlcv.py\",\"line\":10}]}"
+            ).getAsJsonObject();
+            actionable.show(v002);
+            check(actionable.buttons().equals(List.of("Expose ▾", "View code")),
+                "0046 ARCH002 buttons: " + actionable.buttons());
         });
         // Questioned decision card & heading show purple Questioned (1.7.5 + 0027)
         JsonObject qDec = JsonParser.parseString("{\"number\":1,\"question\":\"Formula?\",\"answer\":\"not specified\",\"questioned\":{\"why\":\"missing\",\"by\":\"copilot\"}}").getAsJsonObject();

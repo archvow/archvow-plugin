@@ -119,7 +119,10 @@ final class ArchvowTryForm extends JPanel {
         String[] last = store.last(r.component());
         filling = true;
         try {
-            command.setText(last != null && last[0] != null ? last[0] : r.base());
+            String savedCmd = last != null && last[0] != null ? last[0] : r.base();
+            // 0036: migrate stale pre-0020 saved `<base> --help` so parameters aren't shadowed by --help
+            if (!r.base().isEmpty() && !r.base().endsWith(" --help") && savedCmd.trim().equals(r.base() + " --help")) savedCmd = r.base();
+            command.setText(savedCmd);
             parameters.setText(last != null && last[1] != null ? last[1] : r.arguments());
             String defaultEnv = r.env().isEmpty() ? "" : String.join("\n", r.env().stream().map(v -> v + "=").toList());
             env.setText(last != null && last[2] != null ? last[2] : defaultEnv);

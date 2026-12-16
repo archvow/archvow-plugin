@@ -578,6 +578,21 @@
           "metavar": "ROUTE"
         },
         {
+          "name": "expose",
+          "flags": [
+            "--expose"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": true,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "extra public API items to expose in this module, one --expose each (\"class <Name>\", \"def <name>[(...)]\", or \"const <NAME>[: <Type>]\")",
+          "hidden": false,
+          "metavar": "ITEM"
+        },
+        {
           "name": "source",
           "flags": [
             "--from"
@@ -724,6 +739,21 @@
           "help": "for a router: the complete new list of routes, one -r each",
           "hidden": false,
           "metavar": "ROUTE"
+        },
+        {
+          "name": "expose",
+          "flags": [
+            "--expose"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": true,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "extra public API items to expose in this module, one --expose each (\"class <Name>\", \"def <name>[(...)]\", or \"const <NAME>[: <Type>]\"; \"\" clears extras; personal-data classes should still be a model component)",
+          "hidden": false,
+          "metavar": "ITEM"
         },
         {
           "name": "source",

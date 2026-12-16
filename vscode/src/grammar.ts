@@ -148,8 +148,10 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
       }
       text = parsed;
     }
-    if (!text && name === 'feature edit' && param.name === 'owners') {
-      args.push(option(param), '');  // 1.7.0: no owners - the feature goes back to the architects
+    if (!text && ((name === 'feature edit' && param.name === 'owners')
+      || (name === 'component edit' && param.name === 'expose' && Boolean((baseline.expose ?? '').trim())))) {
+      args.push(option(param), '');  // 1.7.0 / 0046: clear owners or exposed items
+      if (name === 'component edit' && param.name === 'expose') changed++;
       continue;
     }
     if (!text && param.required) {
@@ -247,9 +249,39 @@ export function prefill(command: string, requested: Record<string, string>, sele
         const known = printable(snapshot[key]) || (specEntry ? printable(specEntry[key]) : '');
         if (known) data[field] = known;
       }
+      if (!('expose' in data)) {
+        const exp = exposedFrom(snapshot, specEntry);
+        if (exp.length) data.expose = exp.join('\n');
+      }
     }
   }
   return data;
+}
+
+/** 1.7.5 + 0046: existing `--expose` declarations from `show --json` (`exposes[]`) or spec entry (`symbols[]`). */
+export function exposedFrom(snapshot: Record<string, unknown> | undefined, specEntry?: Record<string, unknown>): string[] {
+  const raw = snapshot && Array.isArray(snapshot.exposes) ? snapshot.exposes : [];
+  const fromSnap = raw.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim());
+  if (fromSnap.length) return fromSnap;
+  const syms = specEntry && Array.isArray(specEntry.symbols) ? specEntry.symbols : [];
+  const out: string[] = [];
+  for (const s of syms) {
+    if (!s || typeof s !== 'object') continue;
+    const rec = s as Record<string, unknown>;
+    if (rec.exposed !== true) continue;
+    const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+    const kind = typeof rec.kind === 'string' ? rec.kind : 'function';
+    if (!name) continue;
+    if (kind === 'class') out.push(`class ${name}`);
+    else if (kind === 'constant') {
+      const ann = typeof rec.annotation === 'string' ? rec.annotation.trim() : '';
+      out.push(ann ? `const ${name}: ${ann}` : `const ${name}`);
+    } else {
+      const sig = typeof rec.signature === 'string' ? rec.signature.trim() : '';
+      out.push(`def ${name}${sig}`);
+    }
+  }
+  return out;
 }
 
 /**

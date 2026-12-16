@@ -59,7 +59,22 @@ public final class ArchvowSettingsConfigurable implements Configurable {
                 return super.getListCellRendererComponent(list, label(value), index, selected, focus);
             }
         });
-        python.addActionListener(e -> { if (!filling) { running = null; showRunning(); whichRuns(); } });
+        // 0039: cap combo preferred width so long interpreter paths never push Test / Browse… / Look again off-screen
+        python.setPrototypeDisplayValue("Automatic (recommended) — /usr/local/bin/python3");
+        python.setMinimumSize(new Dimension(110, 26));
+        python.setPreferredSize(new Dimension(220, 28));
+        command.setMinimumSize(new Dimension(100, 26));
+        timeout.setMinimumSize(new Dimension(80, 26));
+        installFrom.setMinimumSize(new Dimension(100, 26));
+        languageMode.setMinimumSize(new Dimension(90, 26));
+        role.setMinimumSize(new Dimension(100, 26));
+        runs.setMinimumSize(new Dimension(80, 20));
+        python.addActionListener(e -> {
+            if (!filling) {
+                python.setToolTipText(label(python.getSelectedItem()));
+                running = null; showRunning(); whichRuns();
+            }
+        });
         languageMode.addActionListener(e -> { if (!filling) build(); });
         reset();
         return panel;
@@ -107,12 +122,18 @@ public final class ArchvowSettingsConfigurable implements Configurable {
         browseWheels.addActionListener(e -> chooseWheels());
         row(other, z++, ArchvowSettingsText.installFrom(fr), installFrom, browseWheels, ArchvowSettingsText.installFromHint(fr));
 
-        JPanel column = new JPanel();
-        column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
-        column.add(form);
-        column.add(Box.createVerticalStrut(10));
-        column.add(other);
-        panel.add(column, BorderLayout.NORTH);
+        JPanel column = new ArchvowCommandFormLayout.WidthTrackingPanel(new BorderLayout());
+        JPanel stack = new JPanel();
+        stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
+        stack.add(form);
+        stack.add(Box.createVerticalStrut(10));
+        stack.add(other);
+        column.add(stack, BorderLayout.NORTH);
+        JScrollPane scroller = new JScrollPane(column,
+            JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroller.setBorder(BorderFactory.createEmptyBorder());
+        scroller.setViewportBorder(null);
+        panel.add(scroller, BorderLayout.CENTER);
         showRunning();
         python.repaint();
         panel.revalidate();
@@ -125,7 +146,13 @@ public final class ArchvowSettingsConfigurable implements Configurable {
         l.insets = new Insets(5, 5, 2, 10);
         form.add(new JLabel(label), l);
 
-        JPanel right = new JPanel(new BorderLayout(6, 4));
+        JPanel right = new JPanel(new BorderLayout(6, 4)) {
+            @Override public Dimension getMinimumSize() { return new Dimension(140, super.getMinimumSize().height); }
+            @Override public Dimension getPreferredSize() {
+                Dimension d = super.getPreferredSize();
+                return new Dimension(Math.min(d.width, 460), d.height);
+            }
+        };
         right.add(field, BorderLayout.CENTER);
         if (extra != null) right.add(extra, BorderLayout.EAST);
         if (hint != null && !hint.isBlank()) {
@@ -173,6 +200,7 @@ public final class ArchvowSettingsConfigurable implements Configurable {
             }
             if (!selected.isBlank() && pick == AUTOMATIC) { python.addItem(selected); pick = selected; }
             python.setSelectedItem(pick);
+            python.setToolTipText(label(pick));
         } finally {
             filling = false;
         }
@@ -230,6 +258,7 @@ public final class ArchvowSettingsConfigurable implements Configurable {
         else if (searching || running == null) runs.setText(ArchvowSettingsText.looking(fr));
         else if (running.length == 0) runs.setText(ArchvowSettingsText.notFound(fr));
         else runs.setText(ArchvowSettingsText.runs(fr, running[0], running[1], running[2]));
+        runs.setToolTipText(runs.getText());
     }
 
     /** These settings as they are on the page (not yet applied). */

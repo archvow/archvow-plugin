@@ -100,3 +100,97 @@ test('the page uses the walks: the strip in place of the modal, Build apart from
   assert.match(page, /' to build', ' à construire'/);
   assert.doesNotMatch(page, /Pending actions/);
 });
+
+test('0039: Resume AI prompt, locked 1-row Build strip with arrows, compact Features bar + ARCHITECTURE header, and Escape only closes Specify', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.css'), 'utf8');
+  assert.match(page, /function resumePromptText\(id\)/);
+  assert.match(page, /Do NOT rely on your earlier copy in this chat/);
+  assert.match(page, /archvow prompt \$\{id\}/);
+  assert.match(page, /archvow check/);
+  assert.match(page, /walkResume: \(\) =>/);
+  assert.match(page, /aiResume: \(\) =>/);
+  assert.match(page, /copiedComponents/);
+  assert.match(page, /↻ Resume AI/);
+  assert.match(page, /walk-arrow/);
+  assert.match(page, /ui\.walk && ui\.walk\.kind === 'specify'/);
+  assert.match(page, /arch-tree-head/);
+  assert.match(page, /ARCHITECTURE/);
+  assert.match(page, /filter-words/);
+  assert.match(css, /\.arch-tree-head\b/);
+  assert.match(css, /\.arch-tree-card\b/);
+  assert.match(css, /\.walk-strip\.walk-build\b/);
+  assert.match(css, /\.walk-strip \.walk-arrow\b/);
+  assert.match(css, /\.tree\.features > \.feature \+ \.feature/);
+});
+
+test('0040: Build strip highlights Resume AI (not Check) after answering questioned items or drift, and advances to Check on Resume click', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /function hasDriftOrQuestioned\(view\)/);
+  assert.match(page, /function buildPrimaryStep\(showResume, copied, resumeNeeded, checkOk\)/);
+  assert.match(page, /resumeNeeded: \{\}, hadDrift: \{\}/);
+  assert.match(page, /primary === 'resume' \? 'small' : 'secondary small'/);
+  assert.match(page, /primary === 'check' \? 'small' : 'secondary small'/);
+  assert.match(page, /delete ui\.resumeNeeded\[cid\]/);
+  assert.match(page, /ui\.resumeNeeded\[id\] = true/);
+});
+
+test('0041: Build strip stays visible while tasks remain, Uses: flags unready dependencies, and Features tree shows task chip', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.css'), 'utf8');
+  const ws = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'workspace.ts'), 'utf8');
+  assert.match(page, /function undoneTasks\(view\)/);
+  assert.match(page, /status'\)\.toLowerCase\(\) !== 'verified' \|\| undoneTasks\(view\) > 0/);
+  assert.match(page, /const depBadge = \(id\) =>/);
+  assert.match(page, /not built/);
+  assert.match(page, /pas encore construit/);
+  assert.match(page, /class="task-chip"/);
+  assert.match(page, /has-tasks/);
+  assert.match(ws, /ARCH038/);
+  assert.match(ws, /taskMarks/);
+  assert.match(css, /\.dep-warn/);
+  assert.match(css, /\.dep-bad/);
+  assert.match(css, /\.task-chip/);
+});
+
+test('0042: AI spec button is regular secondary, Build flow buttons match height, and component views use underline tabs', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.css'), 'utf8');
+  assert.match(page, /'secondary ai-skills'/);
+  assert.match(css, /\.walk-strip \.walk-actions button \{[^}]*padding: 3px 10px/);
+  assert.match(css, /\.tabs\.views \.tab \{[^}]*border-bottom: 2px solid transparent; border-radius: 0/);
+  assert.match(css, /\.tabs\.views \.tab\.current \{[^}]*background: transparent/);
+});
+
+test('0043: VS Code cache-busts workspace.css/js and Uses: pills are clickable', () => {
+  const ws = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'workspace.ts'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.css'), 'utf8');
+  assert.match(ws, /workspace\.css'\)\}\?v=\$\{bust\}/);
+  assert.match(ws, /workspace\.js'\)\}\?v=\$\{bust\}/);
+  assert.match(css, /\.dep-warn, \.dep-bad \{[^}]*cursor: pointer/);
+});
+
+test('0044: multi-step Back navigation stack for in-page links (Uses:, Used by:, In the feature)', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /backStack: \[\], goingBack: false/);
+  assert.match(page, /ui\.backStack\.push\(ui\.backArmed\)/);
+  assert.match(page, /ui\.backStack\.pop\(\)/);
+  assert.match(page, /pick: \(e\) => \{ if \(NAV\) ui\.component = e\.dataset\.id; else ui\.backArmed = here\(\);/);
+  assert.match(page, /pickFeature: \(e\) => \{ if \(!NAV\) ui\.backArmed = here\(\);/);
+});
+
+test('0046: Expose ▾ dropdown, --expose selector picker, per-section progress drift, View code, and archvow check in Resume AI', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.css'), 'utf8');
+  const grammar = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'grammar.ts'), 'utf8');
+  assert.match(page, /function exposesLine\(view\)/);
+  assert.match(page, /function exposePicker\(value\)/);
+  assert.match(page, /const hasPlace = \(place\) => drifts\.some/);
+  assert.match(page, /t\('Expose ▾', 'Exposer ▾'\)/);
+  assert.match(page, /t\('View code', 'Voir le code'\)/);
+  assert.match(page, /unexposeAll: \(\) =>/);
+  assert.match(css, /\.expose-dropdown\b/);
+  assert.match(css, /\.expose-picker\b/);
+  assert.match(grammar, /export function exposedFrom/);
+  assert.match(grammar, /name === 'component edit' && param\.name === 'expose'/);
+});

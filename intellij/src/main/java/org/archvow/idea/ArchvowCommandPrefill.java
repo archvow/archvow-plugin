@@ -45,6 +45,10 @@ final class ArchvowCommandPrefill {
                     if (known.isBlank() && specEntry != null) known = printable(specEntry.get(field[1]));
                     if (!known.isBlank()) data.put(field[0], known);
                 }
+                if (!data.containsKey("expose")) {
+                    java.util.List<String> exposed = ArchvowExposePicker.existingFrom(componentSnapshot, specEntry);
+                    if (!exposed.isEmpty()) data.put("expose", String.join("\n", exposed));
+                }
             }
         }
         return Map.copyOf(data);

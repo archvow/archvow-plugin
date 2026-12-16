@@ -657,6 +657,7 @@
       "description": "The program's settings, read from the environment and the command line, never from code.",
       "uses": [],
       "used_by": [],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -721,6 +722,7 @@
       "description": "Configures logging once, for the entry points (level from the config, one line per event, never a secret or personal data).",
       "uses": [],
       "used_by": [],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -782,6 +784,7 @@
         "invoices_repository",
         "mark_paid"
       ],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -954,6 +957,7 @@
         "mark_paid",
         "invoices_cli"
       ],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -1046,6 +1050,7 @@
       "used_by": [
         "mark_paid"
       ],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -1341,6 +1346,7 @@
       "used_by": [
         "invoices_cli"
       ],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -1608,6 +1614,7 @@
         "invoice_not_found_error"
       ],
       "used_by": [],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",

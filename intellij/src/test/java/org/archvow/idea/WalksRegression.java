@@ -121,6 +121,97 @@ public final class WalksRegression {
             strip.doLayout();
             int narrowH = strip.getPreferredSize().height;
             check(wideH <= 84 && narrowH > wideH, "compact walk strip: wide=" + wideH + " narrow=" + narrowH);
+            // 0039: locked compact 1-row Build strip with → arrows, Resume AI button, no × button, and no window-wide Escape killer
+            strip.setLeaveVisible(false);
+            strip.show(ArchvowWalkStrip.Tone.INFO, "Build process_ohlcv", 0, 1, "process_ohlcv", "1 Code ✓ → 2 Check → 3 Next",
+                List.of(new ArchvowWalkStrip.Action("Full prompt", false, true, false, () -> { }),
+                    new ArchvowWalkStrip.Action("↻ Resume AI", false, true, false, () -> { }),
+                    new ArchvowWalkStrip.Action("Check", true, true, true, () -> { }),
+                    new ArchvowWalkStrip.Action("Build next ▸", false, false, true, () -> ran[0] = true)));
+            check(!strip.leaveButton().isVisible(), "0039: Build strip hides × button (locked)");
+            check(strip.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW).get(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0)) == null,
+                "0039: no window-wide Escape killer on walk strip");
+            strip.setSize(900, 120);
+            strip.doLayout();
+            int lockedWideH = strip.getPreferredSize().height;
+            check(lockedWideH <= 58, "0039: locked 1-row Build strip stays compact: " + lockedWideH);
+            check(strip.buttonLabels().equals(List.of("Full prompt", "↻ Resume AI", "Check", "Build next ▸")), String.valueOf(strip.buttonLabels()));
+            String resumeEn = ArchvowPanel.resumePrompt("process_ohlcv", false);
+            String resumeFr = ArchvowPanel.resumePrompt("process_ohlcv", true);
+            check(resumeEn.contains("archvow prompt process_ohlcv") && resumeEn.contains("Do NOT rely") && resumeEn.contains("archvow check"), resumeEn);
+            check(resumeFr.contains("archvow prompt process_ohlcv") && resumeFr.contains("Ne te fie pas") && resumeFr.contains("archvow check"), resumeFr);
+            // 0040: single blue primary highlight follows the real step (Resume AI after questioned/drift, Check only after Resume/Copy)
+            check("copy".equals(ArchvowPanel.buildPrimaryStep(false, false, false, false)), "0040: clean -> copy");
+            check("check".equals(ArchvowPanel.buildPrimaryStep(true, true, false, false)), "0040: copied -> check");
+            check("resume".equals(ArchvowPanel.buildPrimaryStep(true, false, true, false)), "0040: after questioned/drift -> resume");
+            check("resume".equals(ArchvowPanel.buildPrimaryStep(true, true, true, false)), "0040: resumeNeeded overrides copied -> resume");
+            check("resume".equals(ArchvowPanel.buildPrimaryStep(true, false, false, false)), "0040: reopened started component -> resume");
+            check("next".equals(ArchvowPanel.buildPrimaryStep(true, true, false, true)), "0040: check passed -> next");
+            check(!ArchvowPanel.hasDriftOrQuestioned(JsonParser.parseString("{\"drift\":[],\"decisions\":[{\"answer\":\"ok\"}],\"safety\":[]}").getAsJsonObject()), "0040: clean view");
+            check(ArchvowPanel.hasDriftOrQuestioned(JsonParser.parseString("{\"drift\":[{\"code\":\"ARCH064\"}],\"decisions\":[],\"safety\":[]}").getAsJsonObject()), "0040: drift detected");
+            check(ArchvowPanel.hasDriftOrQuestioned(JsonParser.parseString("{\"drift\":[],\"decisions\":[{\"questioned\":{\"why\":\"missing\"}}],\"safety\":[]}").getAsJsonObject()), "0040: questioned decision detected");
+            check(ArchvowPanel.hasDriftOrQuestioned(JsonParser.parseString("{\"drift\":[],\"decisions\":[],\"safety\":[{\"hazards\":[{\"prevented_by\":[{\"questioned\":{\"why\":\"drift\"}}]}]}]}").getAsJsonObject()), "0040: questioned invariant detected");
+            // 0041: undoneTasks keeps Build strip active even on verified components, and Uses: flags unready dependencies inline
+            check(ArchvowPanel.undoneTasks(JsonParser.parseString("{\"tasks\":[{\"done\":true},{\"done\":true},{\"done\":false}]}").getAsJsonObject()) == 1, "0041: 1 undone task");
+            check(ArchvowPanel.undoneTasks(JsonParser.parseString("{\"tasks\":[{\"done\":true},{\"done\":true}]}").getAsJsonObject()) == 0, "0041: all tasks done");
+            JsonObject depCheck = JsonParser.parseString("{\"components\":["
+                + "{\"component\":\"config\",\"status\":\"planned\",\"open_questions\":2},"
+                + "{\"component\":\"logging_setup\",\"status\":\"planned\",\"open_questions\":0},"
+                + "{\"component\":\"pricing\",\"status\":\"drift\",\"open_questions\":0},"
+                + "{\"component\":\"process_ohlcv\",\"status\":\"verified\",\"open_questions\":0}"
+                + "]}").getAsJsonObject();
+            var badgesEn = ArchvowLinks.depBadges(depCheck, java.util.Map.of("config", 2), List.of("config", "logging_setup", "pricing", "process_ohlcv"), false);
+            check("2 open".equals(badgesEn.get("config").label()) && !badgesEn.get("config").error(), String.valueOf(badgesEn));
+            check("not built".equals(badgesEn.get("logging_setup").label()) && !badgesEn.get("logging_setup").error(), String.valueOf(badgesEn));
+            check("drift".equals(badgesEn.get("pricing").label()) && badgesEn.get("pricing").error(), String.valueOf(badgesEn));
+            check(!badgesEn.containsKey("process_ohlcv"), "verified dep stays plain");
+            String usesHtml = ArchvowLinks.html(JsonParser.parseString("{\"uses\":[\"config\",\"logging_setup\",\"process_ohlcv\"]}").getAsJsonObject(), badgesEn, false, true);
+            check(usesHtml.contains("background-color:#4a2e14") && usesHtml.contains("&nbsp;2 open&nbsp;") && usesHtml.contains("&nbsp;not built&nbsp;")
+                && usesHtml.contains("href='component:logging_setup' style='text-decoration:none'")
+                && !usesHtml.contains("process_ohlcv</a>&nbsp;<a"), usesHtml);
+            // 0042: primary and secondary Build strip buttons share exact same height, and underline section tabs paint cleanly
+            check(strip.button("Check").getPreferredSize().height == strip.button("Full prompt").getPreferredSize().height,
+                "0042: primary Check and secondary Full prompt heights match: "
+                + strip.button("Check").getPreferredSize().height + " vs " + strip.button("Full prompt").getPreferredSize().height);
+            check(Integer.valueOf(3).equals(strip.button("Check").getClientProperty("archvow.primary.inset")),
+                "0044: Build strip primary button uses 3px outer inset matching Darcula JButton visual height");
+            // 0045: re-clicking an already-selected component, feature, or command in the sidebar re-opens the editor tab
+            try {
+                String panelSrc = Files.readString(Path.of("src/main/java/org/archvow/idea/ArchvowPanel.java"));
+                check(panelSrc.contains("treeSelectionOpenedAt") && panelSrc.contains("commandSelectionOpenedAt")
+                    && panelSrc.contains("ArchvowEditorTab.openPanel(project) == null"),
+                    "0045: sidebar re-click reopen hooks missing");
+            } catch (java.io.IOException ioe) {
+                throw new RuntimeException(ioe);
+            }
+            // 0046: ArchvowExposePicker parses, infers, merges, and formats --expose items; Resume AI runs archvow check
+            check("InvalidOhlcvInput".equals(ArchvowExposePicker.arch002Symbol(
+                "'InvalidOhlcvInput' is not declared in component 'process_ohlcv' (make it private with a leading underscore or declare it)")),
+                "0046: extract ARCH002 symbol");
+            check("class InvalidOhlcvInput".equals(ArchvowExposePicker.inferExpose("InvalidOhlcvInput"))
+                && "const MIN_ROWS".equals(ArchvowExposePicker.inferExpose("MIN_ROWS"))
+                && "def validate_row".equals(ArchvowExposePicker.inferExpose("validate_row")),
+                "0046: inferExpose class/const/def");
+            check("class A\nconst MIN_ROWS".equals(ArchvowExposePicker.merge(List.of("class A"), List.of("class A", "const MIN_ROWS"))),
+                "0046: merge exposes without duplicates");
+            ArchvowExposePicker picker = new ArchvowExposePicker("class InvalidOhlcvInput",
+                java.util.Map.of("InvalidOhlcvInput", "class InvalidOhlcvInput", "MIN_ROWS", "const MIN_ROWS"), false, () -> { });
+            check("class InvalidOhlcvInput".equals(picker.value()), "0046: picker initial value: " + picker.value());
+            picker.setValue("");
+            check(picker.value().isEmpty(), "0046: picker clears cleanly");
+            check(ArchvowPanel.resumePrompt("process_ohlcv", false).contains("archvow check\n"),
+                "0046: Resume AI runs archvow check");
+            ArchvowMotion.EditorTabButton utab = new ArchvowMotion.EditorTabButton("Decisions ✓");
+            utab.putClientProperty("archvow.tab.underline", Boolean.TRUE);
+            ArchvowMotion.installViewButton(utab);
+            utab.setSize(120, 28);
+            utab.setSelected(true);
+            ArchvowMotion.updateViewButton(utab);
+            check(utab.getFont().isBold(), "0042: selected underline tab is bold");
+            utab.setSelected(false);
+            ArchvowMotion.updateViewButton(utab);
+            check(!utab.getFont().isBold(), "0042: idle underline tab is plain");
+            strip.setLeaveVisible(true);
             strip.close();
             check(!strip.isVisible(), "Stop closes the strip");
             // the feature page: the main button follows what Copy AI prompt does

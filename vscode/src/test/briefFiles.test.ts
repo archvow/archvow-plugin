@@ -101,7 +101,7 @@ test('1.7.3: Documents & images in the Add forms - the files and their kinds, Br
   assert.match(html, /A .txt or .md becomes a brief/);
   assert.equal(fns({}).fileKind('a.csv'), '');
   const stages = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
-  assert.match(stages, /stage\('Source & advanced', 'Source et options', \['signature', 'route', 'source'\], 'files'\)/);
+  assert.match(stages, /stage\('Source & advanced', 'Source et options', \['signature', 'route', 'expose', 'source'\], 'files'\)/);
   assert.match(stages, /stage\('Adopt', 'Adopter', \['file'\], 'adopt'\)/);
   assert.match(fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8'), /this.attachAfterAdd\(/);
 });

@@ -23,6 +23,7 @@
   "used_by": [
     "my_pipeline_job"
   ],
+  "exposes": [],
   "evidence": [
     {
       "item": "decision 1",

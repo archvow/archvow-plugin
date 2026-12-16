@@ -37,6 +37,7 @@ final class ArchvowCompactViews extends JPanel {
         this.french = french;
         setOpaque(false);
         ArchvowUiIcons.explicit(more, "dots");
+        more.putClientProperty("archvow.tab.underline", Boolean.TRUE);
         more.addActionListener(e -> {
             populateMenu();
             menu.show(more, 0, more.getHeight());
@@ -45,6 +46,15 @@ final class ArchvowCompactViews extends JPanel {
         addComponentListener(new ComponentAdapter() {
             @Override public void componentResized(ComponentEvent e) { refresh(); }
         });
+    }
+
+    /** 0042: draw a thin 1px baseline across the bottom of the component section tabs strip. */
+    @Override protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        Color line = UIManager.getColor("Component.borderColor");
+        if (line == null) line = ArchvowMotion.dark() ? new Color(64, 70, 82) : new Color(213, 217, 224);
+        g.setColor(line);
+        g.drawLine(0, getHeight() - 1, getWidth(), getHeight() - 1);
     }
 
     void addView(JToggleButton button) {

@@ -17,6 +17,7 @@
     "create_order",
     "orders_router"
   ],
+  "exposes": [],
   "evidence": [
     {
       "item": "decision 1",

@@ -1694,7 +1694,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -1712,7 +1712,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -1730,7 +1730,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -1748,7 +1748,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -1766,7 +1766,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -1784,7 +1784,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -1802,7 +1802,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -1820,7 +1820,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -1838,7 +1838,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -1856,7 +1856,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -1874,7 +1874,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -1892,7 +1892,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -1910,7 +1910,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -1928,7 +1928,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -1946,7 +1946,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -1964,7 +1964,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -1982,7 +1982,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2000,7 +2000,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2018,7 +2018,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2036,7 +2036,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2054,7 +2054,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2072,7 +2072,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2090,7 +2090,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2108,7 +2108,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2126,7 +2126,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2144,7 +2144,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2162,7 +2162,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2180,7 +2180,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2198,7 +2198,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2216,7 +2216,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2234,7 +2234,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2252,7 +2252,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2270,7 +2270,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2288,7 +2288,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2306,7 +2306,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2324,7 +2324,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2342,7 +2342,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2360,7 +2360,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2378,7 +2378,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2396,7 +2396,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2414,7 +2414,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2432,7 +2432,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2450,7 +2450,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2468,7 +2468,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2486,7 +2486,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2504,7 +2504,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2522,7 +2522,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2540,7 +2540,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2558,7 +2558,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2576,7 +2576,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2594,7 +2594,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2612,7 +2612,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2630,7 +2630,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2648,7 +2648,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2666,7 +2666,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2684,7 +2684,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2702,7 +2702,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2720,7 +2720,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2738,7 +2738,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2756,7 +2756,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2774,7 +2774,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2792,7 +2792,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2810,7 +2810,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2828,7 +2828,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2846,7 +2846,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2864,7 +2864,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2882,7 +2882,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2900,7 +2900,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2918,7 +2918,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2936,7 +2936,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -2954,7 +2954,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "a public name (no leading `_`), or a route even on a private function, is not declared",
-   "todo": "rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component)",
+   "todo": "rename it with a leading `_`, or expose it (`archvow component edit --expose \"class <Name>\"`, `--route`, or a new component)",
    "who": "A person, here or in their own terminal - not an AI agent: it decides or changes the spec.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -2982,7 +2982,7 @@
   "guide": {
    "code": "ARCH002",
    "meaning": "un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré",
-   "todo": "le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant)",
+   "todo": "le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose \"class <Nom>\"`, `--route`, ou un nouveau composant)",
    "who": "Une personne, ici ou dans son propre terminal - pas un agent IA : cela décide ou change la spec.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",

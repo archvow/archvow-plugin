@@ -758,13 +758,14 @@ export class ArchvowProject {
     const nonce = crypto.randomBytes(16).toString('base64');
     const media = (name: string): vscode.Uri => webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', name));
     const csp = `default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';`;
+    const bust = encodeURIComponent(nonce);
     return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="${media('workspace.css')}"><title>archvow</title></head>
+<link rel="stylesheet" href="${media('workspace.css')}?v=${bust}"><title>archvow</title></head>
 <body class="${role}"><div id="app"></div>
 <script nonce="${nonce}">window.ARCHVOW_ROLE = ${JSON.stringify(role)}; window.ARCHVOW_LOGO = ${JSON.stringify(media('archvow.png').toString())};</script>
-<script nonce="${nonce}" src="${media('workspace.js')}"></script></body></html>`;
+<script nonce="${nonce}" src="${media('workspace.js')}?v=${bust}"></script></body></html>`;
   }
 
   /** To the editor tab (opened when closed); kept until its page listens. */
@@ -1256,9 +1257,13 @@ export class ArchvowProject {
       return;
     }
     const own = (report.components as Json[]).find((c) => String(c.component) === component);
-    const codes = (Array.isArray(report.violations) ? report.violations as Json[] : [])
+    const violations = Array.isArray(report.violations) ? report.violations as Json[] : [];
+    const codes = violations
       .filter((v) => String(v.component ?? '') === component && String(v.severity) === 'error').map((v) => String(v.code));
-    this.toEditor({ type: 'walkChecked', component, status: own ? String(own.status) : 'planned', codes });
+    const taskMarks = [...new Set(violations
+      .filter((v) => String(v.component ?? '') === component && ['ARCH038', 'ARCH056'].includes(String(v.code)))
+      .map((v) => String(v.code)))];
+    this.toEditor({ type: 'walkChecked', component, status: own ? String(own.status) : 'planned', codes, taskMarks });
     void this.refresh(false);
   }
 
@@ -2074,9 +2079,10 @@ export class ArchvowProject {
       if (row >= 0) return this.openFile(file, row, '');
     }
     const explanation = ruleExplanation(fs.readFileSync(path.join(this.resources, fr ? 'rules.fr.md' : 'rules.md'), 'utf8'), code);
-    void vscode.window.showInformationMessage(code + '\n\n' + (explanation || tr(fr, 'No bundled definition for this project-specific code.',
+    const body = (explanation || tr(fr, 'No bundled definition for this project-specific code.',
       'Aucune définition intégrée pour ce code propre au projet.')) + '\n\n' + tr(fr, 'Project reference: .archvow/doc/project.md (Checks); write it with archvow doc.',
-      'Référence du projet : .archvow/doc/project.md (Contrôles) ; écris-la avec archvow doc.'), { modal: true });
+      'Référence du projet : .archvow/doc/project.md (Contrôles) ; écris-la avec archvow doc.');
+    this.toEditor({ type: 'notice', tone: 'info', title: code, body });
   }
 
   /** archvow's explanation of a check code, from its docs/rules (bundled). */

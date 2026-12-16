@@ -63,12 +63,18 @@ public final class ProgressRegression {
         String qHtml = ArchvowProgress.html(questioned, false, false);
         check(!qHtml.contains("#388A34") && qHtml.contains("bgcolor='#D18616'") && qHtml.contains("· 3 questioned") && qHtml.contains("· 1 questioned"),
             "questioned HTML uses amber, never green: " + qHtml);
-        // non-questioned code drift: 1/1 stays amber with · drift
+        // 0046: code-only drift leaves clean Decisions/Safety bars green (Drift · N badge & tab pinpoint the code drift)
         JsonObject codeDrift = JsonParser.parseString("{\"decisions\":[{\"answer\":\"pi * r**2\"}],\"safety\":[],"
             + "\"drift\":[{\"code\":\"ARCH005\",\"place\":\"code\",\"text\":\"illegal import\"}]}").getAsJsonObject();
         List<ArchvowProgress.Part> dp = ArchvowProgress.parts(codeDrift, false);
-        check(said(dp).equals("decisions 1/1-;") && dp.get(0).fill() == 100 && ArchvowProgress.tooltip(dp).equals("Decisions made: 1/1 · drift"),
-            "code drift keeps 1/1 in amber with · drift: " + ArchvowProgress.tooltip(dp));
+        check(said(dp).equals("decisions 1/1+;") && dp.get(0).fill() == 100 && ArchvowProgress.tooltip(dp).equals("Decisions made: 1/1"),
+            "0046: code-only drift keeps clean Decisions 1/1 green: " + ArchvowProgress.tooltip(dp));
+        // section-scoped drift (place=decisions) still turns Decisions amber with · drift
+        JsonObject decDrift = JsonParser.parseString("{\"decisions\":[{\"answer\":\"pi * r**2\"}],\"safety\":[{\"status\":\"answered\"}],"
+            + "\"drift\":[{\"code\":\"ARCH033\",\"place\":\"decisions\",\"text\":\"open decision\"}]}").getAsJsonObject();
+        List<ArchvowProgress.Part> ddp = ArchvowProgress.parts(decDrift, false);
+        check(said(ddp).equals("decisions 1/1-;safety 1/1+;") && ArchvowProgress.tooltip(ddp).equals("Decisions made: 1/1 · drift · Safety answered: 1/1"),
+            "0046: decisions-place drift turns only Decisions amber: " + ArchvowProgress.tooltip(ddp));
         System.out.println("OK: progress bar (decisions, safety, tasks, examples, questioned & drift)");
     }
 }

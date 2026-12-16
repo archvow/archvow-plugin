@@ -30,6 +30,8 @@ final class ArchvowComponentTree extends JTree {
     /** The words of a component's tooltip: "Nothing to decide · ready to build: 2 tasks" (set by the panel). */
     java.util.function.BiFunction<Integer, Integer, String> componentTip = (open, build) ->
         open > 0 ? open + " to decide" : build > 0 ? "Nothing to decide · ready to build: " + build + (build == 1 ? " task" : " tasks") : "Nothing to decide";
+    /** 0041: compact task chip wording ("1 task" / "2 tasks", or FR) painted when a component still has tasks to build. */
+    java.util.function.IntFunction<String> taskLabel = n -> n == 1 ? "1 task" : n + " tasks";
     /** The ⊕ zone at the right edge of a layer row, and the margin on the right of the badges. */
     static final int ADD_ZONE = 26, RIGHT_MARGIN = 8;
 
@@ -129,14 +131,22 @@ final class ArchvowComponentTree extends JTree {
                 Object node = path.getLastPathComponent();
                 String id = componentId(node);
                 if (!id.isEmpty()) {
-                    int pending = pending(id), resolved = resolved(id);
-                    Color status = pending > 0 ? pendingColor() : resolved > 0 ? doneColor() : null;
+                    int pending = pending(id), resolved = resolved(id), toBuild = toBuild(id);
+                    Color status = pending > 0 ? pendingColor() : toBuild > 0 ? taskColor() : resolved > 0 ? doneColor() : null;
                     if (status != null) {
                         g2.setColor(status);
                         g2.fill(new RoundRectangle2D.Float(Math.max(0, bounds.x - 7), bounds.y + 2, 3, bounds.height - 4, 2, 2));
                     }
-                    if (pending > 0) paintPill(g2, String.valueOf(pending), right, bounds);
-                    else if (resolved > 0) paintCheck(g2, right, bounds);
+                    int rightBadgeWidth = 0;
+                    if (pending > 0) {
+                        paintPill(g2, String.valueOf(pending), right, bounds);
+                        rightBadgeWidth = 40;
+                    } else if (toBuild > 0) {
+                        rightBadgeWidth = paintTaskChip(g2, taskLabel.apply(toBuild), right, bounds) + 8;
+                    } else if (resolved > 0) {
+                        paintCheck(g2, right, bounds);
+                        rightBadgeWidth = 40;
+                    }
                     String tag = text(LAYER_TAGS, id);  // 1.7.4: the layer, muted, left of the count (by feature)
                     int tagWidth = 0;
                     if (!tag.isEmpty()) {
@@ -144,7 +154,7 @@ final class ArchvowComponentTree extends JTree {
                         g2.setFont(small);
                         FontMetrics tm = g2.getFontMetrics(small);
                         tagWidth = tm.stringWidth(tag) + 8;
-                        int x = right - (pending > 0 || resolved > 0 ? 40 : 0) - tagWidth;
+                        int x = right - rightBadgeWidth - tagWidth;
                         g2.setColor(javax.swing.UIManager.getColor("Label.disabledForeground") == null ? Color.GRAY
                             : javax.swing.UIManager.getColor("Label.disabledForeground"));
                         if (x > bounds.x + bounds.width) g2.drawString(tag, x, bounds.y + (bounds.height - tm.getHeight()) / 2 + tm.getAscent());
@@ -158,17 +168,33 @@ final class ArchvowComponentTree extends JTree {
                         Font font = getFont().deriveFont(Math.max(10f, getFont().getSize2D() - 2f));
                         g2.setFont(font);
                         FontMetrics fm = g2.getFontMetrics(font);
-                        int reserved = (pending > 0 || resolved > 0 ? 40 : 0) + tagWidth;
+                        int reserved = rightBadgeWidth + tagWidth;
                         int x = right - reserved - fm.stringWidth(state) - 10;
                         if (x > bounds.x + Math.max(125, bounds.width / 3))
                             g2.drawString(state, x, bounds.y + (bounds.height - fm.getHeight()) / 2 + fm.getAscent());
                     }
-                } else if (!layerOf(node).isEmpty()) paintAdd(g2, right, bounds);
-                else if (!featureOf(node).isEmpty()) paintFeature(g2, featureOf(node), node, right, bounds);
+                } else if (!layerOf(node).isEmpty()) {
+                    paintGroupSeparator(g2, node, visible, bounds);
+                    paintAdd(g2, right, bounds);
+                } else if (!featureOf(node).isEmpty()) {
+                    paintGroupSeparator(g2, node, visible, bounds);
+                    paintFeature(g2, featureOf(node), node, right, bounds);
+                }
             }
         } finally {
             g2.dispose();
         }
+    }
+
+    /** 0039: subtle horizontal separator line between sibling feature or layer groups. */
+    private static void paintGroupSeparator(Graphics2D g2, Object node, Rectangle visible, Rectangle bounds) {
+        if (!(node instanceof DefaultMutableTreeNode n)) return;
+        TreeNode parent = n.getParent();
+        if (parent == null || parent.getIndex(n) <= 0) return;
+        Color line = UIManager.getColor("Component.borderColor");
+        if (line == null) line = ArchvowMotion.dark() ? new Color(64, 70, 82) : new Color(216, 222, 232);
+        g2.setColor(line);
+        g2.drawLine(visible.x + 6, bounds.y, visible.x + visible.width - RIGHT_MARGIN, bounds.y);
     }
 
     /** 1.7.4: a feature row as VS Code's - its number of components muted after its name, the sum of its
@@ -204,6 +230,27 @@ final class ArchvowComponentTree extends JTree {
         g2.setFont(font);
         g2.drawString(text, x + (w - fm.stringWidth(text)) / 2, y + (h - fm.getHeight()) / 2 + fm.getAscent());
     }
+
+    /** 0041: compact blue pill ("1 task" / "2 tasks") shown instead of green ✓ when tasks remain to build. */
+    private int paintTaskChip(Graphics2D g2, String text, int right, Rectangle row) {
+        Font font = getFont().deriveFont(Font.BOLD, Math.max(10f, getFont().getSize2D() - 2f));
+        FontMetrics fm = g2.getFontMetrics(font);
+        int h = Math.min(row.height - 4, fm.getHeight() + 2);
+        int w = fm.stringWidth(text) + 12;
+        int x = right - w, y = row.y + (row.height - h) / 2;
+        Color accent = taskColor();
+        g2.setColor(ArchvowMotion.blend(getBackground(), accent, ArchvowMotion.dark() ? .22 : .12));
+        g2.fill(new RoundRectangle2D.Float(x, y, w, h, h, h));
+        g2.setColor(ArchvowMotion.blend(getBackground(), accent, ArchvowMotion.dark() ? .55 : .40));
+        g2.setStroke(new BasicStroke(1f));
+        g2.draw(new RoundRectangle2D.Float(x + .5f, y + .5f, w - 1f, h - 1f, h, h));
+        g2.setColor(accent);
+        g2.setFont(font);
+        g2.drawString(text, x + (w - fm.stringWidth(text)) / 2, y + (h - fm.getHeight()) / 2 + fm.getAscent());
+        return w;
+    }
+
+    static Color taskColor() { return ArchvowMotion.dark() ? new Color(127, 176, 255) : new Color(29, 78, 216); }
 
     private void paintCheck(Graphics2D g2, int right, Rectangle row) {
         int s = 12, x = right - s - 3, y = row.y + (row.height - s) / 2;

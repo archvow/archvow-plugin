@@ -7,6 +7,7 @@
   "description": "Creates the SparkSession with the project's Spark settings (spark.* keys); with master local[*] it also sets spark.driver.bindAddress=127.0.0.1 and spark.driver.host=127.0.0.1, so Spark starts on a laptop (VPN, several networks).",
   "uses": [],
   "used_by": [],
+  "exposes": [],
   "evidence": [
     {
       "item": "decision 1",

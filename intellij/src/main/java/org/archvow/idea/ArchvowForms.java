@@ -142,13 +142,23 @@ final class ArchvowForms {
 
     /** For init, include exactly the wizard answers and --no-input that Run submits. */
     static String commandLine(ArchvowGrammar.Command command, Map<String, String> values, boolean fr, List<String> wizardAnswers) {
+        return commandLine(command, values, fr, wizardAnswers, Map.of());
+    }
+
+    /** 1.7.5 + 0046: also accepts component edit baseline so clearing `expose` previews `--expose ""`. */
+    static String commandLine(ArchvowGrammar.Command command, Map<String, String> values, boolean fr,
+                              List<String> wizardAnswers, Map<String, String> baseline) {
         List<String> args = new ArrayList<>(command.path);
         String output = output(command, values);
+        boolean edit = "component edit".equals(command.label);
         for (ArchvowGrammar.Param param : command.parameters) {
             if (param.plugin) continue;
             String text = values.getOrDefault(param.name, "").trim();
-            if (text.isEmpty() && emptyMeansNone(command.label, param.name)) {
-                args.add(param.option()); args.add("\"\"");  // shown as VS Code shows it: back to the architects
+            if (edit && !param.required && !text.isEmpty() && baseline != null && baseline.containsKey(param.name)
+                && text.equals(baseline.getOrDefault(param.name, "").trim())) continue;
+            if (text.isEmpty() && (emptyMeansNone(command.label, param.name)
+                || (edit && "expose".equals(param.name) && baseline != null && !baseline.getOrDefault("expose", "").isBlank()))) {
+                args.add(param.option()); args.add("\"\"");  // shown as VS Code shows it: clears value
                 continue;
             }
             if (text.isEmpty()) {
@@ -264,7 +274,7 @@ final class ArchvowForms {
             if (Set.of("kind", "ticket", "uses", "container", "group").contains(parameter)) return "Architecture";
             return "file".equals(parameter) ? "Adopt" : "Source & advanced";  // 1.7.3: existing code apart, as VS Code
         }
-        if ("component edit".equals(command)) return Set.of("component", "description", "ticket", "uses").contains(parameter)
+        if ("component edit".equals(command)) return Set.of("component", "description", "ticket", "uses", "expose").contains(parameter)
             ? "Identity & changes" : "Advanced changes";
         if ("template new".equals(command)) return Set.of("name", "extends", "description", "dir").contains(parameter)
             ? "Template basics" : "Other options";

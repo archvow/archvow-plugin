@@ -147,5 +147,8 @@ console.log('try-it regression: OK (result on the sidebar under the Try card, sc
   assert.match(page.innerHTML, /Required: --radius \(Decimal\); optional: --verbose/, 'shows discovered params_hint');
   assert.match(page.innerHTML, /API_KEY=\nLOG_LEVEL=/, 'pre-fills discovered env vars on first open');
   assert.match(page.innerHTML, /Detected environment variable\(s\): API_KEY, LOG_LEVEL/, 'shows detected env hint');
-  console.log('try-it regression: OK (0035: Try it locally PYTHONPATH, params_hint, and env pre-fill)');
+  // 0036: stale pre-0020 saved `<base> --help` is auto-stripped on open
+  handle({ data: { type: 'tryForm', last: { circle_cli: { command: 'python -m acotr.p4_entrypoints.circle_cli --help', parameters: '--radius 2', env: '' } } } });
+  assert.match(page.innerHTML, /value="python -m acotr\.p4_entrypoints\.circle_cli"/, 'strips stale saved --help');
+  console.log('try-it regression: OK (0035 + 0036: Try it locally PYTHONPATH, params_hint, env pre-fill, stale --help strip)');
 }

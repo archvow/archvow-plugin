@@ -1131,6 +1131,7 @@
       "description": "The authenticated customer's id, from the X-Customer header",
       "uses": [],
       "used_by": [],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -1218,6 +1219,7 @@
       "description": "Configures logging once, at the app's startup - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). Level from the settings, one line per event with the request id, never a secret, a token or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py - later logs must not write to a test's closed stream).",
       "uses": [],
       "used_by": [],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -1266,6 +1268,7 @@
       "description": "The service's settings, read from the environment (pydantic-settings), never from code.",
       "uses": [],
       "used_by": [],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -1340,6 +1343,7 @@
         "create_order",
         "orders_router"
       ],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -1488,6 +1492,7 @@
         "get_order",
         "orders_router"
       ],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -1641,6 +1646,7 @@
         "get_order",
         "main"
       ],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -1734,6 +1740,7 @@
         "create_order",
         "get_order"
       ],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -2039,6 +2046,7 @@
       "used_by": [
         "orders_router"
       ],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -2359,6 +2367,7 @@
       "used_by": [
         "orders_router"
       ],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -2562,6 +2571,7 @@
         "order_not_found_error"
       ],
       "used_by": [],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",
@@ -2742,6 +2752,7 @@
       "used_by": [
         "main"
       ],
+      "exposes": [],
       "evidence": [
         {
           "item": "decision 1",

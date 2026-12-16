@@ -133,6 +133,75 @@ Follow-up (patch 0019, same version; archvow 3.7.5 with its patch 0010) - a clea
   `PYTHONPATH`, fixing `ModuleNotFoundError`), pre-fills detected environment variables (`VAR=`) and parameter hints
   (`params_hint` from foundations + static AST `argparse` flags), and keeps `Command` clean without `--help` blocking
   real arguments. Contract regenerated from archvow 3.7.5 + 0020.
+- Patch 0036 (both IDEs): compact, colour-coded **Command result** cards (~50% shorter, emerald-green success /
+  crimson-red error / cool-blue running backgrounds in dark & light themes, clean `:` after detail keys), compact
+  warm-amber **Confirm** panels (keeping the macOS terminal preview untouched), non-blocking inline notice banner for
+  rule code explanations (removing the last `{ modal: true }` popup), and auto-stripping stale pre-0020 `<base> --help`
+  saved commands in **Try it locally**.
+- Patch 0037 (both IDEs): finishes the compact **Command result** layout from the mockup — merges the inner
+  `Completed · <cmd>` / `Command failed · <cmd>` status directly into the top header row (eliminating the duplicate
+  heading box), removes the redundant `● Details` line on generic JSON results, and replaces the boxed footer with a
+  flush hairline line.
+- Patch 0038 (both IDEs): adds a compact collapsible **`Command ▾` / `Command ▴`** (`Commande ▾` / `▴`) button to
+  inline confirmations (`decision make`, `decision accept`, `hazard add/dismiss/accept`, `invariant add/edit/remove`,
+  etc.) in both VS Code and IntelliJ — keeps confirmations compact by default and spreads down the theme-aware macOS
+  terminal CLI preview on click, while guided command-form confirmations keep the terminal directly open.
+- Patch 0039 (both IDEs):
+  - **Short `↻ Resume AI` prompt** (4-line clipboard note telling the AI in the same chat NOT to rely on stale chat
+    memory and to re-run `archvow prompt <id>` before continuing + `archvow check` + tests), available both in the
+    Build strip (next to `Full prompt`) and in the component's `✦ AI` / `✦ AI spec` menu.
+  - **Persistent, compact 1-row Build flow strip with `→` arrows**: stops `Esc` from dismissing a Build strip, keeps
+    it locked (no `×`) and auto-anchored on any specified, non-verified component, and compacts it to one row with `→`
+    arrows (`1 Code → 2 Check → 3 Next`).
+  - **Compact Features toolbar & distinct `ARCHITECTURE` header**: merges `[By feature | By layer]` and frameless
+    `All / Pending / Resolved` links onto one bar, removes the redundant `+ Add component` toolbar button, introduces a
+    distinct tinted `ARCHITECTURE` header bar hosting `+ Add feature`, and adds subtle horizontal separators between
+    sibling feature/layer groups.
+  - **Responsive IntelliJ Settings (`Tools › Archvow`)**: caps the `Python` dropdown preferred width and wraps the
+    settings panel in a width-tracking scroll pane so `Test`, `Browse…`, and `Look again` never clip in narrow windows.
+- Patch 0040 (both IDEs): highlights **`↻ Resume AI`** (instead of `Check`) as the single blue primary button in the
+  Build strip when drift or questioned items appear and right after answering/resolving them (dropping the premature
+  `1 Code ✓`), then shifts the blue highlight across `→` onto **`Check`** once **`↻ Resume AI`** or **`Full prompt`**
+  is clicked.
+- Patch 0041 (both IDEs):
+  - Keeps the Build strip visible while a component still has undone tasks (`Tasks done 2/3`) even if invariants already
+    marked `status == verified`, and keeps `Check` / `Build next ▸` waiting until task marks (`ARCH038`/`ARCH056`) pass.
+  - Flags unready dependencies inline on the existing `Uses:` line (0 extra height): amber `N open` / `not built` or red
+    `drift` beside any dependency that is not yet ready.
+  - Shows a blue **`1 task`** (`N tasks`) chip instead of a silent green `✓` in the Features tree when a component has
+    tasks left to build (returning to green `✓` once all tasks are done).
+- Patch 0042 (both IDEs):
+  - Removes the blue highlight from **`✦ AI ▾`** (`✦ AI spec ▾`) and matches its size to sibling action buttons (`+ Add ▾`,
+    `Edit spec`, `Move…`, `Open code`) so the active Build flow step is the single blue primary CTA on the component page.
+  - Matches the Build strip's blue active step button to the exact compact height of its sibling buttons (`Check`,
+    `Build next ▸`, `Full prompt`, `↻ Resume AI`).
+  - Converts the component section views (`Decisions`, `Questions`, `Safety`, `Drift`, `Assumptions`, `Rules`, `Examples`)
+    into clean **underline tabs** on a 1 px divider so they are visually distinct from the action buttons row above.
+- Patch 0043 (both IDEs):
+  - **VS Code**: fixes `links(view)` so `Uses:` and `Used by:` render string component lists properly (previously filtered
+    out by object-only `list()`), makes dependency status pills clickable (`data-a="pick"`), and cache-busts
+    `workspace.css`/`workspace.js` with `?v=<nonce>` so updated styles (such as underline tabs) load immediately.
+  - **IntelliJ**: renders `Uses:` dependency badges (`not built`, `N open`, `drift`) as high-contrast background-tinted
+    pills (dark & light themes) wrapped in `<a href='component:<id>'>` so clicking either the component name or the badge
+    navigates straight to that component.
+- Patch 0044 (both IDEs):
+  - **IntelliJ**: adds a 3 px outer inset (`archvow.primary.inset = 3`) to the Build strip's blue primary button so its
+    painted box visually matches JetBrains Darcula's `Check` and `Build next ▸` buttons pixel-for-pixel.
+  - **Both IDEs**: adds a multi-step **`← <previous>`** Back navigation stack in the editor tab's top-left bar whenever
+    following in-page links (`Uses:` component names and status pills, `Used by:`, `In the feature …`, Feature → Component,
+    Feature map, Search → Component); sidebar clicks start a fresh navigation and clear the stack.
+- Patch 0046 (both IDEs, archvow 3.7.5 + 0021):
+  - **Actionable `ARCH002` `Expose ▾` dropdown & `Also exposes` selector**: on undeclared public-symbol drift (`ARCH002`),
+    the Drift tab offers an **`Expose ▾`** dropdown listing every undeclared name in the component (plus `Expose all (N)…`
+    and `Manage or unexpose…`) opening `Edit spec…` with the interactive **`Also exposes`** selector (removable chips with
+    `×` / `Unexpose all`, Kind dropdown `class`/`def`/`const` + Name + optional signature/type, undeclared-name quick
+    picker, and live `Stays private` preview). Also shows `Also exposes:` in the component header with `Edit or unexpose…`.
+  - **Spec-first + `↻ Resume AI` wording & `View code`/`View test`**: updates Drift cards, failing example banners, and
+    action buttons across both IDEs to guide users to update specs and click **`↻ Resume AI`** (now running both
+    `archvow prompt` and `archvow check`) instead of hand-editing code, renaming `Open code` / `Open <file>` to **`View code`** / **`View test`**.
+  - **Per-section progress bars & clean 2-row Build strip**: scopes `· drift` to the section where drift actually lives
+    (leaving clean Decisions/Safety/Tasks bars green on code-only drifts) and omits the duplicate `Build <component>` title
+    when IntelliJ's Build strip wraps to 2 rows.
 
 ## 1.7.4 - 2026-12-04
 

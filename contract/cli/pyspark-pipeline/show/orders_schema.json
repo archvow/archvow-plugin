@@ -19,6 +19,7 @@
   "used_by": [
     "orders_reader"
   ],
+  "exposes": [],
   "evidence": [
     {
       "item": "decision 1",

@@ -105,6 +105,8 @@ final class ArchvowDriftView {
         String compId = view == null ? "" : ArchvowGrammar.str(view, "component");
         String[] rule = ArchvowGuidance.ruleRow(ArchvowGuidance.rules(fr), code);
         String target = "ARCH006".equals(code) ? importedTarget(msg) : "";
+        String arch002Sym = "ARCH002".equals(code) ? ArchvowExposePicker.arch002Symbol(msg) : "";
+        boolean arch002Route = "ARCH002".equals(code) && msg.startsWith("route ");
         boolean vowFile = file.endsWith(".vow");
         String howToFix;
         if ("ARCH064".equals(code)) {
@@ -115,13 +117,22 @@ final class ArchvowDriftView {
                       : "Go to Safety, edit or remove the item, or click Keep, because… if it still holds.");
         } else if ("ARCH006".equals(code)) {
             howToFix = !target.isBlank()
-                ? (fr ? "Ajoute « " + target + " » à uses (revue d'un architecte), ou retire l'import à cette ligne, puis lance Vérifier."
-                      : "Add '" + target + "' to uses (architect review), or remove the import at this line, then run Check.")
-                : (fr ? "Ajoute le composant importé à uses (Modifier la spec…), ou retire l'import, puis lance Vérifier."
-                      : "Add the imported component to uses (Edit spec…), or remove the import, then run Check.");
+                ? (fr ? "Ajoute « " + target + " » à uses (revue d'un architecte), ou laisse uses tel quel et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA retire l'import, puis lance Vérifier."
+                      : "Add '" + target + "' to uses (architect review), or keep uses as is and click ↻ Resume AI above so the AI removes the import, then run Check.")
+                : (fr ? "Ajoute le composant importé à uses (Modifier la spec…), ou laisse uses tel quel et clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier."
+                      : "Add the imported component to uses (Edit spec…), or keep uses as is and click ↻ Resume AI above, then run Check.");
+        } else if (!arch002Sym.isBlank()) {
+            howToFix = fr
+                ? "Clique sur Exposer ▾ pour choisir quels noms non déclarés font partie de l'API publique de " + compId + ". Tout ce qui reste non exposé demeure privé — clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier."
+                : "Click Expose ▾ to choose which undeclared names belong to " + compId + "'s public API. Anything left unexposed stays private — click ↻ Resume AI above, then run Check.";
+        } else if (arch002Route) {
+            howToFix = fr
+                ? "Déclare la route dans Modifier la spec… (Routes), ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA la retire, puis lance Vérifier."
+                : "Declare the route in Edit spec… (Routes), or keep the spec as is and click ↻ Resume AI above so the AI removes it, then run Check.";
         } else if ("ARCH002".equals(code) || "ARCH004".equals(code)) {
-            howToFix = fr ? "Aligne le code à cette ligne, ou mets à jour la spec avec Modifier la spec…, puis lance Vérifier."
-                : "Align the code at this line, or update the spec with Edit spec…, then run Check.";
+            howToFix = fr
+                ? "Mets à jour la spec avec Modifier la spec… si le changement est voulu, ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA aligne le code, puis lance Vérifier."
+                : "Update the spec with Edit spec… if intended, or keep the spec as is and click ↻ Resume AI above so the AI aligns the code, then run Check.";
         } else if ("PRIV001".equals(code)) {
             howToFix = fr ? "Classe chaque colonne avec Classer les colonnes… (archvow column set), puis lance Vérifier."
                 : "Classify each column with Classify columns… (archvow column set), then run Check.";
@@ -132,20 +143,20 @@ final class ArchvowDriftView {
             howToFix = fr ? "Va dans Décisions et réponds à chaque décision ouverte, puis lance Vérifier."
                 : "Go to Decisions and answer each open decision, then run Check.";
         } else if ("ARCH034".equals(code)) {
-            howToFix = fr ? "Va dans Hypothèses et accepte chaque hypothèse qui tient, ou rejette-la et retire-la du code."
-                : "Go to Assumptions and accept each assumption that holds, or reject it and remove it from the code.";
+            howToFix = fr ? "Va dans Hypothèses et accepte chaque hypothèse qui tient, ou rejette-la et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA mette à jour le code."
+                : "Go to Assumptions and accept each assumption that holds, or reject it and click ↻ Resume AI above so the AI updates the code.";
         } else if ("ARCH017".equals(code) || "tests".equals(place)) {
-            howToFix = fr ? "Crée le fichier de test manquant (ou exécute la tâche du composant) et lance les tests."
-                : "Create the missing test file (or run the component's task) and run the tests.";
+            howToFix = fr ? "Clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA écrive le fichier de test manquant, puis lance Vérifier et les tests."
+                : "Click ↻ Resume AI above so the AI writes the missing test file, then run Check and the tests.";
         } else if ("ARCH031".equals(code) || "safety".equals(place)) {
-            howToFix = fr ? "Va dans Sécurité, ajoute un test marqué pour cet invariant, puis lance les tests."
-                : "Go to Safety, add a marked test for this invariant, then run the tests.";
+            howToFix = fr ? "Clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA écrive le test marqué pour cet invariant (ou revois-le dans Sûreté), puis lance les tests."
+                : "Click ↻ Resume AI above so the AI writes the marked test for this invariant (or review it in Safety), then run the tests.";
         } else if (!file.isBlank()) {
             howToFix = !rule[1].isBlank()
-                ? rule[1] + (fr ? " — ouvre le fichier à cette ligne, corrige le constat, puis lance Vérifier."
-                                : " — open the file at this line, fix the finding, then run Check.")
-                : (fr ? "Ouvre le fichier à cette ligne, corrige le constat, puis lance Vérifier."
-                      : "Open the file at this line, fix the finding, then run Check.");
+                ? rule[1] + (fr ? " — clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA corrige le code (ou mets à jour la spec si voulu), puis lance Vérifier."
+                                : " — click ↻ Resume AI above so the AI fixes the code (or update the spec if intended), then run Check.")
+                : (fr ? "Clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA corrige le code, puis lance Vérifier."
+                      : "Click ↻ Resume AI above so the AI fixes the code, then run Check.");
         } else {
             howToFix = !rule[1].isBlank() ? rule[1]
                 : (fr ? "Va dans cette section, mets à jour la spec, puis lance Vérifier."
@@ -191,6 +202,9 @@ final class ArchvowDriftView {
         add(grid);
         JPanel buttons = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 6, 4));
         buttons.setOpaque(false);
+        String lineNo = ArchvowGrammar.str(r, "line");
+        String viewFileLabel = file.startsWith("tests/") ? (fr ? "Voir le test" : "View test") : (fr ? "Voir le code" : "View code");
+        String fileTip = file.isBlank() ? "" : (lineNo.isBlank() ? file : file + ":" + lineNo);
         if ("ARCH006".equals(code)) {
             if (!target.isBlank()) {
                 String merged = mergeUses(view, target);
@@ -202,11 +216,17 @@ final class ArchvowDriftView {
                 editSpec.addActionListener(e -> actions.openCommand("component edit", java.util.Map.of("component", compId)));
                 buttons.add(editSpec);
             }
-            if (!file.isBlank()) buttons.add(button((fr ? "Ouvrir " : "Open ") + file, () -> actions.openFile(file, number(ArchvowGrammar.str(r, "line")))));
+            if (!file.isBlank()) buttons.add(viewFileButton(viewFileLabel, fileTip, () -> actions.openFile(file, number(lineNo))));
+        } else if (!arch002Sym.isBlank()) {
+            JButton exposeBtn = ArchvowSplitView.primary(fr ? "Exposer ▾" : "Expose ▾");
+            exposeBtn.addActionListener(e -> showExposeMenu(exposeBtn, compId, arch002Sym));
+            buttons.add(exposeBtn);
+            if (!file.isBlank()) buttons.add(viewFileButton(viewFileLabel, fileTip, () -> actions.openFile(file, number(lineNo))));
         } else if ("ARCH002".equals(code) || "ARCH004".equals(code)) {
-            if (!file.isBlank()) buttons.add(button((fr ? "Ouvrir " : "Open ") + file, () -> actions.openFile(file, number(ArchvowGrammar.str(r, "line")))));
-            buttons.add(button(fr ? "Modifier la spec…" : "Edit spec…",
-                () -> actions.openCommand("component edit", java.util.Map.of("component", compId))));
+            JButton editSpec = ArchvowSplitView.primary(fr ? "Modifier la spec…" : "Edit spec…");
+            editSpec.addActionListener(e -> actions.openCommand("component edit", java.util.Map.of("component", compId)));
+            buttons.add(editSpec);
+            if (!file.isBlank()) buttons.add(viewFileButton(viewFileLabel, fileTip, () -> actions.openFile(file, number(lineNo))));
         } else if ("PRIV001".equals(code)) {
             JButton classify = ArchvowSplitView.primary(fr ? "Classer les colonnes…" : "Classify columns…");
             classify.addActionListener(e -> actions.openCommand("column set", java.util.Map.of("component", compId)));
@@ -216,9 +236,9 @@ final class ArchvowDriftView {
             goQ.addActionListener(e -> actions.go("questions", ""));
             buttons.add(goQ);
         } else if ("ARCH017".equals(code) || "tests".equals(place)) {
-            buttons.add(button(fr ? "Ouvrir le code" : "Open code", () -> actions.go("tests", "")));
+            buttons.add(button(fr ? "Voir le test" : "View test", () -> actions.go("tests", "")));
         } else if (!file.isBlank()) {
-            buttons.add(button((fr ? "Ouvrir " : "Open ") + file, () -> actions.openFile(file, number(ArchvowGrammar.str(r, "line")))));
+            buttons.add(viewFileButton(viewFileLabel, fileTip, () -> actions.openFile(file, number(lineNo))));
         } else {
             buttons.add(button((fr ? "Aller à " : "Go to ") + placeWord(place), () -> actions.go(place, item)));
         }
@@ -250,6 +270,42 @@ final class ArchvowDriftView {
             }
         }
         return null;
+    }
+
+    /** 1.7.5 + 0046: Expose ▾ dropdown listing every undeclared ARCH002 name on the component, Expose all, and Manage/unexpose. */
+    private void showExposeMenu(JButton anchor, String compId, String currentSym) {
+        boolean fr = actions.french();
+        JPopupMenu menu = new JPopupMenu();
+        java.util.Map<String, String> candidates = ArchvowExposePicker.undeclaredFromView(view);
+        if (candidates.isEmpty() && !currentSym.isBlank()) candidates.put(currentSym, ArchvowExposePicker.inferExpose(currentSym));
+        java.util.List<String> existing = ArchvowExposePicker.existingFrom(view, null);
+        for (java.util.Map.Entry<String, String> entry : candidates.entrySet()) {
+            JMenuItem item = new JMenuItem("+ " + entry.getValue());
+            item.addActionListener(e -> actions.openCommand("component edit",
+                java.util.Map.of("component", compId, "expose", ArchvowExposePicker.merge(existing, java.util.List.of(entry.getValue())))));
+            menu.add(item);
+        }
+        if (candidates.size() >= 2) {
+            menu.addSeparator();
+            JMenuItem all = new JMenuItem(fr
+                ? "Tout exposer (" + candidates.size() + ")…"
+                : "Expose all (" + candidates.size() + ")…");
+            all.setFont(all.getFont().deriveFont(Font.BOLD));
+            all.addActionListener(e -> actions.openCommand("component edit",
+                java.util.Map.of("component", compId, "expose", ArchvowExposePicker.merge(existing, new ArrayList<>(candidates.values())))));
+            menu.add(all);
+        }
+        menu.addSeparator();
+        JMenuItem manage = new JMenuItem(fr ? "Gérer ou retirer…" : "Manage or unexpose…");
+        manage.addActionListener(e -> actions.openCommand("component edit", java.util.Map.of("component", compId)));
+        menu.add(manage);
+        menu.show(anchor, 0, anchor.getHeight());
+    }
+
+    private JButton viewFileButton(String label, String tip, Runnable run) {
+        JButton b = button(label, run);
+        if (tip != null && !tip.isBlank()) b.setToolTipText(tip);
+        return b;
     }
 
     /** 1.7.5 + 0034: extract the imported component id from an ARCH006 message ("'a' imports 'b' ..."). */

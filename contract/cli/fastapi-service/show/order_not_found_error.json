@@ -10,6 +10,7 @@
     "get_order",
     "main"
   ],
+  "exposes": [],
   "evidence": [
     {
       "item": "decision 1",

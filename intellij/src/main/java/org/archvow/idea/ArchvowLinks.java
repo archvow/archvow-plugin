@@ -4,7 +4,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * What a component uses and what uses it (archvow show --json: {@code uses}, {@code used_by}): the line
@@ -38,13 +41,50 @@ final class ArchvowLinks {
         return String.join("  ·  ", parts);
     }
 
+    /** 0041: inline readiness badge beside an unready dependency on the Uses: line (0 extra height). */
+    record DepBadge(String label, boolean error) { }
+
+    /** 0041: build inline badges for any dependency in {@code uses} that has drift, open decisions, or is still planned. */
+    static Map<String, DepBadge> depBadges(JsonObject check, Map<String, Integer> pendingByComponent,
+                                           List<String> uses, boolean french) {
+        Map<String, DepBadge> out = new LinkedHashMap<>();
+        if (uses == null || uses.isEmpty()) return out;
+        Map<String, String> statuses = new LinkedHashMap<>();
+        Map<String, Integer> openFromCheck = new LinkedHashMap<>();
+        for (JsonObject c : ArchvowGrammar.objects(check, "components")) {
+            String cid = ArchvowGrammar.str(c, "component");
+            if (cid.isBlank()) continue;
+            statuses.put(cid, ArchvowGrammar.str(c, "status").toLowerCase(Locale.ROOT));
+            try { openFromCheck.put(cid, Integer.parseInt(ArchvowGrammar.str(c, "open_questions"))); } catch (NumberFormatException ignored) { }
+        }
+        for (String dep : uses) {
+            String st = statuses.getOrDefault(dep, "");
+            int open = pendingByComponent != null && pendingByComponent.containsKey(dep)
+                ? Math.max(0, pendingByComponent.get(dep))
+                : openFromCheck.getOrDefault(dep, 0);
+            if ("drift".equals(st)) {
+                out.put(dep, new DepBadge(french ? "dérive" : "drift", true));
+            } else if (open > 0) {
+                out.put(dep, new DepBadge(french ? open + (open == 1 ? " ouverte" : " ouvertes") : open + " open", false));
+            } else if ("planned".equals(st)) {
+                out.put(dep, new DepBadge(french ? "pas encore construit" : "not built", false));
+            }
+        }
+        return out;
+    }
+
     /** The same line as HTML for the component's details: each name a link {@code component:<id>}. */
     static String html(JsonObject view, boolean french) {
+        return html(view, Map.of(), french, false);
+    }
+
+    /** 0041: component Uses/Used by HTML with optional inline readiness badges for unready dependencies. */
+    static String html(JsonObject view, Map<String, DepBadge> badges, boolean french, boolean dark) {
         List<String> parts = new ArrayList<>();
         List<String> uses = names(view, "uses");
         List<String> usedBy = names(view, "used_by");
-        if (!uses.isEmpty()) parts.add(escape(french ? "Utilise" : "Uses") + ": " + links(uses));
-        if (!usedBy.isEmpty()) parts.add(escape(french ? "Utilisé par" : "Used by") + ": " + links(usedBy));
+        if (!uses.isEmpty()) parts.add(escape(french ? "Utilise" : "Uses") + ": " + links(uses, badges, dark));
+        if (!usedBy.isEmpty()) parts.add(escape(french ? "Utilisé par" : "Used by") + ": " + links(usedBy, Map.of(), dark));
         return parts.isEmpty() ? "" : "<p style='color:#6B7280'>" + String.join("&nbsp;&nbsp;·&nbsp;&nbsp;", parts) + "</p>";
     }
 
@@ -104,9 +144,22 @@ final class ArchvowLinks {
         return line > 0 ? relative + ":" + line : relative;
     }
 
-    private static String links(List<String> ids) {
+    private static String links(List<String> ids, Map<String, DepBadge> badges, boolean dark) {
         List<String> out = new ArrayList<>();
-        for (String id : ids) out.add("<a href='" + SCHEME + escape(id) + "'>" + escape(id) + "</a>");
+        // 0043: high-contrast background-tinted pill wrapped in <a href='component:...'> so both name and status pill open the component
+        String warnBg = dark ? "#4a2e14" : "#fef3c7", warnFg = dark ? "#ffd599" : "#92400e";
+        String errBg = dark ? "#542126" : "#fee2e2", errFg = dark ? "#ffa3ab" : "#991b1b";
+        for (String id : ids) {
+            String href = SCHEME + escape(id);
+            String link = "<a href='" + href + "'>" + escape(id) + "</a>";
+            DepBadge b = badges == null ? null : badges.get(id);
+            if (b != null && !b.label().isBlank()) {
+                link += "&nbsp;<a href='" + href + "' style='text-decoration:none'><span style='background-color:"
+                    + (b.error() ? errBg : warnBg) + "; color:" + (b.error() ? errFg : warnFg)
+                    + "; font-weight:bold'>&nbsp;" + escape(b.label()) + "&nbsp;</span></a>";
+            }
+            out.add(link);
+        }
         return String.join(", ", out);
     }
 

@@ -64,4 +64,8 @@ for (const target of ['terminalCommand(i.command)', 'terminalCommand(c.command)'
   assert.ok(script.includes(target), `expected command renderer: ${target}`);
 }
 assert.match(script, /<pre class="request">/, 'AI instructions remain prose, not a shell command');
+// 0038: inline confirmations collapse the macOS terminal behind a small Command ▾ / ▴ toggle
+assert.match(css, /\.confirm-cmd-toggle/);
+assert.match(script, /data-a="toggleConfirmCmd"/, '0038: confirm Command toggle button present');
+assert.match(script, /ui\.confirmCmdOpen = false/, '0038: new confirmations start collapsed');
 console.log('Terminal presentation in forms, installation, confirmations, guidance, examples and live copy: OK');

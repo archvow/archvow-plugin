@@ -23,7 +23,7 @@ neuf noms est un seul import).
 | Code | Échoue quand | Correction |
 |---|---|---|
 | ARCH001 | un module Python d'une couche n'est pas déclaré dans la spec | `archvow component add` le composant, ou en faire une fonction privée dans un fichier déclaré |
-| ARCH002 | un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré | le renommer avec un `_` au début, ou le déclarer (`archvow component edit --signature`, ou un nouveau composant) |
+| ARCH002 | un nom public (sans `_` au début), ou une route même sur une fonction privée, n'est pas déclaré | le renommer avec un `_` au début, ou l'exposer (`archvow component edit --expose "class <Nom>"`, `--route`, ou un nouveau composant) |
 | ARCH003 | un symbole déclaré manque, ou n'est encore qu'un bouche-trou - une fonction avec seulement `pass`, `...`, une docstring ou `raise NotImplementedError`, une classe vide autre qu'une exception (avec `--complete`) | l'écrire, comme la spec le nomme |
 | ARCH004 | une signature, une annotation ou la méthode et le chemin d'une route diffèrent de la spec | suivre la spec, ou changer la spec (`archvow component edit --signature`, quand le type le permet) |
 | ARCH005 | une couche importe une couche qui lui est interdite | déplacer le code dans la bonne couche ; le tableau des couches est dans la spec et `.archvow/README.md` |

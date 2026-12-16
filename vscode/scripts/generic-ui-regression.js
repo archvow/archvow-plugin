@@ -347,7 +347,7 @@ drifting.click('keepItem', { kind: 'decision', id: '1' });
 assert.equal(drifting.posted.at(-1).action, 'keep', 'Keep, because… on decision posts inline keep');
 assert.equal(drifting.posted.at(-1).kind, 'decision');
 assert.equal(drifting.posted.at(-1).id, '1');
-// non-questioned code drift also keeps 3/3 amber with · drift
+// 0046: code-only drift keeps clean spec bars green while header badge & Drift tab stay red
 const codeDriftSnap = {
   ...state.snapshots.schema,
   decisions: [{ number: 1, question: 'Formula?', answer: 'pi * r**2' }],
@@ -356,8 +356,8 @@ const codeDriftSnap = {
 };
 drifting.message({ type: 'state', state: { ...state, snapshots: { schema: codeDriftSnap }, work: { ...state.work, pending: [], pendingByComponent: {} } } });
 drifting.message({ type: 'select', component: 'schema' });
-assert.match(drifting.app.innerHTML, /class="progress-part partial" data-part="decisions"/, 'code drift keeps decisions bar amber');
-assert.match(drifting.app.innerHTML, /Decisions made <b>1\/1<\/b> <span class="progress-note">· drift<\/span>/, 'code drift says · drift');
+assert.match(drifting.app.innerHTML, /class="progress-part complete" data-part="decisions"/, 'code-only drift keeps clean decisions bar green');
+assert.doesNotMatch(drifting.app.innerHTML, /Decisions made <b>1\/1<\/b> <span class="progress-note">· drift<\/span>/, 'code-only drift does not label clean decisions as drift');
 assert.match(drifting.app.innerHTML, /<span class="badge-drift">Drift · 1<\/span>/);
 console.log('Questioned & drift progress bars, header badge, and tabs: OK');
 

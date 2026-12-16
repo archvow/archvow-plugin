@@ -31,21 +31,29 @@ final class ArchvowProgress {
     private ArchvowProgress() { }
 
     static List<Part> parts(JsonObject view, boolean french) {
-        boolean anyDrift = view != null && view.has("drift") && view.get("drift").isJsonArray()
-            && view.getAsJsonArray("drift").size() > 0;
         List<Part> out = new ArrayList<>();
+        // 1.7.5 + 0046: scope drift per section (place) so code-only drifts (ARCH002/ARCH004/ARCH006)
+        // never falsely turn clean Decisions/Safety/Tasks bars amber while the Drift badge & tab highlight them.
         add(out, "decisions", french ? "Décisions prises" : "Decisions made", view, "decisions",
             d -> d.has("answer") && !d.get("answer").isJsonNull() && !d.get("answer").getAsString().isBlank(),
-            ArchvowProgress::isQuestioned, anyDrift, french);
+            ArchvowProgress::isQuestioned, hasDriftPlace(view, "decisions"), french);
         add(out, "safety", french ? "Sûreté traitée" : "Safety answered", view, "safety",
             q -> "answered".equals(text(q, "status")),
-            ArchvowProgress::isSafetyQuestioned, anyDrift, french);
+            ArchvowProgress::isSafetyQuestioned, hasDriftPlace(view, "safety"), french);
         add(out, "tasks", french ? "Tâches faites" : "Tasks done", view, "tasks", t -> flag(t, "done", false),
-            null, anyDrift, french);
+            null, hasDriftPlace(view, "tests"), french);
         add(out, "examples", french ? "Exemples réussis" : "Examples passing", view, "examples",
             e -> ArchvowExamples.state(e, false).result().equals("passing") && flag(e, "unchanged", true),
-            null, anyDrift, french);
+            null, hasDriftPlace(view, "examples"), french);
         return out;
+    }
+
+    private static boolean hasDriftPlace(JsonObject view, String place) {
+        if (view == null || !view.has("drift") || !view.get("drift").isJsonArray()) return false;
+        for (JsonElement el : view.getAsJsonArray("drift")) {
+            if (el.isJsonObject() && place.equals(text(el.getAsJsonObject(), "place"))) return true;
+        }
+        return false;
     }
 
     private static boolean isQuestioned(JsonObject item) {

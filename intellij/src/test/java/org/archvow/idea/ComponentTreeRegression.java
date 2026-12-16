@@ -102,6 +102,18 @@ public final class ComponentTreeRegression {
         features.paint(fg2);
         fg2.dispose();
         check(ArchvowLinks.feature(ArchvowLinks.FEATURE + "ibpc").equals("ibpc") && ArchvowLinks.feature("component:x").isEmpty(), "the feature link");
+        // 0041: a component with 0 pending decisions but remaining tasks to build paints a blue bar and blue "1 task" chip
+        features.putClientProperty(ArchvowComponentTree.PENDING, Map.of());
+        features.putClientProperty(ArchvowComponentTree.RESOLVED, Map.of("config", 3));
+        features.putClientProperty(ArchvowComponentTree.TO_BUILD, Map.of("config", 1));
+        BufferedImage taskImg = new BufferedImage(width, features.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D tg = taskImg.createGraphics();
+        tg.setColor(bg); tg.fillRect(0, 0, width, features.getHeight());
+        features.paint(tg);
+        tg.dispose();
+        Rectangle taskRow = features.getRowBounds(2);
+        check(near(new Color(taskImg.getRGB(taskRow.x - 6, taskRow.y + taskRow.height / 2)), ArchvowComponentTree.taskColor()), "0041: task bar is blue");
+        check(anyNear(taskImg, width - 80, width - 8, taskRow, ArchvowComponentTree.taskColor()), "0041: 1 task chip painted at right");
         System.out.println("OK: the component tree as VS Code's - name and muted type, bar, pill, ✓, ⊕, feature rows");
     }
 

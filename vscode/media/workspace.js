@@ -50,11 +50,11 @@
     /** 0.18.0: the output file shown per example (Examples view); the search (show <name> --json), its
      *  group filter and selected hit, and the text typed in the sidebar's find field. */
     exampleFile: {}, search: null, searchName: '', searchGroup: '', searchSel: 0, findText: '',
-    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null,
+    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, copiedComponents: {}, resumeNeeded: {}, hadDrift: {},
     /** The Spec view: the task the AI implements (archvow prompt) or the vow, and the tasks read. */
     specPart: 'card', cards: {},
-    /** The editor tab: the component (and its view) a command was opened from, for Back; null without. */
-    back: null, backArmed: null,
+    /** The editor tab: the component (and its view) a command was opened from, for Back; 0044: backStack for in-page links. */
+    back: null, backArmed: null, backStack: [], goingBack: false,
     command: NAV ? '' : 'check', commandFilter: '', commandGroupsOpen: {}, formSections: {}, form: {}, formHelp: '', formStep: 0, skillStep: 0,
     /** The form's live preview (design A): the command line, or what is still missing. */
     preview: { text: '', missing: '', files: [] },
@@ -71,7 +71,7 @@
     resultHeight: {}, resultExpanded: {},
     /** 0.16.0: the cards shown (all, open, or what the AI added that waits for a person), the "All AI skills"
      *  menu, and the AI skill whose launch form is open with its values. */
-    originFilter: 'all', aiMenu: false, addMenu: false, advance: '', skill: '', skillValues: {},
+    originFilter: 'all', aiMenu: false, addMenu: false, exposeMenu: false, exposeKind: 'class', exposeName: '', exposeExtra: '', advance: '', skill: '', skillValues: {},
   };
 
   // ---------------------------------------------------------------- helpers
@@ -226,6 +226,14 @@
         ui.forceWorkspace = true;
         ui.mode = 'component';
         ui.back = null;
+        if (ui.goingBack) {
+          ui.goingBack = false;
+        } else if (ui.backArmed) {
+          if (ui.backArmed.component !== m.component) ui.backStack.push(ui.backArmed);
+          ui.backArmed = null;
+        } else {
+          ui.backStack = [];
+        }
         if (ui.view === 7) ui.view = 0;
         selectComponent(m.component, false);
         if (m.clarify) chooseNext();
@@ -237,6 +245,14 @@
         // a feature's page (0.24.0): its components, its map, what to do next
         if (NAV) return;
         ui.forceWorkspace = true; ui.mode = 'feature'; ui.feature = m.feature || ''; ui.back = null;
+        if (ui.goingBack) {
+          ui.goingBack = false;
+        } else if (ui.backArmed) {
+          if (ui.backArmed.feature !== m.feature) ui.backStack.push(ui.backArmed);
+          ui.backArmed = null;
+        } else {
+          ui.backStack = [];
+        }
         break;
       case 'featureSelected':
         ui.feature = m.feature || '';
@@ -265,15 +281,31 @@
         break;
       }
       case 'walkCopied':
-        if (ui.walk && ui.walk.current === m.component) ui.walk.copied = true;
+        if (m.component) {
+          ui.copiedComponents[m.component] = true;
+          delete ui.resumeNeeded[m.component];
+        }
+        if (ui.walk && ui.walk.current === m.component) { ui.walk.copied = true; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
         break;
       case 'walkChecked':
         if (ui.walk && ui.walk.current === m.component) {
           const codes = Array.isArray(m.codes) ? m.codes : [];
-          ui.walk.checkOk = !codes.length && ['tested', 'verified'].includes(m.status);
-          ui.walk.checkLine = ui.walk.checkOk ? `✓ ${m.status} · ${t('0 findings', '0 constat')}`
-            : '✖ ' + (codes.length ? t(`${codes.length} finding(s): `, `${codes.length} constat(s) : `) + codes.join(', ')
-              : t(`not tested yet (${m.status})`, `pas encore testé (${m.status})`));
+          const taskMarks = Array.isArray(m.taskMarks) ? m.taskMarks : [];
+          const view = snapshot();
+          const hasTasks = !!(view && list(view, 'tasks').length > 0);
+          const tasksPending = hasTasks && taskMarks.length > 0;
+          ui.walk.checkOk = !codes.length && !tasksPending && ['tested', 'verified'].includes(m.status);
+          if (ui.walk.checkOk) {
+            ui.walk.checkLine = `✓ ${m.status} · ${t('0 findings', '0 constat')}`;
+          } else if (codes.length) {
+            ui.walk.checkLine = '✖ ' + t(`${codes.length} finding(s): `, `${codes.length} constat(s) : `) + codes.join(', ');
+          } else if (tasksPending) {
+            ui.walk.checkLine = '✖ ' + t('task(s) left: ', 'tâche(s) restante(s) : ') + taskMarks.join(', ');
+            ui.resumeNeeded[m.component] = true;
+            ui.walk.copied = false;
+          } else {
+            ui.walk.checkLine = '✖ ' + t(`not tested yet (${m.status})`, `pas encore testé (${m.status})`);
+          }
         }
         break;
       case 'commandSelected':
@@ -287,6 +319,17 @@
         break;
       case 'running':
         ui.results[m.target] = { running: true, args: m.args };
+        if (m.ok && ['decision', 'question', 'safety', 'assumption', 'component'].includes(m.target) && ui.component) {
+          const cid = ui.component;
+          const v = snapshot();
+          const active = !!ui.copiedComponents[cid] || !!ui.hadDrift[cid] || hasDriftOrQuestioned(v)
+            || (v && ['started', 'drift', 'implemented', 'tested'].includes(str(v, 'status').toLowerCase()));
+          if (active) {
+            ui.copiedComponents[cid] = true;
+            ui.resumeNeeded[cid] = true;
+            if (ui.walk && ui.walk.current === cid) { ui.walk.copied = false; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
+          }
+        }
         if (m.target === 'welcome') ui.reveal = 'welcome';  // Try it: its result shows under the cards, maybe below the fold
         if (m.target === 'overview') { ui.mode = 'result'; ui.resultLabel = m.label || ''; ui.back = null; }
         break;
@@ -305,17 +348,32 @@
           else delete ui.drafts[k];
           ui.askingMissingKey = '';
         }
+        if (m.ok && ['decision', 'question', 'safety', 'assumption', 'component'].includes(m.target) && ui.component) {
+          const cid = ui.component;
+          const v = snapshot();
+          const active = !!ui.copiedComponents[cid] || !!ui.hadDrift[cid] || hasDriftOrQuestioned(v)
+            || (v && ['started', 'drift', 'implemented', 'tested'].includes(str(v, 'status').toLowerCase()));
+          if (active) {
+            ui.copiedComponents[cid] = true;
+            ui.resumeNeeded[cid] = true;
+            if (ui.walk && ui.walk.current === cid) { ui.walk.copied = false; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
+          }
+        }
         if (m.target === 'welcome') ui.reveal = 'welcome';
         if (ui.confirm && ui.confirm.target === m.target) ui.confirm = null;
         if (m.target === 'overview') { ui.mode = 'result'; ui.resultLabel = m.label || ''; }
         break;
       case 'confirm':
         ui.confirm = { token: m.token, title: m.title, summary: m.summary, target: m.target, command: m.command };
+        ui.confirmCmdOpen = false;
         ui.revealConfirm = true;  // 1.4.1: down to Confirm and run, as IntelliJ does
         if (m.target === 'overview') { ui.mode = 'result'; ui.resultLabel = m.title || ''; }
         break;
       case 'commandDocs':
         ui.forceWorkspace = true; ui.mode = 'commandDocs'; ui.back = null;
+        break;
+      case 'notice':
+        ui.notice = (m.title || m.body) ? { tone: m.tone || 'info', title: String(m.title || ''), body: String(m.body || '') } : null;
         break;
       case 'briefs':
         if (NAV) return;
@@ -549,20 +607,33 @@
     const named = (ui.mode === 'component' && ui.view !== 7 && ui.component && snapshot()) || (ui.mode === 'feature' && featureOf(ui.feature));
     const backTo = { result: t('Result', 'Résultat'), search: t('Find', 'Recherche'), checks: t('Checks', 'Contrôles'),
       project: t('Project', 'Projet'), commandDocs: t('Reference', 'Référence') };
-    const back = ui.back && ui.mode !== 'component'
-      ? ui.back.mode
-        ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + backTo[ui.back.mode])}">← ${esc(backTo[ui.back.mode])}</button>`
-        : ui.back.briefs
+    const backTarget = (ui.back && ui.mode !== 'component') ? ui.back
+      : (ui.backStack.length ? ui.backStack[ui.backStack.length - 1] : null);
+    const back = backTarget
+      ? backTarget.mode
+        ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + backTo[backTarget.mode])}">← ${esc(backTo[backTarget.mode])}</button>`
+        : backTarget.briefs
         ? `<button class="secondary back" data-a="back" title="${esc(t('Back to Briefs', 'Retour aux briefs'))}">← Briefs</button>`
-        : ui.back.feature
-        ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + ui.back.feature)}">← ${esc(ui.back.feature)}</button>`
-        : `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + ui.back.component)}">← ${esc(ui.back.component)}</button>`
+        : backTarget.feature
+        ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + backTarget.feature)}">← ${esc(backTarget.feature)}</button>`
+        : `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + backTarget.component)}">← ${esc(backTarget.component)}</button>`
       : '';
     return `<header class="top ${named ? 'slim' : ''}">
   <div class="brand">${back}<img src="${esc(window.ARCHVOW_LOGO)}" alt="" class="logo">
     <div><div class="kind">${esc(kind ? 'Archvow · ' + kind : 'Archvow')}</div>${named ? '' : `<div class="title">${esc(what || t('Specifications → understandable components', 'Des specs aux composants compréhensibles'))}</div>`}
     <div class="project" title="${esc(S.project.root)}">⌂ ${esc(S.project.name)}</div></div></div>
-  <div class="right">${reload}${log}</div></header>${progress}`;
+  <div class="right">${reload}${log}</div></header>${progress}${noticeBanner()}`;
+  }
+
+  /** 0036: non-blocking colour-coded inline notice (replaces modal popups, e.g. rule explanations). */
+  function noticeBanner() {
+    const n = ui.notice;
+    if (!n) return '';
+    const tone = n.tone || 'info';
+    const icon = tone === 'ok' ? '✓' : tone === 'warn' ? '⚠' : tone === 'err' ? '✖' : 'ℹ';
+    return `<div class="notice-banner notice-${esc(tone)}" role="status"><div class="notice-head"><b>${icon} ${esc(n.title)}</b>
+  <span class="row">${n.body ? btn(t('Copy', 'Copier'), 'copyNotice', '', false, 'secondary small') : ''}${btn('×', 'closeNotice', ` title="${esc(t('Dismiss', 'Fermer'))}"`, false, 'icon')}</span></div>
+  ${n.body ? `<div class="notice-body">${esc(n.body)}</div>` : ''}</div>`;
   }
 
   /** The editor tab: the component, the command or the result chosen in the sidebar. */
@@ -816,29 +887,55 @@
     const r = ui.results[target];
     if (!r) return '';
     const raw = !!ui.raw[target];
-    const body = r.running ? `<p><b>⏳ ${esc(t('Running', 'Exécution'))}</b> · ${esc(r.args)}</p>`
+    const body = r.running ? `<p class="result-running-line"><b>⏳ ${esc(t('Running', 'Exécution'))}</b> · ${esc(r.args)}</p>`
       : raw ? `<pre class="raw">${esc(r.raw)}</pre>` : withCheckFiles(r.html) + planNext(r);
+    // 0037: promote inner .result-heading title into .card-head (no duplicate heading box)
+    const headMatch = !r.running && !raw && typeof r.html === 'string'
+      ? /<div class="result-heading[^>]*>[\s\S]*?<h3[^>]*>([\s\S]*?)<\/h3>\s*<\/div>\s*<\/div>/.exec(r.html) : null;
+    const mergedTitle = headMatch ? headMatch[1] : '';
     // Full editor mode is separate from the user's manually dragged result height.
     const height = ui.resultHeight[target];
     const expanded = !!ui.resultExpanded[target];
-    return `<div class="card result${expanded ? ' result-expanded' : ''}"><div class="card-head"><b>▸ ${esc(t('Command result', 'Résultat de la commande'))}</b>
+    const toneCls = r.running ? ' result-running' : (r.ok ? ' result-ok' : ' result-err');
+    const glyph = r.running ? '⏳' : (raw ? '≡' : (r.ok ? '✓' : '✖'));
+    const headHtml = raw ? esc(t('Raw output', 'Sortie brute'))
+      : (mergedTitle || esc(t('Command result', 'Résultat de la commande')));
+    return `<div class="card result${toneCls}${mergedTitle ? ' has-merged-head' : ''}${expanded ? ' result-expanded' : ''}"><div class="card-head"><b class="result-head-title"><span class="result-head-glyph" aria-hidden="true">${glyph}</span> ${headHtml}</b>
   <span class="row">${btn(expanded ? t('Reduce', 'Réduire') : t('Expand', 'Agrandir'), 'expandResult', attrs({ target })
-    + ` aria-expanded="${expanded}" title="${esc(t('Show the result across the whole editor (or drag the bar under it)', "Afficher le résultat sur tout l'éditeur (ou tirer la barre en dessous)"))}"`, r.running, expanded ? 'on' : 'secondary')}
-  ${btn(t('Raw output', 'Sortie brute'), 'raw', attrs({ target }), r.running || !r.raw, raw ? 'on' : 'secondary')}
-  ${btn(t('Copy', 'Copier'), 'copyResult', attrs({ target }), r.running || !r.raw, 'secondary')}
+    + ` aria-expanded="${expanded}" title="${esc(t('Show the result across the whole editor (or drag the bar under it)', "Afficher le résultat sur tout l'éditeur (ou tirer la barre en dessous)"))}"`, r.running, expanded ? 'on small' : 'secondary small')}
+  ${btn(t('Raw output', 'Sortie brute'), 'raw', attrs({ target }), r.running || !r.raw, raw ? 'on small' : 'secondary small')}
+  ${btn(t('Copy', 'Copier'), 'copyResult', attrs({ target }), r.running || !r.raw, 'secondary small')}
   ${btn('×', 'closeResult', attrs({ target }) + ` title="${esc(t('Close result', 'Fermer le résultat'))}"`, false, 'icon')}</span></div>
   <div class="card-body" data-scroll="result-${target}" data-body="${esc(target)}" title="${esc(r.args || '')}"${height ? ` data-style="height:${height}px;max-height:none"` : ''}>${body}${r.running ? '' : addFolderButton(r.raw)}</div>
   <div class="grip" data-grip="${esc(target)}" title="${esc(t('Drag to make the result taller or shorter', 'Tirer pour agrandir ou réduire le résultat'))}"></div></div>`;
   }
 
+  /** 0036: collapse blank lines in a confirmation summary and split a trailing spec-change note onto the button row. */
+  function compactConfirmSummary(raw) {
+    const lines = String(raw || '').replace(/\r\n/g, '\n').trim().split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return { body: '', note: '' };
+    const last = lines[lines.length - 1];
+    const isNote = lines.length > 1 && (/Confirm\?$|Confirmer \?$/.test(last) || /^(This changes |Cette action modifie |Ceci modifie )/.test(last));
+    return { body: (isNote ? lines.slice(0, -1) : lines).join('\n'), note: isNote ? last : '' };
+  }
+
   function confirmation(target) {
     const c = ui.confirm;
     if (!c || c.target !== target) return '';
-    // A command confirmation shows the shell text only once, in the terminal.
-    // Other confirmations keep their original human-readable summary.
-    return `<div class="confirm"><div class="confirm-title">⚠ ${esc(t('Confirm', 'Confirmer'))}: ${esc(c.title)}</div>
-  ${target === 'command' ? '' : `<pre>${esc(c.summary)}</pre>`}${terminalCommand(c.command)}
-  <div class="row end">${btn(t('Cancel', 'Annuler'), 'cancelConfirm', '', false, 'secondary')}${btn(t('Confirm and run', 'Confirmer et exécuter'), 'confirm')}</div></div>`;
+    // A command confirmation shows the shell text only once, in the macOS terminal (untouched).
+    // Inline confirmations keep their human-readable summary and hide the macOS terminal behind a small Command ▾ / ▴ toggle (0038).
+    const split = target === 'command' ? { body: '', note: '' } : compactConfirmSummary(c.summary);
+    const hasSummaryAndCmd = Boolean(split.body && c.command);
+    const open = hasSummaryAndCmd ? !!ui.confirmCmdOpen : Boolean(c.command);
+    const chev = open
+      ? '<svg viewBox="0 0 12 12" aria-hidden="true"><polyline points="2.5 7.8 6 4.2 9.5 7.8"/></svg>'
+      : '<svg viewBox="0 0 12 12" aria-hidden="true"><polyline points="2.5 4.2 6 7.8 9.5 4.2"/></svg>';
+    const toggle = hasSummaryAndCmd
+      ? `<button type="button" class="confirm-cmd-toggle" data-a="toggleConfirmCmd" aria-expanded="${open}" title="${esc(open ? t('Hide the CLI command', 'Masquer la commande CLI') : t('Show the CLI command', 'Afficher la commande CLI'))}"><span>${esc(t('Command', 'Commande'))}</span>${chev}</button>`
+      : '';
+    return `<div class="confirm"><div class="confirm-head"><div class="confirm-title">⚠ ${esc(t('Confirm', 'Confirmer'))}: ${esc(c.title)}</div>${toggle}</div>
+  ${split.body ? `<pre class="confirm-summary">${esc(split.body)}</pre>` : ''}${open ? terminalCommand(c.command) : ''}
+  <div class="confirm-foot">${split.note ? `<span class="confirm-note muted small">${esc(split.note)}</span>` : '<span></span>'}<div class="row end">${btn(t('Cancel', 'Annuler'), 'cancelConfirm', '', false, 'secondary small')}${btn(t('Confirm and run', 'Confirmer et exécuter'), 'confirm', '', false, 'small')}</div></div></div>`;
   }
 
   // ---------------------------------------------------------------- Overview
@@ -1139,7 +1236,10 @@
     const run = ((S.overview && S.overview.runs) || []).find((r) => r.component === component) || {};
     const last = ui.tryLast[component] || {};
     const defaultEnv = Array.isArray(run.env) && run.env.length ? run.env.map((v) => `${v}=`).join('\n') : '';
-    ui.tryForm = { component, command: last.command !== undefined ? last.command : run.base || '',
+    let cmd = last.command !== undefined ? last.command : run.base || '';
+    // 0036: migrate stale pre-0020 saved `<base> --help` so parameters aren't shadowed by --help
+    if (run.base && !run.base.endsWith(' --help') && cmd.trim() === `${run.base} --help`) cmd = run.base;
+    ui.tryForm = { component, command: cmd,
       parameters: last.parameters !== undefined ? last.parameters : run.arguments || '',
       env: last.env !== undefined ? last.env : defaultEnv };
   }
@@ -1364,14 +1464,16 @@
 
   // ---------------------------------------------------------------- Components
 
-  /** The Features tab (0.24.0): by feature (what the product does, shared last) or by layer (the template's). */
+  /** The Features tab (0.24.0 & 0039): compact 1-row [By feature | By layer] + filters, then distinct ARCHITECTURE + Add feature bar. */
   function componentBrowser() {
     const seg = `<div class="segmented group-by" role="radiogroup" aria-label="${esc(t('Group the components', 'Grouper les composants'))}">${[['feature', t('By feature', 'Par fonctionnalité')], ['layer', t('By layer', 'Par couche')]]
       .map(([id, l]) => `<button type="button" role="radio" aria-checked="${ui.group === id}" class="${ui.group === id ? 'on' : 'secondary'}" data-a="groupBy" data-id="${id}">${esc(l)}</button>`).join('')}</div>`;
-    const add = S.spec ? `<button class="small add-feature" data-a="addFeature" title="${esc(t('Add a feature (archvow feature add): what the product does, never a ticket', 'Ajouter une fonctionnalité (archvow feature add) : ce que fait le produit, jamais un ticket'))}">${icon('add')}${esc(t('Add feature', 'Ajouter une fonctionnalité'))}</button>` : '';
-    const head = `<div class="row tree-tools">${seg}<span class="grow"></span>${add}</div>`;
+    const add = S.spec ? `<button class="small add-feature" data-a="addFeature" title="${esc(t('Add a feature (archvow feature add): what the product does, never a ticket', 'Ajouter une fonctionnalité (archvow feature add) : ce que fait le produit, jamais un ticket'))}">+ ${esc(t('Add feature', 'Ajouter'))}</button>` : '';
+    const controls = `<div class="row wrap tree-tools">${seg}${filterWords()}</div>`;
+    const archHead = `<div class="arch-tree-head"><span class="arch-tree-label">${icon('system')}<span>ARCHITECTURE</span></span>${add}</div>`;
     // a spec without features (an archvow before contract 2.0) has only layers to show
-    return head + (ui.group === 'layer' || !featureNames().length ? layerBrowser() : featureBrowser());
+    const body = ui.group === 'layer' || !featureNames().length ? layerBrowser() : featureBrowser();
+    return `${controls}<div class="arch-tree-card">${archHead}${body}</div>`;
   }
 
   /** A feature's view (show <feature> --json), from the workspace's answer. */
@@ -1407,10 +1509,16 @@
 
   function componentRow(comp, aside) {
     const pending = S.work.pendingByComponent || {};
+    const toBuild = S.work.toBuildByComponent || {};
     const id = str(comp, 'id');
     const p = pending[id] || 0;
+    const tb = toBuild[id] || 0;
     const state = (S.rows.find((r) => r.id === id) || {}).state || str(comp, 'status') || 'planned';
-    return `<li class="component ${id === ui.component ? 'selected' : ''} ${p ? 'pending' : 'done'}" data-a="pick" data-id="${esc(id)}" data-menu="component" title="${esc(rowTip(id))}">${icon(typeIcon(str(comp, 'type')), p ? 'warn' : 'good')}<span>${esc(id)} <span class="muted">· ${esc(str(comp, 'type'))}</span></span>${aiBadge(comp)} <span class="component-state ${esc(stateTone(state))}">${esc(localizedState(state))}</span>${aside ? `<span class="muted small mono layer-tag">${esc(aside)}</span>` : ''}${p ? `<span class="count">${p}</span>` : '<span class="ok">✓</span>'}</li>`;
+    const cls = p ? 'pending' : tb ? 'has-tasks' : 'done';
+    const rightMark = p ? `<span class="count">${p}</span>`
+      : tb ? `<span class="task-chip">${esc(t(tb === 1 ? '1 task' : `${tb} tasks`, tb === 1 ? '1 tâche' : `${tb} tâches`))}</span>`
+      : '<span class="ok">✓</span>';
+    return `<li class="component ${id === ui.component ? 'selected' : ''} ${cls}" data-a="pick" data-id="${esc(id)}" data-menu="component" title="${esc(rowTip(id))}">${icon(typeIcon(str(comp, 'type')), p ? 'warn' : 'good')}<span>${esc(id)} <span class="muted">· ${esc(str(comp, 'type'))}</span></span>${aiBadge(comp)} <span class="component-state ${esc(stateTone(state))}">${esc(localizedState(state))}</span>${aside ? `<span class="muted small mono layer-tag">${esc(aside)}</span>` : ''}${rightMark}</li>`;
   }
 
   /** By feature: each feature, folded or not, its components; its name opens its page, its "+" adds a component to it. */
@@ -1433,7 +1541,7 @@
       return `<li class="feature ${name === ui.feature && ui.mode !== 'component' ? 'selected' : ''} ${name === 'shared' ? 'shared' : ''}"><div class="node">${chevron}${icon('feature') || icon('folder')}
   <button class="link feature-name" data-a="pickFeature" data-id="${esc(name)}" data-menu="feature" data-name="${esc(name)}" title="${esc(described[name] || '')}">${esc(name)}</button><span class="muted small">${comps.length}</span><span class="grow"></span>${open ? `<span class="count">${open}</span>` : ''}${plus}</div>${rows}</li>`;
     }).join('');
-    return `${filterWords()}<ul class="tree features" data-scroll="tree">${tree || `<li class="muted">${esc(S.spec ? t('No feature.', 'Aucune fonctionnalité.') : t('Loading…', 'Chargement…'))}</li>`}</ul>`;
+    return `<ul class="tree features" data-scroll="tree">${tree || `<li class="muted">${esc(S.spec ? t('No feature.', 'Aucune fonctionnalité.') : t('Loading…', 'Chargement…'))}</li>`}</ul>`;
   }
 
   /** By layer: the template's layers in their order, each with its components and its "+" (the 0.15 tree). */
@@ -1460,19 +1568,12 @@
         const open = ui.addLayer === layer && types.length > 0;
         const plus = types.length ? `<button class="icon add-here${open ? ' on' : ''}" data-a="addHere" data-id="${esc(layer)}" aria-expanded="${open}" title="${esc(t(`Add a component to ${layer}: ${types.map((x) => x.type).join(', ')}`, `Ajouter un composant à ${layer} : ${types.map((x) => x.type).join(', ')}`))}">${icon('add')}</button>` : '';
         const chooser = open ? `<div class="add-types" role="group" aria-label="${esc(t('Types of ' + layer, 'Types de ' + layer))}"><span class="muted small">${esc(t('Add:', 'Ajouter :'))}</span>${types.map((x) => `<button class="secondary small" data-a="addType" data-id="${esc(x.type)}" title="${esc(x.description)}">${icon(typeIcon(x.type))}${esc(x.type)}</button>`).join('')}</div>` : '';
-        const rows = comps.map((comp) => {
-          const id = str(comp, 'id');
-          const p = pending[id] || 0;
-          const state = (S.rows.find((r) => r.id === id) || {}).state || str(comp, 'status') || 'planned';
-          return `<li class="component ${id === ui.component ? 'selected' : ''} ${p ? 'pending' : 'done'}" data-a="pick" data-id="${esc(id)}" data-menu="component" title="${esc(rowTip(id))}">${icon(typeIcon(str(comp, 'type')), p ? 'warn' : 'good')}<span>${esc(id)} <span class="muted">· ${esc(str(comp, 'type'))}</span></span>${aiBadge(comp)} <span class="component-state ${esc(stateTone(state))}">${esc(localizedState(state))}</span>${p ? `<span class="count">${p}</span>` : '<span class="ok">✓</span>'}</li>`;
-        }).join('') || `<li class="muted small empty-layer">${esc(t('No component yet', 'Pas encore de composant'))}</li>`;
+        const rows = comps.map((comp) => componentRow(comp, '')).join('') || `<li class="muted small empty-layer">${esc(t('No component yet', 'Pas encore de composant'))}</li>`;
         return `<li class="layer"><div class="node">${icon('layer')}<span>${esc(layer)}</span>${plus}</div>${chooser}<ul>${rows}</ul></li>`;
       }).join('')}</ul></li>`;
     });
-    const add = S.spec ? `<button class="secondary small add-component" data-a="addComponent" title="${esc(t('Add a component (archvow component add): its type, name and what it must do', 'Ajouter un composant (archvow component add) : son type, son nom et ce qu\'il doit faire'))}">${icon('add')}${esc(t('Add component', 'Ajouter un composant'))}</button>` : '';
     void filters;
-    return `<div class="row tree-tools sub">${filterWords()}<span class="grow"></span>${add}</div>
-  <ul class="tree" data-scroll="tree">${tree || `<li class="muted">${esc(S.spec ? t('No component.', 'Aucun composant.') : t('Loading…', 'Chargement…'))}</li>`}</ul>`;
+    return `<ul class="tree" data-scroll="tree">${tree || `<li class="muted">${esc(S.spec ? t('No component.', 'Aucun composant.') : t('Loading…', 'Chargement…'))}</li>`}</ul>`;
   }
 
   /**
@@ -1595,11 +1696,11 @@
     // 0.17.2 (the user's order): AI, Add, Edit spec, Open code - what you ask the AI first, the one filled button
     // of the tab (no suggestion strip any more: AI ▾ marks the suggested step); then what you add, change, open.
     const actions = [
-      `<span class="ai-anchor">${btn(t('✦ AI ▾', '✦ IA ▾'), 'aiMenu', `title="${esc(t('What you ask the AI for this component: it adds, you decide', "Ce que tu demandes à l'IA pour ce composant : elle ajoute, tu décides"))}" aria-haspopup="menu" aria-expanded="${ui.aiMenu ? 'true' : 'false'}"`, false, 'ai-skills')}${ui.aiMenu ? aiMenu() : ''}</span>`,
+      `<span class="ai-anchor">${btn(t('✦ AI ▾', '✦ IA ▾'), 'aiMenu', `title="${esc(t('What you ask the AI for this component: it adds, you decide', "Ce que tu demandes à l'IA pour ce composant : elle ajoute, tu décides"))}" aria-haspopup="menu" aria-expanded="${ui.aiMenu ? 'true' : 'false'}"`, false, 'secondary ai-skills')}${ui.aiMenu ? aiMenu() : ''}</span>`,
       `<span class="ai-anchor">${btn(t('+ Add ▾', '+ Ajouter ▾'), 'addMenu', `title="${esc(t('What you add yourself to this component', 'Ce que tu ajoutes toi-même à ce composant'))}" aria-haspopup="menu" aria-expanded="${ui.addMenu ? 'true' : 'false'}"`, false, 'secondary')}${ui.addMenu ? addMenu() : ''}</span>`,
       btn('✎ ' + t('Edit spec', 'Modifier la spec'), 'openCommand', attrs({ command: 'component edit', component: ui.component }) + ` title="${esc(t('Change the description, ticket, signature, uses, group or brief (archvow component edit). Decisions, questions and hazards stay as they are: review the ones the change touches.', 'Changer la description, le ticket, la signature, les dépendances, le groupe ou la brief (archvow component edit). Les décisions, questions et hazards restent tels quels : revoir ceux que le changement touche.'))}"`, false, 'secondary'),
       btn('⇄ ' + t('Move…', 'Déplacer…'), 'openCommand', attrs({ command: 'component move', component: ui.component }) + ` title="${esc(t('Move it to another feature (archvow component move): its vow moves; its id, file and tests stay.', 'Le déplacer vers une autre fonctionnalité (archvow component move) : son vow bouge ; son id, son fichier et ses tests restent.'))}"`, false, 'secondary'),
-      btn('⌘ ' + t('Open code', 'Ouvrir le code'), 'openCode', `title="${esc(t("Open this component's Python file (and its test). Change the code there; save, then Check.", 'Ouvrir le fichier Python de ce composant (et son test). Modifier le code là ; enregistrer, puis Vérifier.'))}"`, false, 'secondary'),
+      btn('⌘ ' + t('View code', 'Voir le code'), 'openCode', `title="${esc(t("Inspect this component's Python file (and its test). Update the spec and click ↻ Resume AI so the AI updates the code, then Check.", "Consulter le fichier Python de ce composant (et son test). Mets à jour la spec puis clique sur ↻ Reprendre l'IA pour que l'IA mette à jour le code, puis Vérifier."))}"`, false, 'secondary'),
     ];
     const view = snapshot();
     const ai = aiOf();
@@ -1646,7 +1747,7 @@
     const waitingBadge = waiting > 0 ? ` <button class="badge-ai" data-a="toReview" title="${esc(t('Show only what the AI added and no person kept yet', "N'afficher que ce que l'IA a ajouté et qu'aucune personne n'a encore gardé"))}">${esc(t(`${waiting} from AI to review`, `${waiting} de l'IA à relire`))}</button>` : '';
     const componentState = (S.rows.find((r) => r.id === ui.component) || {}).state || str(view, 'status');
     const head = view ? `<div class="component-head"><h2>${esc(ui.component)}<span class="component-state ${esc(stateTone(componentState))}">${esc(localizedState(componentState))}</span>${openBadge(ui.component)}${aiBadge(view)}${waitingBadge}${failingBadge(view)}</h2>${createdByAi(view)}${toReviewBanner(view)}<p class="meta muted">${esc(meta(view))}</p>${progressBar(view)}
-  <p class="description">${esc(str(view, 'description'))}</p>${featureLine()}${drawnFrom(view)}${links(view)}${examples(view)}${list(view, 'missing').length || (Array.isArray(view.missing) && view.missing.length)
+  <p class="description">${esc(str(view, 'description'))}</p>${featureLine()}${drawnFrom(view)}${links(view)}${examples(view)}${exposesLine(view)}${list(view, 'missing').length || (Array.isArray(view.missing) && view.missing.length)
     ? `<p class="tone-warn">${esc(t('Missing', 'Manquant'))}: ${esc(view.missing.map((x) => (typeof x === 'object' ? JSON.stringify(x) : x)).join(', '))}</p>` : ''}</div>` : '';
     // the head, the actions and the view chips over the whole width; under them, for the views whose
     // items are answered (decisions, questions, safety, assumptions), the items left and the answer right
@@ -1730,8 +1831,9 @@
   <span class="grow"><b>${esc(pair(def.label))}</b>${sg === id ? ` <span class="sugg">${esc(t('SUGGESTED', 'SUGGÉRÉ'))}</span>` : ''}<span class="small ${blocked ? 'tone-warn' : ''}">${esc(blocked ? pair(blocked) : pair(def.does))}</span></span>
   <span class="mono small muted">${esc(id)}</span></button>`;
     }).join('');
+    const resume = `<button class="ai-item" role="menuitem" data-a="aiResume"><span class="grow"><b>${esc(t('↻ Copy resume note (same chat)', '↻ Copier la note de reprise (même chat)'))}</b><span class="small">${esc(t('4-line note after answering questions/drifts: tells the AI to re-read the spec and continue', "note en 4 lignes après réponse aux questions/dérives : dit à l'IA de relire la spec et continuer"))}</span></span><span class="mono small muted">resume</span></button>`;
     const copy = `<button class="ai-item" role="menuitem" data-a="aiPrompt"><span class="grow"><b>${esc(t('Copy the task for another AI', 'Copier la tâche pour une autre IA'))}</b><span class="small">${esc(t("for an assistant that cannot read the project's files", 'pour un assistant qui ne lit pas les fichiers du projet'))}</span></span><span class="mono small muted">prompt</span></button>`;
-    return `<div class="ai-menu" role="menu"><div class="ai-menu-head">${esc(t('WHAT THE AI CAN DO · in the order of the work', "CE QUE L'IA PEUT FAIRE · dans l'ordre du travail"))}</div>${items}<div class="menu-sep"></div>${copy}</div>`;
+    return `<div class="ai-menu" role="menu"><div class="ai-menu-head">${esc(t('WHAT THE AI CAN DO · in the order of the work', "CE QUE L'IA PEUT FAIRE · dans l'ordre du travail"))}</div>${items}<div class="menu-sep"></div>${resume}${copy}</div>`;
   }
 
   /**
@@ -1956,14 +2058,36 @@
   }
 
   /** What the component uses and what uses it (show --json `uses`, `used_by`), each one a link: what a
-   *  change to it may break. As the IntelliJ component header shows it. */
+   *  change to it may break. 0041 & 0043: reads string arrays directly (not object-only list()) and shows clickable high-contrast status pills. */
   function links(view) {
+    const ids = (k) => (view && Array.isArray(view[k]) ? view[k].filter((x) => typeof x === 'string' && x) : []);
+    const depBadge = (id) => {
+      if (typeof S === 'undefined' || !S) return '';
+      const checkComps = list(S.check, 'components');
+      const own = checkComps.find((c) => str(c, 'component') === id);
+      const st = own ? str(own, 'status').toLowerCase() : '';
+      const pending = S.work && S.work.pendingByComponent ? S.work.pendingByComponent : {};
+      const open = Object.prototype.hasOwnProperty.call(pending, id) ? Number(pending[id]) || 0
+        : (own ? Number(own.open_questions) || 0 : 0);
+      if (st === 'drift') return `<span class="dep-bad" data-a="pick" data-id="${esc(id)}">${esc(t('drift', 'dérive'))}</span>`;
+      if (open > 0) return `<span class="dep-warn" data-a="pick" data-id="${esc(id)}">${esc(t(`${open} open`, open === 1 ? '1 ouverte' : `${open} ouvertes`))}</span>`;
+      if (st === 'planned') return `<span class="dep-warn" data-a="pick" data-id="${esc(id)}">${esc(t('not built', 'pas encore construit'))}</span>`;
+      return '';
+    };
     const link = (id) => `<span class="link" data-a="pick" data-id="${esc(id)}">${esc(id)}</span>`;
-    const uses = list(view, 'uses').map(String);
-    const usedBy = list(view, 'used_by').map(String);
-    const parts = [uses.length ? `${esc(t('Uses', 'Utilise'))}: ${uses.map(link).join(', ')}` : '',
+    const useLink = (id) => link(id) + depBadge(id);
+    const uses = ids('uses');
+    const usedBy = ids('used_by');
+    const parts = [uses.length ? `${esc(t('Uses', 'Utilise'))}: ${uses.map(useLink).join(', ')}` : '',
       usedBy.length ? `${esc(t('Used by', 'Utilisé par'))}: ${usedBy.map(link).join(', ')}` : ''].filter(Boolean);
     return parts.length ? `<p class="links muted small">${parts.join('  ·  ')}</p>` : '';
+  }
+
+  /** 1.7.5 + 0046: extra public API items declared with --expose, clickable to edit or unexpose. */
+  function exposesLine(view) {
+    const items = view && Array.isArray(view.exposes) ? view.exposes.filter((x) => typeof x === 'string' && x.trim()) : [];
+    if (!items.length) return '';
+    return `<p class="links muted small">${esc(t('Also exposes:', 'Expose aussi :'))} ${items.map((x) => `<code>${esc(x)}</code>`).join(', ')} · <button class="link" data-a="openCommand" ${attrs({ command: 'component edit', component: ui.component })}>${esc(t('Edit or unexpose…', 'Modifier ou retirer…'))}</button></p>`;
   }
 
   /** The component's business examples (show --json `examples`) in its head: each one's state from its test's
@@ -2073,7 +2197,7 @@
       shown && e.actual ? btn(t('Open actual/', 'Ouvrir actual/'), 'openFile', attrs({ file: `${folder}/actual/${str(shown, 'name')}`, line: 0 }), str(shown, 'state') === 'missing', 'secondary small') : '',
       test ? btn(t('Open test', 'Ouvrir le test'), 'openFile', attrs({ file: test, line: 0 }), false, 'secondary small') : '',
     ].join('');
-    const fix = state.result === 'failing' ? `<div class="alert bad"><b>${esc(t('Fix the code, not the example.', "Corrige le code, pas l'exemple."))}</b>
+    const fix = state.result === 'failing' ? `<div class="alert bad"><b>${esc(t('Fix the code, not the example.', "Corrige le code, pas l'exemple."))}</b> ${esc(t('Click ↻ Resume AI so the AI fixes the code.', "Clique sur ↻ Reprendre l'IA pour que l'IA corrige le code."))}
   <div>${esc(t('The AI is told the same. If the business team says the expected result is wrong, a person replaces the files and records them again:', "L'IA a la même consigne. Si le métier dit que le résultat attendu est faux, une personne remplace les fichiers et les enregistre à nouveau :"))}</div>
   <div class="row">${terminalCommand(command, { copy: false })}${btn(t('Copy command', 'Copier la commande'), 'copyText', attrs({ text: command }), false, 'small')}</div></div>`
       : state.result === 'no_test' ? `<div class="alert warn"><b>${esc(t('No test yet, so no actual/.', "Pas encore de test, donc pas d'actual/."))}</b>
@@ -2261,27 +2385,29 @@
 
   /** The component's progress, read from show --json (no engine change): decisions made, safety answered,
    *  tasks done, examples tested; a part with nothing to count is left out. As IntelliJ's ArchvowProgress.
-   *  1.7.5 + 0025: keeps 3/3 when questioned or drifting, in amber (never green) with `· N questioned` or `· drift`. */
+   *  1.7.5 + 0046: scope drift per section (place) so code-only drifts keep clean spec bars green. */
   function progress(view) {
-    const anyDrift = list(view, 'drift').length > 0;
+    const drifts = list(view, 'drift');
+    const hasPlace = (place) => drifts.some((d) => str(d, 'place') === place);
     const isQ = (item) => !!(item && item.questioned && typeof item.questioned === 'object');
     const safetyQ = (q) => str(q, 'state') === 'questioned'
       || list(q, 'hazards').some((h) => isQ(h) || list(h, 'prevented_by').some(isQ));
-    const part = (key, label, rows, done, questionedOf) => {
+    const part = (key, label, rows, done, questionedOf, driftPlace) => {
       const questioned = questionedOf ? rows.filter(questionedOf).length : 0;
-      const drifting = questioned > 0 || anyDrift;
+      const sectionDrift = hasPlace(driftPlace);
+      const drifting = questioned > 0 || sectionDrift;
       const note = questioned > 0 ? t(`${questioned} questioned`, `${questioned} ${questioned === 1 ? 'mise en question' : 'mises en question'}`)
-        : anyDrift ? t('drift', 'dérive') : '';
+        : sectionDrift ? t('drift', 'dérive') : '';
       return { key, label, done: rows.filter(done).length, total: rows.length, questioned, drifting, note };
     };
     return [
       part('decisions', t('Decisions made', 'Décisions prises'), list(view, 'decisions'),
-        (d) => d.answer !== null && d.answer !== undefined && String(d.answer).trim() !== '', isQ),
+        (d) => d.answer !== null && d.answer !== undefined && String(d.answer).trim() !== '', isQ, 'decisions'),
       part('safety', t('Safety answered', 'Sûreté traitée'), list(view, 'safety'),
-        (q) => q.status === 'answered', safetyQ),
-      part('tasks', t('Tasks done', 'Tâches faites'), list(view, 'tasks'), (x) => x.done === true, null),
+        (q) => q.status === 'answered', safetyQ, 'safety'),
+      part('tasks', t('Tasks done', 'Tâches faites'), list(view, 'tasks'), (x) => x.done === true, null, 'tests'),
       part('examples', t('Examples passing', 'Exemples réussis'), list(view, 'examples'),
-        (e) => exampleState(e).result === 'passing' && e.unchanged !== false, null),
+        (e) => exampleState(e).result === 'passing' && e.unchanged !== false, null, 'examples'),
     ].filter((p) => p.total > 0).map((p) => ({ ...p, full: p.done === p.total, complete: p.done === p.total && !p.drifting }));
   }
 
@@ -2892,6 +3018,8 @@
       const rule = rules[code] || { when: '', fix: '' };
       const impMatch = code === 'ARCH006' ? /'[^']+'\s+imports\s+'([^']+)'/.exec(msg) : null;
       const target = impMatch ? impMatch[1] : '';
+      const arch002Sym = code === 'ARCH002' ? arch002Symbol(msg) : '';
+      const arch002Route = code === 'ARCH002' && msg.startsWith('route ');
       const vowFile = file.endsWith('.vow');
       let howToFix;
       if (code === 'ARCH064') {
@@ -2902,13 +3030,19 @@
             'Va dans Sécurité, modifie ou supprime l\'élément, ou clique sur Garder, car… s\'il tient toujours.');
       } else if (code === 'ARCH006') {
         howToFix = target
-          ? t(`Add '${target}' to uses (architect review), or remove the import at this line, then run Check.`,
-            `Ajoute « ${target} » à uses (revue d'un architecte), ou retire l'import à cette ligne, puis lance Vérifier.`)
-          : t('Add the imported component to uses (Edit spec…), or remove the import, then run Check.',
-            'Ajoute le composant importé à uses (Modifier la spec…), ou retire l\'import, puis lance Vérifier.');
+          ? t(`Add '${target}' to uses (architect review), or keep uses as is and click ↻ Resume AI above so the AI removes the import, then run Check.`,
+            `Ajoute « ${target} » à uses (revue d'un architecte), ou laisse uses tel quel et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA retire l'import, puis lance Vérifier.`)
+          : t('Add the imported component to uses (Edit spec…), or keep uses as is and click ↻ Resume AI above, then run Check.',
+            "Ajoute le composant importé à uses (Modifier la spec…), ou laisse uses tel quel et clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier.");
+      } else if (arch002Sym) {
+        howToFix = t(`Click Expose ▾ to choose which undeclared names belong to ${compId}'s public API. Anything left unexposed stays private — click ↻ Resume AI above, then run Check.`,
+          `Clique sur Exposer ▾ pour choisir quels noms non déclarés font partie de l'API publique de ${compId}. Tout ce qui reste non exposé demeure privé — clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier.`);
+      } else if (arch002Route) {
+        howToFix = t('Declare the route in Edit spec… (Routes), or keep the spec as is and click ↻ Resume AI above so the AI removes it, then run Check.',
+          "Déclare la route dans Modifier la spec… (Routes), ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA la retire, puis lance Vérifier.");
       } else if (code === 'ARCH002' || code === 'ARCH004') {
-        howToFix = t('Align the code at this line, or update the spec with Edit spec…, then run Check.',
-          'Aligne le code à cette ligne, ou mets à jour la spec avec Modifier la spec…, puis lance Vérifier.');
+        howToFix = t('Update the spec with Edit spec… if intended, or keep the spec as is and click ↻ Resume AI above so the AI aligns the code, then run Check.',
+          "Mets à jour la spec avec Modifier la spec… si le changement est voulu, ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA aligne le code, puis lance Vérifier.");
       } else if (code === 'PRIV001') {
         howToFix = t('Classify each column with Classify columns… (archvow column set), then run Check.',
           'Classe chaque colonne avec Classer les colonnes… (archvow column set), puis lance Vérifier.');
@@ -2919,20 +3053,20 @@
         howToFix = t('Go to Decisions and answer each open decision, then run Check.',
           'Va dans Décisions et réponds à chaque décision ouverte, puis lance Vérifier.');
       } else if (code === 'ARCH034') {
-        howToFix = t('Go to Assumptions and accept each assumption that holds, or reject it and remove it from the code.',
-          'Va dans Hypothèses et accepte chaque hypothèse qui tient, ou rejette-la et retire-la du code.');
+        howToFix = t('Go to Assumptions and accept each assumption that holds, or reject it and click ↻ Resume AI above so the AI updates the code.',
+          "Va dans Hypothèses et accepte chaque hypothèse qui tient, ou rejette-la et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA mette à jour le code.");
       } else if (code === 'ARCH017' || place === 'tests') {
-        howToFix = t("Create the missing test file (or run the component's task) and run the tests.",
-          'Crée le fichier de test manquant (ou exécute la tâche du composant) et lance les tests.');
+        howToFix = t('Click ↻ Resume AI above so the AI writes the missing test file, then run Check and the tests.',
+          "Clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA écrive le fichier de test manquant, puis lance Vérifier et les tests.");
       } else if (code === 'ARCH031' || place === 'safety') {
-        howToFix = t('Go to Safety, add a marked test for this invariant, then run the tests.',
-          'Va dans Sécurité, ajoute un test marqué pour cet invariant, puis lance les tests.');
+        howToFix = t('Click ↻ Resume AI above so the AI writes the marked test for this invariant (or review it in Safety), then run the tests.',
+          "Clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA écrive le test marqué pour cet invariant (ou revois-le dans Sûreté), puis lance les tests.");
       } else if (file) {
         howToFix = rule.fix
-          ? rule.fix + t(' — open the file at this line, fix the finding, then run Check.',
-            ' — ouvre le fichier à cette ligne, corrige le constat, puis lance Vérifier.')
-          : t('Open the file at this line, fix the finding, then run Check.',
-            'Ouvre le fichier à cette ligne, corrige le constat, puis lance Vérifier.');
+          ? rule.fix + t(' — click ↻ Resume AI above so the AI fixes the code (or update the spec if intended), then run Check.',
+            " — clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA corrige le code (ou mets à jour la spec si voulu), puis lance Vérifier.")
+          : t('Click ↻ Resume AI above so the AI fixes the code, then run Check.',
+            "Clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA corrige le code, puis lance Vérifier.");
       } else {
         howToFix = rule.fix || t('Go to this section, update the spec, then run Check.',
           'Va dans cette section, mets à jour la spec, puis lance Vérifier.');
@@ -2952,29 +3086,47 @@
           + `<span class="muted">${esc(t('How to fix', 'Comment corriger'))}</span><span>${esc(howToFix)}</span></div>`;
       }
       const actions = [];
+      const lineNo = str(row, 'line');
+      const viewFileLabel = file.startsWith('tests/') ? t('View test', 'Voir le test') : t('View code', 'Voir le code');
+      const fileTip = file ? ` title="${esc(lineNo ? `${file}:${lineNo}` : file)}"` : '';
       if (code === 'ARCH006') {
         if (target) {
-          const merged = Array.from(new Set([...list(view, 'uses').map((u) => String(u).trim()), target].filter(Boolean))).join(',');
+          const curUses = view && Array.isArray(view.uses) ? view.uses.filter((u) => typeof u === 'string').map((u) => u.trim()) : [];
+          const merged = Array.from(new Set([...curUses, target].filter(Boolean))).join(',');
           actions.push(btn(t(`Add '${target}' to uses…`, `Ajouter « ${target} » à uses…`), 'openCommand',
             attrs({ command: 'component edit', component: compId, uses: merged }), false, 'primary'));
         } else {
           actions.push(btn(t('Edit spec…', 'Modifier la spec…'), 'openCommand',
             attrs({ command: 'component edit', component: compId }), false, 'primary'));
         }
-        if (file) actions.push(btn(t('Open ', 'Ouvrir ') + file, 'openFile', attrs({ file, line: str(row, 'line') }), false, 'secondary'));
+        if (file) actions.push(btn(viewFileLabel, 'openFile', attrs({ file, line: lineNo }) + fileTip, false, 'secondary'));
+      } else if (arch002Sym) {
+        const candidates = undeclaredFromView(view);
+        if (!candidates.length) candidates.push({ name: arch002Sym, spec: inferExpose(arch002Sym) });
+        const existing = existingExposed(view);
+        const menuItems = candidates.map((c) => {
+          const merged = mergeExposed(existing, [c.spec]);
+          return `<button type="button" class="expose-menu-item" data-a="openCommand" ${attrs({ command: 'component edit', component: compId, expose: merged })}>+ ${esc(c.spec)}</button>`;
+        }).join('');
+        const allItem = candidates.length >= 2
+          ? `<hr><button type="button" class="expose-menu-item strong" data-a="openCommand" ${attrs({ command: 'component edit', component: compId, expose: mergeExposed(existing, candidates.map((c) => c.spec)) })}>${esc(t(`Expose all (${candidates.length})…`, `Tout exposer (${candidates.length})…`))}</button>`
+          : '';
+        const manageItem = `<hr><button type="button" class="expose-menu-item" data-a="openCommand" ${attrs({ command: 'component edit', component: compId })}>${esc(t('Manage or unexpose…', 'Gérer ou retirer…'))}</button>`;
+        actions.push(`<span class="expose-menu-wrap">${btn(t('Expose ▾', 'Exposer ▾'), 'exposeMenu', '', false, 'primary')}${ui.exposeMenu ? `<div class="expose-dropdown"><div class="expose-dropdown-head">${esc(t('Undeclared names in code', 'Noms non déclarés dans le code'))}</div>${menuItems}${allItem}${manageItem}</div>` : ''}</span>`);
+        if (file) actions.push(btn(viewFileLabel, 'openFile', attrs({ file, line: lineNo }) + fileTip, false, 'secondary'));
       } else if (code === 'ARCH002' || code === 'ARCH004') {
-        if (file) actions.push(btn(t('Open ', 'Ouvrir ') + file, 'openFile', attrs({ file, line: str(row, 'line') }), false, 'secondary'));
         actions.push(btn(t('Edit spec…', 'Modifier la spec…'), 'openCommand',
-          attrs({ command: 'component edit', component: compId }), false, 'secondary'));
+          attrs({ command: 'component edit', component: compId }), false, 'primary'));
+        if (file) actions.push(btn(viewFileLabel, 'openFile', attrs({ file, line: lineNo }) + fileTip, false, 'secondary'));
       } else if (code === 'PRIV001') {
         actions.push(btn(t('Classify columns…', 'Classer les colonnes…'), 'openCommand',
           attrs({ command: 'column set', component: compId }), false, 'primary'));
       } else if (vowFile && code !== 'ARCH064') {
         actions.push(btn(t('Go to Questions', 'Aller à Questions'), 'driftGo', attrs({ place: 'questions', item: '' }), false, 'primary'));
       } else if (code === 'ARCH017' || place === 'tests') {
-        actions.push(btn(t('Open code', 'Ouvrir le code'), 'driftGo', attrs({ place: 'tests', item: '' }), false, 'secondary'));
+        actions.push(btn(t('View test', 'Voir le test'), 'driftGo', attrs({ place: 'tests', item: '' }), false, 'secondary'));
       } else if (file) {
-        actions.push(btn(t('Open ', 'Ouvrir ') + file, 'openFile', attrs({ file, line: str(row, 'line') }), false, 'secondary'));
+        actions.push(btn(viewFileLabel, 'openFile', attrs({ file, line: lineNo }) + fileTip, false, 'secondary'));
       } else {
         actions.push(btn(t('Go to ', 'Aller à ') + (placeWord[place] || place), 'driftGo', attrs({ place, item }), false, 'secondary'));
       }
@@ -2997,6 +3149,47 @@
       }
     }
     return null;
+  }
+
+  /** 1.7.5 + 0046: helpers for ARCH002 `--expose` picker & Drift dropdown (kept in driftView slice for safety.test.ts). */
+  function arch002Symbol(msg) {
+    const m = /^'([A-Za-z][A-Za-z0-9_]*)' is not declared in component /.exec(String(msg || ''));
+    return m ? m[1] : '';
+  }
+  function exposeSymbolName(spec) {
+    const m = /^(?:class|def|const)\s+([A-Za-z][A-Za-z0-9_]*)/.exec(String(spec || '').trim());
+    return m ? m[1] : String(spec || '').trim();
+  }
+  function inferExpose(name) {
+    const n = String(name || '').trim();
+    if (!n) return '';
+    if (n === n.toUpperCase() && /[A-Z]/.test(n)) return `const ${n}`;
+    if (/^[A-Z]/.test(n)) return `class ${n}`;
+    return `def ${n}`;
+  }
+  function undeclaredFromView(view) {
+    const seen = new Set();
+    const out = [];
+    for (const r of list(view, 'drift')) {
+      if (str(r, 'code') !== 'ARCH002') continue;
+      const sym = arch002Symbol(str(r, 'text'));
+      if (sym && !seen.has(sym)) { seen.add(sym); out.push({ name: sym, spec: inferExpose(sym) }); }
+    }
+    return out;
+  }
+  function existingExposed(view) {
+    const raw = view && Array.isArray(view.exposes) ? view.exposes : [];
+    return raw.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim());
+  }
+  function mergeExposed(existing, additions) {
+    const seen = new Set();
+    const out = [];
+    for (const item of [...existing, ...additions]) {
+      const clean = String(item || '').trim();
+      const key = exposeSymbolName(clean);
+      if (clean && key && !seen.has(key)) { seen.add(key); out.push(clean); }
+    }
+    return out.join('\n');
   }
 
   function assumptionsView(view) {
@@ -3083,7 +3276,7 @@
       `<h5>${esc(t('Personal data', 'Données personnelles'))}</h5>`,
       flows || `<p class="muted">${esc(t('None declared.', 'Aucune déclarée.'))}</p>`].join('');
     const left = `<ul class="list items" data-scroll="list-data">${rows}</ul>
-  <div class="row wrap">${btn(column ? t('Classify column…', 'Classifier la colonne…') : t('Copy task prompt', 'Copier la tâche'), 'dataAction', '', !selected)}${column || !selected ? '' : btn(t('Open code', 'Ouvrir le code'), 'openCode', '', false, 'secondary')}</div>`;
+  <div class="row wrap">${btn(column ? t('Classify column…', 'Classifier la colonne…') : t('Copy task prompt', 'Copier la tâche'), 'dataAction', '', !selected)}${column || !selected ? '' : btn(t('View code', 'Voir le code'), 'openCode', '', false, 'secondary')}</div>`;
     const right = `<h5>${esc(t('Details and description', 'Détails et description'))}</h5><pre class="plain">${detail}</pre>
   ${btn(t('Edit component description…', 'Modifier la description du composant…'), 'openCommand', attrs({ command: 'component edit', component: ui.component }), false, 'secondary')}`;
     return `<h4>${esc(heading)}</h4>${items.length ? split(left, right) : ''}
@@ -3364,6 +3557,47 @@
      <input data-input="form" data-name="uses" data-keep="f-uses" value="${esc(value)}" aria-label="--uses"></details></div>`;
   }
 
+  /** 1.7.5 + 0046: Selector widget for `--expose` (`class`, `def`, `const`), matching IntelliJ's ArchvowExposePicker. */
+  function exposePicker(value) {
+    const items = String(value || '').split(/\r?\n/).map((v) => v.trim()).filter(Boolean);
+    const kind = ui.exposeKind || 'class';
+    const compId = (ui.form.component || '').trim();
+    const snap = compId && S && S.snapshots ? S.snapshots[compId] : null;
+    const candidates = undeclaredFromView(snap);
+    const chosenNames = new Set(items.map(exposeSymbolName));
+    const remaining = candidates.filter((c) => !chosenNames.has(c.name));
+    const chips = items.length
+      ? items.map((item, idx) => {
+          const sym = exposeSymbolName(item);
+          const tip = t(`Unexpose '${sym}'`, `Ne plus exposer « ${sym} »`);
+          return `<span class="use-tag">${esc(item)} <button class="icon" type="button" data-a="removeExpose" data-i="${idx}" title="${esc(tip)}" aria-label="${esc(tip)}">×</button></span>`;
+        }).join('')
+      : `<span class="muted small">${esc(t('No extra public items exposed', 'Aucun symbole supplémentaire exposé'))}</span>`;
+    const clearAll = items.length >= 2
+      ? `<button type="button" class="secondary small" data-a="unexposeAll">${esc(t('Unexpose all', 'Tout retirer'))}</button>`
+      : '';
+    const namePh = kind === 'class' ? t('e.g. InvalidOhlcvInput', 'ex. InvalidOhlcvInput')
+      : kind === 'def' ? t('e.g. validate_row', 'ex. validate_row') : t('e.g. MIN_ROWS', 'ex. MIN_ROWS');
+    const extraPh = kind === 'def' ? t('optional signature: (rows: list) -> None', 'signature optionnelle : (rows: list) -> None')
+      : t('optional type: int', 'type optionnel : int');
+    const extraInput = kind === 'class' ? ''
+      : `<input data-input="exposeExtra" data-keep="f-expose-extra" value="${esc(ui.exposeExtra || '')}" placeholder="${esc(extraPh)}">`;
+    const driftQuick = remaining.length
+      ? `<div class="expose-drift-row"><select data-change="exposeDriftPick"><option value="">${esc(t(`Pick from undeclared names in code (${remaining.length})…`, `Choisir parmi les noms non déclarés (${remaining.length})…`))}</option>${remaining.map((c) => `<option value="${esc(c.spec)}">${esc(c.spec)}</option>`).join('')}</select>${remaining.length >= 2 ? `<button type="button" class="secondary small" data-a="exposeAllDrift">${esc(t('+ Expose all', '+ Tout exposer'))}</button>` : ''}</div>`
+      : '';
+    const hint = remaining.length
+      ? `<div class="muted small">${esc(t('Stays private (AI will rename via ↻ Resume AI): ', "Reste privé (l'IA renommera via ↻ Reprendre l'IA) : ") + remaining.map((c) => '_' + c.name).join(', '))}</div>`
+      : candidates.length
+        ? `<div class="muted small">${esc(t('All undeclared names in the file are exposed — Check will pass immediately after saving.', "Tous les noms non déclarés du fichier sont exposés — Vérifier passera dès l'enregistrement."))}</div>`
+        : '';
+    return `<div class="expose-picker"><div class="expose-top"><div class="uses-tags">${chips}</div>${clearAll}</div>
+      <div class="expose-controls"><select data-change="exposeKind">
+        <option value="class" ${kind === 'class' ? 'selected' : ''}>${esc(t('class (error, dataclass, enum)', 'class (erreur, dataclass, enum)'))}</option>
+        <option value="def" ${kind === 'def' ? 'selected' : ''}>${esc(t('def (function)', 'def (fonction)'))}</option>
+        <option value="const" ${kind === 'const' ? 'selected' : ''}>${esc(t('const (constant)', 'const (constante)'))}</option>
+      </select><input data-input="exposeName" data-keep="f-expose-name" value="${esc(ui.exposeName || '')}" placeholder="${esc(namePh)}">${extraInput}<button type="button" class="secondary small" data-a="addExpose">${esc(t('+ Add', '+ Ajouter'))}</button></div>${driftQuick}${hint}</div>`;
+  }
+
   // ---------------------------------------------------------------- a command's form (design A)
 
   /** [English, French] from contract/forms/forms.json, in the page's language. */
@@ -3413,6 +3647,8 @@
       control = `<label class="check"><input type="checkbox" data-change="formBool" data-name="${esc(p.name)}" ${value === 'true' ? 'checked' : ''}> ${esc(p.help || '')}</label>`;
     } else if (p.name === 'uses' && ['component add', 'component edit'].includes(name)) {
       control = usesPicker(value);
+    } else if (p.name === 'expose' && ['component add', 'component edit'].includes(name)) {
+      control = exposePicker(value);
     } else if (p.flags.includes('--from') || briefTarget(name, p.name)) {
       control = briefField(p.name, value, id, briefOptions(name));
     } else if (name === 'component add' && p.name === 'file') {  // 1.7.4: the code archvow found without a component
@@ -3507,10 +3743,10 @@
       stages.push(stage('Basics', 'Essentiel', ['type', 'name', 'description', 'feature']));
       stages.push(stage('Architecture', 'Architecture', ['kind', 'ticket', 'uses', 'container', 'group']));
       // 1.7.3: Documents & images after the brief; the existing code apart, in its own step (Adopt)
-      stages.push(stage('Source & advanced', 'Source et options', ['signature', 'route', 'source'], 'files'));
+      stages.push(stage('Source & advanced', 'Source et options', ['signature', 'route', 'expose', 'source'], 'files'));
       stages.push(stage('Adopt', 'Adopter', ['file'], 'adopt'));
     } else if (name === 'component edit') {
-      stages.push(stage('Identity & changes', 'Identité et modifications', ['component', 'description', 'ticket', 'uses']));
+      stages.push(stage('Identity & changes', 'Identité et modifications', ['component', 'description', 'ticket', 'uses', 'expose']));
       stages.push(stage('Advanced changes', 'Modifications avancées', ['signature', 'group', 'route', 'source'], 'files'));  // 1.7.3: + Documents & images
     } else if (name === 'template new') {
       stages.push(stage('Template basics', 'Création du modèle', ['name', 'extends', 'dir', 'description'], 'template-basics'));
@@ -3746,7 +3982,7 @@
           item(t('Specify', 'Spécifier'), 'walk', { kind: 'specify', scope: 'component', value: id }),
           item(t('Build (copy AI prompt)', 'Construire (copier le prompt IA)'), 'walk', { kind: 'build', scope: 'component', value: id }),
           item(t('Check', 'Vérifier'), 'run', { label: 'full check', args: 'check --complete --json', target: 'overview' }), sep,
-          item(t('Open code', 'Ouvrir le code'), 'menuOpenCode', { id }),
+          item(t('View code', 'Voir le code'), 'menuOpenCode', { id }),
           item(t('Open vow', 'Ouvrir le vow'), 'menuOpenVow', { id }), sep,
           item(t('Edit spec…', 'Modifier la spec…'), 'openCommand', { command: 'component edit', component: id }),
           item(t('Add question…', 'Ajouter une question…'), 'openCommand', { command: 'question add', component: id }),
@@ -3767,7 +4003,7 @@
           item(t('Copy the question', 'Copier la question'), 'copyText', { text: d.text || '' })] };
       case 'task':
         return { head: '', items: [item(t('Copy task prompt', 'Copier la tâche'), 'menuTask', { id }),
-          item(t('Open code', 'Ouvrir le code'), 'openCode', {})] };
+          item(t('View code', 'Voir le code'), 'openCode', {})] };
       default:
         return null;
     }
@@ -4241,10 +4477,19 @@
   }
 
   function buildOne(id) {
-    const feature = (W().featureOf || {})[id] || '';
-    ui.walk = { kind: 'build', scope: 'feature', value: feature, label: feature || id, total: Math.max(1, ((W().build || {})[feature] || []).length), done: [], current: '', view: 'build' };
+    ensureBuildWalk(id);
     buildComponent(id, false);
     post({ type: 'walkCopy', component: id });
+  }
+
+  /** 0039: attach an explicit build walk to component `id` without resetting already-copied state. */
+  function ensureBuildWalk(id) {
+    const feature = (W().featureOf || {})[id] || '';
+    ui.walk = {
+      kind: 'build', scope: 'feature', value: feature, label: feature || id,
+      total: Math.max(1, ((W().build || {})[feature] || []).length),
+      done: [], current: id, view: 'build', copied: !!ui.copiedComponents[id] && !ui.resumeNeeded[id], checkOk: false, checkLine: '',
+    };
   }
 
   function buildNext() {
@@ -4258,17 +4503,74 @@
     buildComponent(rest[0], false);
   }
 
-  /** The strip at the top of the walk's component (the design's artboards 6 and 9). */
+  /** 0039 & 0046: short resume note forcing an AI in the same chat to re-read both the updated spec AND open check drifts before continuing. */
+  function resumePromptText(id) {
+    return t(
+      `The spec for \`${id}\` is ready (check any updated spec or open drift).\nDo NOT rely on your earlier copy in this chat — re-read the current spec and checks first:\n  archvow prompt ${id}\n  archvow check\nThen update \`${id}\` and its tests to match the spec and resolve all drift, and run \`archvow check\` + tests when done.`,
+      `La spec de \`${id}\` est à jour (ou une dérive reste ouverte).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec et les contrôles :\n  archvow prompt ${id}\n  archvow check\nPuis mets à jour le code et les tests de \`${id}\` pour résoudre toutes les dérives, et lance \`archvow check\` + les tests à la fin.`
+    );
+  }
+
+  /** 0041: number of tasks still to build on this component (0 when no tasks or all done). */
+  function undoneTasks(view) {
+    return list(view, 'tasks').filter((x) => x && x.done !== true).length;
+  }
+
+  /** 0040: true when the component currently has any drift or questioned decision/hazard/invariant. */
+  function hasDriftOrQuestioned(view) {
+    if (!view) return false;
+    if (list(view, 'drift').length > 0) return true;
+    if (list(view, 'decisions').some((d) => d && d.questioned && typeof d.questioned === 'object')) return true;
+    return list(view, 'safety').some((s) => str(s, 'state').toLowerCase() === 'questioned'
+      || list(s, 'hazards').some((h) => (h && h.questioned && typeof h.questioned === 'object')
+        || list(h, 'prevented_by').some((g) => g && g.questioned && typeof g.questioned === 'object')));
+  }
+
+  /** 0040: which Build strip button gets the blue primary highlight (never more than one). */
+  function buildPrimaryStep(showResume, copied, resumeNeeded, checkOk) {
+    if (checkOk) return 'next';
+    if (!showResume) return 'copy';
+    return (!copied || resumeNeeded) ? 'resume' : 'check';
+  }
+
+  /** The strip at the top of the component (0039 & 0040: locked compact 1-row Build strip; highlights Resume AI after questioned/drift answers). */
   function walkStrip() {
-    const w = ui.walk;
-    if (!w || w.current !== ui.component) return '';
-    // 1.2.0: no Stop button - a small × in the corner (and Esc) leaves the walk; the steps drawn as short bars
-    const leaveTip = w.kind === 'build' ? t('Leave the walk (Esc) · nothing is lost: Build starts it again', 'Quitter (Échap) · rien n\'est perdu : Construire le reprend')
-      : t('Leave the walk (Esc) · nothing is lost: Specify starts it again', 'Quitter (Échap) · rien n\'est perdu : Spécifier le reprend');
+    let w = ui.walk;
+    const view = snapshot();
+    const id = ui.component;
+    // 0040: track drift/questioned transitions so answering/resolving them highlights Resume AI (never Check)
+    if (id && view) {
+      if (hasDriftOrQuestioned(view)) {
+        ui.hadDrift[id] = true;
+        if (ui.copiedComponents[id] || (w && w.current === id && w.copied)) {
+          ui.resumeNeeded[id] = true;
+          if (w && w.current === id) { w.copied = false; w.checkOk = false; w.checkLine = ''; }
+        }
+      } else if (ui.hadDrift[id]) {
+        delete ui.hadDrift[id];
+        ui.copiedComponents[id] = true;
+        ui.resumeNeeded[id] = true;
+        if (w && w.current === id) { w.copied = false; w.checkOk = false; w.checkLine = ''; }
+      }
+    }
+    // 0039 & 0041: auto-anchor the locked Build strip on any specified component that isn't verified OR still has tasks to build
+    if ((!w || (w.kind === 'build' && w.current !== id)) && id && view && !hasOpen(view)
+        && !list(view, 'to_review').length && (str(view, 'status').toLowerCase() !== 'verified' || undoneTasks(view) > 0)) {
+      const feature = str(view, 'feature');
+      const queue = (W().build && W().build[feature]) || [id];
+      w = { kind: 'build', scope: 'feature', value: feature, label: feature || id, total: Math.max(1, queue.length),
+        done: [], current: id, view: 'build', copied: !!ui.copiedComponents[id] && !ui.resumeNeeded[id], checkOk: false, checkLine: '' };
+    }
+    if (!w || w.current !== id) return '';
+    const leaveTip = t('Leave the walk · nothing is lost: Specify starts it again', "Quitter · rien n'est perdu : Spécifier le reprend");
     const bars = (done, total) => `<span class="walk-steps" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'done' : i === done ? 'now' : ''}"></i>`).join('')}</span>`;
-    const strip = (tone, progress, title, detail, buttons, done = -1) => {
+    const strip = (tone, progress, title, detail, buttons, done = -1, lock = false) => {
       const cut = progress.lastIndexOf(' · ');
       const line = progress ? (done >= 0 && cut > 0 ? `${esc(progress.slice(0, cut))} ${bars(done, w.total)} ${esc(progress.slice(cut + 3))}` : esc(progress)) : '';
+      if (lock) {
+        const inlineBars = done >= 0 ? `${bars(done, w.total)}<span class="walk-count">${done + 1}/${w.total}</span>` : '';
+        return `<div class="walk-strip walk-build tone-${tone}" role="status"><div class="walk-line"><div class="walk-words"><b>${esc(title)}</b>${inlineBars}${detail ? `<span class="walk-steps-text">${esc(detail)}</span>` : ''}</div><div class="row wrap walk-actions">${buttons.join('')}</div></div></div>`;
+      }
       return `<div class="walk-strip tone-${tone}" role="status"><button class="walk-leave" data-a="walkStop" title="${esc(leaveTip)}" aria-label="${esc(leaveTip)}">×</button>${line ? `<div class="walk-progress">${line}</div>` : ''}
   <div class="walk-line"><div class="walk-words"><b>${esc(title)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}</div><div class="row wrap">${buttons.join('')}</div></div></div>`;
     };
@@ -4282,7 +4584,7 @@
         if (w.scope === 'foundations') return strip('done', '', t('✓ The foundations are specified', '✓ Les fondations sont spécifiées'), w.done.join(', '),
           [btn(t('Back to First steps', 'Retour aux premiers pas'), 'walkOverview', '', false, 'secondary')]);
         const feature = w.scope === 'feature' ? w.value : (W().featureOf || {})[w.value] || w.value;
-        const members = Object.keys(W().featureOf || {}).filter((id) => (W().featureOf || {})[id] === feature);
+        const members = Object.keys(W().featureOf || {}).filter((cid) => (W().featureOf || {})[cid] === feature);
         const drifting = (members.length ? members : [ui.component]).filter((c) => c && list(S && S.snapshots && S.snapshots[c], 'drift').length > 0);
         const driftCount = drifting.reduce((n, c) => n + list(S && S.snapshots && S.snapshots[c], 'drift').length, 0);
         if (driftCount > 0) {
@@ -4299,15 +4601,26 @@
         t('What is still open is selected below; Save moves on to the next one.', 'Ce qui reste ouvert est sélectionné ci-dessous ; Enregistrer passe au suivant.'), [], w.done.length);
     }
     if (w.view === 'budget') return strip('warn', '', t('Change budget reached', 'Budget de changement atteint'),
-      t('Commit and open the merge request; the rest goes in the next one.', 'Committe et ouvre la merge request ; le reste va dans la suivante.'), []);
+      t('Commit and open the merge request; the rest goes in the next one.', 'Committe et ouvre la merge request ; le reste va dans la suivante.'), [], -1, true);
     if (w.view === 'built') return strip('done', '', `✓ ${w.label} ${t('is built', 'est construite')}`,
-      t('Commit: the hooks run the same checks as CI; then open a merge request.', 'Committe : les hooks lancent les mêmes contrôles que la CI ; puis ouvre une merge request.'), []);
+      t('Commit: the hooks run the same checks as CI; then open a merge request.', 'Committe : les hooks lancent les mêmes contrôles que la CI ; puis ouvre une merge request.'), [], -1, true);
     const tone = w.checkOk ? 'done' : (w.checkLine || '').startsWith('✖') ? 'bad' : 'info';
-    const steps = `${t('1 · The code', '1 · Le code')}${w.copied ? t(' ✓ copied', ' ✓ copié') : ''}   2 · ${t('Check', 'Vérifier')}${w.checkLine ? ' ' + w.checkLine : ''}   3 · ${t('Next', 'Suivant')}`;
-    return strip(tone, t('Building ', 'Construire ') + w.label + of(w.done.length + 1), w.current, steps, [
-      btn(t('Copy AI prompt', 'Copier le prompt IA'), 'walkCopy', '', false, w.copied ? 'secondary' : ''),
-      btn(t('Check', 'Vérifier'), 'walkCheck', '', false, w.copied && !w.checkOk ? '' : 'secondary'),
-      btn(t('Build next ▸', 'Construire le suivant ▸'), 'walkBuildNext', '', !w.checkOk, w.checkOk ? '' : 'secondary')], w.done.length);
+    const resumeNeeded = !!ui.resumeNeeded[w.current];
+    const showResume = w.copied || !!ui.copiedComponents[w.current] || resumeNeeded
+      || (view && ['started', 'drift', 'implemented', 'tested'].includes(str(view, 'status').toLowerCase()));
+    const primary = buildPrimaryStep(showResume, w.copied, resumeNeeded, w.checkOk);
+    const step1Done = primary === 'check' || primary === 'next';
+    const steps = `${t('1 Code', '1 Code')}${step1Done ? ' ✓' : ''} → ${t('2 Check', '2 Vérifier')}${w.checkLine ? ' ' + w.checkLine : ''} → ${t('3 Next', '3 Suivant')}`;
+    const arrow = '<span class="walk-arrow" aria-hidden="true">→</span>';
+    const step1 = showResume
+      ? [btn(t('Full prompt', 'Prompt complet'), 'walkCopy', '', false, 'secondary small'),
+         btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'walkResume', '', false, primary === 'resume' ? 'small' : 'secondary small')]
+      : [btn(t('Copy AI prompt', 'Copier le prompt IA'), 'walkCopy', '', false, primary === 'copy' ? 'small' : 'secondary small')];
+    return strip(tone, '', `${t('Build ', 'Construire ')}${w.current}`, steps, [
+      ...step1, arrow,
+      btn(t('Check', 'Vérifier'), 'walkCheck', '', false, primary === 'check' ? 'small' : 'secondary small'),
+      arrow,
+      btn(t('Build next ▸', 'Construire le suivant ▸'), 'walkBuildNext', '', !w.checkOk, primary === 'next' ? 'small' : 'secondary small')], w.done.length, true);
   }
 
   function viewForItem(item) {
@@ -4474,9 +4787,14 @@
     projectMore: () => { ui.projectMore = !ui.projectMore; },
     filterMenu: () => { ui.filterMenu = !ui.filterMenu; },
     back: () => {
-      // the page the command was opened from (a component on its view: the extension shows it again and reads it)
-      const to = ui.back;
-      ui.back = null;
+      // 0044: return from command/skill (ui.back), or pop in-page navigation history (ui.backStack)
+      let to = null;
+      if (ui.back && ui.mode !== 'component') {
+        to = ui.back;
+        ui.back = null;
+      } else if (ui.backStack.length) {
+        to = ui.backStack.pop();
+      }
       if (!to) { ui.mode = 'empty'; return; }  // Cancel with nowhere to go back to: leave the form
       if (to.mode) {
         ui.forceWorkspace = true;
@@ -4489,11 +4807,14 @@
         return;
       }
       if (to.feature) {
+        ui.goingBack = true;
         ui.forceWorkspace = true;
         ui.mode = 'feature';
         ui.feature = to.feature;
+        post({ type: 'showFeature', feature: to.feature });
         return;
       }
+      ui.goingBack = true;
       ui.view = to.view;
       post({ type: 'show', component: to.component });
     },
@@ -4601,8 +4922,27 @@
       if (tool) askDraft(key, tool, true);
     },
     walkBuild: (e) => startWalk({ kind: 'build', scope: 'feature', value: e.dataset.id }),
-    walkCopy: () => { if (ui.walk) post({ type: 'walkCopy', component: ui.walk.current }); },
-    walkCheck: () => { if (ui.walk) { ui.walk.checkLine = t('… checking', '… contrôle en cours'); post({ type: 'walkCheck', component: ui.walk.current }); } },
+    walkCopy: () => {
+      const cid = (ui.walk && ui.walk.current) || ui.component;
+      if (!cid) return;
+      if (!ui.walk || ui.walk.kind !== 'build' || ui.walk.current !== cid) ensureBuildWalk(cid);
+      post({ type: 'walkCopy', component: cid });
+    },
+    walkResume: () => {
+      const cid = (ui.walk && ui.walk.current) || ui.component;
+      if (!cid) return;
+      ui.copiedComponents[cid] = true;
+      delete ui.resumeNeeded[cid];
+      if (ui.walk && ui.walk.current === cid) { ui.walk.copied = true; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
+      post({ type: 'copy', text: resumePromptText(cid) });
+    },
+    walkCheck: () => {
+      const cid = (ui.walk && ui.walk.current) || ui.component;
+      if (!cid) return;
+      if (!ui.walk || ui.walk.kind !== 'build' || ui.walk.current !== cid) ensureBuildWalk(cid);
+      ui.walk.checkLine = t('… checking', '… contrôle en cours');
+      post({ type: 'walkCheck', component: cid });
+    },
     walkBuildNext: () => buildNext(),
     // 1.1.0: what a right-click menu does on a row that is not the selected one
     menuOpenCode: (e) => post({ type: 'openCode', component: e.dataset.id }),
@@ -4628,14 +4968,14 @@
       ui.checkSel = Number(e.dataset.i);
       if (NAV) post({ type: 'showCheckDetails', index: ui.checkSel });
     },
-    // the sidebar marks its choice at once; the editor tab changes component when the extension says so
-    openComponentRow: (e) => { if (NAV) ui.component = e.dataset.id; post({ type: 'show', component: e.dataset.id }); },
-    pick: (e) => { if (NAV) ui.component = e.dataset.id; post({ type: 'show', component: e.dataset.id }); },
+    // the sidebar marks its choice at once; in-page links in the editor tab arm Back history (0044)
+    openComponentRow: (e) => { if (NAV) ui.component = e.dataset.id; else ui.backArmed = here(); post({ type: 'show', component: e.dataset.id }); },
+    pick: (e) => { if (NAV) ui.component = e.dataset.id; else ui.backArmed = here(); post({ type: 'show', component: e.dataset.id }); },
     filter: (e) => { ui.filterMenu = false; ui.filter = e.dataset.filter; ui.tab = 'components'; },
     addComponent: () => post({ type: 'openCommand', command: 'component add', values: {}, selected: '' }),
     groupBy: (e) => { ui.group = e.dataset.id === 'layer' ? 'layer' : 'feature'; },
     fold: (e) => { ui.folded[e.dataset.id] = !ui.folded[e.dataset.id]; },
-    pickFeature: (e) => { ui.feature = e.dataset.id; post({ type: 'showFeature', feature: e.dataset.id }); },
+    pickFeature: (e) => { if (!NAV) ui.backArmed = here(); ui.feature = e.dataset.id; post({ type: 'showFeature', feature: e.dataset.id }); },
     addFeature: () => post({ type: 'openCommand', command: 'feature add', values: {}, selected: '' }),
     planProduct: () => post({ type: 'openCommand', command: 'brief plan', values: {}, selected: '' }),  // 1.7.5
     featureFromPlan: (e) => post({ type: 'openCommand', command: 'feature add', values: { name: e.dataset.name || '', brief: e.dataset.brief || '' }, selected: '' }),
@@ -4683,6 +5023,15 @@
     openVowFile: () => { if (ui.component) post({ type: 'openVowFile', component: ui.component }); },
     specPart: (e) => { ui.specPart = e.dataset.id; },
     openCode: () => { if (ui.component) post({ type: 'openCode', component: ui.component }); },
+    aiResume: () => {
+      ui.aiMenu = false;
+      if (ui.component) {
+        ui.copiedComponents[ui.component] = true;
+        delete ui.resumeNeeded[ui.component];
+        if (ui.walk && ui.walk.current === ui.component) { ui.walk.copied = true; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
+        post({ type: 'copy', text: resumePromptText(ui.component) });
+      }
+    },
     aiPrompt: () => { ui.aiMenu = false; if (ui.component) post({ type: 'run', label: 'prompt', args: ['prompt', ui.component], target: 'component' }); },
     addRule: () => post({ type: 'openCommand', command: 'rule add', values: ui.component ? { words: ui.component + '\n' } : {}, selected: ui.component }),
     tryExample: () => {
@@ -4700,6 +5049,7 @@
       const values = {};
       if (e.dataset.component) values.component = e.dataset.component;
       if (e.dataset.uses) values.uses = e.dataset.uses;  // 0034: ARCH006 Add '<target>' to uses… from Drift
+      if (e.dataset.expose !== undefined) values.expose = e.dataset.expose;  // 0046: ARCH002 Expose ▾ from Drift
       if (e.dataset.type) values.type = e.dataset.type;  // 0032: + Add <entry point> from Overview
       if (e.dataset.feature) values.feature = e.dataset.feature;  // feature rename / remove, from its page (0.24.0)
       if (e.dataset.command === 'feature edit') values.owners = e.dataset.owners || '';  // its owners now (1.7.0)
@@ -4711,8 +5061,9 @@
       post({ type: 'openCommand', command: e.dataset.command, values, selected: ui.component });
     },
     // ---- AI skills (0.16.0)
-    aiMenu: () => { ui.aiMenu = !ui.aiMenu; ui.addMenu = false; },
-    addMenu: () => { ui.addMenu = !ui.addMenu; ui.aiMenu = false; },
+    aiMenu: () => { ui.aiMenu = !ui.aiMenu; ui.addMenu = false; ui.exposeMenu = false; },
+    addMenu: () => { ui.addMenu = !ui.addMenu; ui.aiMenu = false; ui.exposeMenu = false; },
+    exposeMenu: () => { ui.exposeMenu = !ui.exposeMenu; ui.aiMenu = false; ui.addMenu = false; },
     openSkill: (e) => {
       const values = { component: e.dataset.component || (ui.mode === 'component' ? ui.component : ''), brief: e.dataset.brief || '' };
       if (NAV) { post({ type: 'openSkill', skill: e.dataset.skill, values }); return; }
@@ -4940,6 +5291,34 @@
     commandGroup: (e) => { ui.commandGroupsOpen[e.dataset.id] = ui.commandGroupsOpen[e.dataset.id] !== true; },
     commandDocs: () => post({ type: 'commandDocs' }),
     removeUse: (e) => { ui.form.uses = (ui.form.uses || '').split(',').map((x) => x.trim()).filter((x) => x && x !== e.dataset.id).join(','); askPreview(0); },
+    removeExpose: (e) => {
+      const idx = Number(e.dataset.i);
+      const listNow = String(ui.form.expose || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+      if (idx >= 0 && idx < listNow.length) listNow.splice(idx, 1);
+      ui.form.expose = listNow.join('\n');
+      askPreview(0);
+    },
+    unexposeAll: () => { ui.form.expose = ''; askPreview(0); },
+    addExpose: () => {
+      const name = String(ui.exposeName || '').trim();
+      if (!name || name.startsWith('_')) return;
+      const kind = ui.exposeKind || 'class';
+      const extra = String(ui.exposeExtra || '').trim();
+      const spec = kind === 'class' ? `class ${name}`
+        : kind === 'def' ? `def ${name}${extra}`
+        : `const ${name}${extra ? ': ' + extra.replace(/^:\s*/, '') : ''}`;
+      const existing = String(ui.form.expose || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+      ui.form.expose = mergeExposed(existing, [spec]);
+      ui.exposeName = ''; ui.exposeExtra = '';
+      askPreview(0);
+    },
+    exposeAllDrift: () => {
+      const compId = (ui.form.component || '').trim();
+      const snap = compId && S && S.snapshots ? S.snapshots[compId] : null;
+      const existing = String(ui.form.expose || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+      ui.form.expose = mergeExposed(existing, undeclaredFromView(snap).map((c) => c.spec));
+      askPreview(0);
+    },
     command: (e) => { ui.command = e.dataset.name; post({ type: 'openCommand', command: e.dataset.name, values: {}, selected: '' }); },
     segment: (e) => { ui.form[e.dataset.name] = e.dataset.value; askPreview(0); },
     formStage: (e) => { ui.formStep = Math.max(0, Number(e.dataset.index) || 0); },
@@ -4984,6 +5363,9 @@
       delete ui.results[e.dataset.target];
       delete ui.resultExpanded[e.dataset.target];
     },
+    closeNotice: () => { ui.notice = null; },
+    toggleConfirmCmd: () => { ui.confirmCmdOpen = !ui.confirmCmdOpen; },
+    copyNotice: () => { if (ui.notice) post({ type: 'copy', text: [ui.notice.title, ui.notice.body].filter(Boolean).join('\n\n') }); },
   };
 
   /** Two clicks on the same row: what a double-click does (the page is drawn again between them). */
@@ -5043,11 +5425,11 @@
       ui.aiMenuKey = '';
       if (!target) { render(); return; }
     }
-    // a click anywhere but on a menu's own button closes the open menus (AI, Add)
-    const menus = ['aiMenu', 'addMenu'];
-    if ((ui.aiMenu || ui.addMenu) && !(target && menus.includes(target.dataset.a))) {
-      const wasOpen = ui.aiMenu || ui.addMenu;
-      ui.aiMenu = false; ui.addMenu = false;
+    // a click anywhere but on a menu's own button closes the open menus (AI, Add, Expose)
+    const menus = ['aiMenu', 'addMenu', 'exposeMenu'];
+    if ((ui.aiMenu || ui.addMenu || ui.exposeMenu) && !(target && menus.includes(target.dataset.a))) {
+      const wasOpen = ui.aiMenu || ui.addMenu || ui.exposeMenu;
+      ui.aiMenu = false; ui.addMenu = false; ui.exposeMenu = false;
       if (wasOpen && (!target || target.disabled)) { render(); return; }
     }
     if (!target || target.disabled) return;
@@ -5103,8 +5485,8 @@
       return;
     }
     if (ui.ctxMenu && event.key === 'Escape') { ui.ctxMenu = null; render(); return; }
-    // 1.2.0: Esc leaves the walk (the × of its strip), unless a field or a menu has it
-    if (event.key === 'Escape' && ui.walk && !(e && /^(TEXTAREA|INPUT|SELECT)$/.test(e.tagName)) && actions.walkStop) {
+    // 0039: Escape never silently kills a Build strip; only leaves an explicit Specify walk when focus is outside fields
+    if (event.key === 'Escape' && ui.walk && ui.walk.kind === 'specify' && !(e && /^(TEXTAREA|INPUT|SELECT)$/.test(e.tagName)) && actions.walkStop) {
       actions.walkStop(e);
       render();
       return;
@@ -5147,6 +5529,8 @@
       case 'find':
         ui.findText = e.value;
         return;
+      case 'exposeName': ui.exposeName = e.value; return;
+      case 'exposeExtra': ui.exposeExtra = e.value; return;
       case 'tryField': {  // 0019: typing keeps the focus - only the preview and the buttons follow
         ui.tryForm[e.dataset.field] = e.value;
         const preview = document.querySelector('.try-preview');
@@ -5322,6 +5706,16 @@
         if (e.value && !((ui.form.uses || '').split(',').map((x) => x.trim()).includes(e.value)))
           ui.form.uses = [...(ui.form.uses || '').split(',').map((x) => x.trim()).filter(Boolean), e.value].join(',');
         askPreview(0); render(); return;
+      case 'exposeKind':
+        ui.exposeKind = e.value || 'class';
+        render(); return;
+      case 'exposeDriftPick':
+        if (e.value) {
+          const existing = String(ui.form.expose || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+          ui.form.expose = mergeExposed(existing, [e.value]);
+          askPreview(0); render();
+        }
+        return;
       case 'smartField': {
         const rows = ui.smartRows[e.dataset.key] || [];
         const row = rows[Number(e.dataset.row)];

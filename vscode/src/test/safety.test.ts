@@ -162,5 +162,18 @@ test('0034: Drift tab gives actionable fixes for ARCH006, ARCH004, PRIV001, .vow
     component: 'circle_cli',
     drift: [{ code: 'ARCH017', place: 'tests', text: 'no unit test yet: tests/p4_entrypoints/test_circle_cli.py' }],
   });
-  assert.match(h017, /data-a="driftGo" data-place="tests" data-item="">Open code/);
+  assert.match(h017, /data-a="driftGo" data-place="tests" data-item="">View test/);
+
+  // 0046: ARCH002 public symbol offers Expose ▾ dropdown + View code (not dead-end Edit spec…)
+  const h002 = renderDrift({
+    component: 'process_ohlcv',
+    exposes: [],
+    drift: [
+      { code: 'ARCH002', place: 'code', text: "'InvalidOhlcvInput' is not declared in component 'process_ohlcv' (make it private with a leading underscore or declare it)", file: 'src/acotr2/p1_domain/process_ohlcv.py', line: 21 },
+      { code: 'ARCH002', place: 'code', text: "'MIN_ROWS' is not declared in component 'process_ohlcv' (make it private with a leading underscore or declare it)", file: 'src/acotr2/p1_domain/process_ohlcv.py', line: 10 },
+    ],
+  });
+  assert.match(h002, /data-a="exposeMenu"\s*>Expose ▾/);
+  assert.match(h002, /data-a="openFile" data-file="src\/acotr2\/p1_domain\/process_ohlcv\.py" data-line="21" title="src\/acotr2\/p1_domain\/process_ohlcv\.py:21">View code/);
+  assert.match(h002, /↻ Resume AI/);
 });

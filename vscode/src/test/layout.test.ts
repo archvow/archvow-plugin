@@ -59,14 +59,24 @@ test('a component shows what it uses and what uses it (show --json `uses`, `used
   const source = page.match(/function links\(view\) \{[\s\S]*?\n  \}/);
   assert.ok(source, 'links() is in the page');
   const esc = (x: string) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  const list = (o: Record<string, unknown>, k: string) => (Array.isArray(o[k]) ? (o[k] as unknown[]) : []);
-  const links = new Function('t', 'esc', 'list', `${source[0]}; return links;`)((en: string) => en, esc, list);
+  // 0043: match real workspace.js list() semantics (objects only) so string uses/used_by regressions are caught!
+  const list = (o: Record<string, unknown>, k: string) => (o && Array.isArray(o[k]) ? (o[k] as unknown[]).filter((x) => x && typeof x === 'object') : []);
+  const str = (o: Record<string, unknown>, k: string) => (o && o[k] !== null && o[k] !== undefined ? String(o[k]) : '');
+  const links = new Function('t', 'esc', 'list', 'str', 'S', `${source[0]}; return links;`)((en: string) => en, esc, list, str, undefined);
   const cli = path.resolve(ROOT, '..', 'contract', 'cli', 'pyspark-pipeline', 'show');
   const view = JSON.parse(fs.readFileSync(path.join(cli, 'orders_reader.json'), 'utf8'));
   assert.deepEqual(view.used_by, ['my_pipeline_job']);
   assert.equal(links(view), '<p class="links muted small">Uses: <span class="link" data-a="pick" data-id="orders_schema">orders_schema</span>'
     + '  ·  Used by: <span class="link" data-a="pick" data-id="my_pipeline_job">my_pipeline_job</span></p>');
   assert.equal(links({ uses: [], used_by: [] }), '');
+  // 0043: clickable high-contrast status pills when S.check reports planned / open / drift dependencies
+  const linksWithState = new Function('t', 'esc', 'list', 'str', 'S', `${source[0]}; return links;`)(
+    (en: string) => en, esc, list, str,
+    { check: { components: [{ component: 'logging_setup', status: 'planned', open_questions: 0 }, { component: 'config', status: 'planned', open_questions: 2 }] }, work: { pendingByComponent: { config: 2 } } },
+  );
+  const badgeHtml = linksWithState({ uses: ['logging_setup', 'config'], used_by: [] });
+  assert.match(badgeHtml, /class="dep-warn" data-a="pick" data-id="logging_setup">not built<\/span>/);
+  assert.match(badgeHtml, /class="dep-warn" data-a="pick" data-id="config">2 open<\/span>/);
   assert.match(page, /\$\{links\(view\)\}/);
 });
 

@@ -197,10 +197,15 @@ final class ArchvowMotion {
         @Override protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();
             boolean drift = Boolean.TRUE.equals(getClientProperty("archvow.tab.drift"));
+            boolean underline = Boolean.TRUE.equals(getClientProperty("archvow.tab.underline"));
             try {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                paintEditorTab(g, 2, 2, Math.max(0, getWidth()-4), Math.max(0, getHeight()-4),
-                    isSelected(), hoverAmount, drift);
+                if (underline) {
+                    paintUnderlineTab(g, getWidth(), getHeight(), isSelected(), hoverAmount, drift);
+                } else {
+                    paintEditorTab(g, 2, 2, Math.max(0, getWidth()-4), Math.max(0, getHeight()-4),
+                        isSelected(), hoverAmount, drift);
+                }
             } finally { g.dispose(); }
             super.paintComponent(graphics);
             if (Boolean.TRUE.equals(getClientProperty("archvow.tab.driftDot"))) {
@@ -208,7 +213,8 @@ final class ArchvowMotion {
                 try {
                     dot.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                     dot.setColor(driftColor());
-                    dot.fillOval(Math.max(4, getWidth() - 14), (getHeight() - 6) / 2, 6, 6);
+                    int dotX = underline ? Math.max(4, getWidth() - 9) : Math.max(4, getWidth() - 14);
+                    dot.fillOval(dotX, (getHeight() - 6) / 2, 6, 6);
                 } finally { dot.dispose(); }
             }
         }
@@ -218,7 +224,10 @@ final class ArchvowMotion {
             setContentAreaFilled(false);
             setOpaque(false);
             setBorderPainted(false);
-            setBorder(BorderFactory.createEmptyBorder(4, 11, 4, 11));
+            boolean underline = Boolean.TRUE.equals(getClientProperty("archvow.tab.underline"));
+            setBorder(underline
+                ? BorderFactory.createEmptyBorder(4, 7, 6, 7)
+                : BorderFactory.createEmptyBorder(4, 11, 4, 11));
         }
     }
 
@@ -236,12 +245,35 @@ final class ArchvowMotion {
     }
 
     static void updateViewButton(JToggleButton button) {
-        Color text = Boolean.TRUE.equals(button.getClientProperty("archvow.tab.drift"))
-            ? driftColor()
-            : UIManager.getColor("Label.foreground");
-        if (text == null) text = dark() ? new Color(224, 228, 236) : new Color(43, 49, 61);
+        boolean drift = Boolean.TRUE.equals(button.getClientProperty("archvow.tab.drift"));
+        boolean underline = Boolean.TRUE.equals(button.getClientProperty("archvow.tab.underline"));
+        if (underline) button.setBorder(BorderFactory.createEmptyBorder(4, 7, 6, 7));
+        Color fg = UIManager.getColor("Label.foreground");
+        if (fg == null) fg = dark() ? new Color(224, 228, 236) : new Color(43, 49, 61);
+        Color muted = UIManager.getColor("Label.disabledForeground");
+        if (muted == null) muted = dark() ? new Color(154, 160, 166) : new Color(92, 101, 112);
+        Color text = drift ? driftColor() : (underline && !button.isSelected() ? muted : fg);
+        if (underline) {
+            Font base = button.getFont();
+            if (base != null) button.setFont(base.deriveFont(button.isSelected() || drift ? Font.BOLD : Font.PLAIN));
+        }
         button.setForeground(button.isEnabled() ? text : blend(text, button.getBackground(), .45));
         button.repaint();
+    }
+
+    /** 0042: frameless underline tab style for component section views (visually distinct from boxed action buttons). */
+    private static void paintUnderlineTab(Graphics2D g, int width, int height, boolean selected, float hover, boolean drift) {
+        if (width < 4 || height < 4) return;
+        Color line = drift ? driftColor() : accent();
+        if (hover > .01f && !selected) {
+            Color base = dark() ? new Color(35, 37, 42) : new Color(250, 251, 253);
+            g.setColor(blend(base, line, (dark() ? .14 : .08) * hover));
+            g.fill(new RoundRectangle2D.Float(1, 2, width - 2, height - 4, 5, 5));
+        }
+        if (selected) {
+            g.setColor(line);
+            g.fillRect(2, height - 2, Math.max(0, width - 4), 2);
+        }
     }
 
     /** The selected tab is more distinct than hover, matching the IDE editor-tab language. */

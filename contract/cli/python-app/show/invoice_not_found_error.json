@@ -10,6 +10,7 @@
     "mark_paid",
     "invoices_cli"
   ],
+  "exposes": [],
   "evidence": [
     {
       "item": "decision 1",

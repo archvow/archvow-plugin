@@ -7,6 +7,7 @@
   "description": "The job's own parameters (paths, run date, options), given by the entry point to the job.",
   "uses": [],
   "used_by": [],
+  "exposes": [],
   "evidence": [
     {
       "item": "decision 1",

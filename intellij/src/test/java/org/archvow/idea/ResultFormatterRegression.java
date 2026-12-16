@@ -104,6 +104,15 @@ public final class ResultFormatterRegression {
             total++;
         }
         if (total < 49) throw new AssertionError("Missing registered commands: " + total);
+        // 0037: extractHeading + stripHeading promote heading to card bar; generic JSON omits noisy "Details" title
+        String decHtml = ArchvowResultFormatter.render("decision make", 0,
+            "{\"contract\":\"3.4\",\"id\":\"rounding\",\"answer\":\"Use Decimal with 8 places.\"}",
+            false, "archvow decision make", false, true);
+        if (!"Completed · decision make".equals(ArchvowResultFormatter.extractHeading(decHtml)))
+            throw new AssertionError("0037 extractHeading failed: " + ArchvowResultFormatter.extractHeading(decHtml));
+        String stripped = ArchvowResultFormatter.stripHeading(decHtml);
+        if (stripped.contains("av-heading-") || stripped.contains("Details") || !stripped.contains("rounding"))
+            throw new AssertionError("0037 stripHeading / compact generic card failed: " + stripped);
         System.out.println("OK: result cards for check, next and audit; raw output unchanged; "
             + total + " commands in EN/FR and light/dark");
     }

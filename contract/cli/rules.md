@@ -20,7 +20,7 @@ hit is reported once per file, line and message (an import of nine names is one 
 | Code | Fails when | Fix |
 |---|---|---|
 | ARCH001 | a Python module in a layer is not declared in the spec | `archvow component add` the component, or make it a private helper inside a declared file |
-| ARCH002 | a public name (no leading `_`), or a route even on a private function, is not declared | rename it with a leading `_`, or declare it (`archvow component edit --signature`, or a new component) |
+| ARCH002 | a public name (no leading `_`), or a route even on a private function, is not declared | rename it with a leading `_`, or expose it (`archvow component edit --expose "class <Name>"`, `--route`, or a new component) |
 | ARCH003 | a declared symbol is missing, or still a placeholder - a function with only `pass`, `...`, a docstring or `raise NotImplementedError`, an empty class other than an exception (with `--complete`) | write it, as the spec names it |
 | ARCH004 | a signature, an annotation or a route's method and path differs from the spec | match the spec, or change the spec (`archvow component edit --signature`, when the type allows it) |
 | ARCH005 | a layer imports a layer it may not | move the code to the right layer; the layer table is in the spec and `.archvow/README.md` |

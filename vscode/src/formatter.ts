@@ -31,9 +31,10 @@ class Out {
     this.html += `<p class="result-paragraph ${tone ? 'tone-' + tone : ''}">${esc(text)}</p>`;
   }
   card(title: string, body: string, tone: Tone, fields: [string, string][] = [], extraHtml = ''): void {
-    this.html += `<div class="card result-entry tone-border-${tone}">`
-      + `<div class="result-entry-head"><span class="result-entry-indicator tone-${tone}" aria-hidden="true">●</span>`
-      + `<div class="card-title">${esc(title)}</div></div>`
+    const hasTitle = Boolean(title);
+    this.html += `<div class="card result-entry tone-border-${tone}${hasTitle ? '' : ' no-title'}">`
+      + (hasTitle ? `<div class="result-entry-head"><span class="result-entry-indicator tone-${tone}" aria-hidden="true">●</span>`
+        + `<div class="card-title">${esc(title)}</div></div>` : '')
       + (body ? `<div class="result-entry-description">${esc(body)}</div>` : '')
       + (fields.length ? '<div class="result-entry-details">' + fields.map(([k, v]) =>
         `<div class="field result-detail"><span class="key">${esc(k)}</span><span class="result-detail-value">${esc(v)}</span></div>`).join('') + '</div>' : '')
@@ -413,7 +414,7 @@ function generic(out: Out, value: unknown, fr: boolean): void {
       : out.card(String(i + 1), asText(el), 'blue')));
     if (value.length > 45) out.more(value.length - 45, fr);
   } else if (isObject(value)) {
-    fields(out, value, tr(fr, 'Details', 'Détails'), fr, 0);
+    fields(out, value, '', fr, 0);
   } else {
     out.paragraph(asText(value));
   }

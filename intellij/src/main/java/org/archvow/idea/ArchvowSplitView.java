@@ -415,7 +415,10 @@ final class ArchvowSplitView {
                     else if (getModel().isPressed()) fill = fill.darker();
                     else if (getModel().isRollover()) fill = ArchvowMotion.blend(fill, Color.WHITE, .12);
                     g.setColor(fill);
-                    g.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 8, 8));
+                    // 0044: optional outer inset (3px in ArchvowWalkStrip) so primary fill visually matches Darcula JButton height
+                    int pad = getClientProperty("archvow.primary.inset") instanceof Integer i ? i : 0;
+                    float arc = pad > 0 ? 6f : 8f;
+                    g.fill(new RoundRectangle2D.Float(pad, pad, Math.max(0, getWidth() - pad * 2), Math.max(0, getHeight() - pad * 2), arc, arc));
                 } finally {
                     g.dispose();
                 }

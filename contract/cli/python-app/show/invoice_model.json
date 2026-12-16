@@ -20,6 +20,7 @@
     "invoices_repository",
     "mark_paid"
   ],
+  "exposes": [],
   "evidence": [
     {
       "item": "decision 1",

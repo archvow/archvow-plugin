@@ -30,6 +30,7 @@
   "used_by": [
     "main"
   ],
+  "exposes": [],
   "evidence": [
     {
       "item": "decision 1",

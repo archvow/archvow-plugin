@@ -27,6 +27,13 @@ final class ArchvowSafetyForm extends JPanel {
         void save(String label, List<List<String>> steps, String summary, String number);
         /** A line of text the person types (a reason): null when cancelled. */
         String ask(String prompt, String initial);
+        /** 0036: Non-blocking inline text prompt (defaults to synchronous ask() for headless tests). */
+        default void askAsync(String tone, String prompt, String initial, java.util.function.Consumer<String> onValue) {
+            String value = ask(prompt, initial);
+            if (value != null && !value.isBlank()) onValue.accept(value);
+        }
+        /** 0036: Non-blocking inline notice (replaces modal JOptionPane.showMessageDialog). */
+        default void notice(String text) { }
         /** Show an item: "decision 2", "rule R1", "invariant <c>.INV3"... */
         void go(String item);
         /** Buttons of the panel's own for this question (Keep the AI's hazard), at the end of the row. */
@@ -267,7 +274,7 @@ final class ArchvowSafetyForm extends JPanel {
                     : "From " + title + "'s draft" + (same ? ", unchanged" : ", edited") + ": saved as your answer.");
             }
         } catch (IllegalArgumentException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Archvow", JOptionPane.INFORMATION_MESSAGE);
+            host.notice(ex.getMessage());
             return;
         }
         host.save(steps.get(0).get(0) + " " + steps.get(0).get(1), steps,
@@ -278,13 +285,12 @@ final class ArchvowSafetyForm extends JPanel {
 
     private void dismiss(String number) {
         boolean fr = host.french();
-        String reason = host.ask(fr ? "S" + number + " : pourquoi ça ne peut pas arriver ici ?" : "S" + number + ": why can't it happen here?",
-            ArchvowSafetyState.notApplicable(row));
-        if (reason == null) return;
-        if (reason.isBlank()) return;
         String word = ArchvowGrammar.str(row, "guide_word");
-        host.save("hazard dismiss", List.of(ArchvowInlineCommands.dismiss(host.component(), word.isBlank() ? "S" + number : word, reason)),
-            "S" + number + " — " + ArchvowGrammar.str(row, "question") + "\n\n" + (fr ? "Non applicable : " : "Not applicable: ") + reason, number);
+        String qText = ArchvowGrammar.str(row, "question");
+        host.askAsync("warn", fr ? "S" + number + " : pourquoi ça ne peut pas arriver ici ?" : "S" + number + ": why can't it happen here?",
+            ArchvowSafetyState.notApplicable(row), reason ->
+                host.save("hazard dismiss", List.of(ArchvowInlineCommands.dismiss(host.component(), word.isBlank() ? "S" + number : word, reason)),
+                    "S" + number + " — " + qText + "\n\n" + (fr ? "Non applicable : " : "Not applicable: ") + reason, number));
     }
 
     /** The purple banner under a questioned item, or the grey line of an item kept after a question (wraps full text like VS Code). */
@@ -311,12 +317,10 @@ final class ArchvowSafetyForm extends JPanel {
                 List.of("invariant".equals(kind) ? ArchvowInlineCommands.removeInvariant(host.component(), id)
                     : ArchvowInlineCommands.removeHazard(host.component(), id)),
                 (fr ? "Supprimer " : "Remove ") + id + " ?", number)));
-            actions.add(link(fr ? "Garder, car…" : "Keep, because…", () -> {
-                String because = host.ask(fr ? "Garder " + id + " tel quel : pourquoi tient-il ?" : "Keep " + id + " as it is: why does it hold?", "");
-                if (because == null || because.isBlank()) return;
-                host.save(kind + " accept", List.of(ArchvowInlineCommands.keep(kind, host.component(), id, because)),
-                    (fr ? "Garder " + id + ", car : " : "Keep " + id + ", because: ") + because, number);
-            }));
+            actions.add(link(fr ? "Garder, car…" : "Keep, because…", () ->
+                host.askAsync("purple", fr ? "Garder " + id + " tel quel : pourquoi tient-il ?" : "Keep " + id + " as it is: why does it hold?", "",
+                    because -> host.save(kind + " accept", List.of(ArchvowInlineCommands.keep(kind, host.component(), id, because)),
+                        (fr ? "Garder " + id + ", car : " : "Keep " + id + ", because: ") + because, number))));
             actions.add(text(fr ? "(les propriétaires de la spec)" : "(the spec's owners)", UIManager.getColor("Label.disabledForeground"), false));
             below.add(actions);
             below.setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 8));
