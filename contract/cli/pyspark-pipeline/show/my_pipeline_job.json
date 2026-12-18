@@ -15,6 +15,10 @@
     "my_pipeline_main"
   ],
   "exposes": [],
+  "is_class": false,
+  "implements": [],
+  "methods": [],
+  "extends": "",
   "evidence": [
     {
       "item": "decision 1",

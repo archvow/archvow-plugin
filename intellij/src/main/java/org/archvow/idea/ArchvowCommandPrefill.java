@@ -38,7 +38,8 @@ final class ArchvowCommandPrefill {
             if (!specific) {
                 // field of the form <- where its value is: show <component>, then the spec's entry
                 String[][] fields = {{"description", "description"}, {"ticket", "spec"}, {"signature", "signature"},
-                    {"uses", "uses"}, {"group", "group"}, {"source", "from"}, {"source", "brief"}};
+                    {"uses", "uses"}, {"implements", "implements"}, {"extends", "extends"}, {"group", "group"},
+                    {"source", "from"}, {"source", "brief"}};
                 for (String[] field : fields) {
                     if (data.containsKey(field[0])) continue;
                     String known = printable(componentSnapshot.get(field[1]));
@@ -48,6 +49,15 @@ final class ArchvowCommandPrefill {
                 if (!data.containsKey("expose")) {
                     java.util.List<String> exposed = ArchvowExposePicker.existingFrom(componentSnapshot, specEntry);
                     if (!exposed.isEmpty()) data.put("expose", String.join("\n", exposed));
+                }
+                if (!data.containsKey("method")) {
+                    java.util.List<String> meths = new java.util.ArrayList<>();
+                    JsonElement raw = componentSnapshot.has("methods") ? componentSnapshot.get("methods")
+                        : (specEntry != null ? specEntry.get("methods") : null);
+                    if (raw != null && raw.isJsonArray())
+                        for (JsonElement el : raw.getAsJsonArray())
+                            if (el.isJsonPrimitive() && !el.getAsString().isBlank()) meths.add(el.getAsString().trim());
+                    if (!meths.isEmpty()) data.put("method", String.join("\n", meths));
                 }
             }
         }

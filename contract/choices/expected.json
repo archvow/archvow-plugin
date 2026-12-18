@@ -87,6 +87,10 @@
         "label": "model — A data class - the shape and the validation of one kind of data."
        },
        {
+        "value": "protocol",
+        "label": "protocol — A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or se…"
+       },
+       {
         "value": "repository",
         "label": "repository — Stores and finds one kind of data (files, a database)."
        },
@@ -124,6 +128,7 @@
        "model": [],
        "error": [],
        "logic": [],
+       "protocol": [],
        "repository": [],
        "client": [],
        "service": [],
@@ -2161,6 +2166,10 @@
         "label": "model — A data class - the shape and the validation of one kind of data."
        },
        {
+        "value": "protocol",
+        "label": "protocol — A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or se…"
+       },
+       {
         "value": "repository",
         "label": "repository — Stores and finds one kind of data (files, a database)."
        },
@@ -2198,6 +2207,7 @@
        "model": [],
        "error": [],
        "logic": [],
+       "protocol": [],
        "repository": [],
        "client": [],
        "service": [],
@@ -4239,6 +4249,10 @@
         "label": "model — A Pydantic model - the shape and the validation of one kind of data."
        },
        {
+        "value": "protocol",
+        "label": "protocol — A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or se…"
+       },
+       {
         "value": "repository",
         "label": "repository — Stores and finds one kind of data (the database, or memory to start)."
        },
@@ -4280,6 +4294,7 @@
        "model": [],
        "error": [],
        "logic": [],
+       "protocol": [],
        "dependency": [],
        "repository": [],
        "client": [],
@@ -7474,6 +7489,10 @@
         "label": "model — A Pydantic model - the shape and the validation of one kind of data."
        },
        {
+        "value": "protocol",
+        "label": "protocol — A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or se…"
+       },
+       {
         "value": "repository",
         "label": "repository — Stores and finds one kind of data (the database, or memory to start)."
        },
@@ -7515,6 +7534,7 @@
        "model": [],
        "error": [],
        "logic": [],
+       "protocol": [],
        "dependency": [],
        "repository": [],
        "client": [],
@@ -10693,6 +10713,10 @@
         "label": "job — Orchestrates read -> transform -> write for one output."
        },
        {
+        "value": "protocol",
+        "label": "protocol — A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or se…"
+       },
+       {
         "value": "reader",
         "label": "reader — Reads one dataset and enforces its schema."
        },
@@ -10735,6 +10759,7 @@
       "by": "type",
       "lists": {
        "utility": [],
+       "protocol": [],
        "schema": [],
        "transformation": [],
        "reader": [
@@ -14219,6 +14244,10 @@
         "label": "job — Orchestrates read -> transform -> write for one output."
        },
        {
+        "value": "protocol",
+        "label": "protocol — A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or se…"
+       },
+       {
         "value": "reader",
         "label": "reader — Reads one dataset and enforces its schema."
        },
@@ -14261,6 +14290,7 @@
       "by": "type",
       "lists": {
        "utility": [],
+       "protocol": [],
        "schema": [],
        "transformation": [],
        "reader": [

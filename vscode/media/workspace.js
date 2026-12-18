@@ -45,12 +45,13 @@
     tab: 'overview', overSub: 'architecture', tryExample: 'pyspark-pipeline', reveal: '', forceWorkspace: false, filterMenu: false, projectMore: false,
     /** The editor tab: 'empty', 'feature', 'component', 'briefs', 'checks', 'templates' (1.6.1), 'project', 'command', 'result' or 'search'. */
     mode: 'empty', resultLabel: '', title: '', tryForm: {}, tryLast: {},
+    tryIssue: { open: false, component: '', question: '', detected: '', saving: false, error: '', savedComp: '', savedQuestion: '' },
     component: '', view: 0, filter: 'all',
     sel: { decision: '', question: '', safety: '', assumption: '', data: '', example: '', other: -1 },
     /** 0.18.0: the output file shown per example (Examples view); the search (show <name> --json), its
      *  group filter and selected hit, and the text typed in the sidebar's find field. */
     exampleFile: {}, search: null, searchName: '', searchGroup: '', searchSel: 0, findText: '',
-    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, copiedComponents: {}, resumeNeeded: {}, hadDrift: {},
+    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, copiedComponents: {}, resumeNeeded: {}, hadDrift: {}, copiedFeatures: {}, resumeNeededFeatures: {}, waiting: {},
     /** The Spec view: the task the AI implements (archvow prompt) or the vow, and the tasks read. */
     specPart: 'card', cards: {},
     /** The editor tab: the component (and its view) a command was opened from, for Back; 0044: backStack for in-page links. */
@@ -71,7 +72,7 @@
     resultHeight: {}, resultExpanded: {},
     /** 0.16.0: the cards shown (all, open, or what the AI added that waits for a person), the "All AI skills"
      *  menu, and the AI skill whose launch form is open with its values. */
-    originFilter: 'all', aiMenu: false, addMenu: false, exposeMenu: false, exposeKind: 'class', exposeName: '', exposeExtra: '', advance: '', skill: '', skillValues: {},
+    originFilter: 'all', aiMenu: false, addMenu: false, featureAiMenu: false, featureTab: 'components', packageAiMenu: false, packageTab: 'features', packageCopied: false, exposeKind: 'class', exposeName: '', exposeExtra: '', advance: '', skill: '', skillValues: {},
   };
 
   // ---------------------------------------------------------------- helpers
@@ -85,13 +86,31 @@
   /** A list of names (strings) of an object, e.g. a template's `extends`. */
   const names = (o, k) => (o && Array.isArray(o[k]) ? o[k].filter((x) => typeof x === 'string') : []);
   const short = (s, n) => (s.length <= n ? s : s.substring(0, n - 1) + '…');
-  /** 1.4.1: the page the editor shows now, as a place to come back to (← Back on a command or skill page). */
+  /** 1.4.1 + 0054: the page the editor shows now, as a place to come back to (universal ← Back across every view). */
   const here = () => {
     if (ui.mode === 'component' && ui.component && ui.view !== 7) return { component: ui.component, view: ui.view };
     if (ui.mode === 'briefs') return { briefs: true };
-    if (ui.mode === 'feature' && ui.feature) return { feature: ui.feature };
-    if (['result', 'search', 'checks', 'project', 'commandDocs'].includes(ui.mode)) return { mode: ui.mode };
+    if (ui.mode === 'feature' && ui.feature) return { feature: ui.feature, featureTab: ui.featureTab || 'components' };
+    if (ui.mode === 'package') return { pkg: true, packageTab: ui.packageTab || 'features' };
+    if (['result', 'search', 'checks', 'project', 'commandDocs', 'templates', 'try'].includes(ui.mode)) {
+      return ui.mode === 'result' && ui.resultLabel ? { mode: ui.mode, label: ui.resultLabel } : { mode: ui.mode };
+    }
     return null;
+  };
+  const samePlace = (a, b) => !!(a && b && (
+    (a.component && a.component === b.component) ||
+    (a.feature && a.feature === b.feature) ||
+    (a.pkg && b.pkg) ||
+    (a.briefs && b.briefs) ||
+    (a.mode && a.mode === b.mode)
+  ));
+  const pushBack = (next, prev) => {
+    if (NAV || ui.goingBack) return;
+    const cur = ui.backArmed || (prev !== undefined ? prev : here());
+    ui.backArmed = null;
+    if (!cur || samePlace(cur, next)) return;
+    ui.backStack.push(cur);
+    if (ui.backStack.length > 25) ui.backStack.shift();
   };
   const post = (m) => {
     // a command opened from a page (Edit spec, + Question, Accept...): the editor tab can go back to it
@@ -209,6 +228,7 @@
 
   window.addEventListener('message', (event) => {
     const m = event.data;
+    const prevHere = here();
     switch (m.type) {
       case 'init':
         I = { commands: m.commands || [], catalog: m.catalog, knownVersion: m.knownVersion, rules: m.rules || { en: '', fr: '' }, types: m.types || {}, forms: m.forms || {}, icons: m.icons || {}, tmpdir: m.tmpdir || '' };
@@ -229,12 +249,16 @@
         if (ui.goingBack) {
           ui.goingBack = false;
         } else if (ui.backArmed) {
-          if (ui.backArmed.component !== m.component) ui.backStack.push(ui.backArmed);
+          if (ui.backArmed.component !== m.component) {
+            ui.backStack.push(ui.backArmed);
+            if (ui.backStack.length > 25) ui.backStack.shift();
+          }
           ui.backArmed = null;
         } else {
-          ui.backStack = [];
+          pushBack({ component: m.component }, prevHere);
         }
-        if (ui.view === 7) ui.view = 0;
+        if (typeof m.view === 'number' && m.view >= 0) ui.view = m.view;
+        else if (ui.view === 7) ui.view = 0;
         selectComponent(m.component, false);
         if (m.clarify) chooseNext();
         break;
@@ -245,13 +269,33 @@
         // a feature's page (0.24.0): its components, its map, what to do next
         if (NAV) return;
         ui.forceWorkspace = true; ui.mode = 'feature'; ui.feature = m.feature || ''; ui.back = null;
+        if (m.tab) ui.featureTab = m.tab;
         if (ui.goingBack) {
           ui.goingBack = false;
         } else if (ui.backArmed) {
-          if (ui.backArmed.feature !== m.feature) ui.backStack.push(ui.backArmed);
+          if (ui.backArmed.feature !== m.feature) {
+            ui.backStack.push(ui.backArmed);
+            if (ui.backStack.length > 25) ui.backStack.shift();
+          }
           ui.backArmed = null;
         } else {
-          ui.backStack = [];
+          pushBack({ feature: m.feature }, prevHere);
+        }
+        break;
+      case 'package':
+        if (NAV) return;
+        ui.forceWorkspace = true; ui.mode = 'package'; ui.back = null;
+        if (m.tab) ui.packageTab = m.tab;
+        if (ui.goingBack) {
+          ui.goingBack = false;
+        } else if (ui.backArmed) {
+          if (!ui.backArmed.pkg) {
+            ui.backStack.push(ui.backArmed);
+            if (ui.backStack.length > 25) ui.backStack.shift();
+          }
+          ui.backArmed = null;
+        } else {
+          pushBack({ pkg: true }, prevHere);
         }
         break;
       case 'featureSelected':
@@ -280,6 +324,12 @@
         ui.drafts[key] = m.draft;
         break;
       }
+      case 'promptDelivered': {
+        const key = m.scope === 'package' ? 'package' : `${m.scope}:${m.target || ''}`;
+        const curOn = (S && S.lastCheck && str(S.lastCheck, 'on')) || '';
+        ui.waiting[key] = { checkOn: curOn, mode: m.mode || 'clipboard', chat: m.chat || '' };
+        break;
+      }
       case 'walkCopied':
         if (m.component) {
           ui.copiedComponents[m.component] = true;
@@ -288,6 +338,7 @@
         if (ui.walk && ui.walk.current === m.component) { ui.walk.copied = true; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
         break;
       case 'walkChecked':
+        if (m.component) delete ui.waiting[`component:${m.component}`];
         if (ui.walk && ui.walk.current === m.component) {
           const codes = Array.isArray(m.codes) ? m.codes : [];
           const taskMarks = Array.isArray(m.taskMarks) ? m.taskMarks : [];
@@ -299,12 +350,20 @@
             ui.walk.checkLine = `✓ ${m.status} · ${t('0 findings', '0 constat')}`;
           } else if (codes.length) {
             ui.walk.checkLine = '✖ ' + t(`${codes.length} finding(s): `, `${codes.length} constat(s) : `) + codes.join(', ');
+            if (String(m.status || '').toLowerCase() === 'planned') { delete ui.copiedComponents[m.component]; delete ui.resumeNeeded[m.component]; }
+            else { ui.copiedComponents[m.component] = true; ui.resumeNeeded[m.component] = true; }
+            ui.walk.copied = false;
           } else if (tasksPending) {
             ui.walk.checkLine = '✖ ' + t('task(s) left: ', 'tâche(s) restante(s) : ') + taskMarks.join(', ');
+            ui.copiedComponents[m.component] = true;
             ui.resumeNeeded[m.component] = true;
             ui.walk.copied = false;
           } else {
             ui.walk.checkLine = '✖ ' + t(`not tested yet (${m.status})`, `pas encore testé (${m.status})`);
+            // 0050: failed Check never stays highlighted blue — planned resets to Copy AI prompt, coded highlights Resume AI
+            if (String(m.status || '').toLowerCase() === 'planned') { delete ui.copiedComponents[m.component]; delete ui.resumeNeeded[m.component]; }
+            else { ui.copiedComponents[m.component] = true; ui.resumeNeeded[m.component] = true; }
+            ui.walk.copied = false;
           }
         }
         break;
@@ -323,7 +382,7 @@
           const cid = ui.component;
           const v = snapshot();
           const active = !!ui.copiedComponents[cid] || !!ui.hadDrift[cid] || hasDriftOrQuestioned(v)
-            || (v && ['started', 'drift', 'implemented', 'tested'].includes(str(v, 'status').toLowerCase()));
+            || (v && ['started', 'drift', 'implemented', 'tested', 'verified'].includes(str(v, 'status').toLowerCase()));
           if (active) {
             ui.copiedComponents[cid] = true;
             ui.resumeNeeded[cid] = true;
@@ -331,7 +390,7 @@
           }
         }
         if (m.target === 'welcome') ui.reveal = 'welcome';  // Try it: its result shows under the cards, maybe below the fold
-        if (m.target === 'overview') { ui.mode = 'result'; ui.resultLabel = m.label || ''; ui.back = null; }
+        if (m.target === 'overview') { pushBack({ mode: 'result' }); ui.mode = 'result'; ui.resultLabel = m.label || ''; ui.back = null; }
         break;
       case 'planDrafted':  // 1.7.5: the AI's brief, or why there is none
         Object.assign(ui, { planDrafting: false, planError: m.error || '' });
@@ -352,7 +411,7 @@
           const cid = ui.component;
           const v = snapshot();
           const active = !!ui.copiedComponents[cid] || !!ui.hadDrift[cid] || hasDriftOrQuestioned(v)
-            || (v && ['started', 'drift', 'implemented', 'tested'].includes(str(v, 'status').toLowerCase()));
+            || (v && ['started', 'drift', 'implemented', 'tested', 'verified'].includes(str(v, 'status').toLowerCase()));
           if (active) {
             ui.copiedComponents[cid] = true;
             ui.resumeNeeded[cid] = true;
@@ -361,15 +420,16 @@
         }
         if (m.target === 'welcome') ui.reveal = 'welcome';
         if (ui.confirm && ui.confirm.target === m.target) ui.confirm = null;
-        if (m.target === 'overview') { ui.mode = 'result'; ui.resultLabel = m.label || ''; }
+        if (m.target === 'overview') { pushBack({ mode: 'result' }); ui.mode = 'result'; ui.resultLabel = m.label || ''; }
         break;
       case 'confirm':
         ui.confirm = { token: m.token, title: m.title, summary: m.summary, target: m.target, command: m.command };
         ui.confirmCmdOpen = false;
         ui.revealConfirm = true;  // 1.4.1: down to Confirm and run, as IntelliJ does
-        if (m.target === 'overview') { ui.mode = 'result'; ui.resultLabel = m.title || ''; }
+        if (m.target === 'overview') { pushBack({ mode: 'result' }); ui.mode = 'result'; ui.resultLabel = m.title || ''; }
         break;
       case 'commandDocs':
+        pushBack({ mode: 'commandDocs' });
         ui.forceWorkspace = true; ui.mode = 'commandDocs'; ui.back = null;
         break;
       case 'notice':
@@ -377,21 +437,38 @@
         break;
       case 'briefs':
         if (NAV) return;
+        pushBack({ briefs: true });
         ui.forceWorkspace = true; ui.mode = 'briefs'; ui.back = null; ui.backArmed = null;
         break;
       case 'tryForm':  // 0019: Try it locally, in the editor tab - the entry point chosen in the form; last values per entry point
         if (NAV) return;
+        pushBack({ mode: 'try' });
         ui.forceWorkspace = true; ui.mode = 'try'; ui.back = null; ui.backArmed = null;
         ui.tryLast = m.last || {};
+        ui.tryIssue = { open: false, component: '', question: '', detected: '', saving: false, error: '', savedComp: '', savedQuestion: '' };
         tryPick(ui.tryForm.component || (((S.overview && S.overview.runs) || []).find((r) => r.ready) || {}).component || '');
+        break;
+      case 'tryQuestionSaved':
+        ui.tryIssue.saving = false;
+        if (m.ok) {
+          ui.tryIssue.savedComp = m.component || ui.tryIssue.component;
+          ui.tryIssue.savedQuestion = m.question || '';
+          ui.tryIssue.question = '';
+          ui.tryIssue.detected = '';
+          ui.tryIssue.error = '';
+        } else {
+          ui.tryIssue.error = m.error || t('Could not save the question.', "Impossible d'enregistrer la question.");
+        }
         break;
       case 'templates':  // 1.6.1: Overview › Open Templates, in the editor tab as IntelliJ
         if (NAV) return;
+        pushBack({ mode: 'templates' });
         ui.forceWorkspace = true; ui.mode = 'templates'; ui.back = null; ui.backArmed = null;
         break;
       case 'search':
         // archvow show <name> --json (0.18.0): where a name is, and the problems naming it
         if (NAV) return;
+        pushBack({ mode: 'search' });
         ui.forceWorkspace = true; ui.mode = 'search'; ui.back = null;
         ui.search = m.result || null; ui.searchName = m.name || ''; ui.searchGroup = ''; ui.searchSel = 0;
         break;
@@ -429,6 +506,7 @@
         break;
       case 'showCheckDetails':
         if (NAV) return;
+        pushBack({ mode: 'checks' });
         ui.forceWorkspace = true;
         ui.mode = 'checks';
         ui.back = null;
@@ -436,6 +514,7 @@
         break;
       case 'showProjectWork':
         if (NAV) return;
+        pushBack({ mode: 'project' });
         ui.forceWorkspace = true;
         ui.mode = 'project';
         ui.otherList = Number(m.index) || 0;
@@ -563,6 +642,7 @@
   function editorTitle() {
     if (ui.mode === 'component') return 'archvow: ' + (ui.component || t('Components', 'Composants'));
     if (ui.mode === 'feature') return 'archvow: ' + (ui.feature || t('Features', 'Fonctionnalités'));
+    if (ui.mode === 'package') return 'archvow: ' + ((S && S.project && S.project.name) || t('Package', 'Package'));
     if (ui.mode === 'checks') return 'archvow: ' + t('Check & Gates', 'Contrôles et validations');
     if (ui.mode === 'briefs') return 'archvow: Briefs';
     if (ui.mode === 'templates') return 'archvow: Templates';
@@ -586,7 +666,7 @@
     <div><div class="title">Archvow</div><div class="project" title="${esc(S.project.root)}">⌂ ${esc(S.project.name)}</div></div></div>
   <div class="right">${findBox()}${reload}${log}</div></header>${progress}`;
     }
-    const what = ui.mode === 'component' ? ui.component : ui.mode === 'feature' ? ui.feature
+    const what = ui.mode === 'component' ? ui.component : ui.mode === 'feature' ? ui.feature : ui.mode === 'package' ? ((S && S.project && S.project.name) || '')
       : ui.mode === 'checks' ? t('Check & Gates', 'Contrôles et validations')
         : ui.mode === 'briefs' ? 'Briefs'
         : ui.mode === 'templates' ? t('Templates', 'Templates')
@@ -595,7 +675,7 @@
         : ui.mode === 'project' ? t('Project items', 'Éléments du projet')
         : ui.mode === 'command' ? 'archvow ' + ui.command : ui.mode === 'skill' ? skillLabel(ui.skill) : ui.mode === 'result' ? ui.resultLabel
           : ui.mode === 'search' ? ui.searchName : '';
-    const kind = ui.mode === 'component' ? t('Component', 'Composant') : ui.mode === 'feature' ? t('Feature', 'Fonctionnalité') : ui.mode === 'command' ? t('Command', 'Commande')
+    const kind = ui.mode === 'component' ? t('Component', 'Composant') : ui.mode === 'feature' ? t('Feature', 'Fonctionnalité') : ui.mode === 'package' ? t('Package', 'Package') : ui.mode === 'command' ? t('Command', 'Commande')
       : ui.mode === 'skill' ? t('AI skill', 'Skill IA')
       : ui.mode === 'briefs' ? 'Briefs'
       : ui.mode === 'templates' ? t('Project', 'Projet')
@@ -604,14 +684,17 @@
       : ui.mode === 'checks' ? t('Checks', 'Contrôles') : ui.mode === 'project' ? t('Project', 'Projet') : ui.mode === 'result' ? t('Result', 'Résultat')
         : ui.mode === 'search' ? t('Find', 'Recherche') : '';
     // a component's name is the heading of its page, with its open items (componentDetail)
-    const named = (ui.mode === 'component' && ui.view !== 7 && ui.component && snapshot()) || (ui.mode === 'feature' && featureOf(ui.feature));
+    const named = (ui.mode === 'component' && ui.view !== 7 && ui.component && snapshot()) || (ui.mode === 'feature' && featureOf(ui.feature)) || (ui.mode === 'package' && S && S.spec);
     const backTo = { result: t('Result', 'Résultat'), search: t('Find', 'Recherche'), checks: t('Checks', 'Contrôles'),
-      project: t('Project', 'Projet'), commandDocs: t('Reference', 'Référence') };
+      project: t('Project', 'Projet'), commandDocs: t('Reference', 'Référence'),
+      templates: 'Templates', try: t('Try it locally', 'Essayer en local') };
     const backTarget = (ui.back && ui.mode !== 'component') ? ui.back
       : (ui.backStack.length ? ui.backStack[ui.backStack.length - 1] : null);
     const back = backTarget
       ? backTarget.mode
-        ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + backTo[backTarget.mode])}">← ${esc(backTo[backTarget.mode])}</button>`
+        ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + (backTarget.label || backTo[backTarget.mode]))}">← ${esc(backTarget.label || backTo[backTarget.mode])}</button>`
+        : backTarget.pkg
+        ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + ((S && S.project && S.project.name) || 'Package'))}">← ${esc((S && S.project && S.project.name) || 'Package')}</button>`
         : backTarget.briefs
         ? `<button class="secondary back" data-a="back" title="${esc(t('Back to Briefs', 'Retour aux briefs'))}">← Briefs</button>`
         : backTarget.feature
@@ -640,6 +723,7 @@
   function editorBody() {
     if (ui.mode === 'component') return `<section class="detail-only">${componentDetail()}</section>`;
     if (ui.mode === 'feature') return `<section class="detail-only feature-page">${featureDetail()}</section>`;
+    if (ui.mode === 'package') return `<section class="detail-only feature-page package-page">${packageDetail()}</section>`;
     if (ui.mode === 'briefs') return `<section class="detail-only briefs-editor">${briefsView()}</section>`;
     if (ui.mode === 'templates') return `<section class="detail-only">${templatesView()}</section>`;
     if (ui.mode === 'try') return `<section class="detail-only">${tryView()}</section>`;
@@ -769,10 +853,16 @@
   <div class="row">${btn(t(`Install archvow ${i.version}`, `Installer archvow ${i.version}`), 'install', '', !i.python)}</div></div>`;
   }
 
-  /** The sidebar: Overview, Components (the tree), Commands (the list). */
+  /** The sidebar: 2 single-row tabs — Overview and the mode-oriented workspace tab (Components / Features / Package); Commands opens from the footer. */
   function tabs() {
-    const names = [['overview', t('Overview', "Vue d'ensemble")], ['components', t('Features', 'Fonctionnalités')], ['commands', t('Commands', 'Commandes')], ['ai', t('AI skills', 'Skills IA')]];
-    const body = ui.tab === 'components' ? `<section class="browser-only">${componentBrowser()}</section>` : ui.tab === 'commands' ? commandsTab() : ui.tab === 'ai' ? aiSkillsTab() : overviewTab();
+    const mode = projectMode();
+    const secondLabel = mode === 'free' ? t('Package', 'Package')
+      : mode === 'guided' ? t('Features', 'Fonctionnalités')
+      : t('Components', 'Composants');
+    const names = [['overview', t('Overview', "Vue d'ensemble")], ['components', secondLabel]];
+    const body = ui.tab === 'components' ? `<section class="browser-only">${componentBrowser()}</section>`
+      : ui.tab === 'commands' ? commandsTab()
+      : overviewTab();
     return `<nav class="tabs main">${names.map(([id, l]) => `<button class="tab ${ui.tab === id ? 'current' : ''}" data-a="tab" data-tab="${id}">${esc(l)}</button>`).join('')}</nav>
 <main>${body}</main>`;
   }
@@ -1066,20 +1156,67 @@
     return found.length ? found : [''];
   }
 
+  function projectMode() {
+    const m = str(S && S.spec, 'mode');
+    return m === 'guided' || m === 'free' ? m : 'strict';
+  }
+
+  /** 0055: inline MR budget (ARCH022) — 0 px added height, shown ONLY on the mode's working page (Package/Feature/Component), never Overview. */
+  function mrBudgetInline(expectedMode) {
+    if (projectMode() !== expectedMode) return '';
+    const b = S && S.budget;
+    if (!b || (!b.max_files && !b.max_added_lines)) return '';
+    const mf = Number(b.max_files) || 30;
+    const ml = Number(b.max_added_lines) || 1000;
+    const hasLive = b.files !== undefined && b.files !== null;
+    const full = b.full === true;
+    const label = hasLive
+      ? (full ? `⚠ ${t('MR budget full', 'Budget MR plein')} ${b.files}/${mf}f · ${b.added_lines}/${ml}L`
+        : `${t('MR budget', 'Budget MR')} ${b.files}/${mf}f · ${b.added_lines}/${ml}L`)
+      : `${t('MR budget', 'Budget MR')} ${mf}f · ${ml}L`;
+    const tip = t('ARCH022 merge request budget (.archvow/ excluded) — click for Budget & Next',
+      'Budget de merge request ARCH022 (.archvow/ exclu) — cliquer pour Budget et Next');
+    return `<button class="link budget-inline${full ? ' full' : ''}" data-a="budget" title="${esc(tip)}">${esc(label)}</button>`;
+  }
+
   /** First steps (0.25.0): archvow's steps (workspace --json first_steps), read from the spec, the check and Git. The
    *  current step has the button that does it. 1.7.5: the card never goes - First steps (the first feature), Next ·
    *  feature (each later one: its steps), All built (Add feature, Plan); an older archvow: it goes once all are done. */
   function firstStepsCard() {
     const f = S.overview && S.overview.firstSteps;
     if (!f) return '';
+    const mode = projectMode();
+    const modePill = `<span class="mode-pill mode-${esc(mode)}" title="${esc(t(`Project mode: ${mode}`, `Mode du projet : ${mode}`))}">${esc(mode)}</span>`;
     if (f.state === 'built') {
-      return `<section class="card first-steps" aria-label="${esc(t('All built', 'Tout est construit'))}"><div class="card-head"><h3>${esc(t('All built', 'Tout est construit'))}</h3>
+      const builtButtons = mode === 'free'
+        ? `${btn(t('Plan', 'Planifier'), 'planProduct', '')}${btn(t('Open package', 'Ouvrir le package'), 'openPackage', attrs({ tab: 'features' }), false, 'secondary')}`
+        : `${btn(t('Plan', 'Planifier'), 'planProduct', '')}${btn(t('Add feature', 'Ajouter une fonctionnalité'), 'addFeature', '', false, 'secondary')}`;
+      const hint = mode === 'free'
+        ? t('Add or update a brief so the AI builds the next capability - the steps come back automatically.', 'Ajoute ou mets à jour un brief pour que l\'IA construise la suite - les étapes reviennent automatiquement.')
+        : t('Plan the next feature, or add it straight away - the steps come back for it.', 'Planifie la prochaine fonctionnalité, ou ajoute-la directement - les étapes reviennent pour elle.');
+      return `<section class="card first-steps" aria-label="${esc(t('All built', 'Tout est construit'))}"><div class="card-head"><h3 class="card-title-mode">${esc(t('All built', 'Tout est construit'))}${modePill}</h3>
       <span class="muted">${esc(t('every feature built and committed', 'chaque fonctionnalité construite et commitée'))} ${cardMenu()}</span></div>
-      <p class="row">${btn(t('Plan', 'Planifier'), 'planProduct', '')}${btn(t('Add feature', 'Ajouter une fonctionnalité'), 'addFeature', '', false, 'secondary')}<span class="muted small">${esc(t('Plan the next feature, or add it straight away - the steps come back for it.', 'Planifie la prochaine fonctionnalité, ou ajoute-la directement - les étapes reviennent pour elle.'))}</span></p>${testsLine()}</section>`;  // 0020: Plan first, the steps' order
+      <p class="row">${builtButtons}<span class="muted small">${esc(hint)}</span></p>${testsLine()}</section>`;  // 0020: Plan first, the steps' order
     }
-    // 0019: the title says where you are - Start a feature, then Continue <feature>, then All built
-    const title = f.state === 'next' && f.feature ? t(`Continue ${f.feature}`, `Continuer ${f.feature}`) : t('Start a feature', 'Commencer une fonctionnalité');
+    // 0019 + 0055: mode-oriented title - Build the package (free), Continue <feature>, or Start a feature
+    const title = mode === 'free' ? t('Build the package', 'Construire le package')
+      : f.state === 'next' && f.feature ? t(`Continue ${f.feature}`, `Continuer ${f.feature}`) : t('Start a feature', 'Commencer une fonctionnalité');
     const button = (step) => {
+      // 0055 + 0056: package-level & guided feature-level commands
+      if (step.command === 'archvow prompt --package') {
+        return btn(t('Build', 'Construire'), 'openPackage', attrs({ tab: 'features' }));
+      }
+      const featReview = /^archvow show (\S+) --review$/.exec(step.command);
+      if (featReview) {
+        const revCount = Number(((S.features || {})[featReview[1]] || {}).to_review) || 0;
+        return btn(revCount > 0 ? t(`Review (${revCount})`, `Relire (${revCount})`) : t('Review', 'Relire'),
+          'pickFeatureTab', attrs({ id: featReview[1], tab: 'review' }));
+      }
+      const featOpen = /^archvow show (\S+)$/.exec(step.command);
+      if (featOpen) {
+        return btn(step.step === 'build' ? t('Build feature ▸', 'Construire ▸') : t('Open feature ▸', 'Ouvrir ▸'),
+          'pickFeatureTab', attrs({ id: featOpen[1], tab: 'components' }));
+      }
       // 1.1.0: Specify walks the foundations or the feature's components; Build walks the ready ones, then Check
       const specify = /^archvow specify (\S+)$/.exec(step.command);
       if (specify) return step.step === 'foundations'
@@ -1093,10 +1230,31 @@
       if (step.step === 'build') return btn(t('Check', 'Vérifier'), 'run', attrs({ label: 'check', args: 'check --json', target: 'overview' }));  // 0019: what blocks the commit; the release check is in ⋯
       return '';
     };
-    // 1.4.2: what archvow says can still be done at a step (also): + Feature, + Component, Build the N specified
+    // 1.4.2 + 0055: quiet links beside steps
     const also = (step) => {
       if (!step.also) return '';
       const a = step.also;
+      if (a.command === 'archvow show --package --review') {
+        const lbl = t(a.label, a.label.replace(/^Review /, 'Relire '));
+        return `<button class="link step-also" data-a="openPackage" ${attrs({ tab: 'review' })} title="${esc(a.command)}">${esc(lbl)}</button>`;
+      }
+      if (a.command === 'archvow prompt --package') {
+        const lbl = a.label.includes('Resume') ? t('↻ Resume AI', "↻ Reprendre l'IA") : t(a.label, a.label);
+        return `<button class="link step-also" data-a="packageResume" ${attrs({ open: '1' })} title="${esc(a.command)}">${esc(lbl)}</button>`;
+      }
+      const specAlso = /^archvow specify (\S+)$/.exec(a.command);
+      if (specAlso) {
+        const lbl = t(a.label, a.label.replace(/^Specify /, 'Spécifier '));
+        return `<button class="link step-also" data-a="walk" ${attrs({ kind: 'specify', scope: 'feature', value: (W().featureOf || {})[specAlso[1]] || '' })} title="${esc(a.command)}">${esc(lbl)}</button>`;
+      }
+      const showAlso = /^archvow show (\S+)$/.exec(a.command);
+      if (showAlso) {
+        const lbl = t(a.label, a.label.replace(/^Build the (\d+) ready$/, 'Construire les $1 prêts'));
+        return `<button class="link step-also" data-a="pickFeatureTab" ${attrs({ id: showAlso[1], tab: 'components' })} title="${esc(a.command)}">${esc(lbl)}</button>`;
+      }
+      if (/^archvow brief plan\b/.test(a.command)) {
+        return `<button class="link step-also" data-a="planProduct" title="${esc(a.command)}">${esc(t('+ Brief', '+ Brief'))}</button>`;
+      }
       const build = /^archvow prompt --feature (\S+)$/.exec(a.command);
       const label = a.label === '+ Feature' ? t('+ Feature', '+ Feature') : a.label === '+ Component' ? t('+ Component', '+ Composant')
         : t(a.label, a.label.replace(/^Build the (\d+) specified$/, 'Construire les $1 spécifiés'));
@@ -1112,7 +1270,7 @@
           ? `<span class="step-bars" aria-hidden="true">${Array.from({ length: step.progress.total }, (_, k) => `<i class="${k < step.progress.done ? 'done' : ''}"></i>`).join('')}</span>` : ''}${step.step === 'build' ? testsLine() : ''}</div>
         ${also(step)}${now ? button(step) : ''}</li>`;
     }).join('');
-    return `<section class="card first-steps" aria-label="${esc(title)}"><div class="card-head"><h3>${esc(title)}</h3>
+    return `<section class="card first-steps" aria-label="${esc(title)}"><div class="card-head"><h3 class="card-title-mode">${esc(title)}${modePill}</h3>
       <span class="muted">${esc(t(`${f.done} of ${f.steps.length} done`, `${f.done} sur ${f.steps.length} faits`))} ${cardMenu()}</span></div>
       <ol>${steps}</ol>
       ${f.state === 'first' ? `<p class="first-steps-foot muted small"><button class="link" data-a="openTry">${esc(t('Try archvow on an example first', "Essayer archvow sur un exemple d'abord"))}</button></p>` : ''}</section>`;
@@ -1131,6 +1289,7 @@
       ['folder', t('Briefs', 'Briefs'), 'openBriefCommands', ''],
       ['list', 'Budget / Next', 'budget', ''],
       ['compare', 'Diff', 'openCommand', attrs({ command: 'diff', field: 'base' })],
+      ['document', t('Release notes', 'Notes de version'), 'openCommand', attrs({ command: 'changes' })],
       ['propose', 'AI review', 'openCommand', attrs({ command: 'review', field: 'base' })],
       ['health', t('Test archvow (--version)', 'Tester archvow (--version)'), 'run', run('version', '--version')],
     ];
@@ -1210,7 +1369,7 @@
     const role = (ROLES().find(([v]) => v === (S.role || '')) || ['', ''])[1];
     return `<footer class="overview-foot muted small"><span>${chain ? `<button class="link" data-a="openTemplates">${esc(chain)}</button> · ` : ''}`
       + `<span class="${c.state && c.state !== 'ok' ? 'tone-warn' : ''}" title="${esc(c.header || '')}">${esc(c.state && c.state !== 'ok' ? c.header || '' : (c.header || '').split(' · ')[0])}</span></span>`
-      + `<span>${esc(language)} · ${esc(role)} · <button class="link" data-a="openSettings">${esc(t('Settings…', 'Paramètres…'))}</button></span></footer>`;
+      + `<span>${esc(language)} · ${esc(role)} · <button class="link" data-a="openCommands" title="${esc(t('Open CLI commands catalog', 'Ouvrir le catalogue des commandes CLI'))}">&gt;_ ${esc(t('Commands', 'Commandes'))}</button> · <button class="link" data-a="openSettings">${esc(t('Settings…', 'Paramètres…'))}</button></span></footer>`;
   }
 
   /** 0019 / 0032: Try it locally on the Overview - one button and what it does; when no entry point exists yet and
@@ -1246,6 +1405,72 @@
 
   function tryLine() {
     return [ui.tryForm.command, ui.tryForm.parameters].map((x) => (x || '').trim()).filter(Boolean).join(' ');
+  }
+
+  /** 0050: detect the innermost component referenced by a pasted Python traceback, else ''. */
+  function detectTryComponent(text) {
+    const norm = String(text || '').replace(/\\/g, '/');
+    if (!norm.trim() || !S || !S.spec) return '';
+    let best = '';
+    let bestPos = -1;
+    for (const cont of list(S.spec, 'containers')) {
+      for (const c of list(cont, 'components')) {
+        const id = str(c, 'id');
+        if (!id) continue;
+        const file = (str(c, 'file') || (str(c, 'module') ? str(c, 'module').replace(/\./g, '/') + '.py' : '')).replace(/\\/g, '/');
+        let pos = -1;
+        if (file) {
+          pos = Math.max(pos, norm.lastIndexOf(file));
+          const base = file.split('/').pop() || '';
+          if (base.endsWith('.py')) pos = Math.max(pos, norm.lastIndexOf(base));
+        }
+        if (pos > bestPos) { bestPos = pos; best = id; }
+      }
+    }
+    return best;
+  }
+
+  /** 0050: inline "Found an issue?" question panel under Try it locally (collapses to green confirmation card on save). */
+  function tryIssuePanel() {
+    const st = ui.tryIssue || {};
+    if (!st.open) return '';
+    if (st.savedComp) {
+      return `<div class="try-issue-panel try-issue-saved"><div class="try-saved-body">
+        <div class="try-saved-title">✓ ${esc(t(`Question saved on ${st.savedComp}`, `Question enregistrée sur ${st.savedComp}`))}</div>
+        <div class="try-saved-quote">“${esc(st.savedQuestion)}”</div>
+        <div class="row">${btn(t(`Go to ${st.savedComp} to answer →`, `Aller répondre sur ${st.savedComp} →`), 'tryIssueOpenComp', attrs({ id: st.savedComp }))}
+          ${btn(t('Add another question', 'Ajouter une autre question'), 'tryIssueAnother', '', false, 'secondary')}
+          ${btn(t('Done', 'Terminer'), 'tryIssueClose', '', false, 'secondary')}</div>
+      </div></div>`;
+    }
+    const allComps = [];
+    for (const cont of list(S && S.spec, 'containers')) {
+      for (const c of list(cont, 'components')) {
+        const id = str(c, 'id');
+        if (!id) continue;
+        const type = str(c, 'type');
+        allComps.push({ id, label: type ? `${id} — ${type}` : id });
+      }
+    }
+    if (!allComps.length && ui.tryForm.component) allComps.push({ id: ui.tryForm.component, label: ui.tryForm.component });
+    const chosen = st.component || ui.tryForm.component || (allComps[0] && allComps[0].id) || '';
+    const compOpts = allComps.map((c) => `<option value="${esc(c.id)}" ${c.id === chosen ? 'selected' : ''}>${esc(c.label)}</option>`).join('');
+    const detected = st.detected ? `<span class="try-detected-pill">✓ ${esc(t(`Detected ${st.detected} from traceback`, `Détecté : ${st.detected}`))}</span>` : '';
+    const err = st.error ? `<p class="try-issue-err">${esc(st.error)}</p>` : '';
+    const canSave = !st.saving && !!chosen && !!(st.question || '').trim();
+    return `<div class="try-issue-panel">
+      <div class="try-issue-head"><span>${esc(t('Add a question to the spec', 'Ajouter une question à la spec'))}</span>
+        <button type="button" class="icon" data-a="tryIssueClose" title="${esc(t('Close', 'Fermer'))}" aria-label="${esc(t('Close', 'Fermer'))}">×</button></div>
+      <div class="try-issue-body">
+        <label class="form-field"><span>${esc(t('Component', 'Composant'))}</span>
+          <div class="try-comp-row"><select data-change="tryIssueComp">${compOpts}</select>${detected}</div></label>
+        <label class="form-field"><span>${esc(t('Question', 'Question'))}</span>
+          <textarea rows="3" data-input="tryIssueQuestion" data-keep="try-issue-q" placeholder="${esc(t('Describe the unexpected behavior as a question, or paste an error or traceback...', 'Décris le comportement inattendu en question, ou colle une erreur ou un traceback...'))}">${esc(st.question || '')}</textarea>
+          <span class="muted small">${esc(t('Recorded via archvow question add — pasting a traceback auto-selects the component.', 'Enregistré via archvow question add — coller un traceback sélectionne le composant.'))}</span></label>
+        ${err}
+        <div class="row">${btn(t('Save question', 'Enregistrer la question'), 'tryIssueSave', '', !canSave)}
+          ${btn(t('Cancel', 'Annuler'), 'tryIssueClose', '', false, 'secondary')}</div>
+      </div></div>`;
   }
 
   /** 0019 & 0035: Try it locally - general, not template-specific: an entry point, a command, parameters (auto-filled
@@ -1285,7 +1510,8 @@
       <p class="small">${esc(t('Runs', 'Lance'))}: <code class="try-preview">${esc(tryLine())}</code><span class="try-env muted">${names.length ? esc(t(' with ', ' avec ') + names.join(', ')) : ''}</span></p>
       <div class="row">${btn(t('▶ Run in terminal', '▶ Lancer dans un terminal'), 'tryLocallyRun', '', !f.component || !tryLine())}
         ${btn(t('Copy', 'Copier'), 'tryLocallyCopy', '', !tryLine(), 'secondary')}
-        ${btn(t('Cancel', 'Annuler'), 'closeEditor', '', false, 'secondary')}</div></div>`;
+        ${btn(t('Found an issue?', 'Un problème ?'), 'tryIssueOpen', `title="${esc(t('Hit an error or unexpected behavior? Record it as a question in the spec instead of patching in chat.', 'Une erreur ou un comportement inattendu ? Enregistre-le comme question dans la spec plutôt que de corriger dans le chat.'))}"`, false, 'secondary')}
+        ${btn(t('Cancel', 'Annuler'), 'closeEditor', '', false, 'secondary')}</div>${tryIssuePanel()}</div>`;
   }
 
   /** 0019: one quiet line under Checks - what the Architecture card linked to (move, never drop): Ready to build,
@@ -1306,7 +1532,34 @@
     return `<p class="items-line muted small">${links.join(' · ')}</p>`;
   }
 
-  /** Overview › Checks (0.25.0): the totals and the first finding - its rule in words, where, Open file. */
+  /** 0051: component id & tab for a finding on Overview so First finding jumps straight to the component. */
+  function findingComponent(f) {
+    const known = new Set(componentIds());
+    const v0 = list(S && S.check, 'violations')[0] || {};
+    const direct = str(v0, 'component');
+    if (direct && (!known.size || known.has(direct))) return direct;
+    const file = String((f && f.file) || str(v0, 'file') || '').replace(/\\/g, '/');
+    const vow = /(?:^|\/)components\/([A-Za-z_][A-Za-z0-9_.-]*)\.vow$/i.exec(file);
+    if (vow && (!known.size || known.has(vow[1]))) return vow[1];
+    const msg = str(v0, 'message');
+    for (const m of msg.matchAll(/'([A-Za-z_][A-Za-z0-9_.-]*)'/g)) if (known.has(m[1])) return m[1];
+    const base = file.split('/').pop() || '';
+    const py = /^(?:test_)?([A-Za-z_][A-Za-z0-9_.-]*)\.py$/i.exec(base);
+    return py && known.has(py[1]) ? py[1] : '';
+  }
+  function findingView(code0) {
+    const c = String(code0 || '').toUpperCase();
+    if (c === 'ARCH033' || c === 'ARCH043' || c === 'ARCH057') return 0;
+    if (c.startsWith('GDPR') || c.startsWith('USP') || c.startsWith('GLBA') || c === 'DORA005') return 1;
+    if (c === 'ARCH030' || c === 'ARCH035' || c === 'ARCH037' || c === 'PRIV003') return 2;
+    if (c === 'ARCH034') return 3;
+    if (c === 'PRIV001' || c === 'PRIV006') return 5;
+    if (c === 'ARCH055' || c === 'ARCH056') return 8;
+    if (c === 'ARCH002' || c === 'ARCH004' || c === 'ARCH006' || c === 'ARCH064') return 9;
+    return -1;
+  }
+
+  /** Overview › Checks (0.25.0 & 0051): the totals and the first finding - jumps to the component (or Open Checks). */
   function checksCard() {
     const o = S.overview || {};
     const totals = `<span class="${o.errors ? 'tone-bad' : 'tone-good'}">${Number(o.errors) || 0} ${esc(t('errors', 'erreurs'))}</span> · <span class="${o.warnings ? 'tone-warn' : (o.errors ? '' : 'tone-good')}">${Number(o.warnings) || 0} ${esc(t('warnings', 'avertissements'))}</span>`;
@@ -1315,11 +1568,16 @@
     if (!o.errors && !o.warnings && !S.checkFailure) return '';  // 0019: nothing to fix - said by itemsLine()
     if (!f) return `<div class="card checks-summary" data-a="openChecks" title="${esc(t('Open project diagnostics', 'Afficher les diagnostics du projet'))}"><div class="checks-summary-info"><div>
     <h3>${esc(t('Checks', 'Contrôles'))}</h3><p class="small">${totals}</p></div></div>${open}</div>`;
+    const comp = findingComponent(f);
+    const whereText = comp ? `${f.code || ''} · ${comp}`.replace(/^ · /, '') : f.where;
+    const action = comp
+      ? btn(t('Open ', 'Ouvrir ') + comp, 'openCheckComponent', attrs({ component: comp, view: findingView(f.code) }))
+      : btn(t('Open Checks', 'Voir les contrôles'), 'openChecks', '', false, 'secondary');
     return `<section class="card checks-card" aria-label="${esc(t('Checks', 'Contrôles'))}"><div class="card-head"><h3>${esc(t('Checks', 'Contrôles'))}</h3>${open}</div>
     <p class="checks-totals">${totals}</p>
     <div class="first-finding"><div class="first-finding-text"><span class="muted small">${esc(t('First finding', 'Premier constat'))}</span>
-      <b>${esc(f.title)}</b><span class="mono small muted">${esc(f.where)}</span></div>
-      ${f.file ? btn(checkFileLabel(f.file), 'openFile', attrs({ file: f.file, line: f.line }), false, 'secondary') : btn(t('Open Checks', 'Voir les contrôles'), 'openChecks', '', false, 'secondary')}</div></section>`;
+      <b>${esc(f.title)}</b><span class="mono small muted">${esc(whereText)}</span></div>
+      ${action}</div></section>`;
   }
 
   /** Where a template came from, as archvow 3.0 records it: archvow's own, a folder by its path from the project's
@@ -1353,9 +1611,12 @@
     }).join('');
     const ownLine = own ? [['rule_families', t('rules', 'règles')], ['agents', t('agents', 'agents')]]
       .map(([key, label]) => names(own, key).length ? `${label}: ${names(own, key).map((x) => esc(x)).join(', ')}` : '').filter((x) => x).join(' · ') : '';
+    const canEditTemplates = offered('template update') || offered('template new') || offered('template check');
     return `<section class="overview templates-list"><div class="card-head"><h3>${esc(t('Templates', 'Templates'))}</h3>
       <span class="row wrap">${offered('template update') ? btn(t('Update', 'Mettre à jour'), 'openCommand', attrs({ command: 'template update' })) : ''}
-      ${offered('template new') ? btn(t('New template', 'Nouveau template'), 'openCommand', attrs({ command: 'template new' }), false, 'secondary') : ''}</span></div>
+      ${offered('template new') ? btn(t('New template', 'Nouveau template'), 'openCommand', attrs({ command: 'template new' }), false, 'secondary') : ''}
+      ${offered('template check') ? btn(t('Check template', 'Vérifier le template'), 'openCommand', attrs({ command: 'template check' }), false, 'secondary') : ''}
+      ${!canEditTemplates ? `<span class="ro-pill">${esc(t('Read-only', 'Lecture seule'))}</span>` : ''}</span></div>
       <p class="muted small">${esc(t("The project's templates, bases first: their copies in .archvow/templates/ are what every clone and the CI read.",
         "Les templates du projet, bases d'abord : leurs copies dans .archvow/templates/ sont ce que lisent chaque clone et la CI."))}</p>
       ${rows || `<p class="muted">${esc(t('No template copied in this project yet: run archvow init --force.', 'Aucun template copié dans ce projet : lance archvow init --force.'))}</p>`}
@@ -1466,14 +1727,26 @@
 
   /** The Features tab (0.24.0 & 0039): compact 1-row [By feature | By layer] + filters, then distinct ARCHITECTURE + Add feature bar. */
   function componentBrowser() {
+    const mode = projectMode();
+    const isFree = mode === 'free';
+    const compCount = componentIds().length;
+    const namedFeatCount = featureNames().filter((n) => n !== 'shared').length;
+    const pkgName = str((S && S.spec && S.spec.system) || {}, 'name') || str(S && S.project, 'name') || 'package';
+    const pkgCard = S.spec && isFree
+      ? `<div class="pkg-sidebar-card"><div class="pkg-sc-info"><b>${esc(pkgName)}</b><span class="muted small">${esc(t(`${namedFeatCount} ${namedFeatCount === 1 ? 'feature' : 'features'} · ${compCount} ${compCount === 1 ? 'component' : 'components'}`, `${namedFeatCount} ${namedFeatCount === 1 ? 'fonctionnalité' : 'fonctionnalités'} · ${compCount} ${compCount === 1 ? 'composant' : 'composants'}`))}</span></div>${btn(t('Open', 'Ouvrir'), 'openPackage', attrs({ tab: 'features' }))}</div>`
+      : '';
     const seg = `<div class="segmented group-by" role="radiogroup" aria-label="${esc(t('Group the components', 'Grouper les composants'))}">${[['feature', t('By feature', 'Par fonctionnalité')], ['layer', t('By layer', 'Par couche')]]
       .map(([id, l]) => `<button type="button" role="radio" aria-checked="${ui.group === id}" class="${ui.group === id ? 'on' : 'secondary'}" data-a="groupBy" data-id="${id}">${esc(l)}</button>`).join('')}</div>`;
-    const add = S.spec ? `<button class="small add-feature" data-a="addFeature" title="${esc(t('Add a feature (archvow feature add): what the product does, never a ticket', 'Ajouter une fonctionnalité (archvow feature add) : ce que fait le produit, jamais un ticket'))}">+ ${esc(t('Add feature', 'Ajouter'))}</button>` : '';
-    const controls = `<div class="row wrap tree-tools">${seg}${filterWords()}</div>`;
-    const archHead = `<div class="arch-tree-head"><span class="arch-tree-label">${icon('system')}<span>ARCHITECTURE</span></span>${add}</div>`;
+    const add = !S.spec ? ''
+      : isFree ? `<button class="link small" data-a="addFeature" title="${esc(t('Add a feature manually (archvow feature add)', 'Ajouter une fonctionnalité manuellement (archvow feature add)'))}">+ ${esc(t('Add manually', 'Ajouter manuellement'))}</button>`
+      : `<button class="small add-feature" data-a="addFeature" title="${esc(t('Add a feature (archvow feature add): what the product does, never a ticket', 'Ajouter une fonctionnalité (archvow feature add) : ce que fait le produit, jamais un ticket'))}">+ ${esc(t('Add feature', 'Ajouter'))}</button>`;
+    const showControls = !isFree || compCount > 0;
+    const controls = showControls ? `<div class="row wrap tree-tools">${seg}${filterWords()}</div>` : '';
+    const headTitle = mode === 'strict' ? 'ARCHITECTURE' : 'FEATURES';
+    const archHead = `<div class="arch-tree-head"><span class="arch-tree-label">${icon('system')}<span>${headTitle}</span></span><span class="row tight">${add}</span></div>`;
     // a spec without features (an archvow before contract 2.0) has only layers to show
     const body = ui.group === 'layer' || !featureNames().length ? layerBrowser() : featureBrowser();
-    return `${controls}<div class="arch-tree-card">${archHead}${body}</div>`;
+    return `${pkgCard}${controls}<div class="arch-tree-card">${archHead}${body}</div>`;
   }
 
   /** A feature's view (show <feature> --json), from the workspace's answer. */
@@ -1530,6 +1803,7 @@
     const described = Object.fromEntries(list(S.spec, 'features').map((f) => [str(f, 'name'), str(f, 'description')]));
     const tree = featureNames().map((name) => {
       const comps = all.filter((c) => str(c, 'feature') === name);
+      if (name === 'shared' && !comps.length) return '';
       const shown = comps.filter((c) => show(str(c, 'id')));
       if (ui.filter !== 'all' && !shown.length) return '';
       const open = comps.reduce((n, c) => n + (pending[str(c, 'id')] || 0), 0);
@@ -1541,7 +1815,11 @@
       return `<li class="feature ${name === ui.feature && ui.mode !== 'component' ? 'selected' : ''} ${name === 'shared' ? 'shared' : ''}"><div class="node">${chevron}${icon('feature') || icon('folder')}
   <button class="link feature-name" data-a="pickFeature" data-id="${esc(name)}" data-menu="feature" data-name="${esc(name)}" title="${esc(described[name] || '')}">${esc(name)}</button><span class="muted small">${comps.length}</span><span class="grow"></span>${open ? `<span class="count">${open}</span>` : ''}${plus}</div>${rows}</li>`;
     }).join('');
-    return `<ul class="tree features" data-scroll="tree">${tree || `<li class="muted">${esc(S.spec ? t('No feature.', 'Aucune fonctionnalité.') : t('Loading…', 'Chargement…'))}</li>`}</ul>`;
+    const emptyMsg = !S.spec ? t('Loading…', 'Chargement…')
+      : projectMode() === 'free'
+        ? t('No feature yet — AI creates them when you build the package.', "Pas encore de fonctionnalité — l'IA les crée quand tu construis le package.")
+        : t('No feature yet', 'Pas encore de fonctionnalité');
+    return `<ul class="tree features" data-scroll="tree">${tree || `<li class="muted small empty-layer">${esc(emptyMsg)}</li>`}</ul>`;
   }
 
   /** By layer: the template's layers in their order, each with its components and its "+" (the 0.15 tree). */
@@ -1581,6 +1859,203 @@
    * it (worked out from the components' uses), its components by layer, and what is open in it. Its actions: add a
    * component to it, its doc (archvow doc <feature>), its AI prompt (prompt --feature), its next steps, rename.
    */
+  /** 1.7.5 + 0057: deterministic Build strip status pill + 1-line detail (end-of-run archvow check signal, zero mid-run flicker). */
+  function lastCheckInfo() {
+    return (S && S.lastCheck && typeof S.lastCheck === 'object') ? S.lastCheck : null;
+  }
+
+  function buildStatusPill(kind, label) {
+    const dot = kind === 'waiting' ? '<span class="bp-dot pulse" aria-hidden="true"></span>' : '';
+    return `<span class="build-pill ${kind}">${dot}${esc(label)}</span>`;
+  }
+
+  function targetErrors(compIds) {
+    const vs = list(S && S.check, 'violations').filter((v) => str(v, 'severity') === 'error');
+    if (!compIds) return vs;
+    const files = new Set();
+    for (const cid of compIds) {
+      const snap = S && S.snapshots && S.snapshots[cid];
+      if (!snap) continue;
+      const src = str(snap, 'file'), tst = str(snap, 'test'), vow = str(snap, 'vow');
+      if (src) files.add(src);
+      if (tst) files.add(tst);
+      if (vow) files.add(vow);
+    }
+    return vs.filter((v) => {
+      const f = str(v, 'file'), msg = str(v, 'message');
+      if (files.has(f)) return true;
+      for (const cid of compIds) if (msg.includes(`'${cid}'`) || msg.includes(`${cid}:`)) return true;
+      return false;
+    });
+  }
+
+  function firstOpenReason(compIds) {
+    for (const cid of compIds) {
+      const snap = S && S.snapshots && S.snapshots[cid];
+      if (!snap) continue;
+      for (const d of list(snap, 'decisions')) {
+        if (d && d.questioned && typeof d.questioned === 'object') return str(d.questioned, 'why') || str(d, 'question');
+        if (d && !str(d, 'answer') && !(d.proposal && typeof d.proposal === 'object')) return str(d, 'question');
+      }
+      for (const a of list(snap, 'assumptions')) {
+        if (a && (str(a, 'status') || 'proposed') === 'proposed') return str(a, 'text');
+      }
+      const dr = list(snap, 'drift')[0];
+      if (dr) return str(dr, 'message') || str(dr, 'why');
+    }
+    return '';
+  }
+
+  function resolveBuildStatus(key, opts) {
+    const lc = lastCheckInfo();
+    const lcOn = (lc && str(lc, 'on')) || '';
+    const lcBy = (lc && str(lc, 'by')) || '';
+    const w = ui.waiting[key];
+    if (w) {
+      if (lcOn !== w.checkOn || opts.resumeNeeded) {
+        delete ui.waiting[key];
+      } else {
+        const hint = w.mode === 'prefilled'
+          ? t(`Pre-filled in ${w.chat || 'Copilot Chat'} — press Enter. Updates when the AI finishes with archvow check.`,
+            `Pré-rempli dans ${w.chat || 'Copilot Chat'} — appuie sur Entrée. Se met à jour quand l'IA termine avec archvow check.`)
+          : t('Prompt copied — paste in your AI assistant. Updates when the AI finishes with archvow check.',
+            "Prompt copié — colle-le dans ton assistant IA. Se met à jour quand l'IA termine avec archvow check.");
+        return { kind: 'waiting', tone: 'info', pill: buildStatusPill('waiting', t('Waiting for AI', "En attente de l'IA")), detail: hint, waiting: true };
+      }
+    }
+    const checkedBy = lcBy ? t(` · checked by ${lcBy}`, ` · vérifié par ${lcBy}`) : '';
+    if (opts.budgetFull && !opts.allDone) {
+      const b = S && S.budget;
+      const line = b
+        ? t(`${b.files}/${b.max_files} files · ${b.added_lines}/${b.max_added_lines} lines (ARCH022). Commit this slice, then resume.`,
+          `${b.files}/${b.max_files} fichiers · ${b.added_lines}/${b.max_added_lines} lignes (ARCH022). Committe cette tranche, puis reprends.`)
+        : t('Commit and open the merge request; the rest goes in the next one.', 'Committe et ouvre la merge request ; le reste va dans la suivante.');
+      return { kind: 'budget', tone: 'warn', pill: buildStatusPill('warn', t('▲ Budget full', '▲ Budget atteint')), detail: line, waiting: false };
+    }
+    if (opts.allDone) {
+      return {
+        kind: 'done', tone: 'done',
+        pill: buildStatusPill('done', t('✓ Implemented', '✓ Implémenté')),
+        detail: opts.doneDetail || t(`0 errors${checkedBy} · ready to commit or continue.`, `0 erreur${checkedBy} · prêt à committer ou continuer.`),
+        waiting: false,
+      };
+    }
+    const errs = opts.errors || [];
+    if (!opts.strict && opts.toReviewCount > 0 && errs.length === 0 && opts.hasCoded) {
+      return {
+        kind: 'review', tone: 'review',
+        pill: buildStatusPill('review', t(`● Implemented · To review (${opts.toReviewCount})`, `● Implémenté · À relire (${opts.toReviewCount})`)),
+        detail: t(`0 errors${checkedBy} · ${opts.toReviewCount} AI item${opts.toReviewCount === 1 ? '' : 's'} in To review (ARCH043).`,
+          `0 erreur${checkedBy} · ${opts.toReviewCount} élément${opts.toReviewCount > 1 ? 's' : ''} IA dans À relire (ARCH043).`),
+        waiting: false,
+      };
+    }
+    if (opts.openCount > 0 && (opts.started || !!lcOn)) {
+      const why = opts.openReason || '';
+      const more = opts.openCount > 1 ? t(` (+${opts.openCount - 1} more)`, ` (+${opts.openCount - 1} autre${opts.openCount > 2 ? 's' : ''})`) : '';
+      const shortWhy = why ? (why.length > 76 ? why.slice(0, 75) + '…' : why) : '';
+      const detail = shortWhy
+        ? t(`Open question: "${shortWhy}"${more} — answer below.`, `Question ouverte : « ${shortWhy} »${more} — réponds ci-dessous.`)
+        : t(`${opts.openCount} open item${opts.openCount === 1 ? '' : 's'} — answer below.`, `${opts.openCount} point${opts.openCount > 1 ? 's' : ''} ouvert${opts.openCount > 1 ? 's' : ''} — réponds ci-dessous.`);
+      return {
+        kind: 'decision', tone: 'warn',
+        pill: buildStatusPill('warn', t(`▲ Decision needed (${opts.openCount})`, `▲ Décision requise (${opts.openCount})`)),
+        detail, waiting: false,
+      };
+    }
+    if (errs.length > 0 && (opts.started || opts.hasCoded || !!lcOn)) {
+      const top = errs[0];
+      const code = str(top, 'code');
+      const msg = str(top, 'message');
+      const shortMsg = msg.length > 76 ? msg.slice(0, 75) + '…' : msg;
+      const more = errs.length > 1 ? t(` (+${errs.length - 1} more)`, ` (+${errs.length - 1} autre${errs.length > 2 ? 's' : ''})`) : '';
+      return {
+        kind: 'checks', tone: 'bad',
+        pill: buildStatusPill('bad', t(`✖ Checks failing (${errs.length})`, `✖ Contrôles en échec (${errs.length})`)),
+        detail: `${code ? code + ' ' : ''}${shortMsg}${more}`,
+        waiting: false,
+      };
+    }
+    if (opts.resumeNeeded) {
+      return {
+        kind: 'resume', tone: 'info',
+        pill: buildStatusPill('waiting', t('Ready to resume', 'Prêt à reprendre')),
+        detail: t('Decisions saved — click ↻ Resume AI so the AI continues with the updated spec.',
+          "Décisions enregistrées — clique sur ↻ Reprendre l'IA pour que l'IA continue avec la spec à jour."),
+        waiting: false,
+      };
+    }
+    return {
+      kind: 'ready', tone: 'info',
+      pill: buildStatusPill('ready', t('Ready', 'Prêt')),
+      detail: opts.readyDetail || '',
+      waiting: false,
+    };
+  }
+
+  function featureResumePromptText(name) {
+    return t(
+      `The spec for feature \`${name}\` has been updated (decisions answered or AI items reviewed).\nDo NOT rely on your earlier copy in this chat — re-read the current feature spec and checks first:\n  archvow prompt --feature ${name}\n  archvow check\nThen update the code and tests of \`${name}\` to match the spec and resolve all findings. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
+      `La spec de la fonctionnalité \`${name}\` a été mise à jour (décisions prises ou éléments IA relus).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec et les contrôles :\n  archvow prompt --feature ${name}\n  archvow check\nPuis mets à jour le code et les tests de \`${name}\` pour suivre la spec et résoudre tous les constats. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
+    );
+  }
+
+  /** Component-style ✦ AI ▾ menu for the Feature page (1.7.5 + 0053). */
+  function featureAiMenu(name, f, comps, strict, hasCoded) {
+    const empty = comps.length === 0;
+    const canClarify = comps.length >= 2;
+    const brief = str(f, 'brief');
+    const draftSug = strict && empty;
+    const buildSug = !strict && empty;
+    const clarifySug = canClarify;
+    const item = (title, desc, slug, action, extraAttrs, { suggested = false, disabled = false, why = '' } = {}) =>
+      `<button class="ai-item ${suggested ? 'suggested' : ''}" role="menuitem" data-a="${action}" ${extraAttrs} ${disabled ? 'disabled' : ''}>
+  <span class="grow"><b>${esc(title)}</b>${suggested ? ` <span class="sugg">${esc(t('SUGGESTED', 'SUGGÉRÉ'))}</span>` : ''}<span class="small ${why ? 'tone-warn' : ''}">${esc(why || desc)}</span></span>
+  <span class="mono small muted">${esc(slug)}</span></button>`;
+    const items = [
+      item(
+        t('Draft from a brief', 'Ébaucher depuis un brief'),
+        strict
+          ? t('Reads the brief and prints the archvow component add commands for you to run (AI never adds components in strict mode).', "Lit le brief et affiche les commandes archvow component add à lancer toi-même (l'IA n'ajoute pas de composants en mode strict).")
+          : t('Creates component vows and questions directly from the brief (marked origin ai for your review).', "Crée les vows de composants et questions directement depuis le brief (marqués origin ai pour ta revue)."),
+        'draft-spec', 'featureDraftBrief', attrs({ id: name, brief }), { suggested: draftSug }
+      ),
+      !strict ? item(
+        t('Build feature (AI drafts components)', "Construire la fonctionnalité (l'IA crée les composants)"),
+        t('AI creates component vows (origin ai), proposes answers into proposals.vow, and writes code + marked tests.', "L'IA crée les vows des composants (origin ai), propose des réponses dans proposals.vow et écrit le code + les tests marqués."),
+        'implement', 'featurePrompt', attrs({ id: name }), { suggested: buildSug }
+      ) : '',
+      item(
+        t('Check before coding', 'Vérifier avant de coder'),
+        t("Finds contradictions and handoff gaps between this feature's components, and records open questions.", "Trouve les contradictions et manques entre les composants de cette fonctionnalité, et enregistre des questions ouvertes."),
+        'clarify', 'featureCheck', attrs({ id: name }),
+        { suggested: clarifySug, disabled: !canClarify, why: !canClarify ? t('Not yet: needs at least 2 components to check cross-component gaps', 'Pas encore : il faut au moins 2 composants pour vérifier les écarts entre eux') : '' }
+      ),
+      item(
+        t('Review changes', 'Relire les changements'),
+        t('Reviews the branch changes against the spec and writes a report in reviews/.', 'Relit les changements de cette branche face à la spec et écrit un rapport dans reviews/.'),
+        'review', 'featureReview', attrs({ id: name }),
+        { disabled: !hasCoded, why: !hasCoded ? t('Not yet: no code written for this feature', 'Pas encore : aucun code écrit pour cette fonctionnalité') : '' }
+      ),
+    ].join('');
+    const resume = item(
+      t('↻ Copy resume note (same chat)', '↻ Copier la note de reprise (même chat)'),
+      t('4-line note after answering or accepting items: tells the AI to re-read the feature spec and continue', "note en 4 lignes après réponse ou acceptation : dit à l'IA de relire la spec et continuer"),
+      'resume', 'featureResume', attrs({ id: name })
+    );
+    const copy = item(
+      t('Copy feature prompt for another AI', 'Copier le prompt de fonctionnalité pour une autre IA'),
+      t("for an assistant that cannot read the project's files", 'pour un assistant qui ne lit pas les fichiers du projet'),
+      'prompt', 'featurePrompt', attrs({ id: name })
+    );
+    return `<div class="ai-menu" role="menu"><div class="ai-menu-head">${esc(t('WHAT THE AI CAN DO · in the order of the work', "CE QUE L'IA PEUT FAIRE · dans l'ordre du travail"))}</div>${items}<div class="menu-sep"></div>${resume}${copy}</div>`;
+  }
+
+  /**
+   * 0.24.0 + 1.7.5 (0053): Refactored Feature page matching the Component page 1:1 — header + mode pill,
+   * 3-column progress bar, CONTEXT description, locked Build <feature> flow strip ([Human gate] → [AI] → [Check]),
+   * uniform action bar with Component-style ✦ AI ▾ menu, and underline tabs (Components, To review, Open, Map & Vow).
+   */
   function featureDetail() {
     const name = ui.feature;
     const f = featureOf(name);
@@ -1589,94 +2064,234 @@
     const pending = S.work.pendingByComponent || {};
     const ids = new Set(comps.map((c) => str(c, 'id')));
     const open = comps.reduce((n, c) => n + (pending[str(c, 'id')] || 0), 0);
+    const specified = comps.filter((c) => (pending[str(c, 'id')] || 0) === 0).length;
+    const builtStates = new Set(['implemented', 'tested', 'verified']);
+    const startedStates = new Set(['started', 'drift', 'implemented', 'tested', 'verified']);
+    const built = comps.filter((c) => builtStates.has(str(c, 'status'))).length;
     const verified = comps.filter((c) => str(c, 'status') === 'verified').length;
+    const hasCoded = comps.some((c) => startedStates.has(str(c, 'status')));
     const entries = list(S.spec, 'containers').flatMap((c) => list(c, 'components')).filter((c) => ids.has(str(c, 'id')));
     const tickets = [...new Set(entries.map((c) => str(c, 'spec')).filter(Boolean))];
+    const mode = str(f, 'mode') || str(S.spec, 'mode') || 'strict';
+    const strict = mode === 'strict';
+    const shared = name === 'shared';
+    const byAi = str(f, 'origin') === 'ai';
+    const addedBy = str(f, 'created_by') || t('an AI agent', 'un agent IA');
+    // Gather AI items waiting for human review across this feature (feature itself, origin ai components, proposals.vow)
+    const reviewEntries = [];
+    if (byAi) reviewEntries.push({
+      kind: 'feature', id: name, title: name, badge: '',
+      subtitle: t(`Feature added by ${addedBy} (origin ai)`, `Fonctionnalité ajoutée par ${addedBy} (origin ai)`),
+      detail: '', actionLabel: t('Accept feature', 'Accepter la fonctionnalité'),
+      command: 'feature accept', values: { feature: name },
+    });
+    let decTotal = 0; let decMade = 0;
+    for (const c of comps) {
+      const cid = str(c, 'id');
+      const ctype = str(c, 'type');
+      const openCount = pending[cid] || 0;
+      const snap = S.snapshots && S.snapshots[cid];
+      const decs = list(snap, 'decisions');
+      decTotal += decs.length;
+      decMade += decs.filter((d) => !!str(d, 'answer')).length;
+      const compByAi = str(c, 'origin') === 'ai' || str(snap, 'origin') === 'ai';
+      const propDecs = decs.filter((d) => !str(d, 'answer') && !!str(d, 'proposed'));
+      if (compByAi) {
+        reviewEntries.push({
+          kind: 'component', id: cid, title: cid,
+          badge: `${ctype ? ctype + ' · ' : ''}${t(`${openCount} open`, `${openCount} ouverte${openCount > 1 ? 's' : ''}`)}`,
+          subtitle: t('Added by AI (origin ai) · its questions stay open until proposed or answered',
+            "Ajouté par l'IA (origin ai) · ses questions restent ouvertes tant qu'elles ne sont pas répondues"),
+          detail: '', actionLabel: t('Accept component', 'Accepter le composant'),
+          command: 'component accept', values: { component: cid },
+        });
+      }
+      for (const d of propDecs) {
+        reviewEntries.push({
+          kind: 'proposal', id: cid, number: String(d.number),
+          title: `${cid} · ${t(`decision #${d.number}`, `décision #${d.number}`)}`,
+          badge: t('closes question', 'ferme la question'),
+          subtitle: str(d, 'question'),
+          detail: `${t('Proposed:', 'Proposition :')} ${short(str(d, 'proposed'), 110)}`,
+          actionLabel: t('Accept answer', 'Accepter la réponse'),
+          command: 'decision accept', values: { component: cid, number: String(d.number) },
+        });
+      }
+    }
+    const toReviewCount = Math.max(reviewEntries.length, Number(f.to_review) || 0);
     const featureLink = (other) => `<button class="link" data-a="pickFeature" data-id="${esc(other)}">${esc(other)}</button>`;
     const pairs = (byFeature) => Object.entries(byFeature || {}).map(([other, ps]) =>
       `${featureLink(other)} <span class="muted">(${esc((ps || []).map((x) => `${str(x, 'component')} → ${str(x, 'uses')}`).join(', '))})</span>`).join(' · ');
     const uses = Object.keys(f.uses || {});
     const usedBy = Object.keys(f.used_by || {});
-    // contract 2.3: a feature an AI agent added waits for a person to accept it (ARCH043 until then)
-    const byAi = str(f, 'origin') === 'ai';
-    const addedBy = str(f, 'created_by') || t('an AI agent', 'un agent IA');
+
+    // Title status & mode pills
+    const statusPill = !comps.length
+      ? `<span class="component-state planned">${esc(t('0 components', '0 composant'))}</span>`
+      : !strict && toReviewCount > 0
+        ? `<span class="component-state warn">${esc(t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`))}</span>`
+        : open > 0
+          ? `<span class="component-state warn">${esc(t(`${open} open`, `${open} ouvert${open > 1 ? 's' : ''}`))}</span>`
+          : verified === comps.length
+            ? `<span class="component-state verified">${esc(t(`${verified}/${comps.length} built`, `${verified}/${comps.length} construits`))}</span>`
+            : `<span class="component-state">${esc(t(`${built}/${comps.length} built`, `${built}/${comps.length} construits`))}</span>`;
+    const modePill = `<span class="spec-role ${strict ? 'role-spec' : 'role-ctx'}" title="${esc(t(`Project governance mode: ${mode}`, `Mode de gouvernance du projet : ${mode}`))}">${esc(mode)}</span>`;
+
+    // Meta line (keeping brief chips + Add file… intact)
     const meta = [`${comps.length} ${t(comps.length === 1 ? 'component' : 'components', comps.length === 1 ? 'composant' : 'composants')}`,
       byAi ? `<span class="to-review">${esc(t(`added by ${addedBy}: a person accepts it (ARCH043 until then)`, `ajoutée par ${addedBy} : une personne l'accepte (ARCH043 jusque-là)`))}</span>` : '',
       str(f, 'brief') ? `brief <button class="link" data-a="openFile" data-file="${esc(str(f, 'brief'))}" data-line="0">${esc(str(f, 'brief'))}</button>`
         + fileChips(list(f, 'brief_files').map((x) => ({ ...x, ref: str(f, 'brief') + (str(x, 'section') ? '#' + str(x, 'section') : '') })), '', true)
         + (str(f, 'brief').endsWith('.md') ? ' ' + btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key: 'feature:' + name, brief: str(f, 'brief'), section: briefSections(str(f, 'brief'))[0] }), false, 'secondary small') : '')
-        : name !== 'shared' ? `${esc(t('no brief', 'pas de brief'))} ${btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key: 'feature:' + name, brief: name, section: '' }), false, 'secondary small')}` : '',
+        : !shared ? `${esc(t('no brief', 'pas de brief'))} ${btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key: 'feature:' + name, brief: name, section: '' }), false, 'secondary small')}` : '',
       tickets.length ? `${esc(t('tickets', 'tickets'))} ${esc(tickets.join(', '))}` : '',
-      // 1.7.0 (archvow 3.6): who approves its spec - its owners in CODEOWNERS, else the architects
-      `<span title="${esc(t('Who approves changes to its spec and its components\' vows (CODEOWNERS)', 'Qui approuve les changements de sa spec et des vows de ses composants (CODEOWNERS)'))}">${esc(t('approved by', 'approuvée par'))} ${esc(names(f, 'owners').join(' ') || t('the architects', 'les architectes'))}</span>`].filter(Boolean).join(' · ');
-    // 10 % steps (no inline style in the page), never full when not complete, never empty when started
-    const fill = !comps.length ? 0 : verified === comps.length ? 100 : Math.min(90, Math.max(verified ? 10 : 0, Math.round((10 * verified) / comps.length) * 10));
-    const shared = name === 'shared';
-    // 1.1.0: the main action follows the state (walks.ts promptState): build the next ready component, Specify
-    // first (strict, nothing ready), let the AI propose first (guided, free), or add a component once all is built
+      `<span title="${esc(t("Who approves changes to its spec and its components' vows (CODEOWNERS)", 'Qui approuve les changements de sa spec et des vows de ses composants (CODEOWNERS)'))}">${esc(t('approved by', 'approuvée par'))} ${esc(names(f, 'owners').join(' ') || t('the architects', 'les architectes'))}</span>`,
+      mrBudgetInline('guided')].filter(Boolean).join(' · ');
+
+    // 3-column progress bar (reusing .meters / .meter from Component page)
+    const pctStep = (done, total) => (!total ? 0 : done >= total ? 100 : Math.min(90, Math.max(done ? 10 : 0, Math.round((10 * done) / total) * 10)));
+    const meterCell = (label, done, total, warnTone) => `<div class="meter">
+      <div class="meter-head"><span>${esc(label)}</span><b>${done}/${total}</b></div>
+      <div class="progress-track"><div class="progress-fill ${warnTone ? 'warn' : ''} p${pctStep(done, total)}"></div></div>
+    </div>`;
+    const revTotal = comps.length + reviewEntries.filter((x) => x.kind !== 'component').length;
+    const revDone = Math.max(0, revTotal - toReviewCount);
+    const metersHtml = `<div class="meters">${meterCell(t('Components specified', 'Composants spécifiés'), specified, comps.length, comps.length > 0 && specified < comps.length)}${meterCell(t('Components built', 'Composants construits'), built, comps.length, false)}${strict
+      ? meterCell(t('Decisions made', 'Décisions prises'), decMade, decTotal, decTotal > 0 && decMade < decTotal)
+      : meterCell(t('AI items reviewed', 'Éléments IA relus'), revDone, comps.length ? revTotal : 0, toReviewCount > 0)}</div>`;
+
+    // Locked 1-row Build <feature> strip with fixed 3 buttons + deterministic status pill (0057)
     const ps = (W().prompt || {})[name] || { state: 'built', component: '', open: 0 };
-    const specifyBtn = (primary) => btn(t('Specify', 'Spécifier'), 'walk', attrs({ kind: 'specify', scope: 'feature', value: name })
-      + ` title="${esc(t('Answer what is still open, component after component', 'Répondre à ce qui reste ouvert, composant après composant'))}"`, false, primary ? '' : 'secondary');
-    const lead = ps.state === 'ready'
-      ? btn(t(`Copy AI prompt · build ${ps.component}`, `Copier le prompt IA · construire ${ps.component}`), 'featurePrompt', attrs({ id: name })
-        + ` title="${esc(t(`archvow prompt --feature ${name}: the task of ${ps.component}, the next ready component; then Check, then the next one`, `archvow prompt --feature ${name} : la tâche de ${ps.component}, le prochain composant prêt ; puis Vérifier, puis le suivant`))}"`, false, '')
-        + (ps.open ? specifyBtn(false) : '')
-      : ps.state === 'specify-first'
-        ? specifyBtn(true) + btn(t('Copy AI prompt', 'Copier le prompt IA'), 'featurePrompt', attrs({ id: name })
-          + ` title="${esc(t(`Nothing to build yet: ${decisionsWord(ps.open)} to make (strict mode)`, `Rien à construire encore : ${decisionsWord(ps.open)} à prendre (mode strict)`))}"`, true, 'secondary')
-        : ps.state === 'propose-first'
-          ? btn(t(`Copy AI prompt · ${ps.component}`, `Copier le prompt IA · ${ps.component}`), 'featurePrompt', attrs({ id: name })
-            + ` title="${esc(t(`The AI proposes the ${decisionsWord(ps.open)} still open first, then builds; you review its proposals (AI ▾)`, `L'IA propose d'abord les ${decisionsWord(ps.open)} ouvertes, puis construit ; tu revois ses propositions (IA ▾)`))}"`, false, '') + specifyBtn(false)
-          : '';
-    const stateLine = ps.state === 'specify-first'
-      ? `<p class="feature-state tone-warn"><b>${esc(t(`Nothing to build yet: ${decisionsWord(ps.open)} to make.`, `Rien à construire encore : ${decisionsWord(ps.open)} à prendre.`))}</b> ${esc(t('In strict mode the AI would stop and ask them, and write no code.', "En mode strict, l'IA s'arrêterait pour les poser et n'écrirait pas de code."))}</p>` : '';
-    const actions = [
-      lead,
-      btn(t('Add component', 'Ajouter un composant'), 'addToFeature', attrs({ id: name }), false, lead ? 'secondary' : ''),
-      btn(t('Open feature doc', 'Ouvrir la doc'), 'featureDoc', attrs({ id: name }) + ` title="${esc(t(`archvow doc ${name}: its page, written into .archvow/doc/ (ignored by Git)`, `archvow doc ${name} : sa page, écrite dans .archvow/doc/ (ignoré par Git)`))}"`, false, 'secondary'),
-      lead ? '' : btn(t('Copy AI prompt', 'Copier le prompt IA'), 'featurePrompt', attrs({ id: name }) + ` title="${esc(t(`archvow prompt --feature ${name}: the feature in a few lines, then the task of its next component`, `archvow prompt --feature ${name} : la fonctionnalité en quelques lignes, puis la tâche de son prochain composant`))}"`, false, 'secondary'),
-      btn(t('Check before coding', 'Vérifier avant de coder'), 'featureCheck', attrs({ id: name }) + ` title="${esc(t(`archvow prompt --feature ${name} --clarify: the AI checks the whole feature before any code - where its components disagree or leave a gap between them - and records each finding as a question. It writes no code.`, `archvow prompt --feature ${name} --clarify : l'IA vérifie toute la fonctionnalité avant tout code - là où ses composants ne concordent pas ou laissent un trou entre eux - et enregistre chaque point en question. Elle n'écrit pas de code.`))}"`, false, 'secondary'),
-      btn(t('Next steps', 'Prochaines étapes'), 'run', attrs({ label: `next --feature ${name}`, args: `next --feature ${name} --json`, target: 'overview' }), false, 'secondary'),
-      byAi ? btn(t('Accept…', 'Accepter…'), 'openCommand', attrs({ command: 'feature accept', feature: name }) + ` title="${esc(t(`archvow feature accept ${name}: a person takes it as the team's`, `archvow feature accept ${name} : une personne la prend comme celle de l'équipe`))}"`, false, 'secondary') : '',
-      offered('feature edit') ? btn(t('Owners…', 'Propriétaires…'), 'openCommand', attrs({ command: 'feature edit', feature: name, owners: names(f, 'owners').join(' ') }) + ` title="${esc(t(`archvow feature edit ${name} --owners: who approves its spec instead of the architects (an architect)`, `archvow feature edit ${name} --owners : qui approuve sa spec à la place des architectes (un architecte)`))}"`, false, 'link quiet') : '',
-      shared ? '' : btn(t('Rename…', 'Renommer…'), 'openCommand', attrs({ command: 'feature rename', feature: name }), false, 'link quiet'),
-      shared || comps.length ? '' : btn(t('Remove…', 'Retirer…'), 'openCommand', attrs({ command: 'feature remove', feature: name }), false, 'link quiet'),
-    ].join('');
-    const byLayer = new Map();
-    for (const c of comps) {
-      const layer = str(c, 'layer');
-      if (!byLayer.has(layer)) byLayer.set(layer, []);
-      byLayer.get(layer).push(c);
+    const featureStarted = !!ui.copiedFeatures[name] || !!ui.resumeNeededFeatures[name] || !!ui.waiting[`feature:${name}`] || toReviewCount > 0 || hasCoded;
+    const allBuilt = comps.length > 0 && verified === comps.length && open === 0 && toReviewCount === 0;
+    const featErrs = targetErrors(ids);
+    const featReadyFlow = strict
+      ? `${open > 0 ? t(`1 Specify (${open} open)`, `1 Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('1 Specify', '1 Spécifier')} → ${t('2 Code', '2 Coder')} → ${t('3 Check', '3 Vérifier')}`
+      : `${toReviewCount > 0 ? t(`1 Review & accept (${toReviewCount})`, `1 Relire et accepter (${toReviewCount})`) : t('1 Review & accept', '1 Relire et accepter')} → ${featureStarted ? t('2 Resume AI', "2 Reprendre l'IA") : t('2 AI prompt', '2 Prompt IA')} → ${t('3 Check', '3 Vérifier')}`;
+    const featSt = resolveBuildStatus(`feature:${name}`, {
+      strict, allDone: allBuilt, budgetFull: !!(S && S.budget && S.budget.full) && !allBuilt,
+      toReviewCount, openCount: open, openReason: firstOpenReason([...ids]), errors: featErrs,
+      started: featureStarted, hasCoded, resumeNeeded: !!ui.resumeNeededFeatures[name],
+      readyDetail: featReadyFlow,
+      doneDetail: t('0 errors · commit: the hooks run the same checks as CI, then open a merge request.', '0 erreur · commit : les hooks lancent les mêmes contrôles que la CI, puis ouvre une merge request.'),
+    });
+    const featToneCls = featSt.kind === 'done' ? ' done' : featSt.kind === 'review' ? ' review' : featSt.kind === 'budget' || featSt.kind === 'decision' ? ' warn' : featSt.kind === 'checks' ? ' bad' : '';
+    let buildStripHtml = '';
+    if (strict) {
+      const canSpecify = comps.length > 0 && open > 0;
+      const canPrompt = comps.length > 0 && ps.state !== 'specify-first';
+      const checkPrimary = featSt.waiting || featSt.kind === 'budget';
+      const promptPrimary = !checkPrimary && !allBuilt && canPrompt && !canSpecify;
+      const aiBtn = featureStarted
+        ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'featureResume', attrs({ id: name }), !canPrompt, promptPrimary ? '' : 'secondary')
+        : btn(t('Copy feature prompt', 'Copier le prompt'), 'featurePrompt', attrs({ id: name }), !canPrompt, promptPrimary ? '' : 'secondary');
+      buildStripHtml = `<div class="feature-build-strip${featToneCls}">
+        <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div><span class="muted small">${esc(featSt.detail)}</span></div>
+        <div class="fbs-right">${btn(open > 0 ? t(`Specify (${open} open)`, `Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('Specify', 'Spécifier'), 'walk', attrs({ kind: 'specify', scope: 'feature', value: name }), !canSpecify, canSpecify ? '' : 'secondary')}<span class="fbs-arrow">→</span>${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, checkPrimary ? '' : 'secondary')}</div>
+      </div>`;
+    } else {
+      const needReview = toReviewCount > 0;
+      const checkPrimary = featSt.waiting || featSt.kind === 'budget';
+      const reviewPrimary = !checkPrimary && needReview;
+      const aiPrimary = !checkPrimary && !needReview && !allBuilt;
+      const aiBtn = featureStarted
+        ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'featureResume', attrs({ id: name }), false, aiPrimary ? '' : 'secondary')
+        : btn(t('Copy feature prompt', 'Copier le prompt'), 'featurePrompt', attrs({ id: name }), false, aiPrimary ? '' : 'secondary');
+      buildStripHtml = `<div class="feature-build-strip${featToneCls}">
+        <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div><span class="muted small">${esc(featSt.detail)}</span></div>
+        <div class="fbs-right">${btn(needReview ? t(`Review & accept (${toReviewCount})`, `Relire et accepter (${toReviewCount})`) : t('Review & accept', 'Relire et accepter'), 'featureTab', attrs({ tab: 'review' }), !needReview, reviewPrimary ? '' : 'secondary')}<span class="fbs-arrow">→</span>${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, checkPrimary ? '' : 'secondary')}</div>
+      </div>`;
     }
-    const layers = [...byLayer.keys()].sort().reverse();  // the entry points first, the domain last
-    const table = comps.length ? `<div class="feature-table" role="table">
+
+    // Uniform action row (matching Component page; + Add component on main bar ONLY in strict mode)
+    const actions = [
+      `<span class="ai-anchor">${btn(t('✦ AI ▾', '✦ IA ▾'), 'featureAiMenu', `aria-haspopup="menu" aria-expanded="${ui.featureAiMenu ? 'true' : 'false'}"`, false, 'secondary ai-skills')}${ui.featureAiMenu ? featureAiMenu(name, f, comps, strict, hasCoded) : ''}</span>`,
+      strict ? btn(t('+ Add component', '+ Ajouter un composant'), 'addToFeature', attrs({ id: name }), false, 'secondary') : '',
+      byAi ? btn(t('Accept…', 'Accepter…'), 'openCommand', attrs({ command: 'feature accept', feature: name }) + ` title="${esc(t(`archvow feature accept ${name}: a person takes it as the team's`, `archvow feature accept ${name} : une personne la prend comme celle de l'équipe`))}"`, false, 'secondary') : '',
+      offered('feature edit') ? btn(t('Owners…', 'Propriétaires…'), 'openCommand', attrs({ command: 'feature edit', feature: name, owners: names(f, 'owners').join(' ') }) + ` title="${esc(t(`archvow feature edit ${name} --owners: who approves its spec instead of the architects (an architect)`, `archvow feature edit ${name} --owners : qui approuve sa spec à la place des architectes (un architecte)`))}"`, false, 'secondary') : '',
+      shared ? '' : btn(t('Rename…', 'Renommer…'), 'openCommand', attrs({ command: 'feature rename', feature: name }), false, 'secondary'),
+      shared || comps.length ? '' : btn(t('Remove…', 'Retirer…'), 'openCommand', attrs({ command: 'feature remove', feature: name }), false, 'secondary remove-quiet'),
+      btn(t('Open doc', 'Ouvrir la doc'), 'featureDoc', attrs({ id: name }) + ` title="${esc(t(`archvow doc ${name}: its page, written into .archvow/doc/ (ignored by Git)`, `archvow doc ${name} : sa page, écrite dans .archvow/doc/ (ignoré par Git)`))}"`, false, 'secondary'),
+    ].filter(Boolean).join('');
+
+    // Tabs: Components, To review (when > 0), Open, Map & Vow
+    const showReviewTab = toReviewCount > 0;
+    const validTabs = showReviewTab ? ['components', 'review', 'open', 'map'] : ['components', 'open', 'map'];
+    const curTab = validTabs.includes(ui.featureTab) ? ui.featureTab : 'components';
+    const tabBtn = (id, label, warn) => `<button class="tab ${curTab === id ? 'current' : ''} ${warn ? 'has-pending' : ''}" data-a="featureTab" data-tab="${id}">${esc(label)}</button>`;
+    const tabBar = `<nav class="tabs views">${tabBtn('components', comps.length ? t(`Components · ${comps.length}`, `Composants · ${comps.length}`) : t('Components', 'Composants'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', open > 0 ? t(`Open · ${open}`, `Ouvert · ${open}`) : comps.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), open > 0)}${tabBtn('map', t('Map & Vow', 'Carte et Vow'), false)}${!strict && curTab === 'components' && comps.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Component', '+ Composant'), 'addToFeature', attrs({ id: name }), false, 'link small')}` : ''}</nav>`;
+
+    // Tab bodies
+    let tabBody = '';
+    if (curTab === 'components') {
+      const byLayer = new Map();
+      for (const c of comps) {
+        const layer = str(c, 'layer');
+        if (!byLayer.has(layer)) byLayer.set(layer, []);
+        byLayer.get(layer).push(c);
+      }
+      const layers = [...byLayer.keys()].sort().reverse();
+      tabBody = comps.length ? `<div class="feature-table" role="table">
   <div class="ft-row ft-head" role="row"><span>${esc(t('Component', 'Composant'))}</span><span>Type</span><span>${esc(t('Code', 'Code'))}</span><span>${esc(t('Status', 'Statut'))}</span></div>
   ${layers.map((layer) => `<div class="ft-layer mono" role="row">${esc(layer)}</div>${byLayer.get(layer).map((c) => {
-      const id = str(c, 'id');
-      const p = pending[id] || 0;
-      const state = str(c, 'status') || 'planned';
-      return `<div class="ft-row" role="row"><button class="link" data-a="pick" data-id="${esc(id)}">${esc(id)}</button><span class="muted">${esc(str(c, 'type'))}</span>
+        const id = str(c, 'id');
+        const p = pending[id] || 0;
+        const state = str(c, 'status') || 'planned';
+        const cUses = names(c, 'uses');
+        const cAi = str(c, 'origin') === 'ai';
+        const cProps = Number(c.proposals) || 0;
+        const badge = cAi ? ` <span class="chip blue">${esc(t('origin ai', 'origin ia'))}</span>` : '';
+        const propNote = cProps ? ` <span class="muted small">· ${esc(t(`${cProps} proposed`, `${cProps} proposée${cProps > 1 ? 's' : ''}`))}</span>` : '';
+        const usesNote = cUses.length ? `<div class="muted small">${esc(t('uses', 'utilise'))} ${esc(cUses.join(', '))}</div>` : '';
+        return `<div class="ft-row" role="row"><div><button class="link" data-a="pick" data-id="${esc(id)}">${esc(id)}</button>${badge}${propNote}${usesNote}</div><span class="muted">${esc(str(c, 'type'))}</span>
   <button class="link mono small ellipsis" data-a="openFile" data-file="${esc(str(c, 'file'))}" data-line="0" title="${esc(str(c, 'file'))}">${esc(str(c, 'file').split('/').slice(-2).join('/'))}</button>
-  <span class="component-state ${esc(p ? 'warn' : stateTone(state))}">${esc(p ? t(`${p} open`, `${p} ouvert${p > 1 ? 's' : ''}`) : localizedState(state))}</span></div>`;
-    }).join('')}`).join('')}</div>` : `<p class="muted">${esc(t('No component yet. Add the first one: its type, its name, what it must do.', 'Pas encore de composant. Ajoute le premier : son type, son nom, ce qu\'il doit faire.'))}</p>`;
-    const chip = (n, cls) => `<button class="chip-feature ${cls}" data-a="pickFeature" data-id="${esc(n)}">${esc(n)}</button>`;
-    const map = `<div class="card feature-map"><h3>${esc(t('Feature map', 'Carte des fonctionnalités'))}</h3>
+  <span class="row tight"><span class="component-state ${esc(p ? 'warn' : stateTone(state))}">${esc(p ? t(`${p} open`, `${p} ouvert${p > 1 ? 's' : ''}`) : localizedState(state))}</span>${cAi ? btn(t('Accept component', 'Accepter le composant'), 'openCommand', attrs({ command: 'component accept', component: id }), false, 'secondary small') : ''}</span></div>`;
+      }).join('')}`).join('')}</div>`
+        : `<div class="feature-empty"><div><b>${esc(t('No components yet', 'Pas encore de composant'))}</b> — ${esc(strict
+          ? t('add your first component to define its type, layer, and spec before coding.', 'ajoute ton premier composant pour définir son type, sa couche et sa spec avant de coder.')
+          : t('click Copy feature prompt above so the AI creates component vows, proposes answers into proposals.vow, and codes for your review.', "clique sur Copier le prompt ci-dessus pour que l'IA crée les vows des composants, propose les réponses dans proposals.vow et écrive le code pour ta revue."))}</div>${strict
+          ? btn(t('+ Add component', '+ Ajouter un composant'), 'addToFeature', attrs({ id: name }), false, '')
+          : btn(t('+ Add component manually', '+ Ajouter un composant manuellement'), 'addToFeature', attrs({ id: name }), false, 'link small')}</div>`;
+    } else if (curTab === 'review') {
+      const renderReviewGroup = (heading, hint, rows, kindCls) => !rows.length ? '' : `<div class="feature-review-group">
+        <div class="feature-review-head"><b>${esc(heading)}</b>${hint ? `<span class="muted small">${esc(hint)}</span>` : ''}</div>
+        <ul class="plain-list feature-review-list">${rows.map((r) => `<li class="feature-review-row ${kindCls}"><div class="fr-left"><div><b>${esc(r.title)}</b>${r.badge ? ` <span class="chip ${kindCls === 'proposal' ? 'green' : 'warn'}">${esc(r.badge)}</span>` : ''}</div>${r.subtitle ? `<div class="muted small">${esc(r.subtitle)}</div>` : ''}${r.detail ? `<div class="feature-review-answer">${esc(r.detail)}</div>` : ''}</div><span class="row tight">${r.kind !== 'feature' ? btn(t('Inspect', 'Voir'), 'pick', attrs({ id: r.id }), false, 'secondary small') : ''}${btn(r.actionLabel, 'openCommand', attrs({ command: r.command, ...r.values }), false, 'secondary small')}</span></li>`).join('')}</ul></div>`;
+      const featRows = reviewEntries.filter((r) => r.kind === 'feature');
+      const compRows = reviewEntries.filter((r) => r.kind === 'component');
+      const propRows = reviewEntries.filter((r) => r.kind === 'proposal');
+      tabBody = `<div class="alert info"><b>${esc(t('Two separate reviews:', 'Deux validations distinctes :'))}</b> ${esc(t("Accept component approves the component's slot in the architecture (its questions stay open until answered). Accept answer approves an AI-proposed answer in proposals.vow and closes that question (ARCH043).", "Accepter le composant approuve sa place dans l'architecture (ses questions restent ouvertes tant qu'elles ne sont pas répondues). Accepter la réponse approuve une réponse proposée par l'IA dans proposals.vow et ferme cette question (ARCH043)."))}</div>
+      ${reviewEntries.length
+        ? renderReviewGroup(t('Feature added by AI', "Fonctionnalité ajoutée par l'IA"), '', featRows, 'feature')
+          + renderReviewGroup(t(`Components added by AI · ${compRows.length}`, `Composants ajoutés par l'IA · ${compRows.length}`), t('Approves architecture slot only', "Approuve uniquement la place dans l'architecture"), compRows, 'component')
+          + renderReviewGroup(t(`Proposed answers · ${propRows.length}`, `Réponses proposées · ${propRows.length}`), t('Closes the question when accepted', 'Ferme la question quand elle est acceptée'), propRows, 'proposal')
+        : `<p class="muted small">${esc(t('Open the components below to inspect and accept AI-added items.', "Ouvre les composants ci-dessous pour relire et accepter les éléments ajoutés par l'IA."))}</p>`}`;
+    } else if (curTab === 'open') {
+      const items = S.work.pending.filter((w) => ids.has(w.component));
+      tabBody = !comps.length
+        ? `<div class="feature-empty"><span class="muted">${esc(t('No components yet — open decisions and questions appear here once components exist.', 'Pas encore de composant — les décisions et questions ouvertes apparaîtront ici dès que des composants existeront.'))}</span></div>`
+        : items.length
+          ? `<ul class="plain-list">${items.map((w) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(w.component)}">${esc(w.component)}</button> <span class="muted">· ${esc(w.title)}</span></span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: w.component }), false, 'secondary small')}</li>`).join('')}</ul>`
+          : `<p class="muted small tone-good">✓ ${esc(t('Nothing open: every decision is made.', "Rien d'ouvert : chaque décision est prise."))}</p>`;
+    } else {
+      const chip = (n, cls) => `<button class="chip-feature ${cls}" data-a="pickFeature" data-id="${esc(n)}">${esc(n)}</button>`;
+      tabBody = `<div class="card feature-map"><h3>${esc(t('Feature map', 'Carte des fonctionnalités'))}</h3>
   <div class="map-row">${uses.map((n) => chip(n, '')).join('')}${uses.length ? '<span class="muted">←</span>' : ''}<span class="chip-feature current">${esc(name)}</span>${usedBy.length ? '<span class="muted">←</span>' : ''}${usedBy.map((n) => chip(n, '')).join('')}</div>
+  ${uses.length || usedBy.length ? `<p class="links muted small">${uses.length ? `${esc(t('Uses', 'Utilise'))} ${pairs(f.uses)}` : ''}${uses.length && usedBy.length ? '  ·  ' : ''}${usedBy.length ? `${esc(t('Used by', 'Utilisée par'))} ${pairs(f.used_by)}` : ''}</p>` : ''}
   <p class="muted small">${esc(t("Worked out from the components' uses. A feature never uses another in a loop (ARCH061); shared uses a feature only from an entry point (ARCH062).",
-    "Déduite de ce qu'utilisent les composants. Une fonctionnalité n'en utilise jamais une autre en boucle (ARCH061) ; shared n'utilise une fonctionnalité que depuis un point d'entrée (ARCH062)."))}</p></div>`;
-    const items = S.work.pending.filter((w) => ids.has(w.component)).slice(0, 8);
-    const openCard = `<div class="card feature-open"><h3>${esc(t('Open in this feature', 'Ouvert dans cette fonctionnalité'))}</h3>${items.length
-      ? `<ul class="plain-list">${items.map((w) => `<li><button class="link" data-a="pick" data-id="${esc(w.component)}">${esc(w.component)}</button> <span class="muted">· ${esc(w.title)}</span></li>`).join('')}</ul>`
-      : `<p class="muted small tone-good">${esc(t('Nothing open: every decision is made.', 'Rien d\'ouvert : chaque décision est prise.'))}</p>`}</div>`;
-    return `<div class="feature-head"><h2>${esc(name)}${open ? `<span class="component-state warn">${esc(t(`${open} open`, `${open} ouvert${open > 1 ? 's' : ''}`))}</span>` : ''}</h2>
+    "Déduite de ce qu'utilisent les composants. Une fonctionnalité n'en utilise jamais une autre en boucle (ARCH061) ; shared n'utilise une fonctionnalité que depuis un point d'entrée (ARCH062)."))}</p></div>
+  ${featureFiles(name, comps)}`;
+    }
+
+    const descText = str(f, 'description');
+    return `<div class="feature-head"><h2>${esc(name)}${statusPill}${modePill}</h2>
   <p class="meta muted">${meta}</p>
   ${str(f, 'brief') ? attachArea('feature:' + name, str(f, 'brief'), briefSections(str(f, 'brief')), undefined, false) : attachArea('feature:' + name, name, [], '', false, true)}
-  ${str(f, 'description') ? `<p class="description">${esc(str(f, 'description'))}</p>` : ''}
-  <div class="progress-line"><div class="progress-track"><div class="progress-fill p${fill}"></div></div><span class="muted small">${esc(t(`${verified} of ${comps.length} components verified`, `${verified} composants vérifiés sur ${comps.length}`))}</span></div>
-  ${uses.length || usedBy.length ? `<p class="links muted small">${uses.length ? `${esc(t('Uses', 'Utilise'))} ${pairs(f.uses)}` : ''}${uses.length && usedBy.length ? '  ·  ' : ''}${usedBy.length ? `${esc(t('Used by', 'Utilisée par'))} ${pairs(f.used_by)}` : ''}</p>` : ''}</div>
-<div class="row wrap actions">${actions}</div>${stateLine}
-<div class="feature-body"><section class="feature-main"><h3>${esc(t('Components, by layer', 'Composants, par couche'))}</h3>${table}${featureFiles(name, comps)}</section>
-<aside class="feature-side">${map}${openCard}</aside></div>${confirmation('brief')}${resultCard('brief')}`;
+  ${metersHtml}
+  ${descText ? `<p class="description"><span class="spec-role role-ctx" title="${esc(t('Feature context — guides AI and people alongside component specs', "Contexte de la fonctionnalité — guide l'IA et l'équipe avec les specs des composants"))}">CONTEXT</span> ${esc(descText)}</p>` : ''}</div>
+${buildStripHtml}
+<div class="row wrap actions">${actions}</div>
+${tabBar}
+<div class="view-body">${tabBody}</div>${confirmation('brief')}${resultCard('brief')}`;
   }
 
   /** A feature's files (0.24.1): its vow, its components' vows, their code and tests, as one tree. */
@@ -1685,6 +2300,236 @@
     for (const c of comps) rows.push(...componentFiles(str(c, 'id')).map((r) => ({ ...r, note: '' })));
     const unique = rows.filter((r, i) => rows.findIndex((x) => x.path === r.path) === i);
     return `<h3 class="feature-files-head">${esc(t('Where it is', 'Où elle est'))}</h3><div class="feature-files">${filesBlock(unique, t('Its vows, its code and its tests', 'Ses vows, son code et ses tests'))}</div>`;
+  }
+
+  /** 0055 + 0057: concise 4-line resume note for the same AI chat on a package (free mode). */
+  function packageResumePromptText() {
+    const pkg = (S && S.project && S.project.name) || 'the package';
+    return fr()
+      ? `La spec du package \`${pkg}\` a été mise à jour ou une nouvelle tranche est prête.\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord le package et les contrôles :\n  archvow prompt --package\n  archvow next --base main\n  archvow check\nPuis poursuis la construction dans les limites du budget ARCH022. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
+      : `The spec for package \`${pkg}\` has been updated or the next slice is ready.\nDo NOT rely on your earlier copy in this chat — re-read the package prompt, budget, and checks first:\n  archvow prompt --package\n  archvow next --base main\n  archvow check\nThen continue building within the ARCH022 change budget. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`;
+  }
+
+  function packageAiMenu(hasCoded) {
+    const item = (title, desc, tag, action, extra, opts = {}) =>
+      `<button type="button" role="menuitem" class="ai-item${opts.suggested ? ' suggested' : ''}" data-a="${action}" ${extra} ${opts.disabled ? 'disabled' : ''}>
+        <div class="ai-item-top"><span class="ai-item-title">${esc(title)}${opts.suggested ? ` <span class="ai-sug">${esc(t('SUGGESTED', 'SUGGÉRÉ'))}</span>` : ''}</span><span class="ai-tag mono">${esc(tag)}</span></div>
+        <div class="ai-item-desc">${esc(desc)}</div>
+        ${opts.why ? `<div class="ai-item-why">${esc(opts.why)}</div>` : ''}
+      </button>`;
+    const items = [
+      item(
+        t('Copy package prompt', 'Copier le prompt package'),
+        t('AI specs the whole package (0 budget cost) and builds features & components within ARCH022 limits.', "L'IA spécifie tout le package (0 coût budget) et construit les fonctionnalités et composants dans la limite ARCH022."),
+        'package', 'packagePrompt', '', { suggested: !hasCoded }
+      ),
+      item(
+        t('Review changes', 'Relire les changements'),
+        t('Reviews the branch changes against the spec and writes a report in reviews/.', 'Relit les changements de cette branche face à la spec et écrit un rapport dans reviews/.'),
+        'review', 'featureReview', '',
+        { disabled: !hasCoded, why: !hasCoded ? t('Not yet: no code written yet', 'Pas encore : aucun code écrit') : '' }
+      ),
+    ].join('');
+    const resume = item(
+      t('↻ Copy resume note (same chat)', '↻ Copier la note de reprise (même chat)'),
+      t('4-line note telling the AI to re-read archvow prompt --package and continue within budget', "note en 4 lignes disant à l'IA de relire archvow prompt --package et continuer dans le budget"),
+      'resume', 'packageResume', ''
+    );
+    return `<div class="ai-menu" role="menu"><div class="ai-menu-head">${esc(t('WHAT THE AI CAN DO · package level', "CE QUE L'IA PEUT FAIRE · niveau package"))}</div>${items}<div class="menu-sep"></div>${resume}</div>`;
+  }
+
+  /** 0055: Package page (ARCHVOW · PACKAGE) for free mode — exact mirror of Feature page, keeping components in the background. */
+  function packageDetail() {
+    if (!S || !S.spec) return `<p class="muted">${esc(t('No Archvow project loaded.', 'Aucun projet Archvow chargé.'))}</p>`;
+    const pkg = (S.project && S.project.name) || str(S.spec.system, 'name') || 'package';
+    const mode = projectMode();
+    const allFeatures = Object.values(S.features || {}).filter((f) => str(f, 'feature') && str(f, 'feature') !== 'shared');
+    const pending = S.work.pendingByComponent || {};
+    const b = S.budget || null;
+    const budgetFull = !!(b && b.full);
+
+    let compTotal = 0;
+    let compBuilt = 0;
+    let featBuilt = 0;
+    let openTotal = 0;
+    const allCompIds = new Set();
+    const featAiSet = new Set();
+    const reviewFeatures = [];
+    const reviewComponents = [];
+    const reviewProposals = [];
+
+    for (const f of allFeatures) {
+      const fname = str(f, 'feature');
+      const comps = list(f, 'components');
+      const fBuilt = comps.filter((c) => ['tested', 'verified'].includes(str(c, 'status'))).length;
+      compTotal += comps.length;
+      compBuilt += fBuilt;
+      if (comps.length > 0 && fBuilt === comps.length) featBuilt++;
+      const isFeatAi = str(f, 'origin') === 'ai';
+      if (isFeatAi) {
+        featAiSet.add(fname);
+        const namesSample = comps.slice(0, 3).map((c) => str(c, 'id')).join(', ') + (comps.length > 3 ? ` + ${comps.length - 3} ${t('more', 'autres')}` : '');
+        reviewFeatures.push({
+          kind: 'feature', id: fname, title: fname,
+          badge: comps.length ? t(`origin ai · ${comps.length} component${comps.length > 1 ? 's' : ''}`, `origin ia · ${comps.length} composant${comps.length > 1 ? 's' : ''}`) : t('origin ai', 'origin ia'),
+          subtitle: [str(f, 'brief'), namesSample ? t('includes ', 'inclut ') + namesSample : ''].filter(Boolean).join(' · '),
+          command: 'feature accept', values: { feature: fname },
+          actionLabel: t('Accept feature', 'Accepter la fonctionnalité'),
+        });
+      }
+      for (const c of comps) {
+        const cid = str(c, 'id');
+        allCompIds.add(cid);
+        openTotal += pending[cid] || 0;
+        if (str(c, 'origin') === 'ai' && !isFeatAi) {
+          reviewComponents.push({
+            kind: 'component', id: cid, title: `${fname} · ${cid}`,
+            badge: t('origin ai', 'origin ia'),
+            subtitle: `${str(c, 'type')} · ${str(c, 'layer')}`,
+            command: 'component accept', values: { component: cid },
+            actionLabel: t('Accept component', 'Accepter le composant'),
+          });
+        }
+        const snap = S.snapshots[cid];
+        if (snap) {
+          for (const d of list(snap, 'decisions')) {
+            if (d.proposal && typeof d.proposal === 'object') {
+              const num = String(d.number ?? '');
+              reviewProposals.push({
+                kind: 'proposal', id: cid, title: `${fname} · ${cid} · ${t('Decision', 'Décision')} ${num}`,
+                badge: t('proposed', 'proposée'),
+                subtitle: str(d, 'question'), detail: str(d.proposal, 'answer'),
+                command: 'decision accept', values: { component: cid, number: num },
+                actionLabel: t('Accept answer', 'Accepter la réponse'),
+              });
+            }
+          }
+        }
+      }
+    }
+
+    const toReviewCount = reviewFeatures.length + reviewComponents.length + reviewProposals.length;
+    const hasCoded = compBuilt > 0;
+    const started = ui.packageCopied || allFeatures.length > 0 || hasCoded;
+    const allBuilt = compTotal > 0 && compBuilt === compTotal && openTotal === 0;
+
+    const statusPill = !allFeatures.length
+      ? `<span class="component-state planned">${esc(t('0 features', '0 fonctionnalité'))}</span>`
+      : budgetFull && compBuilt < compTotal
+        ? `<span class="component-state warn">${esc(t('Slice ready · budget full', 'Tranche prête · budget plein'))}</span>`
+        : allBuilt && toReviewCount > 0
+          ? `<span class="component-state verified">${esc(t('built', 'construit'))}</span><span class="component-state warn">${esc(t(`To review · ${toReviewCount} (optional)`, `À relire · ${toReviewCount} (optionnel)`))}</span>`
+          : allBuilt
+            ? `<span class="component-state verified">${esc(t('verified ✓', 'vérifié ✓'))}</span>`
+            : `<span class="component-state">${esc(t(`${compBuilt}/${compTotal} built`, `${compBuilt}/${compTotal} construits`))}</span>`;
+    const modePill = `<span class="mode-pill mode-${esc(mode)}">${esc(mode)}</span>`;
+
+    const briefFiles = (S.briefs || []).map((bf) => str(bf, 'path')).filter(Boolean);
+    const pkgBudget = mrBudgetInline('free');
+    const meta = [
+      `${allFeatures.length} ${t(allFeatures.length === 1 ? 'feature' : 'features', allFeatures.length === 1 ? 'fonctionnalité' : 'fonctionnalités')}`,
+      `${compTotal} ${t(compTotal === 1 ? 'component' : 'components', compTotal === 1 ? 'composant' : 'composants')}`,
+      briefFiles.length ? `brief <button class="link" data-a="openFile" data-file="${esc(briefFiles[0])}" data-line="0">${esc(briefFiles[0])}</button>` : '',
+      pkgBudget,
+    ].filter(Boolean).join(' · ');
+
+    const pctStep = (done, total) => (!total ? 0 : done >= total ? 100 : Math.min(90, Math.max(done ? 10 : 0, Math.round((10 * done) / total) * 10)));
+    const meterCell = (label, done, total, warnTone) => `<div class="meter">
+      <div class="meter-head"><span>${esc(label)}</span><b>${done}/${total}</b></div>
+      <div class="progress-track"><div class="progress-fill ${warnTone ? 'warn' : ''} p${pctStep(done, total)}"></div></div>
+    </div>`;
+    const revTotal = allFeatures.length + reviewComponents.length + reviewProposals.length;
+    const revDone = Math.max(0, revTotal - toReviewCount);
+    const metersHtml = `<div class="meters">${meterCell(t('Features built', 'Fonctionnalités construites'), featBuilt, allFeatures.length, false)}${meterCell(t('Components built', 'Composants construits'), compBuilt, compTotal, false)}${meterCell(t('AI items reviewed (optional)', 'Éléments IA relus (optionnel)'), revDone, allFeatures.length ? revTotal : 0, toReviewCount > 0)}</div>`;
+
+    const pkgCompIds = Object.keys(S.snapshots || {});
+    const pkgErrs = targetErrors(null);
+    const pkgSt = resolveBuildStatus('package', {
+      strict: false, allDone: allBuilt && pkgErrs.length === 0,
+      budgetFull: budgetFull && compBuilt < compTotal,
+      toReviewCount, openCount: openTotal, openReason: firstOpenReason(pkgCompIds), errors: pkgErrs,
+      started: started || !!ui.waiting.package, hasCoded, resumeNeeded: false,
+      readyDetail: `${started ? t('1 Resume AI', "1 Reprendre l'IA") : t('1 Copy package prompt', '1 Prompt package')} → ${t('2 Check', '2 Vérifier')} → ${t('3 Review (optional)', '3 Relire (optionnel)')}`,
+      doneDetail: toReviewCount > 0
+        ? t(`Ready to commit (0 errors). ${toReviewCount} AI items remain optional for async review (ARCH043).`, `Prêt à committer (0 erreur). ${toReviewCount} éléments IA restent optionnels pour revue asynchrone (ARCH043).`)
+        : t('Commit: the hooks run the same checks as CI; then open a merge request.', 'Commit : les hooks lancent les mêmes contrôles que la CI ; ouvre ensuite une merge request.'),
+    });
+    const pkgToneCls = pkgSt.kind === 'done' ? ' done' : pkgSt.kind === 'review' ? ' review' : pkgSt.kind === 'budget' ? ' budget' : pkgSt.kind === 'decision' ? ' warn' : pkgSt.kind === 'checks' ? ' bad' : '';
+    const pkgCheckPrimary = pkgSt.waiting || pkgSt.kind === 'budget';
+    const pkgAiPrimary = !pkgCheckPrimary && !allBuilt;
+    const pkgAiBtn = (started || !!ui.waiting.package)
+      ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'packageResume', '', false, pkgAiPrimary ? '' : 'secondary')
+      : btn(t('Copy package prompt', 'Copier le prompt package'), 'packagePrompt', '', false, pkgAiPrimary ? '' : 'secondary');
+    const buildStripHtml = `<div class="feature-build-strip${pkgToneCls}">
+      <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${pkg}`, `Construire ${pkg}`))}</b>${pkgSt.pill}</div>
+      <span class="muted small">${esc(pkgSt.detail)}</span></div>
+      <div class="fbs-right">${pkgAiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'packageRunCheck', '', false, pkgCheckPrimary ? '' : 'secondary')}<span class="fbs-arrow">→</span>${btn(toReviewCount > 0 ? t(`Review (${toReviewCount})`, `Relire (${toReviewCount})`) : t('Review', 'Relire'), 'packageTab', attrs({ tab: 'review' }), !toReviewCount, 'secondary')}</div>
+    </div>`;
+
+    const actionsRow = [
+      `<span class="ai-anchor">${btn(t('✦ AI ▾', '✦ IA ▾'), 'packageAiMenu', `aria-haspopup="menu" aria-expanded="${ui.packageAiMenu ? 'true' : 'false'}"`, false, 'secondary ai-skills')}${ui.packageAiMenu ? packageAiMenu(hasCoded) : ''}</span>`,
+      btn(t('+ Brief', '+ Brief'), 'planProduct', '', false, 'secondary'),
+      btn(t('Open doc', 'Ouvrir la doc'), 'packageDoc', '', false, 'secondary'),
+    ].join('');
+
+    const showReviewTab = toReviewCount > 0;
+    const validTabs = showReviewTab ? ['features', 'review', 'open', 'map'] : ['features', 'open', 'map'];
+    const curTab = validTabs.includes(ui.packageTab) ? ui.packageTab : 'features';
+    const tabBtn = (id, label, warn) => `<button class="tab ${curTab === id ? 'current' : ''} ${warn ? 'has-pending' : ''}" data-a="packageTab" data-tab="${id}">${esc(label)}</button>`;
+    const tabBar = `<nav class="tabs views">${tabBtn('features', allFeatures.length ? t(`Features · ${allFeatures.length}`, `Fonctionnalités · ${allFeatures.length}`) : t('Features', 'Fonctionnalités'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', openTotal > 0 ? t(`Open · ${openTotal}`, `Ouvert · ${openTotal}`) : allFeatures.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), openTotal > 0)}${tabBtn('map', t('Briefs & Map', 'Briefs et Carte'), false)}${curTab === 'features' && allFeatures.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Feature', '+ Fonctionnalité'), 'addFeature', '', false, 'link small')}` : ''}</nav>`;
+
+    let tabBody = '';
+    if (curTab === 'features') {
+      tabBody = allFeatures.length ? `<div class="feature-table" role="table">
+        <div class="ft-row ft-head" role="row"><span>${esc(t('Feature', 'Fonctionnalité'))}</span><span>${esc(t('Progress', 'Avancement'))}</span><span>Brief</span><span>${esc(t('Status', 'Statut'))}</span></div>
+        ${allFeatures.map((f) => {
+          const fname = str(f, 'feature');
+          const comps = list(f, 'components');
+          const fBuilt = comps.filter((c) => ['tested', 'verified'].includes(str(c, 'status'))).length;
+          const fOpen = comps.reduce((sum, c) => sum + (pending[str(c, 'id')] || 0), 0);
+          const isAi = str(f, 'origin') === 'ai';
+          const fProps = comps.reduce((sum, c) => sum + (Number(c.proposals) || 0), 0);
+          const stateText = fOpen > 0 ? t(`${fOpen} open`, `${fOpen} ouvert${fOpen > 1 ? 's' : ''}`) : (comps.length && fBuilt === comps.length ? t('verified', 'vérifié') : t('planned', 'planifié'));
+          const stateCls = fOpen > 0 ? 'warn' : (comps.length && fBuilt === comps.length ? 'verified' : 'planned');
+          return `<div class="ft-row" role="row"><div><button class="link" data-a="pickFeature" data-id="${esc(fname)}">${esc(fname)}</button>${isAi ? ` <span class="chip blue">${esc(t('origin ai', 'origin ia'))}</span>` : ''}${fProps ? ` <span class="muted small">· ${esc(t(`${fProps} proposed`, `${fProps} proposée${fProps > 1 ? 's' : ''}`))}</span>` : ''}${str(f, 'description') ? `<div class="muted small">${esc(str(f, 'description'))}</div>` : ''}</div>
+            <span class="mono small">${fBuilt}/${comps.length} ${esc(t('built', 'construits'))}</span>
+            ${str(f, 'brief') ? `<button class="link mono small ellipsis" data-a="openFile" data-file="${esc(str(f, 'brief'))}" data-line="0">${esc(str(f, 'brief'))}</button>` : '<span class="muted small">-</span>'}
+            <span class="row tight"><span class="component-state ${stateCls}">${esc(stateText)}</span>${isAi ? btn(t('Accept feature', 'Accepter'), 'openCommand', attrs({ command: 'feature accept', feature: fname }), false, 'secondary small') : ''}</span></div>`;
+        }).join('')}</div>`
+        : `<div class="feature-empty"><div><b>${esc(t('No features yet', 'Pas encore de fonctionnalité'))}</b> — ${esc(t('click Copy package prompt above so the AI specs the full package (0 budget cost) and builds within the MR budget.', "clique sur Copier le prompt package ci-dessus pour que l'IA spécifie tout le package (0 coût budget) et construise dans la limite du budget MR."))}</div>${btn(t('+ Add feature manually', '+ Ajouter manuellement'), 'addFeature', '', false, 'link small')}</div>`;
+    } else if (curTab === 'review') {
+      const renderGroup = (heading, hint, rows, kindCls) => !rows.length ? '' : `<div class="feature-review-group">
+        <div class="feature-review-head"><b>${esc(heading)}</b>${hint ? `<span class="muted small">${esc(hint)}</span>` : ''}</div>
+        <ul class="plain-list feature-review-list">${rows.map((r) => `<li class="feature-review-row ${kindCls}"><div class="fr-left"><div><b>${esc(r.title)}</b>${r.badge ? ` <span class="chip ${kindCls === 'proposal' ? 'green' : kindCls === 'feature' ? 'blue' : 'warn'}">${esc(r.badge)}</span>` : ''}</div>${r.subtitle ? `<div class="muted small">${esc(r.subtitle)}</div>` : ''}${r.detail ? `<div class="feature-review-answer">${esc(r.detail)}</div>` : ''}</div><span class="row tight">${r.kind === 'feature' ? btn(t('Inspect', 'Voir'), 'pickFeature', attrs({ id: r.id }), false, 'secondary small') : btn(t('Inspect', 'Voir'), 'pick', attrs({ id: r.id }), false, 'secondary small')}${btn(r.actionLabel, 'openCommand', attrs({ command: r.command, ...r.values }), false, 'secondary small')}</span></li>`).join('')}</ul></div>`;
+      tabBody = `<div class="alert info"><b>${esc(t('Optional async review (free mode):', 'Revue asynchrone optionnelle (mode free) :'))}</b> ${esc(t('AI items never block building or committing (ARCH043 stays a warning). Accept feature approves the feature and all of its AI-created components together; Accept answer approves a proposed decision in proposals.vow.', "Les éléments IA ne bloquent jamais le code ni le commit (ARCH043 reste un avertissement). Accepter la fonctionnalité approuve la fonctionnalité et tous ses composants créés par l'IA ensemble ; Accepter la réponse approuve une décision proposée dans proposals.vow."))}</div>
+      ${renderGroup(t(`Features added by AI · ${reviewFeatures.length}`, `Fonctionnalités ajoutées par l'IA · ${reviewFeatures.length}`), t('Accepting a feature also accepts its AI components', 'Accepter une fonctionnalité accepte aussi ses composants IA'), reviewFeatures, 'feature')}
+      ${renderGroup(t(`Components added by AI · ${reviewComponents.length}`, `Composants ajoutés par l'IA · ${reviewComponents.length}`), t('Inside human-created features', 'Dans des fonctionnalités créées manuellement'), reviewComponents, 'component')}
+      ${renderGroup(t(`Proposed answers · ${reviewProposals.length}`, `Réponses proposées · ${reviewProposals.length}`), t('Moves proposal from proposals.vow into the component vow', 'Déplace la proposition de proposals.vow vers le vow du composant'), reviewProposals, 'proposal')}`;
+    } else if (curTab === 'open') {
+      const items = S.work.pending.filter((w) => allCompIds.has(w.component));
+      tabBody = !allFeatures.length
+        ? `<div class="feature-empty"><span class="muted">${esc(t('No features yet — any unanswered decisions without a proposal appear here.', 'Pas encore de fonctionnalité — les décisions sans proposition apparaîtront ici.'))}</span></div>`
+        : items.length
+          ? `<ul class="plain-list">${items.map((w) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(w.component)}">${esc(w.component)}</button> <span class="muted">· ${esc(w.title)}</span></span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: w.component }), false, 'secondary small')}</li>`).join('')}</ul>`
+          : `<p class="muted small tone-good">✓ ${esc(t('Nothing open: every decision across all features is answered or has an AI proposal.', "Rien d'ouvert : chaque décision de toutes les fonctionnalités est répondue ou proposée par l'IA."))}</p>`;
+    } else {
+      const chips = allFeatures.map((f) => `<button class="chip-feature" data-a="pickFeature" data-id="${esc(str(f, 'feature'))}">${esc(str(f, 'feature'))}</button>`).join('');
+      const briefRows = briefFiles.length
+        ? briefFiles.map((p) => `<li class="feature-review-row"><button class="link mono" data-a="openFile" data-file="${esc(p)}" data-line="0">${esc(p)}</button></li>`).join('')
+        : `<p class="muted small">${esc(t('No brief yet. Click + Brief to describe the package.', 'Pas encore de brief. Clique sur + Brief pour décrire le package.'))}</p>`;
+      tabBody = `<div class="card"><h3>${esc(t('Product briefs', 'Briefs produit'))}</h3>${briefFiles.length ? `<ul class="plain-list">${briefRows}</ul>` : briefRows}</div>
+        <div class="card feature-map"><h3>${esc(t('Package features', 'Fonctionnalités du package'))}</h3><div class="map-row">${chips || `<span class="muted small">${esc(t('No features yet.', 'Aucune fonctionnalité encore.'))}</span>`}</div></div>`;
+    }
+
+    const descText = str(S.spec.system, 'description');
+    return `<div class="feature-head"><h2>${esc(pkg)}${statusPill}${modePill}</h2>
+  <p class="meta muted">${meta}</p>
+  ${metersHtml}
+  ${descText ? `<p class="description"><span class="spec-role role-ctx">${esc('CONTEXT')}</span> ${esc(descText)}</p>` : ''}</div>
+${buildStripHtml}
+<div class="row wrap actions">${actionsRow}</div>
+${tabBar}
+<div class="view-body">${tabBody}</div>`;
   }
 
   const VIEWS = () => [t('Decisions', 'Décisions'), 'Questions', t('Safety', 'Sécurité'), t('Assumptions', 'Hypothèses'), t('Rules', 'Règles'), t('Tasks', 'Tâches'), 'Spec', t('Other', 'Autres'), t('Examples', 'Exemples'), t('Drift', 'Dérive')];
@@ -1698,8 +2543,9 @@
     const actions = [
       `<span class="ai-anchor">${btn(t('✦ AI ▾', '✦ IA ▾'), 'aiMenu', `title="${esc(t('What you ask the AI for this component: it adds, you decide', "Ce que tu demandes à l'IA pour ce composant : elle ajoute, tu décides"))}" aria-haspopup="menu" aria-expanded="${ui.aiMenu ? 'true' : 'false'}"`, false, 'secondary ai-skills')}${ui.aiMenu ? aiMenu() : ''}</span>`,
       `<span class="ai-anchor">${btn(t('+ Add ▾', '+ Ajouter ▾'), 'addMenu', `title="${esc(t('What you add yourself to this component', 'Ce que tu ajoutes toi-même à ce composant'))}" aria-haspopup="menu" aria-expanded="${ui.addMenu ? 'true' : 'false'}"`, false, 'secondary')}${ui.addMenu ? addMenu() : ''}</span>`,
-      btn('✎ ' + t('Edit spec', 'Modifier la spec'), 'openCommand', attrs({ command: 'component edit', component: ui.component }) + ` title="${esc(t('Change the description, ticket, signature, uses, group or brief (archvow component edit). Decisions, questions and hazards stay as they are: review the ones the change touches.', 'Changer la description, le ticket, la signature, les dépendances, le groupe ou la brief (archvow component edit). Les décisions, questions et hazards restent tels quels : revoir ceux que le changement touche.'))}"`, false, 'secondary'),
+      btn('✎ ' + t('Edit', 'Modifier'), 'openCommand', attrs({ command: 'component edit', component: ui.component }) + ` title="${esc(t("Edit this component's description, ticket, signature, uses, exposes, group or brief (archvow component edit). Decisions, questions and hazards stay as they are: review the ones the change touches.", 'Modifier la description, le ticket, la signature, les dépendances, les éléments exposés, le groupe ou le brief (archvow component edit). Les décisions, questions et hazards restent tels quels : revoir ceux que le changement touche.'))}"`, false, 'secondary'),
       btn('⇄ ' + t('Move…', 'Déplacer…'), 'openCommand', attrs({ command: 'component move', component: ui.component }) + ` title="${esc(t('Move it to another feature (archvow component move): its vow moves; its id, file and tests stay.', 'Le déplacer vers une autre fonctionnalité (archvow component move) : son vow bouge ; son id, son fichier et ses tests restent.'))}"`, false, 'secondary'),
+      btn('✕ ' + t('Remove…', 'Retirer…'), 'openCommand', attrs({ command: 'component remove', component: ui.component }) + ` title="${esc(t("Remove this component's spec (archvow component remove): its vow, hazards and invariants go (refused while another uses it). Never deletes code.", "Retirer la spec de ce composant (archvow component remove) : son vow, ses hazards et ses invariants partent (refusé tant qu'un autre l'utilise). Ne supprime jamais le code."))}"`, false, 'secondary remove-quiet'),
       btn('⌘ ' + t('View code', 'Voir le code'), 'openCode', `title="${esc(t("Inspect this component's Python file (and its test). Update the spec and click ↻ Resume AI so the AI updates the code, then Check.", "Consulter le fichier Python de ce composant (et son test). Mets à jour la spec puis clique sur ↻ Reprendre l'IA pour que l'IA mette à jour le code, puis Vérifier."))}"`, false, 'secondary'),
     ];
     const view = snapshot();
@@ -1746,8 +2592,10 @@
     const waiting = ai ? ai.toReview.total - ai.toReview.component : 0;
     const waitingBadge = waiting > 0 ? ` <button class="badge-ai" data-a="toReview" title="${esc(t('Show only what the AI added and no person kept yet', "N'afficher que ce que l'IA a ajouté et qu'aucune personne n'a encore gardé"))}">${esc(t(`${waiting} from AI to review`, `${waiting} de l'IA à relire`))}</button>` : '';
     const componentState = (S.rows.find((r) => r.id === ui.component) || {}).state || str(view, 'status');
-    const head = view ? `<div class="component-head"><h2>${esc(ui.component)}<span class="component-state ${esc(stateTone(componentState))}">${esc(localizedState(componentState))}</span>${openBadge(ui.component)}${aiBadge(view)}${waitingBadge}${failingBadge(view)}</h2>${createdByAi(view)}${toReviewBanner(view)}<p class="meta muted">${esc(meta(view))}</p>${progressBar(view)}
-  <p class="description">${esc(str(view, 'description'))}</p>${featureLine()}${drawnFrom(view)}${links(view)}${examples(view)}${exposesLine(view)}${list(view, 'missing').length || (Array.isArray(view.missing) && view.missing.length)
+    const descText = str(view, 'description');
+    const strictBudget = mrBudgetInline('strict');
+    const head = view ? `<div class="component-head"><h2>${esc(ui.component)}<span class="component-state ${esc(stateTone(componentState))}">${esc(localizedState(componentState))}</span>${openBadge(ui.component)}${aiBadge(view)}${waitingBadge}${failingBadge(view)}</h2>${createdByAi(view)}${toReviewBanner(view)}<p class="meta muted">${esc(meta(view))}${strictBudget ? ' · ' + strictBudget : ''}</p>${progressBar(view)}
+  ${descText ? `<p class="description"><span class="spec-role role-spec" title="${esc(t('The spec — used by AI and checks (wins over briefs)', 'La spec — utilisée par l’IA et les contrôles (prime sur les briefs)'))}">SPEC</span> ${esc(descText)}</p>` : ''}${featureLine()}${drawnFrom(view)}${links(view)}${examples(view)}${exposesLine(view)}${ooLine(view)}${list(view, 'missing').length || (Array.isArray(view.missing) && view.missing.length)
     ? `<p class="tone-warn">${esc(t('Missing', 'Manquant'))}: ${esc(view.missing.map((x) => (typeof x === 'object' ? JSON.stringify(x) : x)).join(', '))}</p>` : ''}</div>` : '';
     // the head, the actions and the view chips over the whole width; under them, for the views whose
     // items are answered (decisions, questions, safety, assumptions), the items left and the answer right
@@ -1762,8 +2610,8 @@
   function createdByAi(view) {
     if (str(view, 'origin') !== 'ai') return '';
     return `<div class="alert warn"><b>${esc(t('Created by the AI', "Créé par l'IA") + (str(view, 'created_by') ? ` (${str(view, 'created_by')})` : ''))}</b>
-  <div>${esc(t('Read what it must do, its type and its uses; change it with Edit spec if needed. The release gate fails until a person accepts it (ARCH043).',
-    "Lire ce qu'il doit faire, son type et ce qu'il utilise ; le changer avec Modifier la spec si besoin. Le contrôle de livraison échoue tant qu'une personne ne l'a pas accepté (ARCH043)."))}</div>
+  <div>${esc(t('Read what it must do, its type and its uses; change it with Edit if needed. The release gate fails until a person accepts it (ARCH043).',
+    "Lire ce qu'il doit faire, son type et ce qu'il utilise ; le changer avec Modifier si besoin. Le contrôle de livraison échoue tant qu'une personne ne l'a pas accepté (ARCH043)."))}</div>
   <div class="row end">${btn(t('Remove…', 'Retirer…'), 'openCommand', attrs({ command: 'component remove', component: ui.component }), false, 'secondary')}${btn(t('Accept…', 'Accepter…'), 'openCommand', attrs({ command: 'component accept', component: ui.component }))}</div></div>`;
   }
   /** 1.7.5 + 0029: ARCH057 items to review after a change (e.g. hazard H1 after decision 2 changed). */
@@ -2087,7 +2935,22 @@
   function exposesLine(view) {
     const items = view && Array.isArray(view.exposes) ? view.exposes.filter((x) => typeof x === 'string' && x.trim()) : [];
     if (!items.length) return '';
-    return `<p class="links muted small">${esc(t('Also exposes:', 'Expose aussi :'))} ${items.map((x) => `<code>${esc(x)}</code>`).join(', ')} · <button class="link" data-a="openCommand" ${attrs({ command: 'component edit', component: ui.component })}>${esc(t('Edit or unexpose…', 'Modifier ou retirer…'))}</button></p>`;
+    return `<p class="links muted small">${esc(t('Exposes:', 'Expose :'))} ${items.map((x) => `<code>${esc(x)}</code>`).join(', ')} · <button class="link" data-a="openCommand" ${attrs({ command: 'component edit', component: ui.component })}>${esc(t('Edit or unexpose…', 'Modifier ou retirer…'))}</button></p>`;
+  }
+
+  /** 1.7.5 + 0053: optional class-level OO contract lines (Implements, Methods, Extends); hidden when empty. */
+  function ooLine(view) {
+    if (!view) return '';
+    const impl = names(view, 'implements');
+    const meths = names(view, 'methods');
+    const ext = str(view, 'extends');
+    if (!impl.length && !meths.length && !ext) return '';
+    const link = (id) => `<button class="link" data-a="pick" data-id="${esc(id)}">${esc(id)}</button>`;
+    const parts = [];
+    if (ext) parts.push(`${esc(t('Extends:', 'Hérite de :'))} ${link(ext)}`);
+    if (impl.length) parts.push(`${esc(t('Implements:', 'Implémente :'))} ${impl.map(link).join(', ')}`);
+    if (meths.length) parts.push(`${esc(t('Methods:', 'Méthodes :'))} ${meths.map((m) => `<code>${esc(m)}</code>`).join(', ')}`);
+    return `<p class="links muted small">${parts.join('  ·  ')} · <button class="link" data-a="openCommand" ${attrs({ command: 'component edit', component: ui.component })}>${esc(t('Edit…', 'Modifier…'))}</button></p>`;
   }
 
   /** The component's business examples (show --json `examples`) in its head: each one's state from its test's
@@ -2343,12 +3206,34 @@
     return !file && !unadopted().length ? t(`No code without a component in ${where}: archvow adopts only code inside its package.`,
       `Aucun code sans composant dans ${where} : archvow n'adopte que le code de son paquet.`) : '';
   }
-  function briefField(name, value, id, choices) {
+  function briefField(name, value, id, choices, command) {
     const b = (S && S.briefs) || { folders: [], files: [] };
-    const options = (choices || briefChoices()).map((c) => `<option value="${esc(c)}">`).join('');
+    const isFeature = command === 'feature add';
+    const isComponent = command === 'component add' || command === 'component edit';
+    const meta = new Map();
+    for (const f of b.files || []) {
+      meta.set(f.file, { level: 0, title: f.file });
+      for (const s of f.sections || []) meta.set(`${f.file}#${s.slug}`, { level: Number(s.level) || 1, title: s.title || s.slug });
+    }
+    const labelOf = (c) => {
+      const info = meta.get(c);
+      if (!info) return c;
+      if (info.level === 0) return isFeature ? `${c} — ${t('whole file (1 brief per feature)', 'fichier entier (1 brief par fonctionnalité)')}` : `${c} — ${t('whole file', 'fichier entier')}`;
+      const hashes = '#'.repeat(Math.min(6, Math.max(1, info.level)));
+      const tag = isFeature && info.level === 2 ? ` ★ ${t('feature', 'fonctionnalité')}`
+        : isComponent && info.level >= 3 ? ` ★ ${t('component', 'composant')}`
+        : info.level === 1 ? ` (${t('whole doc', 'doc entier')})` : '';
+      return `${hashes} ${info.title}${tag}`;
+    };
+    const options = (choices || briefChoices()).map((c) => `<option value="${esc(c)}" label="${esc(labelOf(c))}">`).join('');
     const where = b.folders.length ? b.folders.map((f) => f + '/').join(', ') : t('none declared', 'aucun déclaré');
+    const tip = isFeature
+      ? t('Pick whole file (1 brief per feature) or a ## section (multi-feature plan).', 'Choisis le fichier entier (1 brief par fonctionnalité) ou une section ## (plan multi-fonctionnalités).')
+      : isComponent
+        ? t('Pick narrowest ## or ### section (AI reads first 2,000 chars).', 'Choisis la section ## ou ### la plus précise (l’IA lit les 2 000 premiers caractères).')
+        : '';
     return `<input list="brief-choices" data-input="form" data-name="${esc(name)}" data-keep="${id}" value="${esc(value)}"><datalist id="brief-choices">${options}</datalist>
-  <div class="muted small">${esc(t('Brief folders', 'Dossiers de briefs'))}: ${esc(where)}${b.files.length ? '' : '  ·  ' + esc(t('no .md or .txt file in them yet', 'aucun fichier .md ou .txt pour le moment'))}</div>`;
+  ${tip ? `<div class="muted small">${esc(tip)}</div>` : ''}<div class="muted small">${esc(t('Brief folders', 'Dossiers de briefs'))}: ${esc(where)}${b.files.length ? '' : '  ·  ' + esc(t('no .md or .txt file in them yet', 'aucun fichier .md ou .txt pour le moment'))}</div>`;
   }
 
   /** "Drawn from: specs/001-orders/plan.md#paying-an-invoice" (show --json `source`): opens it at that heading. */
@@ -2365,7 +3250,7 @@
     // 1.7.2: the section's files, and Add file… for that section (no pick)
     const key = 'component:' + ref;
     const add = file.endsWith('.md') ? btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key, brief: file, section: str(src, 'section') }), false, 'secondary small') : '';
-    return `<div class="drawn-from muted small row wrap">${esc(t('Drawn from', 'Tiré de'))}: <span class="link" data-a="openBrief" data-ref="${esc(ref)}" title="${esc(t('Open the brief at this heading', 'Ouvrir la brief à ce titre'))}">${esc(ref)}</span>${fileChips(list(src, 'attachments'), ref, true)}${add}</div>
+    return `<div class="drawn-from muted small row wrap">${esc(t('Drawn from', 'Tiré de'))}: <span class="link" data-a="openBrief" data-ref="${esc(ref)}" title="${esc(t('Open the brief at this heading', 'Ouvrir la brief à ce titre'))}">${esc(ref)}</span> <span class="spec-role role-brief" title="${esc(t('Brief context — the component spec always wins', 'Contexte du brief — la spec du composant prime toujours'))}">${esc(t('CONTEXT', 'CONTEXTE'))}</span>${fileChips(list(src, 'attachments'), ref, true)}${add}</div>
   ${attachArea(key, file, [], str(src, 'section'), true)}`;
   }
 
@@ -3032,17 +3917,17 @@
         howToFix = target
           ? t(`Add '${target}' to uses (architect review), or keep uses as is and click ↻ Resume AI above so the AI removes the import, then run Check.`,
             `Ajoute « ${target} » à uses (revue d'un architecte), ou laisse uses tel quel et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA retire l'import, puis lance Vérifier.`)
-          : t('Add the imported component to uses (Edit spec…), or keep uses as is and click ↻ Resume AI above, then run Check.',
-            "Ajoute le composant importé à uses (Modifier la spec…), ou laisse uses tel quel et clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier.");
+          : t('Add the imported component to uses (Edit…), or keep uses as is and click ↻ Resume AI above, then run Check.',
+            "Ajoute le composant importé à uses (Modifier…), ou laisse uses tel quel et clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier.");
       } else if (arch002Sym) {
-        howToFix = t(`Click Expose ▾ to choose which undeclared names belong to ${compId}'s public API. Anything left unexposed stays private — click ↻ Resume AI above, then run Check.`,
-          `Clique sur Exposer ▾ pour choisir quels noms non déclarés font partie de l'API publique de ${compId}. Tout ce qui reste non exposé demeure privé — clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier.`);
+        howToFix = t(`Click Manage… to expose or unexpose public names on ${compId}. Anything left unexposed stays private — click ↻ Resume AI above, then run Check.`,
+          `Clique sur Gérer… pour exposer ou retirer des noms publics sur ${compId}. Tout ce qui reste non exposé demeure privé — clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier.`);
       } else if (arch002Route) {
-        howToFix = t('Declare the route in Edit spec… (Routes), or keep the spec as is and click ↻ Resume AI above so the AI removes it, then run Check.',
-          "Déclare la route dans Modifier la spec… (Routes), ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA la retire, puis lance Vérifier.");
+        howToFix = t('Declare the route in Edit… (Routes), or keep the spec as is and click ↻ Resume AI above so the AI removes it, then run Check.',
+          "Déclare la route dans Modifier… (Routes), ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA la retire, puis lance Vérifier.");
       } else if (code === 'ARCH002' || code === 'ARCH004') {
-        howToFix = t('Update the spec with Edit spec… if intended, or keep the spec as is and click ↻ Resume AI above so the AI aligns the code, then run Check.',
-          "Mets à jour la spec avec Modifier la spec… si le changement est voulu, ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA aligne le code, puis lance Vérifier.");
+        howToFix = t('Update the spec with Edit… if intended, or keep the spec as is and click ↻ Resume AI above so the AI aligns the code, then run Check.',
+          "Mets à jour la spec avec Modifier… si le changement est voulu, ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA aligne le code, puis lance Vérifier.");
       } else if (code === 'PRIV001') {
         howToFix = t('Classify each column with Classify columns… (archvow column set), then run Check.',
           'Classe chaque colonne avec Classer les colonnes… (archvow column set), puis lance Vérifier.');
@@ -3096,7 +3981,7 @@
           actions.push(btn(t(`Add '${target}' to uses…`, `Ajouter « ${target} » à uses…`), 'openCommand',
             attrs({ command: 'component edit', component: compId, uses: merged }), false, 'primary'));
         } else {
-          actions.push(btn(t('Edit spec…', 'Modifier la spec…'), 'openCommand',
+          actions.push(btn(t('Edit…', 'Modifier…'), 'openCommand',
             attrs({ command: 'component edit', component: compId }), false, 'primary'));
         }
         if (file) actions.push(btn(viewFileLabel, 'openFile', attrs({ file, line: lineNo }) + fileTip, false, 'secondary'));
@@ -3104,18 +3989,13 @@
         const candidates = undeclaredFromView(view);
         if (!candidates.length) candidates.push({ name: arch002Sym, spec: inferExpose(arch002Sym) });
         const existing = existingExposed(view);
-        const menuItems = candidates.map((c) => {
-          const merged = mergeExposed(existing, [c.spec]);
-          return `<button type="button" class="expose-menu-item" data-a="openCommand" ${attrs({ command: 'component edit', component: compId, expose: merged })}>+ ${esc(c.spec)}</button>`;
-        }).join('');
-        const allItem = candidates.length >= 2
-          ? `<hr><button type="button" class="expose-menu-item strong" data-a="openCommand" ${attrs({ command: 'component edit', component: compId, expose: mergeExposed(existing, candidates.map((c) => c.spec)) })}>${esc(t(`Expose all (${candidates.length})…`, `Tout exposer (${candidates.length})…`))}</button>`
-          : '';
-        const manageItem = `<hr><button type="button" class="expose-menu-item" data-a="openCommand" ${attrs({ command: 'component edit', component: compId })}>${esc(t('Manage or unexpose…', 'Gérer ou retirer…'))}</button>`;
-        actions.push(`<span class="expose-menu-wrap">${btn(t('Expose ▾', 'Exposer ▾'), 'exposeMenu', '', false, 'primary')}${ui.exposeMenu ? `<div class="expose-dropdown"><div class="expose-dropdown-head">${esc(t('Undeclared names in code', 'Noms non déclarés dans le code'))}</div>${menuItems}${allItem}${manageItem}</div>` : ''}</span>`);
+        const preselected = mergeExposed(existing, candidates.map((c) => c.spec));
+        actions.push(btn(t('Manage…', 'Gérer…'), 'openCommand',
+          attrs(preselected ? { command: 'component edit', component: compId, expose: preselected }
+            : { command: 'component edit', component: compId }), false, 'primary'));
         if (file) actions.push(btn(viewFileLabel, 'openFile', attrs({ file, line: lineNo }) + fileTip, false, 'secondary'));
       } else if (code === 'ARCH002' || code === 'ARCH004') {
-        actions.push(btn(t('Edit spec…', 'Modifier la spec…'), 'openCommand',
+        actions.push(btn(t('Edit…', 'Modifier…'), 'openCommand',
           attrs({ command: 'component edit', component: compId }), false, 'primary'));
         if (file) actions.push(btn(viewFileLabel, 'openFile', attrs({ file, line: lineNo }) + fileTip, false, 'secondary'));
       } else if (code === 'PRIV001') {
@@ -3298,7 +4178,7 @@
       .map(([id, l]) => `<button type="button" role="radio" aria-checked="${part === id}" class="${part === id ? 'on' : 'secondary'}" data-a="specPart" data-id="${id}">${esc(l)}</button>`).join('')}</div>`;
     const entry = list(S.spec, 'containers').flatMap((c) => list(c, 'components')).find((x) => str(x, 'id') === ui.component) || {};
     const file = part === 'vow' ? `.archvow/features/${str(entry, 'feature') || '…'}/components/${ui.component}.vow` : `archvow prompt ${ui.component}`;
-    const bar = `<div class="row wrap">${toggle}<span class="muted small"><code>${esc(file)}</code> - ${esc(t('read only: change it with the commands (Edit spec, + Question, + Rule...)', 'en lecture seule : la changer avec les commandes (Modifier la spec, + Question, + Règle...)'))}</span>
+    const bar = `<div class="row wrap">${toggle}<span class="muted small"><code>${esc(file)}</code> - ${esc(t('read only: change it with the commands (Edit, + Question, + Rule...)', 'en lecture seule : la changer avec les commandes (Modifier, + Question, + Règle...)'))}</span>
   ${part === 'vow' ? btn(t('Open in the editor', "Ouvrir dans l'éditeur"), 'openVowFile', '', false, 'secondary') : btn(t('Copy', 'Copier'), 'aiPrompt', '', false, 'secondary')}${btn(t('Project vow', 'Vow du projet'), 'openProjectVow', '', false, 'secondary')}</div>`;
     // 1.1.0: "Where it is" on the right of the text, its own title and scroll; above it when the panel is narrow
     const where = filesBlock(componentFiles(ui.component), t('Where it is', 'Où il est'), true);
@@ -3422,8 +4302,15 @@
     ui.formSections = {};
     ui.formStep = 0;
     ui.formHelp = help || '';
-    // Edit spec: what the component has now (not what a diagnostic asks to change); only differences are sent
+    // Edit: what the component has now (not what a diagnostic asks to change); only differences are sent
     ui.formBaseline = name === 'component edit' ? whatTheComponentHas((values.component || '').trim()) : {};
+    // 0049: show the component's existing fields even when opened with a targeted prefill (e.g. Manage… / Add to uses…);
+    // ui.formBaseline still guarantees only fields that actually differ are sent to the CLI.
+    if (name === 'component edit') {
+      for (const [k, v] of Object.entries(ui.formBaseline)) {
+        if (!(k in ui.form) && v) ui.form[k] = v;
+      }
+    }
     ui.tplAnswers = {};
     ui.tplLayers = {};
     if (ui.confirm && ui.confirm.target === 'command') ui.confirm = null;
@@ -3472,7 +4359,7 @@
         || (c.path.join(' ') + ' ' + c.description).toLocaleLowerCase().includes(filter))
     })).filter((g) => g.items.length);
     const selected = ui.command;
-    return `<section class="browser-only commands-list"><input data-input="commandFilter" data-keep="commandFilter" placeholder="${esc(t('Filter commands', 'Filtrer les commandes'))}" value="${esc(ui.commandFilter)}">
+    return `<section class="browser-only commands-list"><div class="commands-head"><button class="link small" data-a="tab" data-tab="overview">← ${esc(t('Overview', "Vue d'ensemble"))}</button><b>${esc(t('Commands', 'Commandes'))}</b></div><input data-input="commandFilter" data-keep="commandFilter" placeholder="${esc(t('Filter commands', 'Filtrer les commandes'))}" value="${esc(ui.commandFilter)}">
   <div class="command-tree" data-scroll="commands">${groups.map((g) => {
     const expanded = !!filter || ui.commandGroupsOpen[g.id] === true;
     const groupIcon = ((I.icons || {}).groups || {})[g.id] || 'other';
@@ -3557,7 +4444,7 @@
      <input data-input="form" data-name="uses" data-keep="f-uses" value="${esc(value)}" aria-label="--uses"></details></div>`;
   }
 
-  /** 1.7.5 + 0046: Selector widget for `--expose` (`class`, `def`, `const`), matching IntelliJ's ArchvowExposePicker. */
+  /** 1.7.5 + 0046 & 0048: Selector widget for `--expose` (`class`, `def`, `const`), matching IntelliJ's ArchvowExposePicker. */
   function exposePicker(value) {
     const items = String(value || '').split(/\r?\n/).map((v) => v.trim()).filter(Boolean);
     const kind = ui.exposeKind || 'class';
@@ -3570,32 +4457,48 @@
       ? items.map((item, idx) => {
           const sym = exposeSymbolName(item);
           const tip = t(`Unexpose '${sym}'`, `Ne plus exposer « ${sym} »`);
-          return `<span class="use-tag">${esc(item)} <button class="icon" type="button" data-a="removeExpose" data-i="${idx}" title="${esc(tip)}" aria-label="${esc(tip)}">×</button></span>`;
+          const m = item.match(/^(class|def|const)\s+(.+)$/);
+          const body = m ? `<span class="expose-k ${m[1]}">${m[1]}</span> ${esc(m[2])}` : esc(item);
+          return `<span class="use-tag expose-chip">${body} <button class="icon" type="button" data-a="removeExpose" data-i="${idx}" title="${esc(tip)}" aria-label="${esc(tip)}">×</button></span>`;
         }).join('')
-      : `<span class="muted small">${esc(t('No extra public items exposed', 'Aucun symbole supplémentaire exposé'))}</span>`;
+      : `<span class="muted small expose-empty">${esc(t('None exposed yet', 'Aucun élément exposé'))}</span>`;
     const clearAll = items.length >= 2
-      ? `<button type="button" class="secondary small" data-a="unexposeAll">${esc(t('Unexpose all', 'Tout retirer'))}</button>`
+      ? `<button type="button" class="link small" data-a="unexposeAll">${esc(t('Clear all', 'Tout retirer'))}</button>`
       : '';
-    const namePh = kind === 'class' ? t('e.g. InvalidOhlcvInput', 'ex. InvalidOhlcvInput')
-      : kind === 'def' ? t('e.g. validate_row', 'ex. validate_row') : t('e.g. MIN_ROWS', 'ex. MIN_ROWS');
-    const extraPh = kind === 'def' ? t('optional signature: (rows: list) -> None', 'signature optionnelle : (rows: list) -> None')
-      : t('optional type: int', 'type optionnel : int');
-    const extraInput = kind === 'class' ? ''
-      : `<input data-input="exposeExtra" data-keep="f-expose-extra" value="${esc(ui.exposeExtra || '')}" placeholder="${esc(extraPh)}">`;
-    const driftQuick = remaining.length
-      ? `<div class="expose-drift-row"><select data-change="exposeDriftPick"><option value="">${esc(t(`Pick from undeclared names in code (${remaining.length})…`, `Choisir parmi les noms non déclarés (${remaining.length})…`))}</option>${remaining.map((c) => `<option value="${esc(c.spec)}">${esc(c.spec)}</option>`).join('')}</select>${remaining.length >= 2 ? `<button type="button" class="secondary small" data-a="exposeAllDrift">${esc(t('+ Expose all', '+ Tout exposer'))}</button>` : ''}</div>`
-      : '';
-    const hint = remaining.length
-      ? `<div class="muted small">${esc(t('Stays private (AI will rename via ↻ Resume AI): ', "Reste privé (l'IA renommera via ↻ Reprendre l'IA) : ") + remaining.map((c) => '_' + c.name).join(', '))}</div>`
-      : candidates.length
-        ? `<div class="muted small">${esc(t('All undeclared names in the file are exposed — Check will pass immediately after saving.', "Tous les noms non déclarés du fichier sont exposés — Vérifier passera dès l'enregistrement."))}</div>`
+    let driftSection = '';
+    if (remaining.length) {
+      const exposeAllBtn = remaining.length >= 2
+        ? `<button type="button" class="secondary small" data-a="exposeAllDrift">${esc(t(`+ Expose all (${remaining.length})`, `+ Tout exposer (${remaining.length})`))}</button>`
         : '';
-    return `<div class="expose-picker"><div class="expose-top"><div class="uses-tags">${chips}</div>${clearAll}</div>
-      <div class="expose-controls"><select data-change="exposeKind">
-        <option value="class" ${kind === 'class' ? 'selected' : ''}>${esc(t('class (error, dataclass, enum)', 'class (erreur, dataclass, enum)'))}</option>
-        <option value="def" ${kind === 'def' ? 'selected' : ''}>${esc(t('def (function)', 'def (fonction)'))}</option>
-        <option value="const" ${kind === 'const' ? 'selected' : ''}>${esc(t('const (constant)', 'const (constante)'))}</option>
-      </select><input data-input="exposeName" data-keep="f-expose-name" value="${esc(ui.exposeName || '')}" placeholder="${esc(namePh)}">${extraInput}<button type="button" class="secondary small" data-a="addExpose">${esc(t('+ Add', '+ Ajouter'))}</button></div>${driftQuick}${hint}</div>`;
+      const controls = remaining.length <= 3
+        ? `<div class="expose-quick-chips">${remaining.map((c) => `<button type="button" class="expose-quick-chip" data-a="exposeQuick" data-spec="${esc(c.spec)}"><span class="plus">+</span> ${esc(c.spec)}</button>`).join('')}</div>`
+        : `<div class="expose-drift-row"><select data-change="exposeDriftPick"><option value="">${esc(t(`Pick undeclared name (${remaining.length})…`, `Choisir un nom non déclaré (${remaining.length})…`))}</option>${remaining.map((c) => `<option value="${esc(c.spec)}">${esc(c.spec)}</option>`).join('')}</select></div>`;
+      const privList = remaining.map((c) => '_' + c.name).join(', ');
+      driftSection = `<div class="expose-undeclared"><div class="expose-undeclared-top"><span class="expose-undeclared-title">${esc(t(`Undeclared in code (${remaining.length}) — click to expose:`, `Non déclaré(s) dans le code (${remaining.length}) — clique pour exposer :`))}</span>${exposeAllBtn}</div>${controls}<div class="muted small">${esc(t('Unselected stays private — AI renames on ↻ Resume AI: ', "Non sélectionné reste privé — l'IA renomme via ↻ Reprendre l'IA : "))}<code>${esc(privList)}</code></div></div>`;
+    } else if (candidates.length) {
+      driftSection = `<div class="expose-pending-save">${esc(t('Pending save: all undeclared names are selected — click Save changes below to expose them.', "En attente d'enregistrement : tous les noms non déclarés sont sélectionnés — clique sur Enregistrer ci-dessous."))}</div>`;
+    }
+    const isClass = kind === 'class';
+    const namePh = isClass ? t('e.g. InvalidOhlcvInput', 'ex. InvalidOhlcvInput')
+      : kind === 'def' ? t('e.g. validate_row', 'ex. validate_row') : t('e.g. MIN_ROWS', 'ex. MIN_ROWS');
+    const extraLbl = kind === 'def' ? t('Signature (optional)', 'Signature (facultatif)') : t('Type (optional)', 'Type (facultatif)');
+    const extraPh = kind === 'def' ? '(rows: list) -> None' : t('e.g. int', 'ex. int');
+    const kindTip = t('class: error, dataclass, enum · def: function · const: constant', 'class : erreur, dataclass, enum · def : fonction · const : constante');
+    return `<div class="expose-picker"><div class="expose-top"><div class="uses-tags">${chips}</div>${clearAll}</div>${driftSection}
+      <div class="expose-add-divider"><div class="expose-add-grid${isClass ? ' no-extra' : ''}">
+        <span class="expose-col-lbl">${esc(t('Kind', 'Sorte'))}</span>
+        <span class="expose-col-lbl">${esc(t('Name', 'Nom'))}</span>
+        ${isClass ? '' : `<span class="expose-col-lbl">${esc(extraLbl)}</span>`}
+        <span></span>
+        <select data-change="exposeKind" title="${esc(kindTip)}">
+          <option value="class" ${kind === 'class' ? 'selected' : ''}>class</option>
+          <option value="def" ${kind === 'def' ? 'selected' : ''}>def</option>
+          <option value="const" ${kind === 'const' ? 'selected' : ''}>const</option>
+        </select>
+        <input data-input="exposeName" data-keep="f-expose-name" value="${esc(ui.exposeName || '')}" placeholder="${esc(namePh)}">
+        ${isClass ? '' : `<input data-input="exposeExtra" data-keep="f-expose-extra" value="${esc(ui.exposeExtra || '')}" placeholder="${esc(extraPh)}">`}
+        <button type="button" class="secondary small" data-a="addExpose">${esc(t('+ Add', '+ Ajouter'))}</button>
+      </div></div></div>`;
   }
 
   // ---------------------------------------------------------------- a command's form (design A)
@@ -3650,7 +4553,7 @@
     } else if (p.name === 'expose' && ['component add', 'component edit'].includes(name)) {
       control = exposePicker(value);
     } else if (p.flags.includes('--from') || briefTarget(name, p.name)) {
-      control = briefField(p.name, value, id, briefOptions(name));
+      control = briefField(p.name, value, id, briefOptions(name), name);
     } else if (name === 'component add' && p.name === 'file') {  // 1.7.4: the code archvow found without a component
       control = `<input list="code-choices" data-input="form" data-name="file" data-keep="${id}" value="${esc(value)}"><datalist id="code-choices">${unadopted().map((f) => `<option value="${esc(f)}">`).join('')}</datalist>`;
     } else if (p.choices.length && p.choices.length <= 4) {
@@ -3693,7 +4596,33 @@
     if (field && field.note && field.kind !== 'note') help += (help ? '  ·  ' : '') + field.note;
     if (help === '==SUPPRESS==') help = '';  // an older grammar: archvow's hidden marker is not a help text
     const flag = p.flags.length ? option(p) : '';
-    return `<div class="field"><label>${esc(fieldLabel(name, p.name))}${p.required ? ' <span class="req">*</span>' : ''}${flag ? ` <code class="flag">${esc(flag)}</code>` : ''}</label><div>${control}${help ? `<div class="muted small">${esc(help)}</div>` : ''}</div></div>`;
+    const role = descriptionRole(name, p.name);
+    const labelText = role ? role.label : fieldLabel(name, p.name);
+    const roleBadge = role ? ` <span class="spec-role role-${role.tone}">${esc(role.badge)}</span>` : '';
+    const hintText = role ? role.hint : help;
+    return `<div class="field"><label>${esc(labelText)}${p.required ? ' <span class="req">*</span>' : ''}${roleBadge}${flag ? ` <code class="flag">${esc(flag)}</code>` : ''}</label><div>${control}${hintText ? `<div class="muted small">${esc(hintText)}</div>` : ''}</div></div>`;
+  }
+
+  /** 0051: concise role badge + 1-line hint so developers know which description IS the spec. */
+  function descriptionRole(command, param) {
+    if (param !== 'description') return null;
+    if (command === 'component add' || command === 'component edit') {
+      return { label: t('Component spec', 'Spec du composant'), badge: 'SPEC', tone: 'spec',
+        hint: t('The spec — used by AI and checks (wins over briefs).', 'La spec — utilisée par l’IA et les contrôles (prime sur les briefs).') };
+    }
+    if (command === 'feature add' || command === 'feature edit') {
+      return { label: t('Feature summary', 'Résumé de la fonctionnalité'), badge: t('CONTEXT', 'CONTEXTE'), tone: 'ctx',
+        hint: t('Feature summary — used in docs and AI drafts.', 'Résumé — utilisé dans la doc et les brouillons IA.') };
+    }
+    if (command === 'brief plan') {
+      return { label: t('Brief', 'Brief'), badge: 'BRIEF', tone: 'brief',
+        hint: t('Raw input — context for AI drafts; not the spec.', 'Contexte brut pour les brouillons IA ; pas la spec.') };
+    }
+    if (command === 'init') {
+      return { label: t('Project title', 'Titre du projet'), badge: t('DOCS ONLY', 'DOC SEULEMENT'), tone: 'docs',
+        hint: t('Project title in README and docs only.', 'Titre du projet dans le README et la doc uniquement.') };
+    }
+    return null;
   }
 
   /** archvow said no (nothing written), or wrote it with a doubt: in place, above the buttons. */
@@ -3708,12 +4637,35 @@
   // Guided forms change presentation only. Command values, preview, validation and
   // confirmation still use exactly the same grammar and state as the previous form.
   // Every CLI parameter, including hidden parameters, belongs to one stage.
+  function isClassComponentForm(name) {
+    if (name === 'component add') {
+      const ty = String(ui.form.type || '').trim();
+      if (!ty) return true;  // before a type is chosen, keep the Class contract step discoverable
+      const tpl = S && S.catalog ? list(S.catalog, 'templates').find((x) => str(x, 'name') === str(list(S.spec, 'containers')[0], 'template').split('@')[0]) : null;
+      const ctype = tpl && tpl.component_types && tpl.component_types[ty];
+      if (ctype && Array.isArray(ctype.symbols)) return ctype.symbols.some((s) => s && !s.exposed && s.kind === 'class');
+      return ['model', 'error', 'repository', 'client', 'protocol', 'schema'].includes(ty);
+    }
+    if (name === 'component edit') {
+      const cid = String(ui.form.component || ui.component || '').trim();
+      if (!cid) return true;
+      const snap = S && S.snapshots && S.snapshots[cid];
+      if (snap && typeof snap.is_class === 'boolean') return snap.is_class;
+      const specEntry = list(S && S.spec, 'containers').flatMap((c) => list(c, 'components')).find((c) => str(c, 'id') === cid);
+      return !specEntry || list(specEntry, 'symbols').some((s) => !s.exposed && str(s, 'kind') === 'class');
+    }
+    return false;
+  }
+
   function commandStages(command, params) {
     const name = command.path.join(' ');
     const seen = new Set();
+    const ooFields = new Set(['implements', 'method', 'extends']);
+    const hideOo = (name === 'component add' || name === 'component edit') && !isClassComponentForm(name);
     // init's dry_run / undo / yes are not fields (1.5.0): the Undo button sets them; --dry-run alone stays in the terminal
     const possible = params.filter((p) => !((name === 'init' && ['template', 'answer', 'dry_run', 'undo', 'yes'].includes(p.name))
-      || (name === 'template new' && ['answer', 'layer'].includes(p.name))));
+      || (name === 'template new' && ['answer', 'layer'].includes(p.name))
+      || (hideOo && ooFields.has(p.name))));
     const stage = (en, fr, names, extra = '') => {
       const own = names.filter((key) => possible.some((p) => p.name === key) && !seen.has(key));
       own.forEach((key) => seen.add(key));
@@ -3735,7 +4687,7 @@
       qStage('AI & briefs', 'IA et briefs', ['ai_tools', 'ai_runs', 'reviewers', 'briefs', 'ticket_pattern']);
       qStage('CI & quality', 'CI et qualité', ['platform', 'ci', 'sonar', 'git_hooks', 'branch_naming', 'line_length']);
       qStage('Runtime', 'Exécution', ['python_version', 'spark_version', 'fastapi_version', 'langgraph_version', 'scheduler', 'dependencies']);
-      qStage('Limits & integration', 'Limites et intégration', ['max_components', 'max_code_lines', 'pip_index_url', 'ci_image']);
+      qStage('Limits & integration', 'Limites et intégration', ['max_components', 'max_code_lines', 'mr_max_files', 'mr_max_added_lines', 'pip_index_url', 'ci_image']);
       const rest = questions.map((q) => str(q, 'id')).filter((id) => !used.has(id));
       for (let i = 0; i < rest.length; i += 5) stages.push({ title: t('Other template answers', 'Autres réponses du modèle'), names: [], questions: rest.slice(i, i + 5) });
       stages.push(stage('Advanced CLI', 'Options CLI avancées', ['force', 'no_git', 'no_input', 'adopt'], 'init-other'));
@@ -3744,9 +4696,11 @@
       stages.push(stage('Architecture', 'Architecture', ['kind', 'ticket', 'uses', 'container', 'group']));
       // 1.7.3: Documents & images after the brief; the existing code apart, in its own step (Adopt)
       stages.push(stage('Source & advanced', 'Source et options', ['signature', 'route', 'expose', 'source'], 'files'));
+      stages.push(stage('Class contract', 'Contrat de classe', ['implements', 'method', 'extends']));
       stages.push(stage('Adopt', 'Adopter', ['file'], 'adopt'));
     } else if (name === 'component edit') {
       stages.push(stage('Identity & changes', 'Identité et modifications', ['component', 'description', 'ticket', 'uses', 'expose']));
+      stages.push(stage('Class contract', 'Contrat de classe', ['implements', 'method', 'extends']));
       stages.push(stage('Advanced changes', 'Modifications avancées', ['signature', 'group', 'route', 'source'], 'files'));  // 1.7.3: + Documents & images
     } else if (name === 'template new') {
       stages.push(stage('Template basics', 'Création du modèle', ['name', 'extends', 'dir', 'description'], 'template-basics'));
@@ -3984,7 +4938,7 @@
           item(t('Check', 'Vérifier'), 'run', { label: 'full check', args: 'check --complete --json', target: 'overview' }), sep,
           item(t('View code', 'Voir le code'), 'menuOpenCode', { id }),
           item(t('Open vow', 'Ouvrir le vow'), 'menuOpenVow', { id }), sep,
-          item(t('Edit spec…', 'Modifier la spec…'), 'openCommand', { command: 'component edit', component: id }),
+          item(t('Edit…', 'Modifier…'), 'openCommand', { command: 'component edit', component: id }),
           item(t('Add question…', 'Ajouter une question…'), 'openCommand', { command: 'question add', component: id }),
           item(t('Add rule…', 'Ajouter une règle…'), 'menuRule', { id }),
           item(t('Move to feature…', 'Déplacer vers une feature…'), 'openCommand', { command: 'component move', component: id }), sep,
@@ -4398,6 +5352,7 @@
   }
 
   function showWalkComponent(id) {
+    pushBack({ component: id });
     ui.forceWorkspace = true;
     ui.mode = 'component';
     ui.back = null;
@@ -4503,11 +5458,11 @@
     buildComponent(rest[0], false);
   }
 
-  /** 0039 & 0046: short resume note forcing an AI in the same chat to re-read both the updated spec AND open check drifts before continuing. */
+  /** 0039, 0046 & 0057: short resume note forcing an AI in the same chat to re-read spec + checks and finish with archvow check. */
   function resumePromptText(id) {
     return t(
-      `The spec for \`${id}\` is ready (check any updated spec or open drift).\nDo NOT rely on your earlier copy in this chat — re-read the current spec and checks first:\n  archvow prompt ${id}\n  archvow check\nThen update \`${id}\` and its tests to match the spec and resolve all drift, and run \`archvow check\` + tests when done.`,
-      `La spec de \`${id}\` est à jour (ou une dérive reste ouverte).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec et les contrôles :\n  archvow prompt ${id}\n  archvow check\nPuis mets à jour le code et les tests de \`${id}\` pour résoudre toutes les dérives, et lance \`archvow check\` + les tests à la fin.`
+      `The spec for \`${id}\` is ready (check any updated spec or open drift).\nDo NOT rely on your earlier copy in this chat — re-read the current spec and checks first:\n  archvow prompt ${id}\n  archvow check\nThen update \`${id}\` and its tests to match the spec and resolve all drift. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
+      `La spec de \`${id}\` est à jour (ou une dérive reste ouverte).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec et les contrôles :\n  archvow prompt ${id}\n  archvow check\nPuis mets à jour le code et les tests de \`${id}\` pour résoudre toutes les dérives. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
     );
   }
 
@@ -4553,9 +5508,22 @@
         if (w && w.current === id) { w.copied = false; w.checkOk = false; w.checkLine = ''; }
       }
     }
-    // 0039 & 0041: auto-anchor the locked Build strip on any specified component that isn't verified OR still has tasks to build
-    if ((!w || (w.kind === 'build' && w.current !== id)) && id && view && !hasOpen(view)
-        && !list(view, 'to_review').length && (str(view, 'status').toLowerCase() !== 'verified' || undoneTasks(view) > 0)) {
+    // 0050: exit stale terminal "✓ ... is built" banner whenever new questions, drift, or undone tasks appear
+    if (w && w.kind === 'build' && (w.view === 'built' || w.view === 'budget') && w.current === id && view) {
+      const needsWork = hasOpen(view) || list(view, 'to_review').length > 0
+        || str(view, 'status').toLowerCase() !== 'verified' || undoneTasks(view) > 0;
+      if (needsWork) {
+        if (undoneTasks(view) > 0) { ui.copiedComponents[id] = true; ui.resumeNeeded[id] = true; }
+        ui.walk = null;
+        w = null;
+      }
+    }
+    // 0039, 0041 & 0057: auto-anchor the locked Build strip on any specified component (or any started/waiting component that hit an open question/drift)
+    const compStarted = !!(id && (ui.copiedComponents[id] || ui.waiting[`component:${id}`] || ui.resumeNeeded[id] || ui.hadDrift[id]
+      || (view && ['started', 'drift', 'implemented', 'tested', 'verified'].includes(str(view, 'status').toLowerCase()))));
+    if ((!w || (w.kind === 'build' && w.current !== id)) && id && view
+        && ((!hasOpen(view) && !list(view, 'to_review').length) || compStarted)
+        && (str(view, 'status').toLowerCase() !== 'verified' || undoneTasks(view) > 0 || !!ui.waiting[`component:${id}`] || !!ui.copiedComponents[id])) {
       const feature = str(view, 'feature');
       const queue = (W().build && W().build[feature]) || [id];
       w = { kind: 'build', scope: 'feature', value: feature, label: feature || id, total: Math.max(1, queue.length),
@@ -4564,12 +5532,12 @@
     if (!w || w.current !== id) return '';
     const leaveTip = t('Leave the walk · nothing is lost: Specify starts it again', "Quitter · rien n'est perdu : Spécifier le reprend");
     const bars = (done, total) => `<span class="walk-steps" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'done' : i === done ? 'now' : ''}"></i>`).join('')}</span>`;
-    const strip = (tone, progress, title, detail, buttons, done = -1, lock = false) => {
+    const strip = (tone, progress, title, detail, buttons, done = -1, lock = false, pillHtml = '') => {
       const cut = progress.lastIndexOf(' · ');
       const line = progress ? (done >= 0 && cut > 0 ? `${esc(progress.slice(0, cut))} ${bars(done, w.total)} ${esc(progress.slice(cut + 3))}` : esc(progress)) : '';
       if (lock) {
         const inlineBars = done >= 0 ? `${bars(done, w.total)}<span class="walk-count">${done + 1}/${w.total}</span>` : '';
-        return `<div class="walk-strip walk-build tone-${tone}" role="status"><div class="walk-line"><div class="walk-words"><b>${esc(title)}</b>${inlineBars}${detail ? `<span class="walk-steps-text">${esc(detail)}</span>` : ''}</div><div class="row wrap walk-actions">${buttons.join('')}</div></div></div>`;
+        return `<div class="walk-strip walk-build tone-${tone}" role="status"><div class="walk-line"><div class="walk-words walk-words-stacked"><div class="walk-title-row"><b>${esc(title)}</b>${pillHtml}${inlineBars}</div>${detail ? `<span class="walk-steps-text">${esc(detail)}</span>` : ''}</div><div class="row wrap walk-actions">${buttons.join('')}</div></div></div>`;
       }
       return `<div class="walk-strip tone-${tone}" role="status"><button class="walk-leave" data-a="walkStop" title="${esc(leaveTip)}" aria-label="${esc(leaveTip)}">×</button>${line ? `<div class="walk-progress">${line}</div>` : ''}
   <div class="walk-line"><div class="walk-words"><b>${esc(title)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}</div><div class="row wrap">${buttons.join('')}</div></div></div>`;
@@ -4604,23 +5572,41 @@
       t('Commit and open the merge request; the rest goes in the next one.', 'Committe et ouvre la merge request ; le reste va dans la suivante.'), [], -1, true);
     if (w.view === 'built') return strip('done', '', `✓ ${w.label} ${t('is built', 'est construite')}`,
       t('Commit: the hooks run the same checks as CI; then open a merge request.', 'Committe : les hooks lancent les mêmes contrôles que la CI ; puis ouvre une merge request.'), [], -1, true);
-    const tone = w.checkOk ? 'done' : (w.checkLine || '').startsWith('✖') ? 'bad' : 'info';
     const resumeNeeded = !!ui.resumeNeeded[w.current];
-    const showResume = w.copied || !!ui.copiedComponents[w.current] || resumeNeeded
-      || (view && ['started', 'drift', 'implemented', 'tested'].includes(str(view, 'status').toLowerCase()));
-    const primary = buildPrimaryStep(showResume, w.copied, resumeNeeded, w.checkOk);
+    const showResume = w.copied || !!ui.copiedComponents[w.current] || !!ui.waiting[`component:${w.current}`] || resumeNeeded
+      || (view && ['started', 'drift', 'implemented', 'tested', 'verified'].includes(str(view, 'status').toLowerCase()));
+    const compOpen = (S && S.work && S.work.pendingByComponent && S.work.pendingByComponent[w.current]) || (view && hasOpen(view) ? 1 : 0);
+    const compErrs = targetErrors(new Set([w.current]));
+    const compToReview = view ? list(view, 'to_review').length : 0;
+    const compVerified = !!(view && str(view, 'status').toLowerCase() === 'verified' && undoneTasks(view) === 0 && !compOpen && !compErrs.length);
+    const isStrictMode = projectMode() === 'strict';
+    let primary = buildPrimaryStep(showResume, w.copied, resumeNeeded, w.checkOk || compVerified);
     const step1Done = primary === 'check' || primary === 'next';
-    const steps = `${t('1 Code', '1 Code')}${step1Done ? ' ✓' : ''} → ${t('2 Check', '2 Vérifier')}${w.checkLine ? ' ' + w.checkLine : ''} → ${t('3 Next', '3 Suivant')}`;
+    const defaultSteps = `${t('1 Code', '1 Code')}${step1Done ? ' ✓' : ''} → ${t('2 Check', '2 Vérifier')}${w.checkLine ? ' ' + w.checkLine : ''} → ${t('3 Next', '3 Suivant')}`;
+    const compSt = resolveBuildStatus(`component:${w.current}`, {
+      strict: isStrictMode, allDone: w.checkOk || compVerified,
+      budgetFull: !!(S && S.budget && S.budget.full) && !compVerified,
+      toReviewCount: compToReview, openCount: compOpen, openReason: firstOpenReason([w.current]),
+      errors: compErrs, started: showResume,
+      hasCoded: !!(view && ['implemented', 'tested', 'verified'].includes(str(view, 'status').toLowerCase())),
+      resumeNeeded, readyDetail: defaultSteps,
+      doneDetail: t('0 errors · spec & tests verified. Ready for the next component or commit.', '0 erreur · spec et tests vérifiés. Prêt pour le composant suivant ou le commit.'),
+    });
+    const tone = compSt.tone === 'info' && (w.checkLine || '').startsWith('✖') ? 'bad' : compSt.tone;
+    const detail = (w.checkLine && compSt.kind === 'ready') ? defaultSteps : compSt.detail;
+    const aiDisabled = isStrictMode && compOpen > 0;
+    if (compSt.waiting) primary = 'check';
+    else if (compSt.kind === 'checks' && showResume) primary = 'resume';
     const arrow = '<span class="walk-arrow" aria-hidden="true">→</span>';
     const step1 = showResume
-      ? [btn(t('Full prompt', 'Prompt complet'), 'walkCopy', '', false, 'secondary small'),
-         btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'walkResume', '', false, primary === 'resume' ? 'small' : 'secondary small')]
-      : [btn(t('Copy AI prompt', 'Copier le prompt IA'), 'walkCopy', '', false, primary === 'copy' ? 'small' : 'secondary small')];
-    return strip(tone, '', `${t('Build ', 'Construire ')}${w.current}`, steps, [
+      ? [btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'walkResume', '', aiDisabled, primary === 'resume' ? 'small' : 'secondary small')]
+      : [btn(t('Copy AI prompt', 'Copier le prompt IA'), 'walkCopy', '', aiDisabled, primary === 'copy' ? 'small' : 'secondary small')];
+    const nextReady = w.checkOk || compVerified;
+    return strip(tone, '', `${t('Build ', 'Construire ')}${w.current}`, detail, [
       ...step1, arrow,
       btn(t('Check', 'Vérifier'), 'walkCheck', '', false, primary === 'check' ? 'small' : 'secondary small'),
       arrow,
-      btn(t('Build next ▸', 'Construire le suivant ▸'), 'walkBuildNext', '', !w.checkOk, primary === 'next' ? 'small' : 'secondary small')], w.done.length, true);
+      btn(t('Build next ▸', 'Construire le suivant ▸'), 'walkBuildNext', '', !nextReady, nextReady ? 'small' : 'secondary small')], w.done.length, true, compSt.pill);
   }
 
   function viewForItem(item) {
@@ -4782,7 +5768,7 @@
     openBriefCommands: () => {
       ui.projectMore = false;
       if (NAV) post({ type: 'openBriefs' });
-      else { ui.forceWorkspace = true; ui.mode = 'briefs'; ui.back = null; }
+      else { pushBack({ briefs: true }); ui.forceWorkspace = true; ui.mode = 'briefs'; ui.back = null; }
     },
     projectMore: () => { ui.projectMore = !ui.projectMore; },
     filterMenu: () => { ui.filterMenu = !ui.filterMenu; },
@@ -4799,6 +5785,7 @@
       if (to.mode) {
         ui.forceWorkspace = true;
         ui.mode = to.mode;
+        if (to.label) ui.resultLabel = to.label;
         return;
       }
       if (to.briefs) {
@@ -4806,11 +5793,20 @@
         ui.mode = 'briefs';
         return;
       }
+      if (to.pkg) {
+        ui.goingBack = true;
+        ui.forceWorkspace = true;
+        ui.mode = 'package';
+        if (to.packageTab) ui.packageTab = to.packageTab;
+        post({ type: 'showPackage', tab: to.packageTab || 'features' });
+        return;
+      }
       if (to.feature) {
         ui.goingBack = true;
         ui.forceWorkspace = true;
         ui.mode = 'feature';
         ui.feature = to.feature;
+        if (to.featureTab) ui.featureTab = to.featureTab;
         post({ type: 'showFeature', feature: to.feature });
         return;
       }
@@ -4840,6 +5836,7 @@
     log: () => post({ type: 'log' }),
     settings: () => post({ type: 'settings' }),
     openSettings: () => post({ type: 'openSettings' }),  // 1.6.1: straight to archvow's settings, as IntelliJ
+    openCommands: () => { ui.tab = 'commands'; },  // 0056: CLI commands catalog from footer beside Settings…
     sidebar: () => post({ type: 'sidebar' }),
     init: () => {
       if (NAV) { post({ type: 'initCommand' }); return; }
@@ -4860,6 +5857,39 @@
     tryLocallyRun: () => post({ type: 'tryLocallyRun', component: ui.tryForm.component, command: ui.tryForm.command || '',
       parameters: ui.tryForm.parameters || '', env: ui.tryForm.env || '' }),
     tryLocallyCopy: () => post({ type: 'copy', text: tryLine() }),
+    tryIssueOpen: () => {
+      ui.tryIssue = { open: true, component: ui.tryForm.component || '', question: '', detected: '', saving: false, error: '', savedComp: '', savedQuestion: '' };
+    },
+    tryIssueClose: () => { ui.tryIssue.open = false; ui.tryIssue.savedComp = ''; ui.tryIssue.savedQuestion = ''; ui.tryIssue.error = ''; },
+    tryIssueAnother: () => { ui.tryIssue.savedComp = ''; ui.tryIssue.savedQuestion = ''; ui.tryIssue.error = ''; },
+    tryIssueSave: () => {
+      const comp = (ui.tryIssue.component || ui.tryForm.component || '').trim();
+      const q = (ui.tryIssue.question || '').trim().replace(/\s+/g, ' ');
+      if (!comp || !q || ui.tryIssue.saving) return;
+      ui.tryIssue.saving = true;
+      ui.tryIssue.error = '';
+      post({ type: 'tryAddQuestion', component: comp, question: q });
+    },
+    tryIssueOpenComp: (e) => {
+      const id = e.dataset.id || ui.tryIssue.savedComp;
+      if (!id) return;
+      ui.view = 0;
+      post({ type: 'show', component: id, clarify: true, view: 0 });
+    },
+    openCheckComponent: (e) => {
+      const id = e.dataset.component || '';
+      if (!id) return;
+      const view = Number(e.dataset.view);
+      if (!NAV) ui.backArmed = here();
+      post({ type: 'show', component: id, clarify: view === 0 || view === 1, view: Number.isFinite(view) ? view : -1 });
+    },
+    prepareCheckCmd: (e) => {
+      const cmd = e.dataset.command || '';
+      if (!cmd) return;
+      let values = {};
+      try { values = JSON.parse(e.dataset.values || '{}'); } catch (_err) { values = {}; }
+      post({ type: 'openCommand', command: cmd, values });
+    },
     closeEditor: () => post({ type: 'closeEditor' }),
     openChecksReference: () => post({ type: 'openChecksReference' }),
     projectWork: () => post({ type: 'showProjectWork', index: 0 }),
@@ -4934,7 +5964,7 @@
       ui.copiedComponents[cid] = true;
       delete ui.resumeNeeded[cid];
       if (ui.walk && ui.walk.current === cid) { ui.walk.copied = true; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
-      post({ type: 'copy', text: resumePromptText(cid) });
+      post({ type: 'copy', text: resumePromptText(cid), assist: true, scope: 'component', target: cid });
     },
     walkCheck: () => {
       const cid = (ui.walk && ui.walk.current) || ui.component;
@@ -4976,6 +6006,19 @@
     groupBy: (e) => { ui.group = e.dataset.id === 'layer' ? 'layer' : 'feature'; },
     fold: (e) => { ui.folded[e.dataset.id] = !ui.folded[e.dataset.id]; },
     pickFeature: (e) => { if (!NAV) ui.backArmed = here(); ui.feature = e.dataset.id; post({ type: 'showFeature', feature: e.dataset.id }); },
+    pickFeatureTab: (e) => { if (!NAV) ui.backArmed = here(); ui.feature = e.dataset.id; ui.featureTab = e.dataset.tab || 'components'; post({ type: 'showFeature', feature: e.dataset.id, tab: e.dataset.tab || 'components' }); },
+    openPackage: (e) => { if (!NAV) ui.backArmed = here(); ui.packageTab = (e && e.dataset && e.dataset.tab) || 'features'; post({ type: 'showPackage', tab: ui.packageTab }); },
+    packagePrompt: (e) => { ui.packageAiMenu = false; ui.packageCopied = true; post({ type: 'packagePrompt', open: e && e.dataset && e.dataset.open === '1' }); },
+    packageResume: (e) => {
+      ui.packageAiMenu = false;
+      ui.packageCopied = true;
+      post({ type: 'copy', text: packageResumePromptText(), assist: true, scope: 'package', target: '' });
+      if (e && e.dataset && e.dataset.open === '1') post({ type: 'showPackage', tab: 'features' });
+    },
+    packageTab: (e) => { ui.packageTab = e.dataset.tab || 'features'; ui.packageAiMenu = false; },
+    packageAiMenu: () => { ui.packageAiMenu = !ui.packageAiMenu; ui.aiMenu = false; ui.addMenu = false; ui.featureAiMenu = false; },
+    packageRunCheck: () => { ui.packageAiMenu = false; delete ui.waiting.package; post({ type: 'run', label: 'full check', args: ['check', '--json'], target: 'overview' }); },
+    packageDoc: () => { ui.packageAiMenu = false; post({ type: 'openDoc', feature: '' }); },
     addFeature: () => post({ type: 'openCommand', command: 'feature add', values: {}, selected: '' }),
     planProduct: () => post({ type: 'openCommand', command: 'brief plan', values: {}, selected: '' }),  // 1.7.5
     featureFromPlan: (e) => post({ type: 'openCommand', command: 'feature add', values: { name: e.dataset.name || '', brief: e.dataset.brief || '' }, selected: '' }),
@@ -4994,8 +6037,29 @@
     },
     addToFeature: (e) => post({ type: 'openCommand', command: 'component add', values: { feature: e.dataset.id }, selected: '' }),
     featureDoc: (e) => post({ type: 'openDoc', feature: e.dataset.id }),
-    featurePrompt: (e) => post({ type: 'featurePrompt', feature: e.dataset.id }),
-    featureCheck: (e) => post({ type: 'featureCheck', feature: e.dataset.id }),
+    featurePrompt: (e) => { ui.featureAiMenu = false; ui.copiedFeatures[e.dataset.id] = true; delete ui.resumeNeededFeatures[e.dataset.id]; post({ type: 'featurePrompt', feature: e.dataset.id }); },
+    featureCheck: (e) => { ui.featureAiMenu = false; post({ type: 'featureCheck', feature: e.dataset.id }); },
+    featureAiMenu: () => { ui.featureAiMenu = !ui.featureAiMenu; ui.aiMenu = false; ui.addMenu = false; },
+    featureTab: (e) => { ui.featureTab = e.dataset.tab || 'components'; ui.featureAiMenu = false; },
+    featureResume: (e) => {
+      ui.featureAiMenu = false;
+      const fid = e.dataset.id || ui.feature;
+      if (fid) {
+        ui.copiedFeatures[fid] = true;
+        delete ui.resumeNeededFeatures[fid];
+        post({ type: 'copy', text: featureResumePromptText(fid), assist: true, scope: 'feature', target: fid });
+      }
+    },
+    featureRunCheck: (e) => {
+      ui.featureAiMenu = false;
+      const fid = e.dataset.id || ui.feature;
+      if (fid) delete ui.waiting[`feature:${fid}`];
+      const feat = featureOf(fid);
+      if (feat && !list(feat, 'components').length) { delete ui.copiedFeatures[fid]; delete ui.resumeNeededFeatures[fid]; }
+      post({ type: 'run', label: 'full check', args: ['check', '--json'], target: 'overview' });
+    },
+    featureDraftBrief: (e) => { ui.featureAiMenu = false; post({ type: 'openSkill', skill: 'draft-spec', values: e.dataset.brief ? { brief: e.dataset.brief } : {} }); },
+    featureReview: () => { ui.featureAiMenu = false; post({ type: 'openSkill', skill: 'review', values: {} }); },
     addHere: (e) => { ui.addLayer = ui.addLayer === e.dataset.id ? '' : e.dataset.id; },
     addType: (e) => { ui.addLayer = ''; post({ type: 'openCommand', command: 'component add', values: { type: e.dataset.id }, selected: '' }); },
     view: (e) => {
@@ -5061,9 +6125,8 @@
       post({ type: 'openCommand', command: e.dataset.command, values, selected: ui.component });
     },
     // ---- AI skills (0.16.0)
-    aiMenu: () => { ui.aiMenu = !ui.aiMenu; ui.addMenu = false; ui.exposeMenu = false; },
-    addMenu: () => { ui.addMenu = !ui.addMenu; ui.aiMenu = false; ui.exposeMenu = false; },
-    exposeMenu: () => { ui.exposeMenu = !ui.exposeMenu; ui.aiMenu = false; ui.addMenu = false; },
+    aiMenu: () => { ui.aiMenu = !ui.aiMenu; ui.addMenu = false; },
+    addMenu: () => { ui.addMenu = !ui.addMenu; ui.aiMenu = false; },
     openSkill: (e) => {
       const values = { component: e.dataset.component || (ui.mode === 'component' ? ui.component : ''), brief: e.dataset.brief || '' };
       if (NAV) { post({ type: 'openSkill', skill: e.dataset.skill, values }); return; }
@@ -5312,6 +6375,13 @@
       ui.exposeName = ''; ui.exposeExtra = '';
       askPreview(0);
     },
+    exposeQuick: (e) => {
+      const spec = String(e.dataset.spec || '').trim();
+      if (!spec) return;
+      const existing = String(ui.form.expose || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+      ui.form.expose = mergeExposed(existing, [spec]);
+      askPreview(0);
+    },
     exposeAllDrift: () => {
       const compId = (ui.form.component || '').trim();
       const snap = compId && S && S.snapshots ? S.snapshots[compId] : null;
@@ -5425,11 +6495,11 @@
       ui.aiMenuKey = '';
       if (!target) { render(); return; }
     }
-    // a click anywhere but on a menu's own button closes the open menus (AI, Add, Expose)
-    const menus = ['aiMenu', 'addMenu', 'exposeMenu'];
-    if ((ui.aiMenu || ui.addMenu || ui.exposeMenu) && !(target && menus.includes(target.dataset.a))) {
-      const wasOpen = ui.aiMenu || ui.addMenu || ui.exposeMenu;
-      ui.aiMenu = false; ui.addMenu = false; ui.exposeMenu = false;
+    // a click anywhere but on a menu's own button closes the open menus (AI, Add)
+    const menus = ['aiMenu', 'addMenu'];
+    if ((ui.aiMenu || ui.addMenu) && !(target && menus.includes(target.dataset.a))) {
+      const wasOpen = ui.aiMenu || ui.addMenu;
+      ui.aiMenu = false; ui.addMenu = false;
       if (wasOpen && (!target || target.disabled)) { render(); return; }
     }
     if (!target || target.disabled) return;
@@ -5497,6 +6567,12 @@
       render();
       return;
     }
+    if (e && e.dataset && (e.dataset.input === 'exposeName' || e.dataset.input === 'exposeExtra') && event.key === 'Enter') {
+      event.preventDefault();
+      actions.addExpose(e);
+      render();
+      return;
+    }
     if (e && e.dataset && e.dataset.input === 'find' && event.key === 'Enter') {
       ui.findText = e.value;
       actions.find(e);
@@ -5531,6 +6607,19 @@
         return;
       case 'exposeName': ui.exposeName = e.value; return;
       case 'exposeExtra': ui.exposeExtra = e.value; return;
+      case 'tryIssueQuestion': {
+        ui.tryIssue.question = e.value;
+        const hit = detectTryComponent(e.value);
+        if (hit && hit !== ui.tryIssue.detected) {
+          ui.tryIssue.detected = hit;
+          ui.tryIssue.component = hit;
+          render();
+          return;
+        }
+        const saveBtn = document.querySelector('[data-a="tryIssueSave"]');
+        if (saveBtn) saveBtn.disabled = ui.tryIssue.saving || !e.value.trim();
+        return;
+      }
       case 'tryField': {  // 0019: typing keeps the focus - only the preview and the buttons follow
         ui.tryForm[e.dataset.field] = e.value;
         const preview = document.querySelector('.try-preview');
@@ -5694,6 +6783,7 @@
       case 'role': post({ type: 'role', value: e.value }); return;
       case 'tryExample': ui.tryExample = e.value; return;
       case 'tryPick': tryPick(e.value); render(); return;
+      case 'tryIssueComp': ui.tryIssue.component = e.value; ui.tryIssue.detected = ''; render(); return;
       case 'severity': ui.severity[e.dataset.key] = e.value; watchSave(); return;
       case 'askWith': ui.asking[e.dataset.key + ':with'] = e.value; return;
       case 'form':
@@ -5708,6 +6798,7 @@
         askPreview(0); render(); return;
       case 'exposeKind':
         ui.exposeKind = e.value || 'class';
+        ui.exposeExtra = '';
         render(); return;
       case 'exposeDriftPick':
         if (e.value) {

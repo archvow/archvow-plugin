@@ -720,12 +720,12 @@
       "pyspark-pipeline": {
         "version": "3.7.5",
         "source": "archvow",
-        "digest": "e90f08343cdc"
+        "digest": "e6945d757ee1"
       },
       "python-base": {
         "version": "3.7.5",
         "source": "archvow",
-        "digest": "c624d64ac829"
+        "digest": "ed956dc5efcc"
       }
     },
     "features": [
@@ -1105,11 +1105,14 @@
       "description": "What every feature uses: settings, logging, the app or job that plugs the features in",
       "brief": null,
       "owners": [],
+      "mode": "strict",
+      "to_review": 0,
       "components": [
         {
           "id": "config",
           "type": "foundation",
           "layer": "p0_common",
+          "uses": [],
           "file": "src/my_pipeline/p0_common/config.py",
           "vow": ".archvow/features/shared/components/config.vow",
           "status": "planned"
@@ -1118,6 +1121,7 @@
           "id": "logging_setup",
           "type": "foundation",
           "layer": "p0_common",
+          "uses": [],
           "file": "src/my_pipeline/p0_common/logging_setup.py",
           "vow": ".archvow/features/shared/components/logging_setup.vow",
           "status": "planned"
@@ -1126,6 +1130,7 @@
           "id": "spark",
           "type": "foundation",
           "layer": "p0_common",
+          "uses": [],
           "file": "src/my_pipeline/p0_common/spark.py",
           "vow": ".archvow/features/shared/components/spark.vow",
           "status": "planned"
@@ -1134,6 +1139,9 @@
           "id": "my_pipeline_main",
           "type": "entrypoint",
           "layer": "p4_entrypoints",
+          "uses": [
+            "my_pipeline_job"
+          ],
           "file": "src/my_pipeline/p4_entrypoints/my_pipeline_main.py",
           "vow": ".archvow/features/shared/components/my_pipeline_main.vow",
           "status": "planned"
@@ -1154,11 +1162,14 @@
       "description": "The orders with their VAT, every night",
       "brief": null,
       "owners": [],
+      "mode": "strict",
+      "to_review": 0,
       "components": [
         {
           "id": "clean_orders",
           "type": "transformation",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/my_pipeline/p1_domain/clean_orders.py",
           "vow": ".archvow/features/vat_report/components/clean_orders.vow",
           "status": "planned"
@@ -1167,6 +1178,7 @@
           "id": "compute_vat",
           "type": "transformation",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/my_pipeline/p1_domain/compute_vat.py",
           "vow": ".archvow/features/vat_report/components/compute_vat.vow",
           "status": "planned"
@@ -1175,6 +1187,7 @@
           "id": "order_totals",
           "type": "transformation",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/my_pipeline/p1_domain/order_totals.py",
           "vow": ".archvow/features/vat_report/components/order_totals.vow",
           "status": "planned"
@@ -1183,6 +1196,7 @@
           "id": "orders_schema",
           "type": "schema",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/my_pipeline/p1_domain/orders_schema.py",
           "vow": ".archvow/features/vat_report/components/orders_schema.vow",
           "status": "planned"
@@ -1191,6 +1205,7 @@
           "id": "vat_schema",
           "type": "schema",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/my_pipeline/p1_domain/vat_schema.py",
           "vow": ".archvow/features/vat_report/components/vat_schema.vow",
           "status": "planned"
@@ -1199,6 +1214,9 @@
           "id": "orders_reader",
           "type": "reader",
           "layer": "p2_io",
+          "uses": [
+            "orders_schema"
+          ],
           "file": "src/my_pipeline/p2_io/orders_reader.py",
           "vow": ".archvow/features/vat_report/components/orders_reader.vow",
           "status": "planned"
@@ -1207,6 +1225,9 @@
           "id": "vat_writer",
           "type": "writer",
           "layer": "p2_io",
+          "uses": [
+            "vat_schema"
+          ],
           "file": "src/my_pipeline/p2_io/vat_writer.py",
           "vow": ".archvow/features/vat_report/components/vat_writer.vow",
           "status": "planned"
@@ -1215,6 +1236,12 @@
           "id": "my_pipeline_job",
           "type": "job",
           "layer": "p3_jobs",
+          "uses": [
+            "orders_reader",
+            "clean_orders",
+            "compute_vat",
+            "vat_writer"
+          ],
           "file": "src/my_pipeline/p3_jobs/my_pipeline_job.py",
           "vow": ".archvow/features/vat_report/components/my_pipeline_job.vow",
           "status": "planned"
@@ -1241,6 +1268,10 @@
       "uses": [],
       "used_by": [],
       "exposes": [],
+      "is_class": true,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1306,6 +1337,10 @@
       "uses": [],
       "used_by": [],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1355,6 +1390,10 @@
       "uses": [],
       "used_by": [],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1406,6 +1445,10 @@
         "my_pipeline_job"
       ],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1930,6 +1973,10 @@
         "my_pipeline_job"
       ],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -2409,6 +2456,10 @@
       "uses": [],
       "used_by": [],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "R2",
@@ -2700,6 +2751,10 @@
         "orders_reader"
       ],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -2840,6 +2895,10 @@
         "vat_writer"
       ],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -2987,6 +3046,10 @@
         "my_pipeline_job"
       ],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -3199,6 +3262,10 @@
         "my_pipeline_job"
       ],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -3475,6 +3542,10 @@
         "my_pipeline_main"
       ],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -3628,6 +3699,10 @@
       ],
       "used_by": [],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -3714,21 +3789,21 @@
       "type": "foundation",
       "readiness": "ready",
       "invariants": 0,
-      "tokens": 789
+      "tokens": 809
     },
     {
       "component": "logging_setup",
       "type": "foundation",
       "readiness": "ready",
       "invariants": 0,
-      "tokens": 849
+      "tokens": 868
     },
     {
       "component": "spark",
       "type": "foundation",
       "readiness": "ready",
       "invariants": 0,
-      "tokens": 768
+      "tokens": 788
     },
     {
       "component": "clean_orders",
@@ -3740,7 +3815,7 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 2202
+      "tokens": 2222
     },
     {
       "component": "compute_vat",
@@ -3752,7 +3827,7 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 1955
+      "tokens": 1975
     },
     {
       "component": "order_totals",
@@ -3765,28 +3840,28 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 1512
+      "tokens": 1531
     },
     {
       "component": "orders_schema",
       "type": "schema",
       "readiness": "ready",
       "invariants": 1,
-      "tokens": 1088
+      "tokens": 1107
     },
     {
       "component": "vat_schema",
       "type": "schema",
       "readiness": "ready",
       "invariants": 1,
-      "tokens": 1091
+      "tokens": 1110
     },
     {
       "component": "orders_reader",
       "type": "reader",
       "readiness": "waiting for orders_schema",
       "invariants": 2,
-      "tokens": 1240
+      "tokens": 1259
     },
     {
       "component": "vat_writer",
@@ -3798,23 +3873,29 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 1280
+      "tokens": 1300
     },
     {
       "component": "my_pipeline_job",
       "type": "job",
       "readiness": "waiting for orders_reader, clean_orders, compute_vat, vat_writer",
       "invariants": 1,
-      "tokens": 1325
+      "tokens": 1345
     },
     {
       "component": "my_pipeline_main",
       "type": "entrypoint",
       "readiness": "waiting for my_pipeline_job",
       "invariants": 0,
-      "tokens": 1010
+      "tokens": 1030
     }
   ],
+  "budget": {
+    "max_files": 30,
+    "max_added_lines": 1000,
+    "max_deleted_lines": 300,
+    "full": false
+  },
   "runs": [
     {
       "component": "my_pipeline_main",
@@ -3826,6 +3907,12 @@
     "command": "python -m pytest --junitxml=test-results.xml",
     "report": "test-results.xml",
     "ran": null
+  },
+  "last_check": {
+    "on": "<on>",
+    "by": "person",
+    "errors": 0,
+    "warnings": 5
   },
   "check": {
     "ok": true,
@@ -5309,6 +5396,24 @@
             "multiple": false
           },
           {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
             "id": "git_hooks",
             "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
             "default": "githooks",
@@ -5488,6 +5593,23 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "kinds": []
+          },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
             "kinds": []
           },
           "dependency": {
@@ -5916,6 +6038,24 @@
             "multiple": false
           },
           {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
             "id": "git_hooks",
             "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
             "default": "githooks",
@@ -6045,6 +6185,23 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "kinds": []
+          },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
             "kinds": []
           },
           "state": {
@@ -6610,6 +6767,24 @@
             "multiple": false
           },
           {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
             "id": "git_hooks",
             "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
             "default": "githooks",
@@ -6782,6 +6957,23 @@
             "signature_overridable": true,
             "kinds": []
           },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
+            "kinds": []
+          },
           "repository": {
             "layer": "p2_io",
             "description": "Stores and finds one kind of data (files, a database).",
@@ -6877,7 +7069,7 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "e90f08343cdc"
+        "digest": "e6945d757ee1"
       },
       {
         "name": "python-base",
@@ -6899,7 +7091,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "c624d64ac829"
+        "digest": "ed956dc5efcc"
       }
     ],
     "agents": [

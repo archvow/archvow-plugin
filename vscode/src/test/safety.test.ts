@@ -142,7 +142,7 @@ test('0034: Drift tab gives actionable fixes for ARCH006, ARCH004, PRIV001, .vow
     component: 'circle_cli',
     drift: [{ code: 'ARCH004', place: 'code', text: 'signature differs', file: 'src/acotr/p4_entrypoints/circle_cli.py', line: 29 }],
   });
-  assert.match(h004, /data-a="openCommand" data-command="component edit" data-component="circle_cli">Edit spec…/);
+  assert.match(h004, /data-a="openCommand" data-command="component edit" data-component="circle_cli">Edit…/);
 
   const hPriv = renderDrift({
     component: 'orders_schema',
@@ -164,7 +164,7 @@ test('0034: Drift tab gives actionable fixes for ARCH006, ARCH004, PRIV001, .vow
   });
   assert.match(h017, /data-a="driftGo" data-place="tests" data-item="">View test/);
 
-  // 0046: ARCH002 public symbol offers Expose ▾ dropdown + View code (not dead-end Edit spec…)
+  // 0046 & 0047: ARCH002 public symbol offers direct Manage… button pre-selecting undeclared items + View code
   const h002 = renderDrift({
     component: 'process_ohlcv',
     exposes: [],
@@ -173,7 +173,7 @@ test('0034: Drift tab gives actionable fixes for ARCH006, ARCH004, PRIV001, .vow
       { code: 'ARCH002', place: 'code', text: "'MIN_ROWS' is not declared in component 'process_ohlcv' (make it private with a leading underscore or declare it)", file: 'src/acotr2/p1_domain/process_ohlcv.py', line: 10 },
     ],
   });
-  assert.match(h002, /data-a="exposeMenu"\s*>Expose ▾/);
+  assert.match(h002, /data-a="openCommand" data-command="component edit" data-component="process_ohlcv" data-expose="class InvalidOhlcvInput\nconst MIN_ROWS"\s*>Manage…/);
   assert.match(h002, /data-a="openFile" data-file="src\/acotr2\/p1_domain\/process_ohlcv\.py" data-line="21" title="src\/acotr2\/p1_domain\/process_ohlcv\.py:21">View code/);
   assert.match(h002, /↻ Resume AI/);
 });

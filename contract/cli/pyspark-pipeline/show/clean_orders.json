@@ -10,6 +10,10 @@
     "my_pipeline_job"
   ],
   "exposes": [],
+  "is_class": false,
+  "implements": [],
+  "methods": [],
+  "extends": "",
   "evidence": [
     {
       "item": "decision 1",

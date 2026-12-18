@@ -113,6 +113,40 @@ public final class ResultFormatterRegression {
         String stripped = ArchvowResultFormatter.stripHeading(decHtml);
         if (stripped.contains("av-heading-") || stripped.contains("Details") || !stripped.contains("rounding"))
             throw new AssertionError("0037 stripHeading / compact generic card failed: " + stripped);
+        // 0051: generalized actionable check-card solver across all 5 families + well-sized HTML + link decoders
+        String multiCheck = "{\"ok\":false,\"errors\":2,\"warnings\":2,\"components\":[{\"component\":\"ohlcv_cli\"},{\"component\":\"process_ohlcv\"}],\"violations\":["
+            + "{\"code\":\"ARCH033\",\"severity\":\"error\",\"title\":\"Implemented while a decision is still to make\","
+            + "\"message\":\"'ohlcv_cli' is implemented but 1 decision(s) are still to make\",\"file\":\".archvow/features/f/components/ohlcv_cli.vow\"},"
+            + "{\"code\":\"ARCH002\",\"severity\":\"error\",\"title\":\"Public name not declared\","
+            + "\"message\":\"'InvalidOhlcvInput' is not declared in component 'process_ohlcv'\",\"file\":\"src/acotr2/p1_domain/process_ohlcv.py\",\"line\":20},"
+            + "{\"code\":\"ARCH038\",\"severity\":\"warning\",\"title\":\"Decision has no marked test\","
+            + "\"message\":\"'process_ohlcv': decision 13 without a marked test\",\"file\":\"tests/p1_domain/test_process_ohlcv.py\",\"line\":1},"
+            + "{\"code\":\"ARCH012\",\"severity\":\"warning\",\"title\":\"Template outdated\","
+            + "\"message\":\"the vow says python-app@3.7.4, installed is python-app@3.7.5: archvow template update\",\"file\":\".archvow/project.vow\"}"
+            + "]}";
+        String solvedHtml = ArchvowResultFormatter.render("full check", 1, multiCheck, false, "archvow check --complete --json",
+            false, true, java.util.Set.of("ohlcv_cli", "process_ohlcv"));
+        if (!solvedHtml.contains("How to solve")
+            || !solvedHtml.contains("Open ohlcv_cli (Decisions)")
+            || !solvedHtml.contains("Open process_ohlcv (Drift)")
+            || !solvedHtml.contains("Open process_ohlcv →")
+            || !solvedHtml.contains("View test file")
+            || !solvedHtml.contains("Prepare: template update")
+            || !solvedHtml.contains("View rule"))
+            throw new AssertionError("0051 actionable check card missing expected guidance/actions: " + solvedHtml);
+        if (!ArchvowHtml.wellSized(solvedHtml))
+            throw new AssertionError("0051 check card HTML failed ArchvowHtml.wellSized");
+        ArchvowResultFormatter.CheckCompLink ccl = ArchvowResultFormatter.checkCompOf(ArchvowResultFormatter.CHECK_COMP + "ohlcv_cli|0");
+        if (ccl == null || !"ohlcv_cli".equals(ccl.component()) || ccl.view() != 0)
+            throw new AssertionError("0051 checkCompOf failed");
+        ArchvowResultFormatter.CheckFixLink cfl = ArchvowResultFormatter.checkFixOf(ArchvowResultFormatter.CHECK_FIX + "template+update|%7B%7D");
+        if (cfl == null || !"template update".equals(cfl.command()))
+            throw new AssertionError("0051 checkFixOf failed");
+        ArchvowResultFormatter.CheckFileLink cfile = ArchvowResultFormatter.checkFileOf(ArchvowResultFormatter.CHECK_FILE + "tests%2Ftest_a.py|12");
+        if (cfile == null || !"tests/test_a.py".equals(cfile.path()) || cfile.line() != 12)
+            throw new AssertionError("0051 checkFileOf failed");
+        if (!"ARCH038".equals(ArchvowResultFormatter.checkRuleOf(ArchvowResultFormatter.CHECK_RULE + "ARCH038")))
+            throw new AssertionError("0051 checkRuleOf failed");
         System.out.println("OK: result cards for check, next and audit; raw output unchanged; "
             + total + " commands in EN/FR and light/dark");
     }

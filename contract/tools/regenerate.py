@@ -65,6 +65,8 @@ def unplug(whole: dict) -> None:
         for tool in tools:
             if isinstance(tool, dict) and "installed" in tool:
                 tool["installed"] = False
+    if isinstance(whole.get("last_check"), dict) and "on" in whole["last_check"]:
+        whole["last_check"]["on"] = "<on>"
 
 def without_code(project: Path) -> None:
     """The project before its code: no src/, no tests but the business examples (tests/examples/)."""

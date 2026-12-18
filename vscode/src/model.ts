@@ -275,6 +275,10 @@ export interface WorkspaceAnswer {
   snapshots: Record<string, Record<string, unknown>>;
   /** The build plan, as `next --json`. */
   next: Record<string, unknown>[];
+  /** 1.7.5 + 0055: ARCH022 merge-request budget limits and live branch counts (`workspace --json` budget). */
+  budget: Record<string, unknown> | null;
+  /** 1.7.5 + 0057: last explicit `archvow check` run (`workspace --json` last_check: {on, by, errors, warnings}). */
+  lastCheck: Record<string, unknown> | null;
   /** The findings, as `check --json`. */
   check: Record<string, unknown>;
   /** The briefs, as `brief show --json`. */
@@ -322,7 +326,8 @@ export function readWorkspace(answer: Record<string, unknown> | null): Workspace
     const shown = componentView(record(view), id);
     if (shown !== null) snapshots[id] = shown;
   }
-  return { digest: answer.digest, spec, snapshots, next: answer.next as Record<string, unknown>[], check,
+  return { digest: answer.digest, spec, snapshots, next: answer.next as Record<string, unknown>[],
+    budget: record(answer.budget), lastCheck: record(answer.last_check), check,
     briefStatus: record(answer.briefs), catalog: record(answer.catalog),
     features: Object.fromEntries(Object.entries(record(answer.features) ?? {}).map(([k, v]) => [k, record(v)]).filter(([, v]) => v !== null)) as Record<string, Record<string, unknown>>,
     templates: Array.isArray(answer.templates) ? (answer.templates as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],

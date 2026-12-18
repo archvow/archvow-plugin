@@ -156,8 +156,10 @@ final class ArchvowForms {
             String text = values.getOrDefault(param.name, "").trim();
             if (edit && !param.required && !text.isEmpty() && baseline != null && baseline.containsKey(param.name)
                 && text.equals(baseline.getOrDefault(param.name, "").trim())) continue;
-            if (text.isEmpty() && (emptyMeansNone(command.label, param.name)
-                || (edit && "expose".equals(param.name) && baseline != null && !baseline.getOrDefault("expose", "").isBlank()))) {
+            boolean clearableEdit = edit && baseline != null
+                && Set.of("expose", "implements", "method", "extends").contains(param.name)
+                && !baseline.getOrDefault(param.name, "").isBlank();
+            if (text.isEmpty() && (emptyMeansNone(command.label, param.name) || clearableEdit)) {
                 args.add(param.option()); args.add("\"\"");  // shown as VS Code shows it: clears value
                 continue;
             }
@@ -272,10 +274,13 @@ final class ArchvowForms {
         if ("component add".equals(command)) {
             if (Set.of("type", "name", "description", "feature").contains(parameter)) return "Basics";
             if (Set.of("kind", "ticket", "uses", "container", "group").contains(parameter)) return "Architecture";
+            if (Set.of("implements", "method", "extends").contains(parameter)) return "Class contract";
             return "file".equals(parameter) ? "Adopt" : "Source & advanced";  // 1.7.3: existing code apart, as VS Code
         }
-        if ("component edit".equals(command)) return Set.of("component", "description", "ticket", "uses", "expose").contains(parameter)
-            ? "Identity & changes" : "Advanced changes";
+        if ("component edit".equals(command)) {
+            if (Set.of("component", "description", "ticket", "uses", "expose").contains(parameter)) return "Identity & changes";
+            return Set.of("implements", "method", "extends").contains(parameter) ? "Class contract" : "Advanced changes";
+        }
         if ("template new".equals(command)) return Set.of("name", "extends", "description", "dir").contains(parameter)
             ? "Template basics" : "Other options";
         if ("check".equals(command)) return Set.of("base", "complete", "file", "stdin").contains(parameter)

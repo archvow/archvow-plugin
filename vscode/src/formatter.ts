@@ -2,8 +2,14 @@
 // ArchvowResultFormatter (check, full check, audit, doctor, next, catalog, prompt, init, any other JSON).
 // HTML fragments with CSS classes; the page's style gives them the editor's colours. The original
 // output stays one click away (Raw output).
+import type { CheckSolution } from './guidance';
 import { tr } from './i18n';
 import { Json, objects, str } from './workItems';
+
+export interface CheckContext {
+  solve: (violation: Json, knownComponents: string[]) => CheckSolution;
+  components: string[];
+}
 
 export function esc(text: unknown): string {
   return String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -30,11 +36,11 @@ class Out {
   paragraph(text: string, tone?: Tone | 'muted'): void {
     this.html += `<p class="result-paragraph ${tone ? 'tone-' + tone : ''}">${esc(text)}</p>`;
   }
-  card(title: string, body: string, tone: Tone, fields: [string, string][] = [], extraHtml = ''): void {
+  card(title: string, body: string, tone: Tone, fields: [string, string][] = [], extraHtml = '', badgeHtml = ''): void {
     const hasTitle = Boolean(title);
     this.html += `<div class="card result-entry tone-border-${tone}${hasTitle ? '' : ' no-title'}">`
       + (hasTitle ? `<div class="result-entry-head"><span class="result-entry-indicator tone-${tone}" aria-hidden="true">●</span>`
-        + `<div class="card-title">${esc(title)}</div></div>` : '')
+        + `<div class="card-title">${esc(title)}</div>${badgeHtml}</div>` : '')
       + (body ? `<div class="result-entry-description">${esc(body)}</div>` : '')
       + (fields.length ? '<div class="result-entry-details">' + fields.map(([k, v]) =>
         `<div class="field result-detail"><span class="key">${esc(k)}</span><span class="result-detail-value">${esc(v)}</span></div>`).join('') + '</div>' : '')
@@ -84,7 +90,8 @@ export function advice(output: string, fr: boolean): string {
 }
 
 /** The readable result of `archvow <args>`: `label` is the workspace's name for the command. */
-export function renderResult(label: string, exitCode: number, stdout: string, stderr: string, cancelled: boolean, fr: boolean): string {
+export function renderResult(label: string, exitCode: number, stdout: string, stderr: string, cancelled: boolean, fr: boolean,
+  context?: CheckContext): string {
   const raw = stdout.trim();
   const key = label.toLowerCase().trim();
   const parsed = parseResult(raw);
@@ -99,7 +106,7 @@ export function renderResult(label: string, exitCode: number, stdout: string, st
   }
   if (!cancelled && !reported && parsed !== null) {
     if ((key === 'check' || key === 'full check' || key.startsWith('check ')) && isObject(parsed) && 'violations' in parsed) {
-      check(out, parsed, fr, key);
+      check(out, parsed, fr, key, context);
       reported = true;
     } else if (key.startsWith('audit') && Array.isArray(parsed)) {
       audit(out, parsed, fr);
@@ -149,7 +156,7 @@ function isObject(v: unknown): v is Json {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
-function check(out: Out, report: Json, fr: boolean, label: string): void {
+function check(out: Out, report: Json, fr: boolean, label: string, context?: CheckContext): void {
   const errors = num(report, 'errors');
   const warnings = num(report, 'warnings');
   const ok = report.ok === true;
@@ -161,14 +168,47 @@ function check(out: Out, report: Json, fr: boolean, label: string): void {
   const violations = objects(report, 'violations');
   out.section(tr(fr, 'Diagnostics', 'Diagnostics') + ` (${violations.length})`);
   if (violations.length === 0) out.paragraph(tr(fr, 'No violations detected.', 'Aucune violation détectée.'), 'muted');
+  const known = context?.components?.length ? context.components
+    : objects(report, 'components').map((c) => str(c, 'component')).filter(Boolean);
   violations.slice(0, 35).forEach((v) => {
     const error = str(v, 'severity').toLowerCase() === 'error';
     const status = error ? tr(fr, 'ERROR', 'ERREUR') : tr(fr, 'WARNING', 'AVERTISSEMENT');
     const file = str(v, 'file');
-    const code = str(v, 'code') ? str(v, 'code') + ' · ' + status : status;
+    const codeRaw = str(v, 'code');
+    const code = codeRaw ? codeRaw + ' · ' + status : status;
+    let extra = file ? locationHtml(file, num(v, 'line')) : '';
+    let badge = '';
+    if (context) {
+      const sol = context.solve(v, known);
+      badge = `<span class="check-who who-${sol.whoTone}">${esc(sol.whoLabel)}</span>`;
+      if (sol.howToSolve) {
+        extra += `<div class="check-solve"><b>${esc(tr(fr, 'How to solve', 'Comment résoudre'))}:</b> ${esc(sol.howToSolve)}</div>`;
+      }
+      const actions: string[] = [];
+      const compBtn = (primary: boolean): string => {
+        const lbl = tr(fr, 'Open ', 'Ouvrir ') + sol.component + (sol.viewLabel ? ` (${sol.viewLabel})` : '') + ' →';
+        return `<button type="button" class="${primary ? 'small' : 'secondary small'}" data-a="openCheckComponent" data-component="${esc(sol.component)}" data-view="${sol.view}">${esc(lbl)}</button>`;
+      };
+      const prepBtn = (primary: boolean): string => {
+        if (!sol.prepare) return '';
+        const lbl = tr(fr, 'Prepare: ', 'Préparer : ') + sol.prepare.name;
+        return `<button type="button" class="${primary ? 'small' : 'secondary small'}" data-a="prepareCheckCmd" data-command="${esc(sol.prepare.name)}" data-values="${esc(JSON.stringify(sol.prepare.values))}">${esc(lbl)}</button>`;
+      };
+      if (sol.primaryAction === 'component' && sol.component) actions.push(compBtn(true));
+      else if (sol.primaryAction === 'prepare' && sol.prepare) actions.push(prepBtn(true));
+      if (sol.primaryAction !== 'prepare' && sol.prepare) actions.push(prepBtn(false));
+      if (sol.primaryAction !== 'component' && sol.component) actions.push(compBtn(false));
+      if (sol.file) {
+        actions.push(`<button type="button" class="secondary small" data-a="openFile" data-file="${esc(sol.file.path)}" data-line="${sol.file.line}">${esc(sol.file.label)}</button>`);
+      }
+      if (codeRaw) {
+        actions.push(`<button type="button" class="link small" data-a="openRule" data-code="${esc(codeRaw)}">${esc(tr(fr, 'View rule', 'Voir la règle'))}</button>`);
+      }
+      if (actions.length) extra += `<div class="check-actions">${actions.join('')}</div>`;
+    }
     // the rule in words first (archvow 2.1), then its code
     out.card(str(v, 'title') || code, str(v, 'title') ? code + ' — ' + str(v, 'message') : str(v, 'message'), error ? 'bad' : 'warn', [],
-      file ? locationHtml(file, num(v, 'line')) : '');
+      extra, badge);
   });
   if (violations.length > 35) out.more(violations.length - 35, fr);
   if (isObject(report.safety) && 'total' in report.safety) {

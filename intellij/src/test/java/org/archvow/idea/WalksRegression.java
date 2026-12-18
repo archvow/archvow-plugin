@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import javax.swing.JButton;
 
 /**
  * 1.1.0: the walks - each feature's Copy AI prompt, the Specify walks (the foundations, each feature, from each
@@ -17,6 +18,28 @@ import java.util.List;
  * headless: its words and buttons.
  */
 public final class WalksRegression {
+    private static JButton findButton(java.awt.Container root, String text) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (c instanceof JButton b && text.equals(b.getText())) return b;
+            if (c instanceof java.awt.Container nested) {
+                JButton found = findButton(nested, text);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static ArchvowWrapLabel findWrapLabel(java.awt.Container root, String contains) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (c instanceof ArchvowWrapLabel l && l.getText() != null && l.getText().contains(contains)) return l;
+            if (c instanceof java.awt.Container nested) {
+                ArchvowWrapLabel found = findWrapLabel(nested, contains);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
     private static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
     }
@@ -121,11 +144,10 @@ public final class WalksRegression {
             strip.doLayout();
             int narrowH = strip.getPreferredSize().height;
             check(wideH <= 84 && narrowH > wideH, "compact walk strip: wide=" + wideH + " narrow=" + narrowH);
-            // 0039: locked compact 1-row Build strip with → arrows, Resume AI button, no × button, and no window-wide Escape killer
+            // 0039 & 0050: locked compact 1-row 3-button Build strip (Resume AI only, no Full prompt), → arrows, no × button
             strip.setLeaveVisible(false);
             strip.show(ArchvowWalkStrip.Tone.INFO, "Build process_ohlcv", 0, 1, "process_ohlcv", "1 Code ✓ → 2 Check → 3 Next",
-                List.of(new ArchvowWalkStrip.Action("Full prompt", false, true, false, () -> { }),
-                    new ArchvowWalkStrip.Action("↻ Resume AI", false, true, false, () -> { }),
+                List.of(new ArchvowWalkStrip.Action("↻ Resume AI", false, true, false, () -> { }),
                     new ArchvowWalkStrip.Action("Check", true, true, true, () -> { }),
                     new ArchvowWalkStrip.Action("Build next ▸", false, false, true, () -> ran[0] = true)));
             check(!strip.leaveButton().isVisible(), "0039: Build strip hides × button (locked)");
@@ -135,7 +157,7 @@ public final class WalksRegression {
             strip.doLayout();
             int lockedWideH = strip.getPreferredSize().height;
             check(lockedWideH <= 58, "0039: locked 1-row Build strip stays compact: " + lockedWideH);
-            check(strip.buttonLabels().equals(List.of("Full prompt", "↻ Resume AI", "Check", "Build next ▸")), String.valueOf(strip.buttonLabels()));
+            check(strip.buttonLabels().equals(List.of("↻ Resume AI", "Check", "Build next ▸")), String.valueOf(strip.buttonLabels()));
             String resumeEn = ArchvowPanel.resumePrompt("process_ohlcv", false);
             String resumeFr = ArchvowPanel.resumePrompt("process_ohlcv", true);
             check(resumeEn.contains("archvow prompt process_ohlcv") && resumeEn.contains("Do NOT rely") && resumeEn.contains("archvow check"), resumeEn);
@@ -169,18 +191,21 @@ public final class WalksRegression {
             check(usesHtml.contains("background-color:#4a2e14") && usesHtml.contains("&nbsp;2 open&nbsp;") && usesHtml.contains("&nbsp;not built&nbsp;")
                 && usesHtml.contains("href='component:logging_setup' style='text-decoration:none'")
                 && !usesHtml.contains("process_ohlcv</a>&nbsp;<a"), usesHtml);
-            // 0042: primary and secondary Build strip buttons share exact same height, and underline section tabs paint cleanly
-            check(strip.button("Check").getPreferredSize().height == strip.button("Full prompt").getPreferredSize().height,
-                "0042: primary Check and secondary Full prompt heights match: "
-                + strip.button("Check").getPreferredSize().height + " vs " + strip.button("Full prompt").getPreferredSize().height);
+            // 0042 & 0050: primary and secondary Build strip buttons share exact same height, and underline section tabs paint cleanly
+            check(strip.button("Check").getPreferredSize().height == strip.button("↻ Resume AI").getPreferredSize().height,
+                "0042: primary Check and secondary Resume AI heights match: "
+                + strip.button("Check").getPreferredSize().height + " vs " + strip.button("↻ Resume AI").getPreferredSize().height);
             check(Integer.valueOf(3).equals(strip.button("Check").getClientProperty("archvow.primary.inset")),
                 "0044: Build strip primary button uses 3px outer inset matching Darcula JButton visual height");
-            // 0045: re-clicking an already-selected component, feature, or command in the sidebar re-opens the editor tab
+            // 0045 & 0050: sidebar re-click, stale built exit, failed Check reset on planned, and no Full prompt button
             try {
                 String panelSrc = Files.readString(Path.of("src/main/java/org/archvow/idea/ArchvowPanel.java"));
                 check(panelSrc.contains("treeSelectionOpenedAt") && panelSrc.contains("commandSelectionOpenedAt")
                     && panelSrc.contains("ArchvowEditorTab.openPanel(project) == null"),
                     "0045: sidebar re-click reopen hooks missing");
+                check(panelSrc.contains("walk.finished") && panelSrc.contains("\"planned\".equalsIgnoreCase(status)")
+                    && !panelSrc.contains("\"Full prompt\""),
+                    "0050: exits stale built strip, resets failed Check on planned, and drops Full prompt from Build strip");
             } catch (java.io.IOException ioe) {
                 throw new RuntimeException(ioe);
             }
@@ -197,10 +222,68 @@ public final class WalksRegression {
             ArchvowExposePicker picker = new ArchvowExposePicker("class InvalidOhlcvInput",
                 java.util.Map.of("InvalidOhlcvInput", "class InvalidOhlcvInput", "MIN_ROWS", "const MIN_ROWS"), false, () -> { });
             check("class InvalidOhlcvInput".equals(picker.value()), "0046: picker initial value: " + picker.value());
+            // 0048: Exposes label, inline ArchvowHintField placeholders per kind, and one-click undeclared chip
+            check("Exposes".equals(ArchvowForms.label("component edit", "expose", false))
+                && "Expose".equals(ArchvowForms.label("component edit", "expose", true)),
+                "0048: forms.json renames expose to Exposes / Expose");
+            check(!ArchvowForms.hint("component edit", "expose", false).isBlank()
+                && !ArchvowForms.hint("component add", "expose", false).isBlank(),
+                "0048: plain-language expose hint on component edit and add");
+            check(picker.nameField.hint().contains("InvalidOhlcvInput") && !picker.extraField.isVisible(),
+                "0048: class hides extra field and sets name placeholder");
+            picker.selectKind("def");
+            check(picker.nameField.hint().contains("validate_row") && picker.extraField.isVisible()
+                && picker.extraField.hint().contains("-> None"),
+                "0048: def sets name + signature placeholders");
+            picker.selectKind("const");
+            check(picker.nameField.hint().contains("MIN_ROWS") && picker.extraField.isVisible()
+                && picker.extraField.hint().contains("int"),
+                "0048: const sets name + type placeholders");
+            JButton quickChip = findButton(picker, "+ const MIN_ROWS");
+            check(quickChip != null, "0048: 1-3 undeclared items render direct one-click chip");
+            quickChip.doClick();
+            check("class InvalidOhlcvInput\nconst MIN_ROWS".equals(picker.value()),
+                "0048: clicking undeclared chip exposes item immediately: " + picker.value());
+            // 0049: once all undeclared items are staged in the form, wrapped amber pending-save note is shown (not green)
+            ArchvowWrapLabel pendingNote = findWrapLabel(picker, "Pending save:");
+            check(pendingNote != null && ArchvowStatusPalette.statusColor(true).equals(pendingNote.getForeground()),
+                "0049: staged expose uses wrapped amber Pending save notice");
             picker.setValue("");
             check(picker.value().isEmpty(), "0046: picker clears cleanly");
             check(ArchvowPanel.resumePrompt("process_ohlcv", false).contains("archvow check\n"),
                 "0046: Resume AI runs archvow check");
+            // 0057: deterministic Build status pills, zero mid-run flicker until last_check.on advances, and smart chat matching
+            check(ArchvowPanel.resumePrompt("process_ohlcv", false).contains("Always finish by running `archvow check`"),
+                "0057: Component Resume AI instructs finish with archvow check");
+            check(ArchvowFeatureView.resumePrompt("orders", false).contains("Always finish by running `archvow check`"),
+                "0057: Feature Resume AI instructs finish with archvow check");
+            check(ArchvowPackageView.resumePrompt("demo", false).contains("Always finish by running `archvow check`"),
+                "0057: Package Resume AI instructs finish with archvow check");
+            check(ArchvowBuildStatus.matchingChatPatterns(List.of("junie")).equals(List.of("junie")),
+                "0057: matchingChatPatterns maps junie only");
+            check(ArchvowBuildStatus.matchingChatPatterns(List.of("codex")).isEmpty(),
+                "0057: external CLI agent matches no IDE toolwindow");
+            JsonObject wsWait = JsonParser.parseString("{\"last_check\":{\"on\":\"2026-12-18T02:00:00.000Z\",\"by\":\"person\",\"errors\":0,\"warnings\":0},"
+                + "\"check\":{\"violations\":[{\"code\":\"ARCH017\",\"severity\":\"error\",\"component\":\"c1\",\"message\":\"Missing test\"}]}}").getAsJsonObject();
+            var wMid = ArchvowBuildStatus.resolve(wsWait, new ArchvowBuildStatus.Waiting("2026-12-18T02:00:00.000Z", "Junie"),
+                true, false, false, 0, 0, "", ArchvowBuildStatus.targetErrors(wsWait, java.util.Set.of("c1")),
+                true, true, false, "1 Code → 2 Check", "", false);
+            check("waiting".equals(wMid.kind()) && wMid.waiting() && wMid.detail().contains("Junie"),
+                "0057: stays Waiting for AI while last_check.on unchanged");
+            JsonObject wsAfter = JsonParser.parseString("{\"last_check\":{\"on\":\"2026-12-18T02:02:00.000Z\",\"by\":\"junie\",\"errors\":1,\"warnings\":0},"
+                + "\"check\":{\"violations\":[{\"code\":\"ARCH017\",\"severity\":\"error\",\"component\":\"c1\",\"message\":\"Missing test\"}]}}").getAsJsonObject();
+            var wFail = ArchvowBuildStatus.resolve(wsAfter, new ArchvowBuildStatus.Waiting("2026-12-18T02:00:00.000Z", "Junie"),
+                true, false, false, 0, 0, "", ArchvowBuildStatus.targetErrors(wsAfter, java.util.Set.of("c1")),
+                true, true, false, "1 Code → 2 Check", "", false);
+            check("checks".equals(wFail.kind()) && !wFail.waiting() && wFail.pillLabel().contains("Checks failing (1)")
+                && wFail.detail().contains("ARCH017 Missing test"),
+                "0057: flips to Checks failing once last_check.on advances");
+            var wRev = ArchvowBuildStatus.resolve(wsAfter, null, false, false, false, 4, 0, "", List.of(),
+                true, true, false, "", "", false);
+            check("review".equals(wRev.kind()) && wRev.tone() == ArchvowWalkStrip.Tone.REVIEW && wRev.pillLabel().contains("To review (4)"),
+                "0057: guided/free To review status pill");
+            strip.setStatusPill(wRev.pillLabel(), wRev.pillTone());
+            check(strip.statusPillText().contains("To review (4)"), "0057: ArchvowWalkStrip renders status pill");
             ArchvowMotion.EditorTabButton utab = new ArchvowMotion.EditorTabButton("Decisions ✓");
             utab.putClientProperty("archvow.tab.underline", Boolean.TRUE);
             ArchvowMotion.installViewButton(utab);
@@ -225,16 +308,15 @@ public final class WalksRegression {
                 @Override public void nextSteps(String feature) { }
                 @Override public void specify(String feature) { }
             });
-            JsonObject feature = JsonParser.parseString("{\"feature\":\"orders\",\"components\":[]}").getAsJsonObject();
-            view.show(feature, new JsonObject(), java.util.Map.of(), java.util.Map.of(), new ArchvowWalks.PromptState("ready", "orders_schema", 12), false);
-            check(view.primaryText().equals("Copy AI prompt · build orders_schema") && view.specifyShown(), view.primaryText());
-            view.show(feature, new JsonObject(), java.util.Map.of(), java.util.Map.of(), new ArchvowWalks.PromptState("specify-first", "", 18), false);
-            check(view.primaryText().equals("Specify") && !view.promptEnabled(), "strict, nothing ready: Specify leads, Copy AI prompt waits");
-            check(view.stateLine().startsWith("Nothing to build yet: 18 decisions to make."), view.stateLine());
-            view.show(feature, new JsonObject(), java.util.Map.of(), java.util.Map.of(), new ArchvowWalks.PromptState("propose-first", "orders_schema", 18), true);
-            check(view.primaryText().equals("Copier le prompt IA · orders_schema") && view.specifyShown(), view.primaryText());
-            view.show(feature, new JsonObject(), java.util.Map.of(), java.util.Map.of(), new ArchvowWalks.PromptState("built", "", 0), false);
-            check(view.primaryText().equals("Add component") && view.promptEnabled() && view.stateLine().isEmpty(), view.primaryText());
+            // 1.7.5 + 0053: refactored feature page adapts Build strip & action bar to strict vs guided mode
+            JsonObject strictEmpty = JsonParser.parseString("{\"feature\":\"orders\",\"mode\":\"strict\",\"components\":[]}").getAsJsonObject();
+            view.show(strictEmpty, new JsonObject(), java.util.Map.of(), java.util.Map.of(), new ArchvowWalks.PromptState("built", "", 0), false);
+            check("strict".equals(view.mode()) && view.addButtonShown() && "components".equals(view.activeTab()), "strict mode feature page");
+            JsonObject guidedEmpty = JsonParser.parseString("{\"feature\":\"orders\",\"mode\":\"guided\",\"components\":[]}").getAsJsonObject();
+            view.show(guidedEmpty, new JsonObject(), java.util.Map.of(), java.util.Map.of(), new ArchvowWalks.PromptState("built", "", 0), false);
+            check("guided".equals(view.mode()) && !view.addButtonShown(), "guided mode hides + Add component on action bar");
+            check(ArchvowFeatureView.resumePrompt("orders", false).contains("archvow prompt --feature orders"), "feature resume note EN");
+            check(ArchvowFeatureView.resumePrompt("orders", true).contains("archvow prompt --feature orders"), "feature resume note FR");
         });
         System.out.println("WalksRegression: " + count + " cases as VS Code's, the strip and the feature page OK");
     }

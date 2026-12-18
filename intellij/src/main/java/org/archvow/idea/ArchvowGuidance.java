@@ -357,4 +357,178 @@ final class ArchvowGuidance {
         }
         return s;
     }
+
+    // ------------------------------------------------------------------ 0051: generalized check-card solver (all 5 families)
+
+    record CheckSolution(String component, int view, String viewLabel, String whoLabel, String whoTone,
+                         String howToSolve, GuideCommand prepare, String primaryAction, FileRef file, String fileLabel) {}
+
+    private static final Set<String> PROCESS_CODES = Set.of("ARCH020", "ARCH021", "ARCH022", "ARCH042", "ARCH051", "ARCH052", "ARCH053", "ARCH054");
+    private static final Set<String> PROJECT_CMD_CODES = Set.of("ARCH001", "ARCH009", "ARCH010", "ARCH012", "ARCH014", "ARCH015",
+        "ARCH023", "ARCH024", "ARCH036", "ARCH039", "ARCH040", "ARCH041", "ARCH050", "ARCH058", "ARCH060", "ARCH063", "DORA002", "DORA003", "DORA006");
+    private static final Set<String> SPEC_EXTRA_CODES = Set.of("ARCH004", "ARCH006", "ARCH019", "ARCH061", "ARCH062", "DORA001");
+    private static final Pattern VOW_COMP = Pattern.compile("(?:^|/)components/([A-Za-z_][A-Za-z0-9_.-]*)\\.vow$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern QUOTED_ID = Pattern.compile("'([A-Za-z_][A-Za-z0-9_.-]*)'");
+    private static final Pattern PY_COMP = Pattern.compile("^(?:test_)?([A-Za-z_][A-Za-z0-9_.-]*)\\.py$", Pattern.CASE_INSENSITIVE);
+
+    /** Resolve the component a check violation belongs to (explicit field, .vow path, quoted id, or source/test filename). */
+    static String violationComponent(String directComp, String file0, String message0, Set<String> known) {
+        Set<String> knownSet = known == null ? Set.of() : known;
+        String direct = directComp == null ? "" : directComp.trim();
+        if (!direct.isEmpty() && (knownSet.isEmpty() || knownSet.contains(direct))) return direct;
+        String file = (file0 == null ? "" : file0).replace('\\', '/').trim();
+        Matcher vow = VOW_COMP.matcher(file);
+        if (vow.find() && (knownSet.isEmpty() || knownSet.contains(vow.group(1)))) return vow.group(1);
+        String msg = message0 == null ? "" : message0;
+        if (!knownSet.isEmpty()) {
+            Matcher q = QUOTED_ID.matcher(msg);
+            while (q.find()) if (knownSet.contains(q.group(1))) return q.group(1);
+            String base = file.contains("/") ? file.substring(file.lastIndexOf('/') + 1) : file;
+            Matcher py = PY_COMP.matcher(base);
+            if (py.matches() && knownSet.contains(py.group(1))) return py.group(1);
+        } else {
+            Matcher q = QUOTED_ID.matcher(msg.trim());
+            if (q.lookingAt()) return q.group(1);
+        }
+        return direct;
+    }
+
+    /** Component view tab for a check code (-1 opens the default component view with Resume AI at the top). */
+    static int targetViewForCode(String code0) {
+        String c = code0 == null ? "" : code0.toUpperCase(Locale.ROOT);
+        if (c.equals("ARCH033") || c.equals("ARCH043") || c.equals("ARCH057")) return 0;
+        if (c.startsWith("GDPR") || c.startsWith("USP") || c.startsWith("GLBA") || c.equals("DORA005")) return 1;
+        if (c.equals("ARCH030") || c.equals("ARCH035") || c.equals("ARCH037") || c.equals("PRIV003")) return 2;
+        if (c.equals("ARCH034")) return 3;
+        if (c.equals("PRIV001") || c.equals("PRIV006")) return 5;
+        if (c.equals("ARCH055") || c.equals("ARCH056")) return 8;
+        if (c.equals("ARCH002") || c.equals("ARCH004") || c.equals("ARCH006") || c.equals("ARCH064")) return 9;
+        return -1;
+    }
+
+    private static String viewName(int view, boolean fr) {
+        return switch (view) {
+            case 0 -> tr(fr, "Decisions", "Décisions");
+            case 1 -> "Questions";
+            case 2 -> tr(fr, "Safety", "Sécurité");
+            case 3 -> tr(fr, "Assumptions", "Hypothèses");
+            case 5 -> tr(fr, "Tasks", "Tâches");
+            case 8 -> tr(fr, "Examples", "Exemples");
+            case 9 -> tr(fr, "Drift", "Dérive");
+            default -> "";
+        };
+    }
+
+    private static String viewFileLabel(String path, boolean fr) {
+        String p = (path == null ? "" : path).replace('\\', '/').toLowerCase(Locale.ROOT);
+        String base = p.contains("/") ? p.substring(p.lastIndexOf('/') + 1) : p;
+        if (base.startsWith("test_") || p.startsWith("tests/") || p.contains("/tests/")) return tr(fr, "View test file", "Voir le test");
+        if (p.endsWith(".py") || p.endsWith(".java") || p.endsWith(".ts") || p.endsWith(".js")) return tr(fr, "View source", "Voir le code");
+        if (p.endsWith(".md")) return tr(fr, "View document", "Voir le document");
+        return tr(fr, "View file", "Voir le fichier");
+    }
+
+    private static String endDot(String s) {
+        String t = s == null ? "" : s.trim();
+        if (t.isEmpty()) return "";
+        char last = t.charAt(t.length() - 1);
+        return (last == '.' || last == '!' || last == '?' || last == '…') ? t : t + ".";
+    }
+
+    /** Generalized "How to solve" + spec-first actions for every check code (120+ built-in + custom company rules). */
+    static CheckSolution solveCheck(String code0, String severity, String message0, String directComp,
+                                    String file0, int line, String rules, List<ArchvowGrammar.Command> commands,
+                                    Set<String> knownComponents, boolean fr) {
+        String code = code0 == null ? "" : code0.toUpperCase(Locale.ROOT);
+        Guidance g = guide(code, severity, message0, file0, line, rules, commands, fr);
+        String component = violationComponent(directComp, file0, message0, knownComponents);
+        int view = component.isEmpty() ? -1 : targetViewForCode(code);
+        String vLabel = viewName(view, fr);
+        GuideCommand prepare = g.command() != null && !g.command().readOnly() ? g.command() : null;
+        boolean isArchitect = ARCHITECT_CODES.contains(code) || code.equals("DORA002")
+            || (prepare != null && "init".equals(prepare.name()));
+        boolean isProcess = PROCESS_CODES.contains(code);
+        boolean isProjectCmd = PROJECT_CMD_CODES.contains(code);
+        boolean isSpecChoice = !component.isEmpty() && (view >= 0 || SPEC_EXTRA_CODES.contains(code)) && !isProjectCmd && !isProcess;
+
+        String whoLabel;
+        String whoTone;
+        if (isArchitect) {
+            whoLabel = tr(fr, "Architect", "Architecte");
+            whoTone = "arch";
+        } else if (isProcess) {
+            whoLabel = tr(fr, "Process", "Processus");
+            whoTone = "docs";
+        } else if (code.equals("ARCH002") || isSpecChoice) {
+            whoLabel = tr(fr, "Person → AI", "Personne → IA");
+            whoTone = "ctx";
+        } else if (isProjectCmd || component.isEmpty()) {
+            whoLabel = tr(fr, "Person", "Personne");
+            whoTone = "ctx";
+        } else {
+            whoLabel = tr(fr, "AI via Resume AI", "IA via Reprendre IA");
+            whoTone = "spec";
+        }
+
+        String howToSolve;
+        if (code.equals("ARCH002") && !component.isEmpty()) {
+            howToSolve = tr(fr,
+                "Open " + component + " → Drift → Manage… to expose it, or leave private and click ↻ Resume AI, then Check.",
+                "Ouvre " + component + " → Dérive → Gérer… pour l'exposer, ou laisse privé et clique sur ↻ Reprendre l'IA, puis Vérifier.");
+        } else if (code.equals("ARCH033") && !component.isEmpty()) {
+            howToSolve = tr(fr,
+                "Open " + component + " → Decisions and answer the open question, then click ↻ Resume AI and Check.",
+                "Ouvre " + component + " → Décisions et réponds à la question ouverte, puis clique sur ↻ Reprendre l'IA et Vérifier.");
+        } else if (code.equals("ARCH034") && !component.isEmpty()) {
+            howToSolve = tr(fr,
+                "Open " + component + " → Assumptions and accept or reject it. If rejected, click ↻ Resume AI, then Check.",
+                "Ouvre " + component + " → Hypothèses pour l'accepter ou la rejeter. Si rejetée, clique sur ↻ Reprendre l'IA, puis Vérifier.");
+        } else if ((code.equals("ARCH030") || code.equals("ARCH035") || code.equals("ARCH037") || code.equals("PRIV003")) && !component.isEmpty()) {
+            howToSolve = tr(fr,
+                "Open " + component + " → Safety to answer or add the invariant, then click ↻ Resume AI and Check.",
+                "Ouvre " + component + " → Sécurité pour répondre ou ajouter l'invariant, puis clique sur ↻ Reprendre l'IA et Vérifier.");
+        } else if ((code.startsWith("GDPR") || code.startsWith("USP") || code.startsWith("GLBA") || code.equals("DORA005")) && !component.isEmpty()) {
+            howToSolve = tr(fr,
+                "Open " + component + " → Questions and answer the compliance question, then click ↻ Resume AI and Check.",
+                "Ouvre " + component + " → Questions et réponds à la question de conformité, puis clique sur ↻ Reprendre l'IA et Vérifier.");
+        } else if ((code.equals("PRIV001") || code.equals("PRIV006")) && !component.isEmpty()) {
+            howToSolve = tr(fr,
+                "Open " + component + " → Tasks (or prepare column set) to classify the column, then Check.",
+                "Ouvre " + component + " → Tâches (ou prépare column set) pour classifier la colonne, puis Vérifier.");
+        } else if ((code.equals("ARCH057") || code.equals("ARCH043")) && !component.isEmpty()) {
+            howToSolve = tr(fr,
+                "Open " + component + " → Decisions to review and accept or update, then Check.",
+                "Ouvre " + component + " → Décisions pour relire et accepter ou mettre à jour, puis Vérifier.");
+        } else if (code.equals("ARCH064") && !component.isEmpty()) {
+            howToSolve = tr(fr,
+                "Open " + component + " → Drift to resolve the questioned item, then click ↻ Resume AI and Check.",
+                "Ouvre " + component + " → Dérive pour résoudre l'élément remis en question, puis clique sur ↻ Reprendre l'IA et Vérifier.");
+        } else if (code.equals("ARCH044") && !component.isEmpty()) {
+            howToSolve = tr(fr,
+                "Split " + component + " into smaller components, or build one task at a time from " + component + ".",
+                "Découpe " + component + " en plus petits composants, ou construis une tâche à la fois depuis " + component + ".");
+        } else if (!component.isEmpty() && !isProjectCmd && !isProcess) {
+            String base = endDot(g.todo());
+            String suffix = tr(fr,
+                "Open " + component + " and click ↻ Resume AI, then Check.",
+                "Ouvre " + component + " et clique sur ↻ Reprendre l'IA, puis Vérifier.");
+            howToSolve = base.isEmpty() ? suffix : base + " " + suffix;
+        } else {
+            howToSolve = endDot(g.todo());
+        }
+
+        String primaryAction = "none";
+        if (isProjectCmd || isArchitect) {
+            primaryAction = prepare != null ? "prepare" : (!component.isEmpty() ? "component" : "none");
+        } else if (!component.isEmpty() && !isProcess) {
+            primaryAction = "component";
+        } else if (prepare != null) {
+            primaryAction = "prepare";
+        }
+
+        FileRef ref = g.file() != null && !isProcess && !code.equals("ARCH033") && !code.equals("ARCH034") && !code.equals("ARCH035")
+            ? g.file() : null;
+        String fileLabel = ref != null ? viewFileLabel(ref.path(), fr) : "";
+        return new CheckSolution(component, view, vLabel, whoLabel, whoTone, howToSolve, prepare, primaryAction, ref, fileLabel);
+    }
 }

@@ -37,9 +37,13 @@ public final class TemplatesRegression {
         for (String part : new String[] {"acme-app", "1.0.0", "ACME&#39;s apps", "Extends: python-app, acme",
                 "Source: ../company-templates (a folder, from the project&#39;s root)", "Source: archvow<",
                 "Source: bank_templates (an installed package)", "its copy was edited by hand (ARCH060)", "rules: TEAM",
-                "archvow-template:update", "archvow-template:new", "archvow-template:question", "archvow-template:rule",
+                "archvow-template:update", "archvow-template:new", "archvow-template:check", "archvow-template:question", "archvow-template:rule",
                 "archvow-template:diff", "changed by hand", "as copied", "This project&#39;s own additions"})
             check(html.contains(part), "the list lacks " + part);
+        String devHtml = ArchvowTemplates.html(templates, false, "developer");
+        check(!devHtml.contains("archvow-template:update") && !devHtml.contains("archvow-template:new")
+            && !devHtml.contains("archvow-template:check"), "0056: developer does not see architect template actions");
+        check(devHtml.contains("Read-only"), "0056: developer sees Read-only on Templates page");
         check(html.indexOf("archvow-template:diff") > html.indexOf("bank"), "See the change only for the changed copy");
         check(ArchvowTemplates.html(new JsonArray(), true).contains("Aucun template copié dans ce projet"), "empty, French");
         check(ArchvowTemplates.source("/home/alice/company-templates", false).contains("an absolute path: true on this machine only"), "absolute");
@@ -48,12 +52,13 @@ public final class TemplatesRegression {
 
         check(ArchvowTemplates.command("archvow-template:update").equals(Map.entry("template update", Map.of())), "update");
         check(ArchvowTemplates.command("archvow-template:new").equals(Map.entry("template new", Map.of())), "new");
+        check(ArchvowTemplates.command("archvow-template:check").equals(Map.entry("template check", Map.of())), "check");
         check(ArchvowTemplates.command("archvow-template:question").equals(Map.entry("template question", Map.of("template", "project"))), "question");
         check(ArchvowTemplates.command("archvow-template:rule").equals(Map.entry("template rule", Map.of("template", "project"))), "rule");
         check(ArchvowTemplates.command("archvow-template:diff").equals(Map.entry("diff", Map.of())), "diff");
         check(ArchvowTemplates.command("archvow-template:nope") == null && ArchvowTemplates.command("https://x") == null
             && ArchvowTemplates.command(null) == null, "not a template link");
-        for (String command : new String[] {"template update", "template new", "template question", "template rule", "diff"})
+        for (String command : new String[] {"template update", "template new", "template check", "template question", "template rule", "diff"})
             check(ArchvowGrammar.COMMANDS.stream().anyMatch(c -> c.label.equals(command)), command + " is not in the grammar");
         System.out.println("OK: Overview › Templates");
     }

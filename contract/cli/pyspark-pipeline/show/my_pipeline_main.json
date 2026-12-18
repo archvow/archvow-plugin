@@ -10,6 +10,10 @@
   ],
   "used_by": [],
   "exposes": [],
+  "is_class": false,
+  "implements": [],
+  "methods": [],
+  "extends": "",
   "evidence": [
     {
       "item": "decision 1",

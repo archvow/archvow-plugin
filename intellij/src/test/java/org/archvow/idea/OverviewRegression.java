@@ -498,7 +498,53 @@ public final class OverviewRegression {
             check(f.parametersHint.getText().contains("Required: --radius (Decimal)"), "0035 params hint: " + f.parametersHint.getText());
             f.run.doClick();
             check(gotPyPath.equals(List.of("scripts")), "0035 passes pythonpath to runner: " + gotPyPath);
+            // 0050: Found an issue? inline question panel + traceback component auto-detection + green saved card
+            check("process_ohlcv".equals(ArchvowTryForm.detectComponent(
+                "File \"src/acotr2/p4_entrypoints/ohlcv_cli.py\", line 12\nFile \"src/acotr2/p1_domain/process_ohlcv.py\", line 42\nInvalidOhlcvInput: bad",
+                Map.of("ohlcv_cli", "src/acotr2/p4_entrypoints/ohlcv_cli.py", "process_ohlcv", "src/acotr2/p1_domain/process_ohlcv.py"))),
+                "0050 detectComponent picks innermost frame");
+            List<String> addedQs = new java.util.ArrayList<>();
+            List<String> openedComps = new java.util.ArrayList<>();
+            ArchvowTryForm issueForm = new ArchvowTryForm(new ArchvowTryForm.Store() {
+                @Override public String[] last(String c) { return null; }
+                @Override public void keep(String c, String cmd, String p, String e) {}
+            }, new ArchvowTryForm.Runner() {
+                @Override public void run(String c, String l, Map<String, String> env) {}
+                @Override public void copy(String t) {}
+                @Override public void cancel() {}
+                @Override public void problem(String m) {}
+                @Override public void addQuestion(String c, String q, java.util.function.Consumer<String> done) {
+                    addedQs.add(c + ":" + q);
+                    done.accept("");
+                }
+                @Override public void openComponent(String c) { openedComps.add(c); }
+            });
+            issueForm.show(eLines,
+                List.of(new String[] { "circle_cli", "circle_cli — cli" }, new String[] { "process_circle", "process_circle — logic" }),
+                Map.of("circle_cli", "scripts/acotr/p4_entrypoints/circle_cli.py", "process_circle", "scripts/acotr/p1_domain/process_circle.py"),
+                false);
+            check("Found an issue?".equals(issueForm.issueBtn.getText()), "0050 issue button label: " + issueForm.issueBtn.getText());
+            issueForm.issueBtn.doClick();
+            issueForm.issueQuestion.setText("File \"scripts/acotr/p1_domain/process_circle.py\", line 19\nValueError: negative radius");
+            check(issueForm.saveQuestionBtn.isEnabled(), "0050 Save question enabled");
+            issueForm.saveQuestionBtn.doClick();
+            check(addedQs.size() == 1 && addedQs.get(0).startsWith("process_circle:"), "0050 auto-detected process_circle and saved: " + addedQs);
+            javax.swing.JButton goBtn = findButton(issueForm, "Go to process_circle to answer →");
+            check(goBtn != null, "0050 saved card shows Go to <component> to answer →");
+            goBtn.doClick();
+            check(openedComps.equals(List.of("process_circle")), "0050 Go button opens component: " + openedComps);
         });
         System.out.println("OverviewRegression OK");
+    }
+
+    private static javax.swing.JButton findButton(java.awt.Container root, String text) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (c instanceof javax.swing.JButton b && text.equals(b.getText())) return b;
+            if (c instanceof java.awt.Container nested) {
+                javax.swing.JButton found = findButton(nested, text);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 }

@@ -21,11 +21,15 @@ final class ArchvowOverviewCards {
         void openProjectItems();
         void openChecks();
         void openFile(String path, int line);
+        /** 0051: jump straight to a component (and optional tab index, -1 default) from Overview First finding. */
+        default void openComponent(String component, int view) { openChecks(); }
         void step(ArchvowOverview.FirstStep step);
         void tryExample();
         /** 1.7.5: All built - Add feature and Plan (the same forms as the steps' buttons). */
         default void addFeature() {}
         default void plan() {}
+        /** 0055: free mode All built - copy package prompt (`archvow prompt --package`). */
+        default void packagePrompt() {}
         /** 0018: the template's test command in the IDE's Run window; the Overview reads the report when it ends. */
         default void runTests() {}
         /** 0018: Try it locally - an entry point's command (Run), or into the clipboard (Copy). */
@@ -268,24 +272,37 @@ final class ArchvowOverviewCards {
 
     /** 0018: with the last local test run - its line and Run the tests under the Build step and on All built. */
     static JPanel firstSteps(ArchvowOverview.FirstSteps f, ArchvowOverview.TestRun tests, boolean running, boolean fr, Actions actions) {
+        return firstSteps(f, tests, running, "strict", fr, actions);
+    }
+
+    /** 0055: mode-oriented journey card (strict = component-level, guided = feature-level, free = package-level). */
+    static JPanel firstSteps(ArchvowOverview.FirstSteps f, ArchvowOverview.TestRun tests, boolean running, String projectMode, boolean fr, Actions actions) {
         if (f == null) return null;
+        String mode = "guided".equals(projectMode) || "free".equals(projectMode) ? projectMode : "strict";
         JPanel card = card(yellow(), 2, dark() ? new Color(42, 38, 24) : new Color(255, 250, 235));
         if ("built".equals(f.state())) {  // 1.7.5: the card stays - another feature gets the same steps
-            card.add(row(label(t(fr, "All built", "Tout est construit"), text(), Font.BOLD, 14f),
+            card.add(row(titleWithMode(t(fr, "All built", "Tout est construit"), mode),
                 withMenu(label(t(fr, "every feature built and committed", "chaque fonctionnalité construite et commitée"), muted(), Font.PLAIN, 12.5f), fr, actions)));
             card.add(gap(10));
             JPanel buttons = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 10, 4));
             buttons.setOpaque(false);
             buttons.setAlignmentX(0f);
-            // 0020: Plan first, then Add feature - the steps' order; a feature can also be added straight away
+            // 0020 + 0056: Plan first, then Add feature (or Open package in free mode)
             buttons.add(button(t(fr, "Plan", "Planifier"), true, actions::plan));
-            JButton add = button(t(fr, "Add feature", "Ajouter une fonctionnalité"), false, actions::addFeature);
-            add.setName("archvow.firstSteps.addFeature");
-            buttons.add(add);
+            if ("free".equals(mode)) {
+                buttons.add(button(t(fr, "Open package", "Ouvrir le package"), false, actions::packagePrompt));
+            } else {
+                JButton add = button(t(fr, "Add feature", "Ajouter une fonctionnalité"), false, actions::addFeature);
+                add.setName("archvow.firstSteps.addFeature");
+                buttons.add(add);
+            }
             card.add(buttons);
             card.add(gap(6));
-            card.add(wrapped(t(fr, "Plan the next feature, or add it straight away - the steps come back for it.",
-                "Planifie la prochaine fonctionnalité, ou ajoute-la directement - les étapes reviennent pour elle."), muted(), 12f));
+            card.add(wrapped("free".equals(mode)
+                ? t(fr, "Add or update a brief so the AI builds the next capability - the steps come back automatically.",
+                    "Ajoute ou mets à jour un brief pour que l'IA construise la suite - les étapes reviennent automatiquement.")
+                : t(fr, "Plan the next feature, or add it straight away - the steps come back for it.",
+                    "Planifie la prochaine fonctionnalité, ou ajoute-la directement - les étapes reviennent pour elle."), muted(), 12f));
             JPanel run = testsLine(tests, running, fr, actions);
             if (run != null) {
                 card.add(gap(8));
@@ -293,10 +310,11 @@ final class ArchvowOverviewCards {
             }
             return card;
         }
-        // 0019: the title says where you are - Start a feature, then Continue <feature>, then All built
-        String heading = "next".equals(f.state()) && !f.feature().isBlank() ? t(fr, "Continue " + f.feature(), "Continuer " + f.feature())
+        // 0019 + 0055: mode-oriented heading - Build the package (free), Continue <feature>, or Start a feature
+        String heading = "free".equals(mode) ? t(fr, "Build the package", "Construire le package")
+            : "next".equals(f.state()) && !f.feature().isBlank() ? t(fr, "Continue " + f.feature(), "Continuer " + f.feature())
             : t(fr, "Start a feature", "Commencer une fonctionnalité");
-        card.add(row(label(heading, text(), Font.BOLD, 14f),
+        card.add(row(titleWithMode(heading, mode),
             withMenu(label(t(fr, f.done() + " of " + f.steps().size() + " done", f.done() + " sur " + f.steps().size() + " faits"), muted(), Font.PLAIN, 12.5f), fr, actions)));
         for (int i = 0; i < f.steps().size(); i++) {
             ArchvowOverview.FirstStep step = f.steps().get(i);
@@ -555,17 +573,43 @@ final class ArchvowOverviewCards {
         }
     }
 
-    /** The current step's button: what the page's firstStepsCard() shows. Empty: no button (Commit). */
+    /** 0055: heading with compact mode pill (strict / guided / free). */
+    private static JPanel titleWithMode(String heading, String mode) {
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        row.setOpaque(false);
+        row.add(label(heading, text(), Font.BOLD, 14f));
+        Color fg = "free".equals(mode) ? good() : "guided".equals(mode) ? new Color(0x58, 0xA6, 0xFF) : yellow();
+        JLabel badge = label(mode, fg, Font.BOLD, 11f);
+        badge.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(fg, 1, true),
+            BorderFactory.createEmptyBorder(1, 6, 1, 6)));
+        row.add(badge);
+        return row;
+    }
+
     /** archvow's words for `also`, in French when the IDE is. */
     static String alsoLabel(String label, boolean fr) {
         if (!fr) return label;
         if (label.equals("+ Component")) return "+ Composant";
+        if (label.equals("+ Brief")) return "+ Brief";
+        if (label.contains("Resume AI")) return "↻ Reprendre l'IA";
+        if (label.startsWith("Review ")) return label.replaceFirst("^Review ", "Relire ");
+        if (label.startsWith("Specify ")) return label.replaceFirst("^Specify ", "Spécifier ");
+        if (label.matches("^Build the \\d+ ready$")) return label.replaceFirst("^Build the (\\d+) ready$", "Construire les $1 prêts");
         return label.replaceFirst("^Build the (\\d+) specified$", "Construire les $1 spécifiés");
     }
 
     static String stepVerb(ArchvowOverview.FirstStep step, boolean fr) {
-        if (step.command().startsWith("archvow specify ")) return t(fr, "Specify", "Spécifier");
-        if (step.command().startsWith("archvow prompt ")) return t(fr, "Build ▸", "Construire ▸");  // step 4 while one is to build
+        String cmd = step.command();
+        if ("archvow prompt --package".equals(cmd)) {
+            return t(fr, "Build", "Construire");
+        }
+        if (cmd.startsWith("archvow show ") && cmd.endsWith(" --review")) return t(fr, "Review", "Relire");
+        if (cmd.startsWith("archvow show ")) {
+            return "build".equals(step.step()) ? t(fr, "Build feature ▸", "Construire ▸") : t(fr, "Open feature ▸", "Ouvrir ▸");
+        }
+        if (cmd.startsWith("archvow specify ")) return t(fr, "Specify", "Spécifier");
+        if (cmd.startsWith("archvow prompt ")) return t(fr, "Build ▸", "Construire ▸");  // step 4 while one is to build
         return switch (step.step()) {
             case "plan" -> t(fr, "Plan", "Planifier");  // 1.7.5
             case "feature" -> t(fr, "Add feature", "Ajouter une feature");
@@ -611,8 +655,12 @@ final class ArchvowOverviewCards {
         return line;
     }
 
-    /** Checks: the totals and, when there is one, the first finding - its rule in words, where, Open file. */
+    /** Checks: the totals and, when there is one, the first finding - its rule in words, where, Open component or Checks. */
     static JPanel checks(int errors, int warnings, ArchvowOverview.Finding first, boolean fr, Actions actions) {
+        return checks(errors, warnings, first, "", fr, actions);
+    }
+
+    static JPanel checks(int errors, int warnings, ArchvowOverview.Finding first, String firstComponent, boolean fr, Actions actions) {
         JPanel card = card(border(), 1, null);
         Link open = link(t(fr, "Open Checks →", "Voir les contrôles →"), actions::openChecks);
         if (first == null) {
@@ -640,16 +688,22 @@ final class ArchvowOverviewCards {
         words.add(gap(2));
         words.add(label(first.title(), text(), Font.BOLD, 13f));
         words.add(gap(2));
-        JLabel where = label(first.where(), muted(), Font.PLAIN, 12f);
+        String comp = firstComponent == null ? "" : firstComponent.trim();
+        String whereText = !comp.isEmpty() ? (first.code().isBlank() ? comp : first.code() + " · " + comp) : first.where();
+        JLabel where = label(whereText, muted(), Font.PLAIN, 12f);
         where.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         where.setToolTipText(first.file() + (first.line() > 0 ? ":" + first.line() : ""));
         words.add(where);
         box.add(words, BorderLayout.CENTER);
         JPanel holder = new JPanel(new GridBagLayout());
         holder.setOpaque(false);
-        holder.add(first.file().isBlank() ? button(t(fr, "Open Checks", "Voir les contrôles"), false, actions::openChecks)
-            // named by what the file is (Open source, Open vow, Show configuration folder...), as in the Checks list
-            : button(ArchvowCheckActions.fileLabel(first.file(), fr), false, () -> actions.openFile(first.file(), first.line())));
+        if (!comp.isEmpty()) {
+            int targetView = ArchvowGuidance.targetViewForCode(first.code());
+            holder.add(button(t(fr, "Open ", "Ouvrir ") + comp, true, () -> actions.openComponent(comp, targetView)));
+        } else {
+            holder.add(first.file().isBlank() ? button(t(fr, "Open Checks", "Voir les contrôles"), false, actions::openChecks)
+                : button(ArchvowCheckActions.fileLabel(first.file(), fr), false, () -> actions.openFile(first.file(), first.line())));
+        }
         box.add(holder, BorderLayout.EAST);
         card.add(box);
         return card;

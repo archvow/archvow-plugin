@@ -119,20 +119,20 @@ final class ArchvowDriftView {
             howToFix = !target.isBlank()
                 ? (fr ? "Ajoute « " + target + " » à uses (revue d'un architecte), ou laisse uses tel quel et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA retire l'import, puis lance Vérifier."
                       : "Add '" + target + "' to uses (architect review), or keep uses as is and click ↻ Resume AI above so the AI removes the import, then run Check.")
-                : (fr ? "Ajoute le composant importé à uses (Modifier la spec…), ou laisse uses tel quel et clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier."
-                      : "Add the imported component to uses (Edit spec…), or keep uses as is and click ↻ Resume AI above, then run Check.");
+                : (fr ? "Ajoute le composant importé à uses (Modifier…), ou laisse uses tel quel et clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier."
+                      : "Add the imported component to uses (Edit…), or keep uses as is and click ↻ Resume AI above, then run Check.");
         } else if (!arch002Sym.isBlank()) {
             howToFix = fr
-                ? "Clique sur Exposer ▾ pour choisir quels noms non déclarés font partie de l'API publique de " + compId + ". Tout ce qui reste non exposé demeure privé — clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier."
-                : "Click Expose ▾ to choose which undeclared names belong to " + compId + "'s public API. Anything left unexposed stays private — click ↻ Resume AI above, then run Check.";
+                ? "Clique sur Gérer… pour exposer ou retirer des noms publics sur " + compId + ". Tout ce qui reste non exposé demeure privé — clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier."
+                : "Click Manage… to expose or unexpose public names on " + compId + ". Anything left unexposed stays private — click ↻ Resume AI above, then run Check.";
         } else if (arch002Route) {
             howToFix = fr
-                ? "Déclare la route dans Modifier la spec… (Routes), ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA la retire, puis lance Vérifier."
-                : "Declare the route in Edit spec… (Routes), or keep the spec as is and click ↻ Resume AI above so the AI removes it, then run Check.";
+                ? "Déclare la route dans Modifier… (Routes), ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA la retire, puis lance Vérifier."
+                : "Declare the route in Edit… (Routes), or keep the spec as is and click ↻ Resume AI above so the AI removes it, then run Check.";
         } else if ("ARCH002".equals(code) || "ARCH004".equals(code)) {
             howToFix = fr
-                ? "Mets à jour la spec avec Modifier la spec… si le changement est voulu, ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA aligne le code, puis lance Vérifier."
-                : "Update the spec with Edit spec… if intended, or keep the spec as is and click ↻ Resume AI above so the AI aligns the code, then run Check.";
+                ? "Mets à jour la spec avec Modifier… si le changement est voulu, ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA aligne le code, puis lance Vérifier."
+                : "Update the spec with Edit… if intended, or keep the spec as is and click ↻ Resume AI above so the AI aligns the code, then run Check.";
         } else if ("PRIV001".equals(code)) {
             howToFix = fr ? "Classe chaque colonne avec Classer les colonnes… (archvow column set), puis lance Vérifier."
                 : "Classify each column with Classify columns… (archvow column set), then run Check.";
@@ -208,31 +208,34 @@ final class ArchvowDriftView {
         if ("ARCH006".equals(code)) {
             if (!target.isBlank()) {
                 String merged = mergeUses(view, target);
-                JButton addUses = ArchvowSplitView.primary(fr ? "Ajouter « " + target + " » à uses…" : "Add '" + target + "' to uses…");
+                JButton addUses = primaryButton(fr ? "Ajouter « " + target + " » à uses…" : "Add '" + target + "' to uses…");
                 addUses.addActionListener(e -> actions.openCommand("component edit", java.util.Map.of("component", compId, "uses", merged)));
                 buttons.add(addUses);
             } else {
-                JButton editSpec = ArchvowSplitView.primary(fr ? "Modifier la spec…" : "Edit spec…");
+                JButton editSpec = primaryButton(fr ? "Modifier…" : "Edit…");
                 editSpec.addActionListener(e -> actions.openCommand("component edit", java.util.Map.of("component", compId)));
                 buttons.add(editSpec);
             }
             if (!file.isBlank()) buttons.add(viewFileButton(viewFileLabel, fileTip, () -> actions.openFile(file, number(lineNo))));
         } else if (!arch002Sym.isBlank()) {
-            JButton exposeBtn = ArchvowSplitView.primary(fr ? "Exposer ▾" : "Expose ▾");
-            exposeBtn.addActionListener(e -> showExposeMenu(exposeBtn, compId, arch002Sym));
-            buttons.add(exposeBtn);
+            String preselected = preselectedExposes(arch002Sym);
+            JButton manageBtn = primaryButton(fr ? "Gérer…" : "Manage…");
+            manageBtn.addActionListener(e -> actions.openCommand("component edit",
+                preselected.isBlank() ? java.util.Map.of("component", compId)
+                    : java.util.Map.of("component", compId, "expose", preselected)));
+            buttons.add(manageBtn);
             if (!file.isBlank()) buttons.add(viewFileButton(viewFileLabel, fileTip, () -> actions.openFile(file, number(lineNo))));
         } else if ("ARCH002".equals(code) || "ARCH004".equals(code)) {
-            JButton editSpec = ArchvowSplitView.primary(fr ? "Modifier la spec…" : "Edit spec…");
+            JButton editSpec = primaryButton(fr ? "Modifier…" : "Edit…");
             editSpec.addActionListener(e -> actions.openCommand("component edit", java.util.Map.of("component", compId)));
             buttons.add(editSpec);
             if (!file.isBlank()) buttons.add(viewFileButton(viewFileLabel, fileTip, () -> actions.openFile(file, number(lineNo))));
         } else if ("PRIV001".equals(code)) {
-            JButton classify = ArchvowSplitView.primary(fr ? "Classer les colonnes…" : "Classify columns…");
+            JButton classify = primaryButton(fr ? "Classer les colonnes…" : "Classify columns…");
             classify.addActionListener(e -> actions.openCommand("column set", java.util.Map.of("component", compId)));
             buttons.add(classify);
         } else if (vowFile && !"ARCH064".equals(code)) {
-            JButton goQ = ArchvowSplitView.primary(fr ? "Aller à Questions" : "Go to Questions");
+            JButton goQ = primaryButton(fr ? "Aller à Questions" : "Go to Questions");
             goQ.addActionListener(e -> actions.go("questions", ""));
             buttons.add(goQ);
         } else if ("ARCH017".equals(code) || "tests".equals(place)) {
@@ -272,34 +275,19 @@ final class ArchvowDriftView {
         return null;
     }
 
-    /** 1.7.5 + 0046: Expose ▾ dropdown listing every undeclared ARCH002 name on the component, Expose all, and Manage/unexpose. */
-    private void showExposeMenu(JButton anchor, String compId, String currentSym) {
-        boolean fr = actions.french();
-        JPopupMenu menu = new JPopupMenu();
+    /** 1.7.5 + 0047: pre-select all undeclared ARCH002 names (merged with existing exposes) when opening Manage…. */
+    private String preselectedExposes(String currentSym) {
         java.util.Map<String, String> candidates = ArchvowExposePicker.undeclaredFromView(view);
         if (candidates.isEmpty() && !currentSym.isBlank()) candidates.put(currentSym, ArchvowExposePicker.inferExpose(currentSym));
         java.util.List<String> existing = ArchvowExposePicker.existingFrom(view, null);
-        for (java.util.Map.Entry<String, String> entry : candidates.entrySet()) {
-            JMenuItem item = new JMenuItem("+ " + entry.getValue());
-            item.addActionListener(e -> actions.openCommand("component edit",
-                java.util.Map.of("component", compId, "expose", ArchvowExposePicker.merge(existing, java.util.List.of(entry.getValue())))));
-            menu.add(item);
-        }
-        if (candidates.size() >= 2) {
-            menu.addSeparator();
-            JMenuItem all = new JMenuItem(fr
-                ? "Tout exposer (" + candidates.size() + ")…"
-                : "Expose all (" + candidates.size() + ")…");
-            all.setFont(all.getFont().deriveFont(Font.BOLD));
-            all.addActionListener(e -> actions.openCommand("component edit",
-                java.util.Map.of("component", compId, "expose", ArchvowExposePicker.merge(existing, new ArrayList<>(candidates.values())))));
-            menu.add(all);
-        }
-        menu.addSeparator();
-        JMenuItem manage = new JMenuItem(fr ? "Gérer ou retirer…" : "Manage or unexpose…");
-        manage.addActionListener(e -> actions.openCommand("component edit", java.util.Map.of("component", compId)));
-        menu.add(manage);
-        menu.show(anchor, 0, anchor.getHeight());
+        return ArchvowExposePicker.merge(existing, new ArrayList<>(candidates.values()));
+    }
+
+    /** 1.7.5 + 0047: primary Drift button visually matching sibling Darcula JButton height (same 3px inset as Build strip). */
+    private static JButton primaryButton(String text) {
+        JButton b = ArchvowSplitView.primary(text);
+        b.putClientProperty("archvow.primary.inset", 3);
+        return b;
     }
 
     private JButton viewFileButton(String label, String tip, Runnable run) {

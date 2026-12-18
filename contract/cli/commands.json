@@ -593,6 +593,51 @@
           "metavar": "ITEM"
         },
         {
+          "name": "implements",
+          "flags": [
+            "--implements"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "for a class component: comma-separated protocol/class component ids it implements",
+          "hidden": false,
+          "metavar": "IDS"
+        },
+        {
+          "name": "method",
+          "flags": [
+            "--method"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": true,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "for a class component: public method contract on its class, one --method each (\"get(self, id: str) -> Item | None\")",
+          "hidden": false,
+          "metavar": "SIG"
+        },
+        {
+          "name": "extends",
+          "flags": [
+            "--extends"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "for a class component: parent class component id it inherits from",
+          "hidden": false,
+          "metavar": "ID"
+        },
+        {
           "name": "source",
           "flags": [
             "--from"
@@ -754,6 +799,51 @@
           "help": "extra public API items to expose in this module, one --expose each (\"class <Name>\", \"def <name>[(...)]\", or \"const <NAME>[: <Type>]\"; \"\" clears extras; personal-data classes should still be a model component)",
           "hidden": false,
           "metavar": "ITEM"
+        },
+        {
+          "name": "implements",
+          "flags": [
+            "--implements"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "for a class component: comma-separated protocol/class component ids it implements ('' for none)",
+          "hidden": false,
+          "metavar": "IDS"
+        },
+        {
+          "name": "method",
+          "flags": [
+            "--method"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": true,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "for a class component: public method contract on its class, one --method each (\"get(self, id: str) -> Item | None\"; \"\" clears methods)",
+          "hidden": false,
+          "metavar": "SIG"
+        },
+        {
+          "name": "extends",
+          "flags": [
+            "--extends"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "for a class component: parent class component id it inherits from ('' for none)",
+          "hidden": false,
+          "metavar": "ID"
         },
         {
           "name": "source",
@@ -3033,6 +3123,22 @@
           "help": "component id, as `archvow next` or `archvow show` shows it (with --feature: the one to build now; default: the feature's next ready one)",
           "hidden": false,
           "metavar": "component"
+        },
+        {
+          "name": "package",
+          "flags": [
+            "-p",
+            "--package"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the whole package: product briefs, ARCH022 change budget, existing architecture, and package-first build instructions (mode free)",
+          "hidden": false,
+          "metavar": "package"
         },
         {
           "name": "feature",

@@ -10,6 +10,11 @@
     "invoice_not_found_error"
   ],
   "used_by": [],
+  "exposes": [],
+  "is_class": false,
+  "implements": [],
+  "methods": [],
+  "extends": "",
   "evidence": [
     {
       "item": "decision 1",

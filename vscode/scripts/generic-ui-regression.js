@@ -61,7 +61,8 @@ function make(role) {
 }
 const nav = make('nav');
 assert.equal(forms.command_groups[0].id, 'project', 'Project & checks is the first command group');
-assert.match(nav.app.innerHTML, /data-tab="ai"/, 'fourth AI skills tab is present');
+assert.doesNotMatch(nav.app.innerHTML, /data-tab="ai"|data-tab="commands"/, '0056: top bar has 2 tabs only (no AI skills or Commands tab)');
+assert.match(nav.app.innerHTML, /data-a="openCommands"/, '0056: Commands link sits in the footer beside Settings…');
 assert.match(nav.app.innerHTML, /data-a="openComponents"/, 'Overview links to the Components browser');
 assert.doesNotMatch(nav.app.innerHTML, /Command reference|Brief folders|Base: origin/, 'Overview contains no redundant reference, briefs or base');
 assert.equal((nav.app.innerHTML.match(/data-a="refresh"/g) || []).length, 1, 'one reload in the header');
@@ -82,10 +83,9 @@ assert.match(nav.app.innerHTML, /class="count">1<\/span>/, 'by layer: per-compon
 nav.click('groupBy', { id: 'feature' });
 nav.click('openComponents');
 assert.match(nav.app.innerHTML, /data-tab="components"/, 'Overview shortcut reaches Components');
-nav.click('tab', { tab: 'ai' });
-assert.match(nav.app.innerHTML, /data-a="openSkill"/, 'AI skills live under their own tab');
-nav.click('tab', { tab: 'commands' });
-assert.match(nav.app.innerHTML, /command-group-toggle/);
+nav.click('openCommands');
+assert.match(nav.app.innerHTML, /command-group-toggle/, '0056: footer Commands link opens the command catalog');
+assert.match(nav.app.innerHTML, /commands-head/, '0056: Commands view has back-to-Overview header');
 assert.ok(nav.app.innerHTML.indexOf('data-id="project"') < nav.app.innerHTML.indexOf('data-id="components"'), 'project group precedes component group');
 assert.doesNotMatch(nav.app.innerHTML, /data-id="ai"|data-a="openSkill"/, 'Commands excludes AI skills');
 assert.doesNotMatch(nav.app.innerHTML, /data-name="component edit"/, 'command groups start collapsed');
@@ -515,3 +515,119 @@ settingsNav.message({ type: 'state', state: { ...state, role: 'architect' } });
 settingsNav.click('openSettings');
 assert.equal(JSON.stringify(settingsNav.posted.at(-1)), JSON.stringify({ type: 'openSettings' }));
 console.log('Done items on Features (resolved), Open settings to archvow\'s settings: OK');
+
+// 0056: mode-oriented 2-tab nav (Components / Features / Package), hiding empty shared,
+// free-mode Overview Build button + Package sidebar card, Release notes in ⋯, Check template by role.
+const guidedNav = make('nav');
+guidedNav.message({ type: 'state', state: { ...state, spec: { ...state.spec, mode: 'guided' } } });
+assert.match(guidedNav.app.innerHTML, /data-tab="components">Features</, 'guided mode 2nd tab is Features');
+const freeEmptySpec = {
+  ...state.spec,
+  mode: 'free',
+  system: { name: 'acotr4_free', description: 'demo' },
+  features: [{ name: 'shared', description: 'Shared' }],
+  containers: [{ id: 'app', package: 'app', components: [] }],
+};
+const freeNav = make('nav');
+freeNav.message({
+  type: 'state',
+  state: {
+    ...state,
+    spec: freeEmptySpec,
+    features: { shared: { feature: 'shared', components: [] } },
+    overview: {
+      ...state.overview,
+      firstSteps: {
+        state: 'first', done: 1, current: 1,
+        steps: [
+          { step: 'plan', title: 'Plan the product', detail: 'briefs/app.md', command: 'archvow brief plan', done: true },
+          { step: 'build', title: 'Build the package with AI, then Check', detail: 'Copy prompt', command: 'archvow prompt --package', done: false },
+          { step: 'commit', title: 'Commit', detail: 'Hooks', command: 'git commit', done: false },
+        ],
+      },
+    },
+  },
+});
+assert.match(freeNav.app.innerHTML, /data-tab="components">Package</, 'free mode 2nd tab is Package');
+assert.match(freeNav.app.innerHTML, /data-a="openPackage"[^>]*>Build</, 'free mode Overview button says Build and opens Package page');
+assert.doesNotMatch(freeNav.app.innerHTML, />Copy package prompt</, 'Overview no longer shows Copy package prompt button');
+freeNav.click('projectMore');
+assert.match(freeNav.app.innerHTML, /Release notes/, 'Overview ⋯ menu includes Release notes (changes)');
+freeNav.click('tab', { tab: 'components' });
+assert.match(freeNav.app.innerHTML, /pkg-sidebar-card/, 'free mode Package tab shows clickable Package card');
+assert.match(freeNav.app.innerHTML, /No feature yet/, 'empty tree shows clean No feature yet hint');
+assert.doesNotMatch(freeNav.app.innerHTML, /data-id="shared"/, 'empty built-in shared feature is hidden');
+const tplEd = make('editor');
+tplEd.message({ type: 'state', state: { ...state, role: 'architect', templates: [{ name: 'python-base', version: '3.7.5', source: 'archvow', state: 'ok' }] } });
+tplEd.message({ type: 'templates' });
+assert.match(tplEd.app.innerHTML, /Check template/, 'Architect sees Check template on Templates page');
+tplEd.message({ type: 'state', state: { ...state, role: 'developer', templates: [{ name: 'python-base', version: '3.7.5', source: 'archvow', state: 'ok' }] } });
+tplEd.message({ type: 'templates' });
+assert.doesNotMatch(tplEd.app.innerHTML, /Check template|New template|Update/, 'Developer does not see Architect template actions');
+assert.match(tplEd.app.innerHTML, /Read-only/, 'Developer sees Read-only indicator on Templates page');
+console.log('0056: 2-tab mode nav, footer Commands, Build button, empty shared hidden, Release notes & Check template: OK');
+
+// 0057: fixed-button Build strip + end-of-run `archvow check` status pill (no mid-run flicker) + smart chat assist
+const stEd = make('editor');
+const compStateBase = {
+  ...state,
+  spec: { ...state.spec, mode: 'strict', ai_tools: ['copilot'] },
+  lastCheck: { on: '2026-12-18T02:00:00.000Z', by: 'person', errors: 0, warnings: 0 },
+  snapshots: {
+    schema: {
+      component: 'schema', feature: 'orders', type: 'schema', layer: 'p1_domain', status: 'planned',
+      file: 'src/app/p1_domain/schema.py', test: 'tests/p1_domain/test_schema.py', vow: '.archvow/features/orders/components/schema.vow',
+      decisions: [{ number: 1, question: 'Q1?', answer: 'A1' }], safety: [], assumptions: [], drift: [], to_review: [], tasks: [],
+    },
+  },
+  work: { ...state.work, pendingByComponent: {} },
+  check: { violations: [] },
+};
+stEd.message({ type: 'state', state: compStateBase });
+stEd.message({ type: 'select', component: 'schema' });
+assert.match(stEd.app.innerHTML, /class="build-pill ready">Ready</, '0057: initial Build strip shows Ready pill');
+// Prompt handed off (Copilot pre-filled): enters Waiting for AI anchored to lastCheck.on
+stEd.message({ type: 'promptDelivered', scope: 'component', target: 'schema', mode: 'prefilled', chat: 'Copilot Chat' });
+stEd.message({ type: 'walkCopied', component: 'schema' });
+assert.match(stEd.app.innerHTML, /class="build-pill waiting".*Waiting for AI/, '0057: enters Waiting for AI after handoff');
+assert.match(stEd.app.innerHTML, /Pre-filled in Copilot Chat/, '0057: shows Copilot pre-fill hint');
+// Mid-run file write (check errors appear, but lastCheck.on has NOT changed yet) -> stays calmly Waiting for AI!
+stEd.message({
+  type: 'state',
+  state: {
+    ...compStateBase,
+    snapshots: { schema: { ...compStateBase.snapshots.schema, status: 'implemented' } },
+    check: { violations: [{ code: 'ARCH017', severity: 'error', file: 'src/app/p1_domain/schema.py', message: 'Missing test file' }] },
+  },
+});
+assert.match(stEd.app.innerHTML, /Waiting for AI/, '0057: zero mid-run flicker before archvow check runs');
+// AI finishes with `archvow check` -> lastCheck.on advances -> flips automatically to Checks failing (1)!
+stEd.message({
+  type: 'state',
+  state: {
+    ...compStateBase,
+    lastCheck: { on: '2026-12-18T02:02:00.000Z', by: 'copilot', errors: 1, warnings: 0 },
+    snapshots: { schema: { ...compStateBase.snapshots.schema, status: 'implemented' } },
+    check: { violations: [{ code: 'ARCH017', severity: 'error', file: 'src/app/p1_domain/schema.py', message: 'Missing test file' }] },
+  },
+});
+assert.match(stEd.app.innerHTML, /✖ Checks failing \(1\)/, '0057: flips to Checks failing once archvow check finishes');
+assert.match(stEd.app.innerHTML, /ARCH017 Missing test file/, '0057: shows exact top error');
+// Resume AI sends assist: true and includes end-of-run archvow check instruction
+stEd.click('walkResume');
+const resumeMsg = stEd.posted.at(-1);
+assert.equal(resumeMsg.type, 'copy');
+assert.equal(resumeMsg.assist, true, '0057: Resume AI uses smart chat assist');
+assert.match(resumeMsg.text, /Always finish by running `archvow check`/, '0057: Resume note instructs AI to finish with archvow check');
+// AI fixes and finishes with `archvow check` -> verified -> ✓ Implemented!
+stEd.message({
+  type: 'state',
+  state: {
+    ...compStateBase,
+    lastCheck: { on: '2026-12-18T02:03:00.000Z', by: 'copilot', errors: 0, warnings: 0 },
+    snapshots: { schema: { ...compStateBase.snapshots.schema, status: 'verified' } },
+    check: { violations: [] },
+  },
+});
+assert.match(stEd.app.innerHTML, /✓ Implemented/, '0057: flips to ✓ Implemented when verified');
+console.log('0057: fixed-button Build strip, end-of-run check status pill & smart chat assist: OK');

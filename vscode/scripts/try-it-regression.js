@@ -152,3 +152,47 @@ console.log('try-it regression: OK (result on the sidebar under the Try card, sc
   assert.match(page.innerHTML, /value="python -m acotr\.p4_entrypoints\.circle_cli"/, 'strips stale saved --help');
   console.log('try-it regression: OK (0035 + 0036: Try it locally PYTHONPATH, params_hint, env pre-fill, stale --help strip)');
 }
+
+// 6. 0050: Try it locally "Found an issue?" 1-panel question flow (auto-detect component from traceback -> Save question -> green confirmation card)
+{
+  let handle = null;
+  let clicks = null;
+  let inputs = null;
+  const posted = [];
+  const page = { innerHTML: '' };
+  const doc = {
+    activeElement: null, getElementById: (id) => (id === 'app' ? page : null), querySelector: () => null, querySelectorAll: () => [],
+    body: { addEventListener: (name, fn) => { if (name === 'click') clicks = fn; if (name === 'input') inputs = fn; }, classList: { add() {}, remove() {}, toggle() {} } },
+  };
+  const win = { ARCHVOW_ROLE: 'editor', ARCHVOW_LOGO: 'logo', setTimeout, addEventListener: (name, fn) => { if (name === 'message') handle = fn; }, removeEventListener() {} };
+  vm.runInNewContext(script, { window: win, document: doc, console, setTimeout, clearTimeout,
+    acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m) }), CSS: { escape: String } });
+  const runs = [{ component: 'ohlcv_cli', ready: true, line: 'python -m acotr2.p4_entrypoints.ohlcv_cli', base: 'python -m acotr2.p4_entrypoints.ohlcv_cli', arguments: '' }];
+  const spec = { containers: [{ components: [
+    { id: 'ohlcv_cli', type: 'cli', file: 'src/acotr2/p4_entrypoints/ohlcv_cli.py' },
+    { id: 'process_ohlcv', type: 'logic', file: 'src/acotr2/p1_domain/process_ohlcv.py' },
+  ] }] };
+  handle({ data: { type: 'init', commands: [], forms: {}, icons: {}, catalog: null, types: {}, rules: { en: '', fr: '' } } });
+  handle({ data: { type: 'state', state: { readiness: 'READY', fr: false, project: { name: 'acotr2', root: '/acotr2' }, spec, rows: [], snapshots: {}, derived: {},
+    work: { pending: [], resolved: [], otherPending: [], otherResolved: [] }, check: { violations: [] }, install: {}, briefs: { folders: [], files: [] }, overview: { runs } } } });
+  handle({ data: { type: 'tryForm', last: {} } });
+  assert.match(page.innerHTML, /Found an issue\?/, '0050 Found an issue? button rendered');
+  assert.doesNotMatch(page.innerHTML, /try-issue-panel/, '0050 panel hidden at rest');
+  clicks({ target: { closest: () => ({ dataset: { a: 'tryIssueOpen' }, disabled: false }) }, preventDefault() {} });
+  assert.match(page.innerHTML, /Add a question to the spec/, '0050 inline panel opens');
+  assert.match(page.innerHTML, /Save question/, '0050 Save question button shown');
+  inputs({ target: { dataset: { input: 'tryIssueQuestion' }, value: 'File "src/acotr2/p1_domain/process_ohlcv.py", line 42\nInvalidOhlcvInput: bad row' } });
+  assert.match(page.innerHTML, /Detected process_ohlcv from traceback/, '0050 traceback auto-detects component');
+  clicks({ target: { closest: () => ({ dataset: { a: 'tryIssueSave' }, disabled: false }) }, preventDefault() {} });
+  assert.deepEqual({ ...posted.at(-1) }, {
+    type: 'tryAddQuestion',
+    component: 'process_ohlcv',
+    question: 'File "src/acotr2/p1_domain/process_ohlcv.py", line 42 InvalidOhlcvInput: bad row',
+  });
+  handle({ data: { type: 'tryQuestionSaved', ok: true, component: 'process_ohlcv', question: 'What should happen on bad row?' } });
+  assert.match(page.innerHTML, /Question saved on process_ohlcv/, '0050 green saved card replaces form');
+  assert.match(page.innerHTML, /Go to process_ohlcv to answer →/, '0050 next-step button shown');
+  assert.match(page.innerHTML, /Add another question/, '0050 Add another question button shown');
+  assert.doesNotMatch(page.innerHTML, /Save question/, '0050 form hidden after save');
+  console.log('try-it regression: OK (0050: Try it locally Found an issue? inline question panel and confirmation card)');
+}

@@ -138,40 +138,78 @@ final class ArchvowComponentTree extends JTree {
                         g2.fill(new RoundRectangle2D.Float(Math.max(0, bounds.x - 7), bounds.y + 2, 3, bounds.height - 4, 2, 2));
                     }
                     int rightBadgeWidth = 0;
+                    if (pending > 0) rightBadgeWidth = 40;
+                    else if (toBuild > 0) {
+                        Font cf = getFont().deriveFont(Math.max(10f, getFont().getSize2D() - 2f));
+                        rightBadgeWidth = g2.getFontMetrics(cf).stringWidth(taskLabel.apply(toBuild)) + 16;
+                    } else if (resolved > 0) rightBadgeWidth = 40;
+
+                    String tag = text(LAYER_TAGS, id);  // 1.7.4: the layer, muted, left of the count (by feature)
+                    Font small = getFont().deriveFont(Math.max(10f, getFont().getSize2D() - 2f));
+                    FontMetrics sm = g2.getFontMetrics(small);
+                    int tagWidth = tag.isEmpty() ? 0 : sm.stringWidth(tag) + 8;
+
+                    Object stateMap = getClientProperty("archvow.componentStatuses");
+                    String state = (stateMap instanceof Map<?, ?> states && states.get(id) instanceof String s && !s.isBlank()) ? s : "";
+                    int stateWidth = state.isEmpty() ? 0 : sm.stringWidth(state) + 10;
+
+                    // 0054: reserve a clean right-hand badge zone so long component names truncate cleanly with …
+                    // instead of colliding with `planned`, layer tag, or count pill on narrow tool windows.
+                    int rightZoneTotal = rightBadgeWidth + tagWidth + stateWidth;
+                    int minLabelRight = bounds.x + 84;
+                    boolean showState = !state.isEmpty() && (right - rightZoneTotal) > minLabelRight;
+                    int activeRightWidth = rightBadgeWidth + tagWidth + (showState ? stateWidth : 0);
+                    boolean showTag = !tag.isEmpty() && (right - rightBadgeWidth - tagWidth) > minLabelRight;
+                    if (!showTag) activeRightWidth = rightBadgeWidth + (showState ? stateWidth : 0);
+                    int maskStart = Math.max(minLabelRight, right - activeRightWidth - 6);
+                    if (activeRightWidth > 0 && maskStart < visible.x + visible.width) {
+                        Color rowBg = isRowSelected(row)
+                            ? (UIManager.getColor("Tree.selectionBackground") != null ? UIManager.getColor("Tree.selectionBackground") : getBackground())
+                            : getBackground();
+                        if (rowBg != null) {
+                            g2.setColor(rowBg);
+                            g2.fillRect(maskStart, bounds.y, visible.x + visible.width - maskStart, bounds.height);
+                        }
+                        if (bounds.x + bounds.width > maskStart) {
+                            g2.setFont(getFont());
+                            FontMetrics lm = g2.getFontMetrics(getFont());
+                            Color fg = isRowSelected(row)
+                                ? (UIManager.getColor("Tree.selectionForeground") != null ? UIManager.getColor("Tree.selectionForeground") : getForeground())
+                                : (UIManager.getColor("Label.disabledForeground") != null ? UIManager.getColor("Label.disabledForeground") : Color.GRAY);
+                            g2.setColor(fg);
+                            int ex = Math.max(bounds.x + 4, maskStart - lm.stringWidth("…") - 2);
+                            if (rowBg != null) {
+                                g2.setColor(rowBg);
+                                g2.fillRect(ex - 2, bounds.y, maskStart - ex + 4, bounds.height);
+                                g2.setColor(fg);
+                            }
+                            g2.drawString("…", ex, bounds.y + (bounds.height - lm.getHeight()) / 2 + lm.getAscent());
+                        }
+                    }
+
                     if (pending > 0) {
                         paintPill(g2, String.valueOf(pending), right, bounds);
-                        rightBadgeWidth = 40;
                     } else if (toBuild > 0) {
                         rightBadgeWidth = paintTaskChip(g2, taskLabel.apply(toBuild), right, bounds) + 8;
                     } else if (resolved > 0) {
                         paintCheck(g2, right, bounds);
-                        rightBadgeWidth = 40;
                     }
-                    String tag = text(LAYER_TAGS, id);  // 1.7.4: the layer, muted, left of the count (by feature)
-                    int tagWidth = 0;
-                    if (!tag.isEmpty()) {
-                        Font small = getFont().deriveFont(Math.max(10f, getFont().getSize2D() - 2f));
+                    if (showTag) {
                         g2.setFont(small);
-                        FontMetrics tm = g2.getFontMetrics(small);
-                        tagWidth = tm.stringWidth(tag) + 8;
                         int x = right - rightBadgeWidth - tagWidth;
                         g2.setColor(javax.swing.UIManager.getColor("Label.disabledForeground") == null ? Color.GRAY
                             : javax.swing.UIManager.getColor("Label.disabledForeground"));
-                        if (x > bounds.x + bounds.width) g2.drawString(tag, x, bounds.y + (bounds.height - tm.getHeight()) / 2 + tm.getAscent());
+                        g2.drawString(tag, x, bounds.y + (bounds.height - sm.getHeight()) / 2 + sm.getAscent());
                     }
                     // State is independent of issue count: planned may have resolved decisions,
                     // and verified may still have an open question. Draw both independently.
-                    Object stateMap = getClientProperty("archvow.componentStatuses");
-                    if (stateMap instanceof Map<?, ?> states && states.get(id) instanceof String state && !state.isBlank()) {
+                    if (showState) {
                         boolean good = state.equalsIgnoreCase("verified") || state.equalsIgnoreCase("implemented") || state.equalsIgnoreCase("tested");
                         g2.setColor(good ? doneColor() : pendingColor());
-                        Font font = getFont().deriveFont(Math.max(10f, getFont().getSize2D() - 2f));
-                        g2.setFont(font);
-                        FontMetrics fm = g2.getFontMetrics(font);
-                        int reserved = rightBadgeWidth + tagWidth;
-                        int x = right - reserved - fm.stringWidth(state) - 10;
-                        if (x > bounds.x + Math.max(125, bounds.width / 3))
-                            g2.drawString(state, x, bounds.y + (bounds.height - fm.getHeight()) / 2 + fm.getAscent());
+                        g2.setFont(small);
+                        int reserved = rightBadgeWidth + (showTag ? tagWidth : 0);
+                        int x = right - reserved - sm.stringWidth(state) - 10;
+                        g2.drawString(state, x, bounds.y + (bounds.height - sm.getHeight()) / 2 + sm.getAscent());
                     }
                 } else if (!layerOf(node).isEmpty()) {
                     paintGroupSeparator(g2, node, visible, bounds);

@@ -173,18 +173,23 @@ public final class SafetyFormRegression {
                 + "{\"code\":\"ARCH004\",\"place\":\"code\",\"text\":\"signature differs\",\"file\":\"src/acotr/p4_entrypoints/circle_cli.py\",\"line\":29}]}"
             ).getAsJsonObject();
             actionable.show(vSig);
-            check(actionable.buttons().equals(List.of("Edit spec…", "View code")),
-                "ARCH004 offers Edit spec + View code: " + actionable.buttons());
+            check(actionable.buttons().equals(List.of("Edit…", "View code")),
+                "ARCH004 offers Edit… + View code: " + actionable.buttons());
 
-            // 0046: ARCH002 public symbol offers Expose ▾ dropdown + View code (not dead-end Edit spec…)
+            // 0046 & 0047: ARCH002 public symbol offers direct Manage… button pre-selecting undeclared items + View code
             JsonObject v002 = JsonParser.parseString(
                 "{\"component\":\"process_ohlcv\",\"exposes\":[],\"drift\":["
                 + "{\"code\":\"ARCH002\",\"place\":\"code\",\"text\":\"'InvalidOhlcvInput' is not declared in component 'process_ohlcv' (make it private with a leading underscore or declare it)\",\"file\":\"src/acotr2/p1_domain/process_ohlcv.py\",\"line\":21},"
                 + "{\"code\":\"ARCH002\",\"place\":\"code\",\"text\":\"'MIN_ROWS' is not declared in component 'process_ohlcv' (make it private with a leading underscore or declare it)\",\"file\":\"src/acotr2/p1_domain/process_ohlcv.py\",\"line\":10}]}"
             ).getAsJsonObject();
             actionable.show(v002);
-            check(actionable.buttons().equals(List.of("Expose ▾", "View code")),
-                "0046 ARCH002 buttons: " + actionable.buttons());
+            check(actionable.buttons().equals(List.of("Manage…", "View code")),
+                "0047 ARCH002 buttons: " + actionable.buttons());
+            cmds.clear();
+            click((java.awt.Container) actionable.component(), "Manage…");
+            check(cmds.size() == 1 && cmds.get(0).contains("component edit:") && cmds.get(0).contains("component=process_ohlcv")
+                && cmds.get(0).contains("expose=class InvalidOhlcvInput\nconst MIN_ROWS"),
+                "0047 Manage… pre-selects undeclared ARCH002 symbols: " + cmds);
         });
         // Questioned decision card & heading show purple Questioned (1.7.5 + 0027)
         JsonObject qDec = JsonParser.parseString("{\"number\":1,\"question\":\"Formula?\",\"answer\":\"not specified\",\"questioned\":{\"why\":\"missing\",\"by\":\"copilot\"}}").getAsJsonObject();

@@ -18,6 +18,11 @@ final class ArchvowCommandFormLayout {
 
     /** A predictable, vertically stacked label instead of an HTML JLabel sized by GridBag. */
     static JComponent fieldLabel(String text, String flag, boolean required, Color mutedColor) {
+        return fieldLabel(text, flag, required, mutedColor, "", null);
+    }
+
+    /** 0051: optional compact role badge (SPEC, CONTEXT, BRIEF, DOCS ONLY) under the label. */
+    static JComponent fieldLabel(String text, String flag, boolean required, Color mutedColor, String badge, Color badgeColor) {
         JPanel label = new JPanel();
         label.setOpaque(false);
         label.setLayout(new BoxLayout(label, BoxLayout.Y_AXIS));
@@ -43,6 +48,14 @@ final class ArchvowCommandFormLayout {
         titleLine.setMaximumSize(new Dimension(LABEL_WIDTH, titleHeight));
         label.add(titleLine);
         int height = titleHeight;
+        if (badge != null && !badge.isBlank()) {
+            JLabel role = new JLabel(badge);
+            role.setFont(role.getFont().deriveFont(Font.BOLD, Math.max(9.5f, role.getFont().getSize2D() - 2.5f)));
+            role.setForeground(badgeColor != null ? badgeColor : mutedColor);
+            role.setAlignmentX(Component.LEFT_ALIGNMENT);
+            label.add(role);
+            height += role.getPreferredSize().height + 2;
+        }
         if (!flag.isBlank()) {
             JLabel option = new JLabel(flag);
             option.setFont(option.getFont().deriveFont(Math.max(9f, option.getFont().getSize2D() - 2f)));

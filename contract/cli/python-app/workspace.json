@@ -399,7 +399,7 @@
       "python-base": {
         "version": "3.7.5",
         "source": "archvow",
-        "digest": "c624d64ac829"
+        "digest": "ed956dc5efcc"
       }
     },
     "features": [
@@ -576,11 +576,14 @@
       "description": "Marks invoices paid, from the command line",
       "brief": null,
       "owners": [],
+      "mode": "strict",
+      "to_review": 0,
       "components": [
         {
           "id": "invoice_model",
           "type": "model",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/invoicing/p1_domain/invoice_model.py",
           "vow": ".archvow/features/invoices/components/invoice_model.vow",
           "status": "verified"
@@ -589,6 +592,7 @@
           "id": "invoice_not_found_error",
           "type": "error",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/invoicing/p1_domain/invoice_not_found_error.py",
           "vow": ".archvow/features/invoices/components/invoice_not_found_error.vow",
           "status": "tested"
@@ -597,6 +601,9 @@
           "id": "invoices_repository",
           "type": "repository",
           "layer": "p2_io",
+          "uses": [
+            "invoice_model"
+          ],
           "file": "src/invoicing/p2_io/invoices_repository.py",
           "vow": ".archvow/features/invoices/components/invoices_repository.vow",
           "status": "verified"
@@ -605,6 +612,11 @@
           "id": "mark_paid",
           "type": "service",
           "layer": "p3_services",
+          "uses": [
+            "invoice_model",
+            "invoice_not_found_error",
+            "invoices_repository"
+          ],
           "file": "src/invoicing/p3_services/mark_paid.py",
           "vow": ".archvow/features/invoices/components/mark_paid.vow",
           "status": "verified"
@@ -613,6 +625,10 @@
           "id": "invoices_cli",
           "type": "cli",
           "layer": "p4_entrypoints",
+          "uses": [
+            "mark_paid",
+            "invoice_not_found_error"
+          ],
           "file": "src/invoicing/p4_entrypoints/invoices_cli.py",
           "vow": ".archvow/features/invoices/components/invoices_cli.vow",
           "status": "tested"
@@ -626,11 +642,14 @@
       "description": "What every feature uses: settings, logging, the app or job that plugs the features in",
       "brief": null,
       "owners": [],
+      "mode": "strict",
+      "to_review": 0,
       "components": [
         {
           "id": "config",
           "type": "foundation",
           "layer": "p0_common",
+          "uses": [],
           "file": "src/invoicing/p0_common/config.py",
           "vow": ".archvow/features/shared/components/config.vow",
           "status": "implemented"
@@ -639,6 +658,7 @@
           "id": "logging_setup",
           "type": "foundation",
           "layer": "p0_common",
+          "uses": [],
           "file": "src/invoicing/p0_common/logging_setup.py",
           "vow": ".archvow/features/shared/components/logging_setup.vow",
           "status": "implemented"
@@ -658,6 +678,10 @@
       "uses": [],
       "used_by": [],
       "exposes": [],
+      "is_class": true,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -723,6 +747,10 @@
       "uses": [],
       "used_by": [],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -785,6 +813,10 @@
         "mark_paid"
       ],
       "exposes": [],
+      "is_class": true,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -958,6 +990,10 @@
         "invoices_cli"
       ],
       "exposes": [],
+      "is_class": true,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1051,6 +1087,10 @@
         "mark_paid"
       ],
       "exposes": [],
+      "is_class": true,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1347,6 +1387,10 @@
         "invoices_cli"
       ],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1615,6 +1659,10 @@
       ],
       "used_by": [],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1769,6 +1817,12 @@
     }
   },
   "next": [],
+  "budget": {
+    "max_files": 30,
+    "max_added_lines": 1000,
+    "max_deleted_lines": 300,
+    "full": false
+  },
   "runs": [
     {
       "component": "invoices_cli",
@@ -1785,6 +1839,12 @@
     "command": "python -m pytest --junitxml=test-results.xml",
     "report": "test-results.xml",
     "ran": null
+  },
+  "last_check": {
+    "on": "<on>",
+    "by": "person",
+    "errors": 0,
+    "warnings": 0
   },
   "check": {
     "ok": true,
@@ -2867,6 +2927,24 @@
             "multiple": false
           },
           {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
             "id": "git_hooks",
             "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
             "default": "githooks",
@@ -3046,6 +3124,23 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "kinds": []
+          },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
             "kinds": []
           },
           "dependency": {
@@ -3474,6 +3569,24 @@
             "multiple": false
           },
           {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
             "id": "git_hooks",
             "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
             "default": "githooks",
@@ -3603,6 +3716,23 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "kinds": []
+          },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
             "kinds": []
           },
           "state": {
@@ -4174,6 +4304,24 @@
             "multiple": false
           },
           {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
             "id": "git_hooks",
             "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
             "default": "githooks",
@@ -4318,6 +4466,23 @@
             ],
             "implicit_dependency": true,
             "signature_overridable": true,
+            "kinds": []
+          },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
             "kinds": []
           },
           "schema": {
@@ -4528,7 +4693,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "c624d64ac829"
+        "digest": "ed956dc5efcc"
       }
     ],
     "agents": [

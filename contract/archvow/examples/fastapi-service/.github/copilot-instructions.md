@@ -134,9 +134,12 @@ A bug is something the code does that the spec does not want. Fix it test first;
 1. Start from the error as it was printed (a traceback, a failing test): `archvow show "<the error>"`. It gives
    the known errors of the template it matches, with their fix and why (apply them), then where it broke: its
    component, what uses it, and the test behind each decision and rule (`archvow show <file>:<line>` for a place).
-2. Read the component's task. What it should do must be a decision or a rule of its vow. If it is
-   not, write nothing and give the developer the command that records it, e.g.
-   `archvow rule add <component> "When an order has no lines, <component> rejects it"`.
+2. Read the component's task. What it should do must be a decision or a rule of its vow. If the
+   spec is silent or ambiguous on a local runtime error or unexpected result, do not edit code
+   or invent a fix in chat: stop and give the developer the command that
+   records a question or rule, e.g. `archvow question add <component> "<question>"` or
+   `archvow rule add <component> "When an order has no lines, <component> rejects it"`, and wait for
+   their answer.
 3. Write the failing test first, marked with that decision or rule (`@pytest.mark.rule("R3")`),
    and run it: it must fail for the reason of the bug.
 4. Fix the code until it passes. Every other test of the component stays green: they are the

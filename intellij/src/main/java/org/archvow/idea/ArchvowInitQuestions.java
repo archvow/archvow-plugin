@@ -445,7 +445,7 @@ final class ArchvowInitQuestions extends JPanel {
             return french ? "CI et qualité" : "CI & quality";
         if (List.of("python_version", "spark_version", "fastapi_version", "langgraph_version", "scheduler", "dependencies").contains(id))
             return french ? "Exécution" : "Runtime";
-        if (List.of("max_components", "max_code_lines", "pip_index_url", "ci_image").contains(id))
+        if (List.of("max_components", "max_code_lines", "mr_max_files", "mr_max_added_lines", "pip_index_url", "ci_image").contains(id))
             return french ? "Limites et intégration" : "Limits & integration";
         return french ? "Autres réponses" : "Other answers";
     }

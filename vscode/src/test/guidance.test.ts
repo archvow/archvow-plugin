@@ -7,8 +7,9 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import { renderResult } from '../formatter';
 import { Command, planForm } from '../grammar';
-import { commandsIn, guide, Guidance } from '../guidance';
+import { commandsIn, guide, Guidance, solveCheck, targetViewForCode, violationComponent } from '../guidance';
 
 const CONTRACT = path.resolve(__dirname, '..', '..', '..', 'contract');
 const read = (...parts: string[]): string => fs.readFileSync(path.join(CONTRACT, ...parts), 'utf8');
@@ -143,4 +144,89 @@ test('the IntelliJ plugin gives the same guidance on every message (contract/gui
   }
   assert.ok(fs.existsSync(file), 'run UPDATE_GUIDANCE=1 npm test once');
   assert.equal(fs.readFileSync(file, 'utf8'), text, 'guidance.ts changed: UPDATE_GUIDANCE=1 npm test, then GuidanceRegression');
+});
+
+test('0051: generalized check solver covers all 5 check families and renders actionable full check cards', () => {
+  const known = ['ohlcv_cli', 'process_ohlcv', 'customer_model', 'clean_orders'];
+  // 1. Component spec / decisions / safety / privacy
+  const s33 = solveCheck({ code: 'ARCH033', severity: 'error', message: "'ohlcv_cli' is implemented but 1 decision(s) are still to make",
+    file: '.archvow/features/process_ohlcv/components/ohlcv_cli.vow' }, RULES.en, COMMANDS, known, false);
+  assert.deepEqual([s33.component, s33.view, s33.primaryAction, s33.whoTone], ['ohlcv_cli', 0, 'component', 'ctx']);
+  assert.match(s33.howToSolve, /Decisions.*Resume AI/);
+
+  const sGdpr = solveCheck({ code: 'GDPR002', severity: 'error', message: "'ohlcv_cli': missing P1", file: '' }, RULES.en, COMMANDS, known, false);
+  assert.equal(sGdpr.view, 1);
+  assert.equal(sGdpr.viewLabel, 'Questions');
+
+  const s34 = solveCheck({ code: 'ARCH034', severity: 'error', message: "'ohlcv_cli': unreviewed assumption", file: '' }, RULES.en, COMMANDS, known, false);
+  assert.equal(s34.view, 3);
+
+  const s30 = solveCheck({ code: 'ARCH030', severity: 'error', message: "'process_ohlcv': hazard H1 -> archvow invariant add process_ohlcv \"...\" --prevents H1", file: '' },
+    RULES.en, COMMANDS, known, false);
+  assert.deepEqual([s30.component, s30.view, s30.prepare?.name], ['process_ohlcv', 2, 'invariant add']);
+
+  const sPriv = solveCheck({ code: 'PRIV001', severity: 'error', message: "'customer_model': column email -> archvow column set customer_model email personal", file: '' },
+    RULES.en, COMMANDS, known, false);
+  assert.deepEqual([sPriv.component, sPriv.view, sPriv.prepare?.name], ['customer_model', 5, 'column set']);
+
+  // 2. Drift (ARCH002)
+  const s02 = solveCheck({ code: 'ARCH002', severity: 'error', message: "'InvalidOhlcvInput' is not declared in component 'process_ohlcv'",
+    file: 'src/acotr2/p1_domain/process_ohlcv.py', line: 20 }, RULES.en, COMMANDS, known, false);
+  assert.deepEqual([s02.component, s02.view, s02.primaryAction], ['process_ohlcv', 9, 'component']);
+  assert.match(s02.howToSolve, /Drift.*Manage….*Resume AI/);
+
+  // 3. Code / tests / template / custom company rules (AI via Resume AI)
+  const s38 = solveCheck({ code: 'ARCH038', severity: 'warning', message: "'process_ohlcv': decision 13 without a marked test",
+    file: 'tests/p1_domain/test_process_ohlcv.py', line: 1 }, RULES.en, COMMANDS, known, false);
+  assert.deepEqual([s38.component, s38.view, s38.primaryAction, s38.whoTone, s38.file?.label],
+    ['process_ohlcv', -1, 'component', 'spec', 'View test file']);
+  assert.match(s38.howToSolve, /Resume AI/);
+
+  const sSpk = solveCheck({ code: 'SPK001', severity: 'error', message: 'spark.read in domain',
+    file: 'src/sales/p1_domain/clean_orders.py', line: 42 }, RULES.en, COMMANDS, known, false);
+  assert.deepEqual([sSpk.component, sSpk.primaryAction, sSpk.whoTone, sSpk.file?.label],
+    ['clean_orders', 'component', 'spec', 'View source']);
+
+  const sCustom = solveCheck({ code: 'ACME001', severity: 'error', message: 'company rule hit',
+    file: 'src/sales/p1_domain/clean_orders.py', line: 10 }, RULES.en, COMMANDS, known, true);
+  assert.deepEqual([sCustom.component, sCustom.primaryAction, sCustom.whoTone], ['clean_orders', 'component', 'spec']);
+  assert.match(sCustom.howToSolve, /Reprendre l'IA/);
+
+  // 4. Project / architect command fix
+  const s12 = solveCheck({ code: 'ARCH012', severity: 'warning',
+    message: 'the vow says python-app@3.7.4, installed is python-app@3.7.5: archvow template update', file: '.archvow/project.vow' },
+    RULES.en, COMMANDS, known, false);
+  assert.deepEqual([s12.primaryAction, s12.whoTone, s12.prepare?.name], ['prepare', 'arch', 'template update']);
+
+  // 5. Git / agent security guardrail
+  const s53 = solveCheck({ code: 'ARCH053', severity: 'warning',
+    message: 'written by copilot, no Archvow-Agent line', file: 'src/acotr2/p1_domain/process_ohlcv.py' },
+    RULES.en, COMMANDS, known, false);
+  assert.deepEqual([s53.primaryAction, s53.whoTone, s53.file], ['none', 'docs', null]);
+  assert.match(s53.howToSolve, /git reset --soft HEAD~1/);
+
+  // violationComponent + targetViewForCode sanity
+  assert.equal(violationComponent({ file: 'tests/p1_domain/test_process_ohlcv.py', message: '' }, known), 'process_ohlcv');
+  assert.equal(targetViewForCode('ARCH064'), 9);
+
+  // Enriched renderResult('full check') includes How to solve, who badge, and clickable buttons
+  const report = JSON.stringify({
+    ok: false, errors: 1, warnings: 1, components: [{ component: 'ohlcv_cli' }, { component: 'process_ohlcv' }],
+    violations: [
+      { code: 'ARCH033', severity: 'error', title: 'Implemented while a decision is still to make',
+        message: "'ohlcv_cli' is implemented but 1 decision(s) are still to make", file: '.archvow/features/f/components/ohlcv_cli.vow' },
+      { code: 'ARCH038', severity: 'warning', title: 'Decision has no marked test',
+        message: "'process_ohlcv': decision 13 without a marked test", file: 'tests/p1_domain/test_process_ohlcv.py', line: 1 },
+    ],
+  });
+  const html = renderResult('full check', 1, report, '', false, false, {
+    components: known,
+    solve: (v, list) => solveCheck(v, RULES.en, COMMANDS, list, false),
+  });
+  assert.match(html, /class="check-solve"/);
+  assert.match(html, /data-a="openCheckComponent" data-component="ohlcv_cli" data-view="0"/);
+  assert.match(html, /Open ohlcv_cli \(Decisions\) →/);
+  assert.match(html, /Open process_ohlcv →/);
+  assert.match(html, /View test file/);
+  assert.match(html, /data-a="openRule" data-code="ARCH038"/);
 });

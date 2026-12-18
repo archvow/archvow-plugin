@@ -29,8 +29,66 @@ final class ArchvowResultFormatter {
         }
     }
 
+    static final String CHECK_COMP = "archvow-check-comp:";
+    static final String CHECK_FIX = "archvow-check-fix:";
+    static final String CHECK_FILE = "archvow-check-file:";
+    static final String CHECK_RULE = "archvow-check-rule:";
+
+    record CheckCompLink(String component, int view) {}
+    record CheckFixLink(String command, java.util.Map<String, String> values) {}
+    record CheckFileLink(String path, int line) {}
+
+    static CheckCompLink checkCompOf(String href) {
+        if (href == null || !href.startsWith(CHECK_COMP)) return null;
+        String[] parts = href.substring(CHECK_COMP.length()).split("\\|", 2);
+        String comp = java.net.URLDecoder.decode(parts[0], java.nio.charset.StandardCharsets.UTF_8);
+        int view = -1;
+        if (parts.length > 1) try { view = Integer.parseInt(parts[1]); } catch (NumberFormatException ignored) {}
+        return comp.isBlank() ? null : new CheckCompLink(comp, view);
+    }
+
+    static CheckFixLink checkFixOf(String href) {
+        if (href == null || !href.startsWith(CHECK_FIX)) return null;
+        String[] parts = href.substring(CHECK_FIX.length()).split("\\|", 2);
+        String cmd = java.net.URLDecoder.decode(parts[0], java.nio.charset.StandardCharsets.UTF_8);
+        java.util.Map<String, String> values = new java.util.LinkedHashMap<>();
+        if (parts.length > 1 && !parts[1].isBlank()) {
+            try {
+                JsonElement el = JsonParser.parseString(java.net.URLDecoder.decode(parts[1], java.nio.charset.StandardCharsets.UTF_8));
+                if (el.isJsonObject()) {
+                    for (var e : el.getAsJsonObject().entrySet())
+                        if (e.getValue().isJsonPrimitive()) values.put(e.getKey(), e.getValue().getAsString());
+                }
+            } catch (RuntimeException ignored) {}
+        }
+        return cmd.isBlank() ? null : new CheckFixLink(cmd, values);
+    }
+
+    static CheckFileLink checkFileOf(String href) {
+        if (href == null || !href.startsWith(CHECK_FILE)) return null;
+        String[] parts = href.substring(CHECK_FILE.length()).split("\\|", 2);
+        String path = java.net.URLDecoder.decode(parts[0], java.nio.charset.StandardCharsets.UTF_8);
+        int line = 0;
+        if (parts.length > 1) try { line = Integer.parseInt(parts[1]); } catch (NumberFormatException ignored) {}
+        return path.isBlank() ? null : new CheckFileLink(path, line);
+    }
+
+    static String checkRuleOf(String href) {
+        if (href == null || !href.startsWith(CHECK_RULE)) return "";
+        return java.net.URLDecoder.decode(href.substring(CHECK_RULE.length()), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static String enc(String s) {
+        return java.net.URLEncoder.encode(s == null ? "" : s, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     static String render(String label, int exitCode, String output, boolean cancelled,
                          String arguments, boolean french, boolean dark) {
+        return render(label, exitCode, output, cancelled, arguments, french, dark, null);
+    }
+
+    static String render(String label, int exitCode, String output, boolean cancelled,
+                         String arguments, boolean french, boolean dark, java.util.Set<String> knownComponents) {
         String raw = output == null ? "" : output.strip();
         Palette p = Palette.of(dark);
         String key = label == null ? "" : label.toLowerCase(Locale.ROOT).strip();
@@ -43,7 +101,7 @@ final class ArchvowResultFormatter {
         }
         if (!cancelled && !reported && parsed != null) {
             if (isCheck(key) && parsed.isJsonObject() && parsed.getAsJsonObject().has("violations")) {
-                check(out, parsed.getAsJsonObject(), p, french, key);
+                check(out, parsed.getAsJsonObject(), p, french, key, knownComponents);
                 reported = true;
             } else if (key.startsWith("audit") && parsed.isJsonArray()) {
                 audit(out, parsed.getAsJsonArray(), p, french);
@@ -162,7 +220,8 @@ final class ArchvowResultFormatter {
         out.append("</font></td></tr></table>");
     }
 
-    private static void check(StringBuilder out, JsonObject report, Palette p, boolean fr, String label) {
+    private static void check(StringBuilder out, JsonObject report, Palette p, boolean fr, String label,
+                              java.util.Set<String> knownComponents) {
         int errors = intValue(report, "errors"), warnings = intValue(report, "warnings");
         boolean ok = bool(report, "ok");
         heading(out, p, ("full check".equals(label) ? tr(fr, "Full check", "Contrôle complet")
@@ -175,6 +234,17 @@ final class ArchvowResultFormatter {
         JsonArray violations = array(report, "violations");
         section(out, p, tr(fr, "Diagnostics", "Diagnostics") + " (" + violations.size() + ")");
         if (violations.size() == 0) empty(out, p, tr(fr, "No violations detected.", "Aucune violation détectée."));
+        java.util.Set<String> known = new java.util.LinkedHashSet<>();
+        if (knownComponents != null) known.addAll(knownComponents);
+        if (known.isEmpty()) {
+            for (JsonElement c : array(report, "components")) {
+                if (c.isJsonObject()) {
+                    String cid = str(c.getAsJsonObject(), "component");
+                    if (!cid.isBlank()) known.add(cid);
+                }
+            }
+        }
+        String rulesMd = knownComponents != null ? ArchvowGuidance.rules(fr) : "";
         int count = 0;
         for (JsonElement item : violations) {
             if (!item.isJsonObject()) continue;
@@ -190,6 +260,47 @@ final class ArchvowResultFormatter {
             String content = rule.isBlank() ? str(v, "message") : coded + " — " + str(v, "message");
             StringBuilder details = new StringBuilder();
             if (!file.isBlank()) locationField(details, file, intValue(v, "line"), fr);
+            if (knownComponents != null) {
+                ArchvowGuidance.CheckSolution sol = ArchvowGuidance.solveCheck(
+                    code, severity, str(v, "message"), str(v, "component"), file, intValue(v, "line"),
+                    rulesMd, ArchvowGrammar.COMMANDS, known, fr);
+                String whoColor = switch (sol.whoTone()) {
+                    case "spec" -> p.good;
+                    case "ctx" -> p.blue;
+                    case "arch" -> p.warn;
+                    default -> p.muted;
+                };
+                if (!sol.howToSolve().isBlank()) {
+                    details.append("<table width='100%' cellspacing='0' cellpadding='6' border='0' style='margin-top:4px'><tr><td bgcolor='")
+                        .append(p.bg).append("'><font color='").append(p.blue).append("'><b>")
+                        .append(esc(tr(fr, "How to solve", "Comment résoudre"))).append(":</b></font> ")
+                        .append("<font color='").append(p.foreground).append("'>").append(esc(sol.howToSolve())).append("</font>")
+                        .append(" &nbsp;<font color='").append(whoColor).append("'><b>[").append(esc(sol.whoLabel())).append("]</b></font>")
+                        .append("</td></tr></table>");
+                }
+                List<String> links = new ArrayList<>();
+                if ("component".equals(sol.primaryAction()) && !sol.component().isBlank()) {
+                    links.add(compLink(sol, fr, true));
+                } else if ("prepare".equals(sol.primaryAction()) && sol.prepare() != null) {
+                    links.add(prepLink(sol.prepare(), fr, true));
+                }
+                if (!"prepare".equals(sol.primaryAction()) && sol.prepare() != null) {
+                    links.add(prepLink(sol.prepare(), fr, false));
+                }
+                if (!"component".equals(sol.primaryAction()) && !sol.component().isBlank()) {
+                    links.add(compLink(sol, fr, false));
+                }
+                if (sol.file() != null) {
+                    links.add("<a href='" + CHECK_FILE + enc(sol.file().path()) + "|" + sol.file().line() + "'>"
+                        + esc(sol.fileLabel()) + "</a>");
+                }
+                if (!code.isBlank()) {
+                    links.add("<a href='" + CHECK_RULE + enc(code) + "'>" + esc(tr(fr, "View rule", "Voir la règle")) + "</a>");
+                }
+                if (!links.isEmpty()) {
+                    details.append("<div style='margin-top:5px'>").append(String.join(" &nbsp;·&nbsp; ", links)).append("</div>");
+                }
+            }
             card(out, p, title, content, "error".equalsIgnoreCase(severity) ? p.bad : p.warn, details.toString());
             if (++count >= 35) break;
         }
@@ -202,6 +313,21 @@ final class ArchvowResultFormatter {
         }
         JsonObject budget = obj(report, "budget");
         if (budget != null) budget(out, budget, p, fr);
+    }
+
+    private static String compLink(ArchvowGuidance.CheckSolution sol, boolean fr, boolean primary) {
+        String lbl = tr(fr, "Open ", "Ouvrir ") + sol.component()
+            + (sol.viewLabel().isBlank() ? "" : " (" + sol.viewLabel() + ")") + " →";
+        String inner = primary ? "<b>" + esc(lbl) + "</b>" : esc(lbl);
+        return "<a href='" + CHECK_COMP + enc(sol.component()) + "|" + sol.view() + "'>" + inner + "</a>";
+    }
+
+    private static String prepLink(ArchvowGuidance.GuideCommand cmd, boolean fr, boolean primary) {
+        JsonObject vals = new JsonObject();
+        for (var e : cmd.values().entrySet()) vals.addProperty(e.getKey(), e.getValue());
+        String lbl = tr(fr, "Prepare: ", "Préparer : ") + cmd.name();
+        String inner = primary ? "<b>" + esc(lbl) + "</b>" : esc(lbl);
+        return "<a href='" + CHECK_FIX + enc(cmd.name()) + "|" + enc(vals.toString()) + "'>" + inner + "</a>";
     }
 
     private static void audit(StringBuilder out, JsonArray entries, Palette p, boolean fr) {

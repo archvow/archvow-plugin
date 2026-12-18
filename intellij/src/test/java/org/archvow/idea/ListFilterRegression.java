@@ -62,10 +62,14 @@ public final class ListFilterRegression {
         for (String there : List.of("\"+ Add ▾\", \"+ Ajouter ▾\"", "\"✦ AI spec ▾\", \"✦ Spec IA ▾\"", "Copier la fiche pour une autre IA",
             "Enregistrer comme proposition", "nextOpenAfter", "ArchvowMenu.create", "answerButtons(List.of(proposeInline)"))
             if (!panel.contains(there)) throw new AssertionError("missing in the panel: " + there);
-        // 0.17.2: the user's order - AI (the filled one), Add, Edit spec, Open code
+        // 0.17.2 & 0049: the user's order - AI spec, Add, Edit, Move…, Remove…, View code
         int ai = panel.indexOf("actions.addAction(aiSkills)"), add = panel.indexOf("actions.addAction(add)"),
-            edit = panel.indexOf("\"Edit spec\", \"Modifier la spec\"),\n"), open = panel.indexOf("\"View code\", \"Voir le code\"), this::openCode)");
-        if (!(ai > 0 && ai < add && add < edit && edit < open)) throw new AssertionError("the actions are not AI, Add, Edit spec, View code: " + ai + " " + add + " " + edit + " " + open);
+            edit = panel.indexOf("\"Edit\", \"Modifier\"),\n"),
+            move = panel.indexOf("\"Move…\", \"Déplacer…\"),"),
+            remove = panel.indexOf("\"Remove…\", \"Retirer…\"),"),
+            open = panel.indexOf("\"View code\", \"Voir le code\"), this::openCode)");
+        if (!(ai > 0 && ai < add && add < edit && edit < move && move < remove && remove < open))
+            throw new AssertionError("the actions are not AI, Add, Edit, Move…, Remove…, View code: " + ai + " " + add + " " + edit + " " + move + " " + remove + " " + open);
         // 0042: AI spec is a regular button matching sibling actions (no blue highlight competing with Build flow)
         if (!panel.contains("JButton aiSkills = new JButton(")) throw new AssertionError("0042: AI spec should be a regular button matching siblings");
         // 0.17.3: + Add ▾ shows its own "+" only (no ⊕ pictogram beside it); the AI button says "AI spec"

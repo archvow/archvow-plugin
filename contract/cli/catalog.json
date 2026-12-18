@@ -295,6 +295,24 @@
           "multiple": false
         },
         {
+          "id": "mr_max_files",
+          "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+          "default": "30",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+          "required": false,
+          "multiple": false
+        },
+        {
+          "id": "mr_max_added_lines",
+          "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+          "default": "1000",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+          "required": false,
+          "multiple": false
+        },
+        {
           "id": "git_hooks",
           "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
           "default": "githooks",
@@ -474,6 +492,23 @@
           ],
           "implicit_dependency": false,
           "signature_overridable": true,
+          "kinds": []
+        },
+        "protocol": {
+          "layer": "p1_domain",
+          "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+          "addable": true,
+          "name_pattern": "^[a-z][a-z0-9_]*$",
+          "name_hint": "the port, e.g. invoice_store",
+          "module": "{name}_protocol",
+          "symbols": [
+            {
+              "kind": "class",
+              "name": "{Name}Protocol"
+            }
+          ],
+          "implicit_dependency": false,
+          "signature_overridable": false,
           "kinds": []
         },
         "dependency": {
@@ -902,6 +937,24 @@
           "multiple": false
         },
         {
+          "id": "mr_max_files",
+          "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+          "default": "30",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+          "required": false,
+          "multiple": false
+        },
+        {
+          "id": "mr_max_added_lines",
+          "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+          "default": "1000",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+          "required": false,
+          "multiple": false
+        },
+        {
           "id": "git_hooks",
           "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
           "default": "githooks",
@@ -1031,6 +1084,23 @@
           ],
           "implicit_dependency": false,
           "signature_overridable": true,
+          "kinds": []
+        },
+        "protocol": {
+          "layer": "p1_domain",
+          "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+          "addable": true,
+          "name_pattern": "^[a-z][a-z0-9_]*$",
+          "name_hint": "the port, e.g. invoice_store",
+          "module": "{name}_protocol",
+          "symbols": [
+            {
+              "kind": "class",
+              "name": "{Name}Protocol"
+            }
+          ],
+          "implicit_dependency": false,
+          "signature_overridable": false,
           "kinds": []
         },
         "state": {
@@ -1602,6 +1672,24 @@
           "multiple": false
         },
         {
+          "id": "mr_max_files",
+          "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+          "default": "30",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+          "required": false,
+          "multiple": false
+        },
+        {
+          "id": "mr_max_added_lines",
+          "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+          "default": "1000",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+          "required": false,
+          "multiple": false
+        },
+        {
           "id": "git_hooks",
           "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
           "default": "githooks",
@@ -1746,6 +1834,23 @@
           ],
           "implicit_dependency": true,
           "signature_overridable": true,
+          "kinds": []
+        },
+        "protocol": {
+          "layer": "p1_domain",
+          "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+          "addable": true,
+          "name_pattern": "^[a-z][a-z0-9_]*$",
+          "name_hint": "the port, e.g. invoice_store",
+          "module": "{name}_protocol",
+          "symbols": [
+            {
+              "kind": "class",
+              "name": "{Name}Protocol"
+            }
+          ],
+          "implicit_dependency": false,
+          "signature_overridable": false,
           "kinds": []
         },
         "schema": {
@@ -2208,6 +2313,24 @@
           "multiple": false
         },
         {
+          "id": "mr_max_files",
+          "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+          "default": "30",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+          "required": false,
+          "multiple": false
+        },
+        {
+          "id": "mr_max_added_lines",
+          "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+          "default": "1000",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+          "required": false,
+          "multiple": false
+        },
+        {
           "id": "git_hooks",
           "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
           "default": "githooks",
@@ -2378,6 +2501,23 @@
           ],
           "implicit_dependency": false,
           "signature_overridable": true,
+          "kinds": []
+        },
+        "protocol": {
+          "layer": "p1_domain",
+          "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+          "addable": true,
+          "name_pattern": "^[a-z][a-z0-9_]*$",
+          "name_hint": "the port, e.g. invoice_store",
+          "module": "{name}_protocol",
+          "symbols": [
+            {
+              "kind": "class",
+              "name": "{Name}Protocol"
+            }
+          ],
+          "implicit_dependency": false,
+          "signature_overridable": false,
           "kinds": []
         },
         "repository": {

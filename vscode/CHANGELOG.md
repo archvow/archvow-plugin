@@ -202,6 +202,49 @@ Follow-up (patch 0019, same version; archvow 3.7.5 with its patch 0010) - a clea
   - **Per-section progress bars & clean 2-row Build strip**: scopes `· drift` to the section where drift actually lives
     (leaving clean Decisions/Safety/Tasks bars green on code-only drifts) and omits the duplicate `Build <component>` title
     when IntelliJ's Build strip wraps to 2 rows.
+- Patch 0047 (both IDEs, archvow 3.7.5 + 0021):
+  - **Direct `Manage…` button on `ARCH002` Drift**: replaces the `Expose ▾` dropdown with a single **`Manage…`**
+    (`Gérer…`) button that opens `Edit spec…` with all undeclared `ARCH002` names pre-selected in **`Also exposes`**
+    (matching sibling button height in IntelliJ).
+  - **Contract sync fix**: regenerated `contract/cli/` via `contract/tools/regenerate.py` so embedded `show` snapshots
+    (`examples/*.json`, `pasted-error.json`, `search/get_current_user.json`) and `errors/usage.json` match `archvow 3.7.5 + 0021`
+    with zero diff in CI's `contract` job.
+- Patch 0048 (both IDEs):
+  - **Renamed `Also exposes` → `Exposes`** (`Expose` in French) in `forms.json` and the component header.
+  - **Clean `Exposes` picker redesign**: grouped inside a compact card with removable chips + `Clear all`, an amber
+    `Undeclared in code` quick-add strip (direct one-click chips for 1–3 items, dropdown for 4+) above the add bar,
+    and a single-row Add bar with column headers (`Kind`, `Name`, adaptive `Signature (optional)` / `Type (optional)`)
+    plus inline placeholders, `Enter`-to-add support, and a plain 1-line hint replacing the raw CLI syntax dump.
+- Patch 0049 (both IDEs):
+  - **`Manage…` & `Edit` form prefill parity**: merges the component's existing baseline fields (`description`, `ticket`,
+    `uses`, …) when opening `component edit` with a targeted prefill (e.g. `Manage…` or `Add to uses…`) so the form
+    always displays current component values while still sending only changed fields to the CLI.
+  - **Amber `Pending save` state**: keeps the `Exposes` status notice in amber until `Save changes` is actually clicked
+    (never green for unsaved form state).
+  - **Renamed `Edit spec` → `Edit` and added `Remove…` after `Move…`**: completes the component lifecycle trio
+    (`Edit`, `Move…`, `Remove…`) on the component action bar in both IDEs (with subtle danger hover tint, opening the
+    safe `component remove` form that never deletes code).
+- Patch 0050 (both IDEs, archvow 3.7.5 + 0022):
+  - **Build strip reliability & cleaner 3-button layout**: exits the stale `✓ <label> is built` banner automatically
+    whenever new questions, drift, or undone tasks appear (highlighting `↻ Resume AI` on already-coded components);
+    resets the blue highlight after a failed `Check` (`Copy AI prompt` if still `planned`, `↻ Resume AI` if findings or
+    missing tests exist); drops the redundant `Full prompt` button from the Build strip so it always stays 3 clean steps.
+  - **`Found an issue?` inline question panel on `Try it locally`**: adds a quiet `Found an issue?` (`Un problème ?`)
+    button beside `▶ Run in terminal` opening a compact `Add a question to the spec` panel (auto-detects the component
+    if a Python traceback is pasted, saves via `archvow question add`, and collapses to a green confirmation card with
+    `Go to <component> to answer →`, `Add another question`, and `Done`).
+- Patch 0053 (both IDEs, archvow 3.7.5 + 0023):
+  - **Refactored Feature page & Feature-first workflow**: matches the Component page 1:1 with mode/status pills,
+    3-column progress meters, `[CONTEXT]` description, locked 1-row `Build <feature>` flow strip (`[Human gate] →
+    [AI] → [Check]`: `Specify` disabled at 0 components in `strict`; `Review & accept → Copy feature prompt / ↻ Resume
+    AI → Check` in `guided`/`free`), Component-style `✦ AI ▾` menu (including `Build feature (AI drafts components)` in
+    `guided`/`free` and `Check before coding` disabled until 2+ components), mode-aware `+ Add component` (action bar
+    only in `strict`, quiet `+ Component` link in `guided`/`free`), and underline tabs (`Components`, amber `To review`,
+    `Open`, `Map & Vow`).
+  - **OO class contracts (`protocol`, `--implements`, `--method`, `--extends`)**: adds `protocol` tree icon, hides
+    class-only fields on function components, prefills/clears OO fields on `component edit`, and displays compact
+    `Extends:` / `Implements:` / `Methods:` links in the Component header when set; updated contract for `ARCH065`,
+    `ARCH066`, and `STY005`.
 
 ## 1.7.4 - 2026-12-04
 

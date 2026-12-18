@@ -10,8 +10,8 @@ import java.util.List;
  * renders compact 1-row flow with → arrows between step buttons when wide, and wraps cleanly when narrow.
  */
 final class ArchvowWalkStrip extends JPanel {
-    /** done (green), info (blue), warn (orange), bad (red). */
-    enum Tone { DONE, INFO, WARN, BAD }
+    /** done (green), info (blue), review (indigo), warn (orange), bad (red). */
+    enum Tone { DONE, INFO, REVIEW, WARN, BAD }
 
     /** A button of the strip; {@code primary}: the filled one; {@code arrowBefore}: draws → before this button. */
     record Action(String label, boolean primary, boolean enabled, boolean arrowBefore, Runnable run) {
@@ -26,6 +26,7 @@ final class ArchvowWalkStrip extends JPanel {
     private Runnable onLeave = () -> { };
     private boolean leaveVisible = true;
     private final JLabel title = new JLabel();
+    private final JLabel statusPill = new JLabel();
     private final ArchvowWrapLabel detail = new ArchvowWrapLabel();
     private final JLabel inlineDetail = new JLabel();
     private final JPanel topLine = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
@@ -44,6 +45,10 @@ final class ArchvowWalkStrip extends JPanel {
         setOpaque(false);
         progress.setFont(progress.getFont().deriveFont(11.5f));
         title.setFont(title.getFont().deriveFont(Font.BOLD, 12.5f));
+        statusPill.setName("archvow.walk.pill");
+        statusPill.setFont(progress.getFont().deriveFont(Font.BOLD, 11f));
+        statusPill.setOpaque(true);
+        statusPill.setVisible(false);
         detail.setOpaque(false);
         inlineDetail.setFont(detail.getFont().deriveFont(11.5f));
         topLine.setOpaque(false);
@@ -88,7 +93,8 @@ final class ArchvowWalkStrip extends JPanel {
         adaptLayout();
     }
 
-    /** Compact 1-row when wide & no × needed; 2-row when × or medium width; stacked when narrow or multiline. */
+    /** 0056: stacked left column (title + optional progress bars on row 1, muted flow indication directly underneath on row 2)
+     *  with flow buttons aligned on the right; wraps buttons underneath only when narrow or multiline. */
     private void applyRowLayout(boolean stack, boolean oneRow) {
         stacked = stack;
         compactOneRow = oneRow;
@@ -99,6 +105,10 @@ final class ArchvowWalkStrip extends JPanel {
         if (oneRow && !stack) {
             topRow.setVisible(false);
             wordsInline.add(title);
+            if (statusPill.isVisible()) {
+                wordsInline.add(Box.createHorizontalStrut(6));
+                wordsInline.add(statusPill);
+            }
             if (steps.isVisible()) {
                 wordsInline.add(Box.createHorizontalStrut(6));
                 wordsInline.add(steps);
@@ -107,10 +117,8 @@ final class ArchvowWalkStrip extends JPanel {
                 wordsInline.add(Box.createHorizontalStrut(4));
                 wordsInline.add(count);
             }
-            if (inlineDetail.isVisible()) {
-                wordsInline.add(Box.createHorizontalStrut(8));
-                wordsInline.add(inlineDetail);
-            }
+            wordsStacked.add(wordsInline, BorderLayout.NORTH);
+            if (inlineDetail.isVisible()) wordsStacked.add(inlineDetail, BorderLayout.CENTER);
             buttons.setLayout(new FlowLayout(FlowLayout.RIGHT, 3, 0));
             JPanel wordsHolder = new JPanel(new GridBagLayout());
             wordsHolder.setOpaque(false);
@@ -118,7 +126,7 @@ final class ArchvowWalkStrip extends JPanel {
             gc.anchor = GridBagConstraints.WEST;
             gc.weightx = 1.0;
             gc.fill = GridBagConstraints.HORIZONTAL;
-            wordsHolder.add(wordsInline, gc);
+            wordsHolder.add(wordsStacked, gc);
             JPanel btnHolder = new JPanel(new GridBagLayout());
             btnHolder.setOpaque(false);
             btnHolder.add(buttons);
@@ -139,11 +147,15 @@ final class ArchvowWalkStrip extends JPanel {
             } else {
                 // 0046: when row 1 already displays the exact same title ("Build <comp>"), omit the duplicate on row 2
                 boolean dupTitle = topRow.isVisible() && progress.getText() != null && progress.getText().equals(title.getText());
-                if (!dupTitle) wordsInline.add(title);
-                if (inlineDetail.isVisible()) {
-                    if (!dupTitle) wordsInline.add(Box.createHorizontalStrut(8));
-                    wordsInline.add(inlineDetail);
+                if (!dupTitle) {
+                    wordsInline.add(title);
+                    if (statusPill.isVisible()) {
+                        wordsInline.add(Box.createHorizontalStrut(6));
+                        wordsInline.add(statusPill);
+                    }
+                    wordsStacked.add(wordsInline, BorderLayout.NORTH);
                 }
+                if (inlineDetail.isVisible()) wordsStacked.add(inlineDetail, BorderLayout.CENTER);
                 buttons.setLayout(new FlowLayout(FlowLayout.RIGHT, 3, 0));
                 JPanel wordsHolder = new JPanel(new GridBagLayout());
                 wordsHolder.setOpaque(false);
@@ -151,7 +163,7 @@ final class ArchvowWalkStrip extends JPanel {
                 gc.anchor = GridBagConstraints.WEST;
                 gc.weightx = 1.0;
                 gc.fill = GridBagConstraints.HORIZONTAL;
-                wordsHolder.add(wordsInline, gc);
+                wordsHolder.add(wordsStacked, gc);
                 JPanel btnHolder = new JPanel(new GridBagLayout());
                 btnHolder.setOpaque(false);
                 btnHolder.add(buttons);
@@ -163,22 +175,38 @@ final class ArchvowWalkStrip extends JPanel {
         repaint();
     }
 
+    @Override public Dimension getMinimumSize() {
+        Dimension d = super.getMinimumSize();
+        return new Dimension(0, d == null ? 0 : d.height);
+    }
+
+    @Override public Dimension getPreferredSize() {
+        Dimension d = super.getPreferredSize();
+        int parentW = getParent() != null ? getParent().getWidth() : 0;
+        if (parentW > 0 && d != null && d.width > parentW) return new Dimension(parentW, d.height);
+        return d;
+    }
+
     @Override public void doLayout() {
         adaptLayout();
         super.doLayout();
     }
 
     private void adaptLayout() {
-        int width = getWidth() - getInsets().left - getInsets().right;
+        int rawW = getWidth();
+        if (getParent() != null && getParent().getWidth() > 0) rawW = Math.min(rawW > 0 ? rawW : getParent().getWidth(), getParent().getWidth());
+        int width = rawW - getInsets().left - getInsets().right;
         String text = detail.getText() == null ? "" : detail.getText();
         boolean longDetail = text.contains("\n") || text.length() > 80;
         int stepsW = (steps.isVisible() ? 6 + steps.getPreferredSize().width : 0)
             + (count.isVisible() ? 4 + count.getPreferredSize().width : 0);
-        int inlineWordsW = title.getPreferredSize().width + (inlineDetail.isVisible() ? 8 + inlineDetail.getPreferredSize().width : 0);
+        int titleRowW = title.getPreferredSize().width + stepsW;
+        int detailRowW = inlineDetail.isVisible() ? inlineDetail.getPreferredSize().width : 0;
+        int leftW = Math.max(titleRowW, detailRowW);
         int buttonsW = 0;
-        for (Component c : buttons.getComponents()) buttonsW += c.getPreferredSize().width + 3;
-        boolean canOneRow = !leaveVisible && !longDetail && width > 0 && width >= inlineWordsW + stepsW + buttonsW + 22;
-        boolean needStack = longDetail || (width > 0 && width < inlineWordsW + buttonsW + 22);
+        for (Component c : buttons.getComponents()) buttonsW += c.getPreferredSize().width + 4;
+        boolean canOneRow = !leaveVisible && !longDetail && width > 0 && width >= leftW + buttonsW + 28;
+        boolean needStack = longDetail || (width > 0 && width < leftW + buttonsW + 28);
         if (needStack != stacked || canOneRow != compactOneRow) applyRowLayout(needStack, canOneRow);
     }
 
@@ -257,6 +285,32 @@ final class ArchvowWalkStrip extends JPanel {
         repaint();
     }
 
+    /** 0057: display a compact status pill right next to the Build title (null/blank hides it). */
+    void setStatusPill(String label, Tone pillTone) {
+        if (label == null || label.isBlank()) {
+            statusPill.setText("");
+            statusPill.setVisible(false);
+        } else {
+            boolean dark = ArchvowMotion.dark();
+            Color[] pc = pillTone == null
+                ? (dark ? new Color[] {new Color(0x2A, 0x2E, 0x38), new Color(0x45, 0x4C, 0x5E), new Color(0x98, 0xA0, 0xB3)}
+                        : new Color[] {new Color(0xF0, 0xF2, 0xF6), new Color(0xC6, 0xCD, 0xD9), new Color(0x5C, 0x65, 0x77)})
+                : colors(pillTone);
+            statusPill.setText(label);
+            statusPill.setBackground(pc[0]);
+            statusPill.setForeground(pc[2]);
+            statusPill.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(pc[1], 1, true),
+                BorderFactory.createEmptyBorder(1, 6, 1, 6)));
+            statusPill.setVisible(true);
+        }
+        applyRowLayout(stacked, compactOneRow);
+        revalidate();
+        repaint();
+    }
+
+    String statusPillText() { return statusPill.isVisible() ? statusPill.getText() : ""; }
+
     void close() { setVisible(false); }
 
     /** For the tests: the title, the detail, the progress and the buttons' labels. */
@@ -283,6 +337,8 @@ final class ArchvowWalkStrip extends JPanel {
                 : new Color[] {new Color(0xE8, 0xF5, 0xE9), new Color(0x8B, 0xC3, 0x8F), new Color(0x1E, 0x6B, 0x2A), new Color(0x33, 0x3A, 0x33)};
             case INFO -> dark ? new Color[] {new Color(0x19, 0x25, 0x36), new Color(0x2D, 0x4C, 0x75), new Color(0xC8, 0xD8, 0xFF), new Color(0xC9, 0xCC, 0xD2)}
                 : new Color[] {new Color(0xEF, 0xF6, 0xFE), new Color(0x9B, 0xC0, 0xEC), new Color(0x1D, 0x4E, 0xB0), new Color(0x33, 0x36, 0x3D)};
+            case REVIEW -> dark ? new Color[] {new Color(0x26, 0x25, 0x40), new Color(0x4E, 0x54, 0x99), new Color(0xB8, 0xBE, 0xFF), new Color(0xC9, 0xCC, 0xD2)}
+                : new Color[] {new Color(0xEE, 0xF0, 0xFF), new Color(0xA5, 0xAE, 0xF5), new Color(0x3B, 0x3F, 0xA8), new Color(0x33, 0x36, 0x44)};
             case WARN -> dark ? new Color[] {new Color(0x3B, 0x31, 0x22), new Color(0x5C, 0x4A, 0x2A), new Color(0xF0, 0xC7, 0x8A), new Color(0xD6, 0xB8, 0x8A)}
                 : new Color[] {new Color(0xFD, 0xF3, 0xE3), new Color(0xE0, 0xB0, 0x60), new Color(0x8A, 0x55, 0x00), new Color(0x5A, 0x45, 0x20)};
             case BAD -> dark ? new Color[] {new Color(0x3A, 0x26, 0x28), new Color(0x6B, 0x3A, 0x3F), new Color(0xF0, 0x95, 0x9C), new Color(0xD9, 0xC3, 0xC5)}

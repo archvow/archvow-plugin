@@ -202,3 +202,16 @@ test('1.7.5 + 0035: Try it locally exposes pythonpath, params_hint, env and merg
   assert.deepEqual(mergePythonPath({ PYTHONPATH: '/custom' }, 'scripts', false, '/extra'), { PYTHONPATH: '/custom' });
   assert.deepEqual(mergePythonPath({ API_KEY: 'abc' }, '', false, ''), { API_KEY: 'abc' });
 });
+
+test('1.7.5 + 0055: mode-oriented Overview (strict/guided/free), Package page, inline MR budget per mode, and init budget options', () => {
+  const js = fs.readFileSync(path.join(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  assert.match(js, /'Build the package', 'Construire le package'/);
+  assert.match(js, /function packageDetail\(\)/);
+  assert.match(js, /function mrBudgetInline\(expectedMode\)/);
+  assert.match(js, /mrBudgetInline\('free'\)/);
+  assert.match(js, /mrBudgetInline\('guided'\)/);
+  assert.match(js, /mrBudgetInline\('strict'\)/);
+  assert.match(js, /'mr_max_files', 'mr_max_added_lines'/);
+  assert.match(js, /archvow prompt --package/);
+  assert.match(js, /archvow show --package --review/);
+});

@@ -148,10 +148,12 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
       }
       text = parsed;
     }
-    if (!text && ((name === 'feature edit' && param.name === 'owners')
-      || (name === 'component edit' && param.name === 'expose' && Boolean((baseline.expose ?? '').trim())))) {
-      args.push(option(param), '');  // 1.7.0 / 0046: clear owners or exposed items
-      if (name === 'component edit' && param.name === 'expose') changed++;
+    const clearableEdit = name === 'component edit'
+      && (param.name === 'expose' || param.name === 'implements' || param.name === 'method' || param.name === 'extends')
+      && Boolean((baseline[param.name] ?? '').trim());
+    if (!text && ((name === 'feature edit' && param.name === 'owners') || clearableEdit)) {
+      args.push(option(param), '');  // 1.7.0 / 0046 / 0053: clear owners, exposed items, or OO class contracts
+      if (clearableEdit) changed++;
       continue;
     }
     if (!text && param.required) {
@@ -243,7 +245,7 @@ export function prefill(command: string, requested: Record<string, string>, sele
     const specific = Object.keys(data).some((k) => k !== 'component');
     if (!specific) {
       const fields: [string, string][] = [['description', 'description'], ['ticket', 'spec'], ['signature', 'signature'],
-        ['uses', 'uses'], ['group', 'group'], ['source', 'from'], ['source', 'brief']];
+        ['uses', 'uses'], ['implements', 'implements'], ['extends', 'extends'], ['group', 'group'], ['source', 'from'], ['source', 'brief']];
       for (const [field, key] of fields) {
         if (field in data) continue;
         const known = printable(snapshot[key]) || (specEntry ? printable(specEntry[key]) : '');
@@ -252,6 +254,12 @@ export function prefill(command: string, requested: Record<string, string>, sele
       if (!('expose' in data)) {
         const exp = exposedFrom(snapshot, specEntry);
         if (exp.length) data.expose = exp.join('\n');
+      }
+      if (!('method' in data)) {
+        const raw = Array.isArray(snapshot.methods) ? snapshot.methods
+          : (specEntry && Array.isArray(specEntry.methods) ? specEntry.methods : []);
+        const meths = raw.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim());
+        if (meths.length) data.method = meths.join('\n');
       }
     }
   }

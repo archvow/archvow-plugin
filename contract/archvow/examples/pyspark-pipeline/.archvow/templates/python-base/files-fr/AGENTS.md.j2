@@ -231,8 +231,15 @@ Un bug, c'est ce que le code fait et que la spec ne veut pas. Corrigez-le test d
    puis où ça a cassé : son composant, ce qui l'utilise, et le test derrière chaque décision et chaque règle
    (`archvow show <fichier>:<ligne>` pour un endroit).
 2. Lisez la tâche du composant. Ce qu'il devrait faire doit être une décision ou une règle de son engagement.
-   Sinon, n'écrivez rien et donnez au développeur la commande qui l'enregistre, par ex.
-   `archvow rule add <composant> "Quand une commande n'a aucune ligne, <composant> la refuse"`.
+   Si la spec est muette ou ambiguë sur une erreur d'exécution locale ou un résultat inattendu, ne modifiez
+   pas le code et n'inventez pas de correction dans le chat : {% if mode == 'strict' %}arrêtez-vous et donnez au
+   développeur la commande qui enregistre une question ou une règle, par ex.
+   `archvow question add <composant> "<question>"` ou
+   `archvow rule add <composant> "Quand une commande n'a aucune ligne, <composant> la refuse"`, et attendez sa
+   réponse{% else %}enregistrez-la comme question avec
+   `archvow question add <composant> "<question>" --why "<erreur observée en local>"` et arrêtez-vous pour
+   qu'une personne y réponde avant tout changement de code (ou proposez
+   `archvow rule add <composant> "Quand une commande n'a aucune ligne, <composant> la refuse"`){% endif %}.
 3. Écrivez d'abord le test qui échoue, marqué avec cette décision ou cette règle
    (`@pytest.mark.rule("R3")`), et lancez-le : il doit échouer pour la raison du bug.
 4. Corrigez le code jusqu'à ce qu'il passe. Tous les autres tests du composant restent verts : ils

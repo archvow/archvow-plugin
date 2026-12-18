@@ -12,7 +12,7 @@ type Json = Record<string, unknown>;
 export const EXTENSIONS = ['.md', '.txt'];
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 
-export interface Section { slug: string; title: string; line: number }
+export interface Section { slug: string; title: string; line: number; level: number }
 export interface BriefFile { file: string; sections: Section[] }
 export interface Briefs { folders: string[]; files: BriefFile[] }
 
@@ -43,7 +43,7 @@ export function sections(text: string): Section[] {
     let unique = key;
     for (let k = 2; seen.has(unique); k++) unique = `${key}-${k}`;
     seen.add(unique);
-    out.push({ slug: unique, title: m[2], line: index + 1 });
+    out.push({ slug: unique, title: m[2], line: index + 1, level: m[1].length });
   });
   return out;
 }

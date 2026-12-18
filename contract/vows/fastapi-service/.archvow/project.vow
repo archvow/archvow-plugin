@@ -45,8 +45,8 @@ templates
   fastapi-service
     version 3.7.5
     source archvow
-    digest b4e8abbf2847
+    digest b8ac9dda9036
   python-base
     version 3.7.5
     source archvow
-    digest c624d64ac829
+    digest ed956dc5efcc

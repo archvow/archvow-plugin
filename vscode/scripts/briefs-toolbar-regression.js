@@ -52,7 +52,7 @@ assert.doesNotMatch(nav.app.innerHTML, /class="project-action labelled"/, 'no Ne
 assert.match(nav.app.innerHTML, /class="link more-control" data-a="projectMore"[^>]*aria-haspopup="menu"/);
 nav.click('projectMore');
 const more = [...nav.app.innerHTML.matchAll(/role="menuitem" class="overflow-action" data-a="([^"]+)"[^>]*title="([^"]+)"><svg/g)];
-assert.deepEqual(more.map(([, , label]) => label), ['Next', 'Release check', 'Doctor', 'Audit', 'Briefs', 'Budget / Next', 'Diff', 'AI review', 'Test archvow (--version)'],
+assert.deepEqual(more.map(([, , label]) => label), ['Next', 'Release check', 'Doctor', 'Audit', 'Briefs', 'Budget / Next', 'Diff', 'Release notes', 'AI review', 'Test archvow (--version)'],
   'the ⋯ holds what the toolbar and More held, each with its icon');
 assert.ok(!more.some(([, action]) => action === 'openProjectVow'), 'no Project vow button on the Overview');
 assert.ok(more.some(([, action, label]) => action === 'openBriefCommands' && label === 'Briefs'));

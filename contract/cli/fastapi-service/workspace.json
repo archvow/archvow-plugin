@@ -612,12 +612,12 @@
       "fastapi-service": {
         "version": "3.7.5",
         "source": "archvow",
-        "digest": "b4e8abbf2847"
+        "digest": "b8ac9dda9036"
       },
       "python-base": {
         "version": "3.7.5",
         "source": "archvow",
-        "digest": "c624d64ac829"
+        "digest": "ed956dc5efcc"
       }
     },
     "features": [
@@ -996,11 +996,14 @@
       "description": "Orders",
       "brief": null,
       "owners": [],
+      "mode": "strict",
+      "to_review": 0,
       "components": [
         {
           "id": "new_order_model",
           "type": "model",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/orders_api/p1_domain/new_order_model.py",
           "vow": ".archvow/features/orders/components/new_order_model.vow",
           "status": "verified"
@@ -1009,6 +1012,7 @@
           "id": "order_model",
           "type": "model",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/orders_api/p1_domain/order_model.py",
           "vow": ".archvow/features/orders/components/order_model.vow",
           "status": "verified"
@@ -1017,6 +1021,7 @@
           "id": "order_not_found_error",
           "type": "error",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/orders_api/p1_domain/order_not_found_error.py",
           "vow": ".archvow/features/orders/components/order_not_found_error.vow",
           "status": "tested"
@@ -1025,6 +1030,9 @@
           "id": "orders_repository",
           "type": "repository",
           "layer": "p2_io",
+          "uses": [
+            "order_model"
+          ],
           "file": "src/orders_api/p2_io/orders_repository.py",
           "vow": ".archvow/features/orders/components/orders_repository.vow",
           "status": "verified"
@@ -1033,6 +1041,11 @@
           "id": "create_order",
           "type": "service",
           "layer": "p3_services",
+          "uses": [
+            "order_model",
+            "new_order_model",
+            "orders_repository"
+          ],
           "file": "src/orders_api/p3_services/create_order.py",
           "vow": ".archvow/features/orders/components/create_order.vow",
           "status": "verified"
@@ -1041,6 +1054,11 @@
           "id": "get_order",
           "type": "service",
           "layer": "p3_services",
+          "uses": [
+            "order_model",
+            "order_not_found_error",
+            "orders_repository"
+          ],
           "file": "src/orders_api/p3_services/get_order.py",
           "vow": ".archvow/features/orders/components/get_order.vow",
           "status": "verified"
@@ -1049,6 +1067,12 @@
           "id": "orders_router",
           "type": "router",
           "layer": "p4_api",
+          "uses": [
+            "create_order",
+            "get_order",
+            "order_model",
+            "new_order_model"
+          ],
           "file": "src/orders_api/p4_api/orders_router.py",
           "vow": ".archvow/features/orders/components/orders_router.vow",
           "status": "verified"
@@ -1073,11 +1097,14 @@
       "description": "What every feature uses: settings, logging, the app or job that plugs the features in",
       "brief": null,
       "owners": [],
+      "mode": "strict",
+      "to_review": 0,
       "components": [
         {
           "id": "get_current_user",
           "type": "dependency",
           "layer": "p0_common",
+          "uses": [],
           "file": "src/orders_api/p0_common/get_current_user.py",
           "vow": ".archvow/features/shared/components/get_current_user.vow",
           "status": "tested"
@@ -1086,6 +1113,7 @@
           "id": "logging_setup",
           "type": "foundation",
           "layer": "p0_common",
+          "uses": [],
           "file": "src/orders_api/p0_common/logging_setup.py",
           "vow": ".archvow/features/shared/components/logging_setup.vow",
           "status": "implemented"
@@ -1094,6 +1122,7 @@
           "id": "settings",
           "type": "foundation",
           "layer": "p0_common",
+          "uses": [],
           "file": "src/orders_api/p0_common/settings.py",
           "vow": ".archvow/features/shared/components/settings.vow",
           "status": "implemented"
@@ -1102,6 +1131,10 @@
           "id": "main",
           "type": "app",
           "layer": "p4_api",
+          "uses": [
+            "orders_router",
+            "order_not_found_error"
+          ],
           "file": "src/orders_api/p4_api/main.py",
           "vow": ".archvow/features/shared/components/main.vow",
           "status": "verified"
@@ -1132,6 +1165,10 @@
       "uses": [],
       "used_by": [],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1220,6 +1257,10 @@
       "uses": [],
       "used_by": [],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1269,6 +1310,10 @@
       "uses": [],
       "used_by": [],
       "exposes": [],
+      "is_class": true,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1344,6 +1389,10 @@
         "orders_router"
       ],
       "exposes": [],
+      "is_class": true,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1493,6 +1542,10 @@
         "orders_router"
       ],
       "exposes": [],
+      "is_class": true,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1647,6 +1700,10 @@
         "main"
       ],
       "exposes": [],
+      "is_class": true,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1741,6 +1798,10 @@
         "get_order"
       ],
       "exposes": [],
+      "is_class": true,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -2047,6 +2108,10 @@
         "orders_router"
       ],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -2368,6 +2433,10 @@
         "orders_router"
       ],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -2572,6 +2641,10 @@
       ],
       "used_by": [],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -2753,6 +2826,10 @@
         "main"
       ],
       "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -3110,6 +3187,12 @@
     }
   },
   "next": [],
+  "budget": {
+    "max_files": 30,
+    "max_added_lines": 1000,
+    "max_deleted_lines": 300,
+    "full": false
+  },
   "runs": [
     {
       "component": "main",
@@ -3125,6 +3208,12 @@
     "command": "python -m pytest --junitxml=test-results.xml",
     "report": "test-results.xml",
     "ran": null
+  },
+  "last_check": {
+    "on": "<on>",
+    "by": "person",
+    "errors": 0,
+    "warnings": 0
   },
   "check": {
     "ok": true,
@@ -4452,6 +4541,24 @@
             "multiple": false
           },
           {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
             "id": "git_hooks",
             "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
             "default": "githooks",
@@ -4581,6 +4688,23 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "kinds": []
+          },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
             "kinds": []
           },
           "state": {
@@ -5152,6 +5276,24 @@
             "multiple": false
           },
           {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
             "id": "git_hooks",
             "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
             "default": "githooks",
@@ -5296,6 +5438,23 @@
             ],
             "implicit_dependency": true,
             "signature_overridable": true,
+            "kinds": []
+          },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
             "kinds": []
           },
           "schema": {
@@ -5758,6 +5917,24 @@
             "multiple": false
           },
           {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
             "id": "git_hooks",
             "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
             "default": "githooks",
@@ -5930,6 +6107,23 @@
             "signature_overridable": true,
             "kinds": []
           },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
+            "kinds": []
+          },
           "repository": {
             "layer": "p2_io",
             "description": "Stores and finds one kind of data (files, a database).",
@@ -6025,7 +6219,7 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "b4e8abbf2847"
+        "digest": "b8ac9dda9036"
       },
       {
         "name": "python-base",
@@ -6047,7 +6241,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "c624d64ac829"
+        "digest": "ed956dc5efcc"
       }
     ],
     "agents": [
