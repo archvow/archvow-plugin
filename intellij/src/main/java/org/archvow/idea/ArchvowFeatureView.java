@@ -184,18 +184,16 @@ final class ArchvowFeatureView extends JPanel {
         return check ? List.of("prompt", "--feature", feature, "--clarify") : List.of("prompt", "--feature", feature);
     }
 
-    /** Concise 4-line resume note for the same AI chat on a feature (1.7.5 + 0053 & 0057). */
+    /** Concise resume note for the same AI chat on a feature (1.7.5 + 0053, 0057 & 0059: check ONLY at end). */
     static String resumePrompt(String feature, boolean fr) {
         return fr
             ? "La spec de la fonctionnalité `" + feature + "` a été mise à jour (décisions prises ou éléments IA relus).\n"
-              + "Ne te fie pas à ta copie précédente dans ce chat — relis d'abord la spec et les contrôles :\n"
+              + "Ne te fie pas à ta copie précédente dans ce chat — relis d'abord la spec :\n"
               + "  archvow prompt --feature " + feature + "\n"
-              + "  archvow check\n"
               + "Puis mets à jour le code et les tests de `" + feature + "` pour suivre la spec et résoudre tous les constats. Termine toujours par `archvow check` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests."
             : "The spec for feature `" + feature + "` has been updated (decisions answered or AI items reviewed).\n"
-              + "Do NOT rely on your earlier copy in this chat — re-read the current feature spec and checks first:\n"
+              + "Do NOT rely on your earlier copy in this chat — re-read the current feature spec first:\n"
               + "  archvow prompt --feature " + feature + "\n"
-              + "  archvow check\n"
               + "Then update the code and tests of `" + feature + "` to match the spec and resolve all findings. Always finish by running `archvow check` (even when stopping on a question, drift or budget limit) + tests.";
     }
 
@@ -328,13 +326,11 @@ final class ArchvowFeatureView extends JPanel {
         String readyDetail = strict
             ? (open > 0 ? (fr ? "1 Spécifier (" + open + " ouvert" + (open > 1 ? "s" : "") + ")" : "1 Specify (" + open + " open)") : (fr ? "1 Spécifier" : "1 Specify"))
                 + " → " + (fr ? "2 Coder → 3 Vérifier" : "2 Code → 3 Check")
-            : (toReviewCount > 0 ? (fr ? "1 Relire et accepter (" + toReviewCount + ")" : "1 Review & accept (" + toReviewCount + ")") : (fr ? "1 Relire et accepter" : "1 Review & accept"))
-                + " → " + (started ? (fr ? "2 Reprendre l'IA" : "2 Resume AI") : (fr ? "2 Prompt IA" : "2 AI prompt"))
-                + " → " + (fr ? "3 Vérifier" : "3 Check");
+            : (fr ? "1 Coder → 2 Vérifier" : "1 Code → 2 Check");
         ArchvowBuildStatus.Waiting w = waitingByFeature.get(feature);
         ArchvowBuildStatus.Verdict v = ArchvowBuildStatus.resolve(
             lastWorkspace, w, strict, allBuilt, budgetFull && !allBuilt,
-            toReviewCount, open, ArchvowBuildStatus.firstOpenReason(lastWorkspace, ids),
+            toReviewCount,
             ArchvowBuildStatus.targetErrors(lastWorkspace, ids), started, hasCoded, resumeNeeded,
             readyDetail,
             fr ? "0 erreur · commit : les hooks lancent les mêmes contrôles que la CI, puis ouvre une merge request."
@@ -362,25 +358,19 @@ final class ArchvowFeatureView extends JPanel {
             }
             stripActions.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", checkPrimary, true, true, this::triggerCheck));
         } else {
-            boolean needReview = toReviewCount > 0;
             boolean checkPrimary = v.waiting() || "budget".equals(v.kind());
-            boolean reviewPrimary = !checkPrimary && needReview;
-            boolean aiPrimary = !checkPrimary && !needReview && !allBuilt;
-            stripActions.add(new ArchvowWalkStrip.Action(
-                needReview ? (fr ? "Relire et accepter (" + toReviewCount + ")" : "Review & accept (" + toReviewCount + ")")
-                    : (fr ? "Relire et accepter" : "Review & accept"),
-                reviewPrimary, needReview, false, () -> selectTab("review")));
+            boolean aiPrimary = !checkPrimary && !allBuilt;
             if (started) {
                 stripActions.add(new ArchvowWalkStrip.Action(fr ? "↻ Reprendre l'IA" : "↻ Resume AI",
-                    aiPrimary, true, true, this::triggerResume));
+                    aiPrimary, true, false, this::triggerResume));
             } else {
                 stripActions.add(new ArchvowWalkStrip.Action(fr ? "Copier le prompt" : "Copy feature prompt",
-                    aiPrimary, true, true, this::triggerPrompt));
+                    aiPrimary, true, false, this::triggerPrompt));
             }
             stripActions.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", checkPrimary, true, true, this::triggerCheck));
         }
         buildStrip.show(v.tone(), "", 0, 0, heading, v.detail(), stripActions);
-        buildStrip.setStatusPill(v.pillLabel(), v.pillTone());
+        buildStrip.setStatusPill(v.pillLabel(), v.pillTone(), v.pillTooltip());
     }
 
     private void rebuildTabs(int compCount, int open, int toReviewCount, boolean showReviewTab, boolean strict, boolean fr) {

@@ -441,6 +441,19 @@ final class ArchvowChoices {
                     for (JsonObject r : objects(input.spec(), "project_rules"))
                         choices.add(item(str(r, "id"), str(r, "text"), "rule edit".equals(name) ? Map.of("text", str(r, "text")) : null));
                     field = select(choices, tr(fr, "No rule written for this project.", "Aucune règle écrite pour ce projet."));
+                } else if ("dependency disallow".equals(name) && "name".equals(p)) {
+                    List<Choice> choices = new ArrayList<>();
+                    if (input.spec() != null && input.spec().has("dependencies") && input.spec().get("dependencies").isJsonArray()) {
+                        for (JsonElement el : input.spec().getAsJsonArray("dependencies")) {
+                            if (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {
+                                String dep = el.getAsString();
+                                if (!dep.trim().isEmpty()) {
+                                    choices.add(item(dep, tr(fr, "Approved in .archvow/project.vow", "Approuvée dans .archvow/project.vow")));
+                                }
+                            }
+                        }
+                    }
+                    field = select(choices, tr(fr, "No approved dependency in .archvow/project.vow.", "Aucune dépendance approuvée dans .archvow/project.vow."));
                 } else if ("dependency remove".equals(name) && "name".equals(p)) {
                     List<Choice> choices = new ArrayList<>();
                     for (JsonObject d : objects(input.spec(), "dependencies")) choices.add(item(str(d, "name"), str(d, "supplier")));

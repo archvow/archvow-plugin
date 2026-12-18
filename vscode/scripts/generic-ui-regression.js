@@ -55,9 +55,10 @@ function make(role) {
   const click = (a, dataset = {}) => handlers.click({ target: {
     closest: () => ({ dataset: { a, ...dataset }, disabled: false }) } });
   const change = (kind, value, dataset = {}) => handlers.change({ target: { dataset: { change: kind, ...dataset }, value } });
+  const input = (kind, value, dataset = {}) => handlers.input({ target: { dataset: { input: kind, ...dataset }, value } });
   message({ type: 'init', commands, forms, catalog: null, types: {}, rules: {} });
   message({ type: 'state', state });
-  return { app, posted, message, click, change };
+  return { app, posted, message, click, change, input };
 }
 const nav = make('nav');
 assert.equal(forms.command_groups[0].id, 'project', 'Project & checks is the first command group');
@@ -590,35 +591,82 @@ assert.match(stEd.app.innerHTML, /class="build-pill ready">Ready</, '0057: initi
 stEd.message({ type: 'promptDelivered', scope: 'component', target: 'schema', mode: 'prefilled', chat: 'Copilot Chat' });
 stEd.message({ type: 'walkCopied', component: 'schema' });
 assert.match(stEd.app.innerHTML, /class="build-pill waiting".*Waiting for AI/, '0057: enters Waiting for AI after handoff');
-assert.match(stEd.app.innerHTML, /Pre-filled in Copilot Chat/, '0057: shows Copilot pre-fill hint');
-// Mid-run file write (check errors appear, but lastCheck.on has NOT changed yet) -> stays calmly Waiting for AI!
+assert.match(stEd.app.innerHTML, /class="build-pill waiting"[^>]*title="[^"]*Pre-filled in Copilot Chat/, '0059: Copilot pre-fill hint moves cleanly to pill tooltip');
+assert.match(stEd.app.innerHTML, /class="walk-steps-text">1 Code ✓ → 2 Check → 3 Next</, '0059: compact flow line stays on row 2 while Waiting for AI');
+// Mid-run file write WITH drift (lastCheck.on has NOT changed yet) -> stays calmly Waiting for AI!
 stEd.message({
   type: 'state',
   state: {
     ...compStateBase,
-    snapshots: { schema: { ...compStateBase.snapshots.schema, status: 'implemented' } },
+    snapshots: {
+      schema: {
+        ...compStateBase.snapshots.schema,
+        status: 'drift',
+        drift: [{ code: 'ARCH017', place: 'code', file: 'src/app/p1_domain/schema.py', line: 1, text: 'Missing test file' }],
+      },
+    },
     check: { violations: [{ code: 'ARCH017', severity: 'error', file: 'src/app/p1_domain/schema.py', message: 'Missing test file' }] },
   },
 });
-assert.match(stEd.app.innerHTML, /Waiting for AI/, '0057: zero mid-run flicker before archvow check runs');
-// AI finishes with `archvow check` -> lastCheck.on advances -> flips automatically to Checks failing (1)!
+assert.match(stEd.app.innerHTML, /Waiting for AI/, '0059: mid-run drift never cancels Waiting for AI before archvow check runs');
+// AI finishes with `archvow check` -> lastCheck.on advances -> flips automatically to Checks failing (1),
+// keeping compact flow line on row 2 and exact error on pill tooltip (including ARCH023 matched via features[*].components[*].file)!
 stEd.message({
   type: 'state',
   state: {
     ...compStateBase,
     lastCheck: { on: '2026-12-18T02:02:00.000Z', by: 'copilot', errors: 1, warnings: 0 },
-    snapshots: { schema: { ...compStateBase.snapshots.schema, status: 'implemented' } },
-    check: { violations: [{ code: 'ARCH017', severity: 'error', file: 'src/app/p1_domain/schema.py', message: 'Missing test file' }] },
+    features: {
+      orders: {
+        feature: 'orders',
+        components: [{ id: 'schema', file: 'src/app/p1_domain/schema.py', vow: '.archvow/features/orders/components/schema.vow', status: 'drift' }],
+      },
+    },
+    snapshots: {
+      schema: {
+        ...compStateBase.snapshots.schema,
+        file: '',
+        status: 'drift',
+        drift: [{ code: 'ARCH023', place: 'code', file: 'src/app/p1_domain/schema.py', line: 16, text: "'pandas' is not an approved dependency. An architect approves it: archvow init acotr --force -a dependencies=pandas" }],
+      },
+    },
+    check: { violations: [{ code: 'ARCH023', severity: 'error', file: 'src/app/p1_domain/schema.py', message: "'pandas' is not an approved dependency. An architect approves it: archvow init acotr --force -a dependencies=pandas" }] },
   },
 });
-assert.match(stEd.app.innerHTML, /✖ Checks failing \(1\)/, '0057: flips to Checks failing once archvow check finishes');
-assert.match(stEd.app.innerHTML, /ARCH017 Missing test file/, '0057: shows exact top error');
-// Resume AI sends assist: true and includes end-of-run archvow check instruction
+assert.match(stEd.app.innerHTML, /✖ Checks failing \(1\)/, '0059: flips to Checks failing via features[*].components[*].file (ARCH023)');
+assert.match(stEd.app.innerHTML, /class="build-pill bad"[^>]*title="[^"]*ARCH023/, '0059: exact error sits on pill tooltip');
+assert.match(stEd.app.innerHTML, /class="walk-steps-text">1 Code → 2 Check → 3 Next</, '0059: error text never replaces compact flow line');
+// Resume AI sends assist: true, reads prompt at start (NOT archvow check), and finishes with archvow check
 stEd.click('walkResume');
 const resumeMsg = stEd.posted.at(-1);
 assert.equal(resumeMsg.type, 'copy');
 assert.equal(resumeMsg.assist, true, '0057: Resume AI uses smart chat assist');
+assert.doesNotMatch(resumeMsg.text, /archvow check\n/, '0059: Resume note does not run archvow check at step 1');
 assert.match(resumeMsg.text, /Always finish by running `archvow check`/, '0057: Resume note instructs AI to finish with archvow check');
+// 0059: Universal Drift cards — ARCH023 (Architect Approve vs Developer Propose) + code-only ARCH005 (Optional direction + Resume AI)
+stEd.message({ type: 'state', state: { ...compStateBase, role: 'developer', lastCheck: { on: '2026-12-18T02:02:30.000Z', by: 'copilot', errors: 1, warnings: 0 },
+  snapshots: { schema: { ...compStateBase.snapshots.schema, status: 'drift', drift: [
+    { code: 'ARCH023', place: 'code', file: 'src/app/p1_domain/schema.py', line: 16, text: "'pandas' is not an approved dependency. An architect approves it: archvow init acotr --force -a dependencies=pandas" },
+    { code: 'ARCH005', place: 'code', file: 'src/app/p1_domain/schema.py', line: 22, text: "layer 'p1_domain' may not import from 'p2_io' (allowed: p0_common, p1_domain)" },
+  ] } } } });
+stEd.click('view', { i: '9' });
+assert.match(stEd.app.innerHTML, /Propose &#39;pandas&#39;…|Propose 'pandas'…/, '0059: Developer ARCH023 Drift card offers unblocked Propose button');
+assert.match(stEd.app.innerHTML, /data-input="driftNote"/, '0059: Drift card shows Optional direction for AI input');
+assert.match(stEd.app.innerHTML, /data-a="driftResume"/, '0059: Drift card offers targeted Resume AI button');
+stEd.click('sel', { kind: 'drift', id: 'R2' });
+const keyMatch = /data-input="driftNote" data-key="([^"]+)"/.exec(stEd.app.innerHTML);
+assert.ok(keyMatch, '0059: code-only ARCH005 drift has Optional direction input');
+stEd.input('driftNote', 'Move CSV loading to p2_io', { key: keyMatch[1] });
+stEd.click('driftResume', {
+  id: 'schema', code: 'ARCH005', file: 'src/app/p1_domain/schema.py', line: '22',
+  msg: "layer 'p1_domain' may not import from 'p2_io' (allowed: p0_common, p1_domain)", key: keyMatch[1],
+});
+const driftMsg = stEd.posted.at(-1);
+assert.equal(driftMsg.type, 'copy');
+assert.equal(driftMsg.assist, true, '0059: Drift Resume AI uses smart chat assist');
+assert.match(driftMsg.text, /ARCH005 \(src\/app\/p1_domain\/schema\.py:22\)/, '0059: Drift Resume AI names exact rule and location');
+assert.match(driftMsg.text, /Developer direction: Move CSV loading to p2_io/, '0059: Drift Resume AI includes developer direction');
+assert.match(driftMsg.text, /Do NOT change the spec silently/, '0059: Drift Resume AI enforces Archvow spec guardrail');
 // AI fixes and finishes with `archvow check` -> verified -> ✓ Implemented!
 stEd.message({
   type: 'state',
@@ -630,4 +678,120 @@ stEd.message({
   },
 });
 assert.match(stEd.app.innerHTML, /✓ Implemented/, '0057: flips to ✓ Implemented when verified');
-console.log('0057: fixed-button Build strip, end-of-run check status pill & smart chat assist: OK');
+// 0058: open questions do NOT emit redundant "Open question:" / "Decision needed" status in Build strip,
+// and a planned strict component with open questions (not waiting) hides the premature Build strip.
+stEd.message({
+  type: 'state',
+  state: {
+    ...compStateBase,
+    lastCheck: { on: '2026-12-18T02:04:00.000Z', by: 'copilot', errors: 0, warnings: 1 },
+    snapshots: {
+      schema: {
+        ...compStateBase.snapshots.schema,
+        status: 'planned',
+        decisions: [{ number: 1, question: 'What input columns are required?', answer: '' }],
+      },
+    },
+    work: { ...state.work, pendingByComponent: { schema: 1 } },
+    check: { violations: [] },
+  },
+});
+assert.doesNotMatch(stEd.app.innerHTML, /Open question:|Decision needed/, '0058: no redundant Open question / Decision needed text in Build strip');
+assert.doesNotMatch(stEd.app.innerHTML, /class="walk-strip walk-build/, '0058: planned strict component with open questions hides premature Build strip');
+console.log('0057/0058/0059: compact 1-row Build strip, accurate Waiting/ARCH023 tracking & universal Drift cards: OK');
+
+// 0060: surgical `dependency allow` / `dependency disallow`, 1-click undo on result card, and Developer→Architect leak seal
+const depEd = make('editor');
+depEd.message({ type: 'state', state: { ...compStateBase, role: 'developer', snapshots: { schema: { ...compStateBase.snapshots.schema, status: 'drift', drift: [
+  { code: 'ARCH023', place: 'code', file: 'src/app/p1_domain/schema.py', line: 16, text: "'pandas' is not an approved dependency. Run: archvow dependency allow pandas (an architect approves .archvow/project.vow in the merge request)" },
+  { code: 'ARCH012', place: 'code', file: 'pyproject.toml', line: 1, text: 'project template out of date: archvow init app --force' },
+] } } } });
+depEd.message({ type: 'select', component: 'schema' });
+depEd.click('view', { i: '9' });
+assert.match(depEd.app.innerHTML, /data-command="dependency allow"[^>]*data-name="pandas"/, '0060: ARCH023 Drift opens surgical dependency allow (never init)');
+assert.doesNotMatch(depEd.app.innerHTML, /data-command="init"/, '0060: ARCH023 Drift never exposes archvow init');
+depEd.click('openCommand', { command: 'dependency allow', name: 'pandas' });
+assert.equal(depEd.posted.at(-1).command, 'dependency allow');
+assert.equal(depEd.posted.at(-1).values.name, 'pandas', '0060: openCommand forwards data-name for dependency allow');
+depEd.click('sel', { kind: 'drift', key: 'R2' });
+assert.doesNotMatch(depEd.app.innerHTML, /data-command="init"/, '0060: Developer Drift hides architect init button');
+assert.match(depEd.app.innerHTML, /Architect command: .*archvow init/, '0060: Developer Drift shows architect note instead of init button');
+depEd.message({ type: 'openCommand', command: 'dependency allow', values: { name: 'pandas' } });
+assert.match(depEd.app.innerHTML, /Architect approval in MR:/, '0060: dependency allow form shows amber Architect MR approval notice');
+depEd.message({ type: 'result', target: 'command', ok: true, label: 'dependency allow', html: '<p>Allowed pandas</p>', raw: 'Allowed pandas', args: 'archvow dependency allow pandas' });
+assert.match(depEd.app.innerHTML, /Made a mistake\? Disallow (&#39;|')pandas(&#39;|')…/, '0060: dependency allow result card offers 1-click Disallow recovery');
+assert.match(depEd.app.innerHTML, /data-command="dependency disallow"[^>]*data-name="pandas"/, '0060: Disallow button opens dependency disallow prefilled with package');
+// Developer role seals Leak #3 (Checks split view) and Leak #4 (Other tab)
+depEd.message({ type: 'state', state: {
+  ...compStateBase,
+  role: 'developer',
+  check: { ok: false, errors: 1, warnings: 0, violations: [{ code: 'ARCH012', severity: 'error', message: 'out of date: archvow init app --force', file: '.archvow/project.vow', line: 1 }] },
+  work: {
+    ...state.work,
+    pending: [
+      { kind: 'ERROR', title: 'ARCH012 · out of date: archvow init app --force', detail: 'out of date: archvow init app --force\n\n.archvow/project.vow:1', component: '', pending: true, action: 'Prepare: archvow init app --force', command: 'init', preset: { package: 'app', force: 'true' }, source: 'check' },
+    ],
+    otherPending: [
+      { kind: 'ERROR', title: 'ARCH039 · Brief folder', detail: 'archvow init app --force -a briefs=docs', component: 'schema', pending: true, action: 'Add this folder (architect)', command: 'init', preset: { view: 'other', package: 'app' } },
+    ],
+  },
+} });
+depEd.message({ type: 'showCheckDetails', index: 0 });
+assert.doesNotMatch(depEd.app.innerHTML, /data-a="prepareCheck"/, '0060: Developer Checks split view hides Prepare fix: init');
+assert.match(depEd.app.innerHTML, /Architect command: .*archvow init/, '0060: Developer Checks split view shows architect note for init');
+depEd.message({ type: 'select', component: 'schema' });
+depEd.click('view', { i: '7' });
+depEd.click('otherSel', { i: '0' });
+assert.doesNotMatch(depEd.app.innerHTML, /data-a="quickPrimary"/, '0060: Developer Component Other tab hides Add this folder (architect)');
+assert.match(depEd.app.innerHTML, /Architect command: .*archvow init/, '0060: Developer Component Other tab shows architect note');
+console.log('0060: surgical dependency allow/disallow, 1-click undo & 4-surface Developer->Architect leak seal: OK');
+
+// 0061: Option A smart Save buttons everywhere (Decisions, Questions, Safety, Flag conflict) + ARCH064 Drift 3-path actions
+const saveEd = make('editor');
+saveEd.message({ type: 'state', state: {
+  ...compStateBase,
+  snapshots: {
+    schema: {
+      ...compStateBase.snapshots.schema,
+      feature: 'orders',
+      decisions: [
+        { number: 1, template: true, question: 'Exit code?', answer: 'Exit code 2 with usage' },
+        { number: 2, template: true, question: 'Output format?', answer: '', suggested: 'One line per row' },
+        { number: 3, template: false, question: 'Custom rule?', answer: '' },
+      ],
+      questions: [
+        { key: 'P1', question: 'Personal data?', answer: 'None' },
+        { key: 'P2', question: 'Retention?', answer: '' },
+      ],
+      drift: [
+        { code: 'ARCH064', place: 'decisions', item: 'schema decision 1', text: 'schema decision 1 is questioned: references missing service not in uses' },
+      ],
+    },
+  },
+} });
+saveEd.message({ type: 'select', component: 'schema' });
+// Open decision 2 (prefilled with suggestion) -> Save answer & Save as a proposal are ACTIVE immediately
+assert.match(saveEd.app.innerHTML, /data-a="decide" data-action="decision make" data-save-answer="d:schema:2" data-open="1"[^>]*>Save answer/, '0061: open prefilled decision enables Save answer immediately');
+assert.doesNotMatch(saveEd.app.innerHTML, /data-save-answer="d:schema:2"[^>]*disabled/, '0061: open prefilled decision Save answer is not disabled');
+// Select open decision 3 (empty) -> Save answer & Save as a proposal are DISABLED until text is entered
+saveEd.click('sel', { kind: 'decision', key: 'D3' });
+assert.match(saveEd.app.innerHTML, /data-save-answer="d:schema:3"[^>]*disabled/, '0061: empty open decision disables Save answer');
+assert.match(saveEd.app.innerHTML, /data-save-propose="d:schema:3"[^>]*disabled/, '0061: empty open decision disables Save as a proposal');
+// Select already-answered decision 1 (unchanged) -> Save answer is DISABLED
+saveEd.click('sel', { kind: 'decision', key: 'D1' });
+assert.match(saveEd.app.innerHTML, /data-save-answer="d:schema:1" data-open="0"[^>]*disabled/, '0061: answered unchanged decision disables Save answer');
+// Edit decision 1 -> Save answer activates
+saveEd.input('draft', 'Exit code 2 with usage (updated)', { key: 'd:schema:1', initial: 'Exit code 2 with usage' });
+saveEd.click('sel', { kind: 'decision', key: 'D1' });
+assert.doesNotMatch(saveEd.app.innerHTML, /data-save-answer="d:schema:1"[^>]*disabled/, '0061: editing answered decision activates Save answer');
+// Questions tab: answered P1 disables Save answer; empty open P2 disables Save answer
+saveEd.click('view', { i: '1' });
+assert.match(saveEd.app.innerHTML, /data-save-answer="q:schema:P2" data-open="1"[^>]*disabled/, '0061: empty open question disables Save answer');
+saveEd.click('sel', { kind: 'question', key: 'P1' });
+assert.match(saveEd.app.innerHTML, /data-save-answer="q:schema:P1" data-open="0"[^>]*disabled/, '0061: answered unchanged question disables Save answer');
+// ARCH064 Drift card offers Go to Decisions + Edit component… + Component…
+saveEd.click('view', { i: '9' });
+assert.match(saveEd.app.innerHTML, />Go to Decisions</, '0061: ARCH064 Drift has Go to Decisions');
+assert.match(saveEd.app.innerHTML, /data-command="component edit"[^>]*>Edit component…</, '0061: ARCH064 Drift offers Edit component…');
+assert.match(saveEd.app.innerHTML, /data-command="component add"[^>]*data-feature="orders"[^>]*>\+ Component…</, '0061: ARCH064 Drift offers + Component… prefilled with feature');
+console.log('0061: Option A smart Save buttons everywhere & ARCH064 Drift 3-path actions: OK');

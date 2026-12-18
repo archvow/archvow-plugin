@@ -147,6 +147,26 @@ public final class ResultFormatterRegression {
             throw new AssertionError("0051 checkFileOf failed");
         if (!"ARCH038".equals(ArchvowResultFormatter.checkRuleOf(ArchvowResultFormatter.CHECK_RULE + "ARCH038")))
             throw new AssertionError("0051 checkRuleOf failed");
+        // 0060: Developer role hides Prepare: init in full check while keeping Prepare: dependency allow,
+        // and successful `dependency allow` offers 1-click Disallow undo link.
+        String leakReport = "{\"ok\":false,\"errors\":1,\"warnings\":1,\"components\":[{\"component\":\"process_ohlcv\"}],\"violations\":["
+            + "{\"code\":\"ARCH012\",\"severity\":\"warning\",\"title\":\"Template out of date\","
+            + "\"message\":\"project says python-app@3.7.4, installed is python-app@3.7.5 — archvow init acotr --force\",\"file\":\".archvow/project.vow\"},"
+            + "{\"code\":\"ARCH023\",\"severity\":\"error\",\"title\":\"Unapproved dependency\","
+            + "\"message\":\"'pandas' is not an approved dependency. Run: archvow dependency allow pandas\",\"file\":\"src/acotr/p1_domain/process_ohlcv.py\",\"line\":16}]}";
+        String devCheckHtml = ArchvowResultFormatter.render("full check", 1, leakReport, false, "check --json", false, false,
+            java.util.Set.of("process_ohlcv"), "developer");
+        if (devCheckHtml.contains("Prepare: init"))
+            throw new AssertionError("0060 Developer full check must hide Prepare: init: " + devCheckHtml);
+        if (!devCheckHtml.contains("Architect command:") || !devCheckHtml.contains("Prepare: dependency allow"))
+            throw new AssertionError("0060 Developer full check must show architect note and dependency allow: " + devCheckHtml);
+        String depAllowHtml = ArchvowResultFormatter.render("dependency allow", 0, "Allowed dependency 'pandas'", false,
+            "dependency allow pandas", false, false);
+        if (!depAllowHtml.contains("Made a mistake? Disallow &#39;pandas&#39;…")
+            && !depAllowHtml.contains("Made a mistake? Disallow 'pandas'…"))
+            throw new AssertionError("0060 dependency allow result card missing 1-click undo link: " + depAllowHtml);
+        if (!"pandas".equals(ArchvowResultFormatter.depDisallowOf(ArchvowResultFormatter.DEP_DISALLOW + "pandas")))
+            throw new AssertionError("0060 depDisallowOf failed");
         System.out.println("OK: result cards for check, next and audit; raw output unchanged; "
             + total + " commands in EN/FR and light/dark");
     }

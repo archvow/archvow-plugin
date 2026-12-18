@@ -1335,6 +1335,8 @@ button.file-open:hover code { text-decoration: underline; }
 .tab.drift-tab { color: var(--vscode-errorForeground); border-color: var(--vscode-errorForeground); }
 .drift-dot { color: var(--vscode-errorForeground); margin-left: 4px; font-size: .8em; }
 .drift-grid { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 6px 12px; margin: 8px 0; }
+.drift-ai-note { width: 100%; box-sizing: border-box; margin: 4px 0 8px; padding: 5px 8px; font: inherit; font-size: 12px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, rgba(127, 127, 127, .35)); border-radius: 4px; }
+.drift-ai-note::placeholder { color: var(--vscode-input-placeholderForeground); }
 
 /* 0019: the steps card's ⋯ (its menu opens to the left, under it), the quiet items line, Try it locally's button,
    the footer, the Try it locally form, the init form's foundations */

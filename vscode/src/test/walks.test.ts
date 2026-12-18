@@ -226,8 +226,8 @@ test('0053: Refactored Feature page (strict vs guided/free, ✦ AI ▾ menu, Bui
   assert.match(page, /function featureResumePromptText\(name\)/);
   assert.match(page, /function featureAiMenu\(/);
   assert.match(page, /feature-build-strip/);
-  assert.match(page, /t\('Review & accept', 'Relire et accepter'\)/);
   assert.match(page, /t\('Copy feature prompt', 'Copier le prompt'\)/);
+  assert.doesNotMatch(page, /t\('Review & accept', 'Relire et accepter'\)/);
   assert.match(page, /t\('Build feature \(AI drafts components\)'/);
   assert.match(page, /t\('Map & Vow', 'Carte et Vow'\)/);
   assert.match(page, /strict \? btn\(t\('\+ Add component'/);

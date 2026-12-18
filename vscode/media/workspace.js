@@ -51,7 +51,7 @@
     /** 0.18.0: the output file shown per example (Examples view); the search (show <name> --json), its
      *  group filter and selected hit, and the text typed in the sidebar's find field. */
     exampleFile: {}, search: null, searchName: '', searchGroup: '', searchSel: 0, findText: '',
-    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, copiedComponents: {}, resumeNeeded: {}, hadDrift: {}, copiedFeatures: {}, resumeNeededFeatures: {}, waiting: {},
+    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, copiedComponents: {}, resumeNeeded: {}, hadDrift: {}, copiedFeatures: {}, resumeNeededFeatures: {}, waiting: {}, driftNotes: {},
     /** The Spec view: the task the AI implements (archvow prompt) or the vow, and the tasks read. */
     specPart: 'card', cards: {},
     /** The editor tab: the component (and its view) a command was opened from, for Back; 0044: backStack for in-page links. */
@@ -973,12 +973,20 @@
       : `<p class="row">${btn(t('Draft from a brief…', 'Rédiger depuis un brief…'), 'openSkill', attrs({ skill: 'draft-spec', brief: wrote[1] || wrote[2] }), false, 'secondary')}<span class="muted small">${esc(t('one feature per section; read the brief first', 'une fonctionnalité par section ; relis le brief avant'))}</span></p>`;
   }
 
+  /** 1.7.5 + 0060: after dependency allow succeeded, offer 1-click undo via dependency disallow. */
+  function depDisallowNext(r) {
+    const m = r.ok && /^archvow dependency allow\s+([A-Za-z0-9][A-Za-z0-9._-]*)/.exec(r.args || '');
+    if (!m) return '';
+    const pkg = m[1];
+    return `<p class="row wrap">${btn(t(`Made a mistake? Disallow '${pkg}'…`, `Erreur ? Retirer « ${pkg} »…`), 'openCommand', attrs({ command: 'dependency disallow', name: pkg }), false, 'secondary small')}</p>`;
+  }
+
   function resultCard(target) {
     const r = ui.results[target];
     if (!r) return '';
     const raw = !!ui.raw[target];
     const body = r.running ? `<p class="result-running-line"><b>⏳ ${esc(t('Running', 'Exécution'))}</b> · ${esc(r.args)}</p>`
-      : raw ? `<pre class="raw">${esc(r.raw)}</pre>` : withCheckFiles(r.html) + planNext(r);
+      : raw ? `<pre class="raw">${esc(r.raw)}</pre>` : withCheckFiles(r.html) + planNext(r) + depDisallowNext(r);
     // 0037: promote inner .result-heading title into .card-head (no duplicate heading box)
     const headMatch = !r.running && !raw && typeof r.html === 'string'
       ? /<div class="result-heading[^>]*>[\s\S]*?<h3[^>]*>([\s\S]*?)<\/h3>\s*<\/div>\s*<\/div>/.exec(r.html) : null;
@@ -1662,7 +1670,7 @@
 
   function checkFixable(item) {
     return item && !['open-file', 'open-diagnostics', 'open-project-vow', 'component-show',
-      'prompt', 'brief accept'].includes(item.command);
+      'prompt', 'brief accept'].includes(item.command) && offered(item.command);
   }
 
   /** The editor shows every diagnostic as a selectable row and the full selected
@@ -1700,6 +1708,7 @@
         ${file ? `<p class="muted">${esc(file)}${Number(selected.line) ? ':' + Number(selected.line) : ''}</p>` : ''}
         ${explanation ? `<p><b>${esc(t('Explanation', 'Explication'))}:</b> ${esc(explanation)}</p>` : ''}
         ${work && work.guide && work.guide.todo ? `<p><b>${esc(t('Suggested action', 'Action recommandée'))}:</b> ${esc(work.guide.todo)}</p>` : ''}
+        ${work && work.command && !fixable && !offered(work.command) ? `<p class="muted small">${esc(t('Architect command: ', 'Commande architecte : '))}<code>archvow ${esc(work.command)}</code>${esc(t(' — ask an architect to run it.', ' — demande à un architecte de la lancer.'))}</p>` : ''}
         <div class="row wrap">${fixable ? btn(t('Prepare fix: ', 'Préparer la correction : ') + work.command, 'prepareCheck', attrs({ i: ui.checkSel })) : ''}${file ? btn(checkFileLabel(file), 'openFile', attrs({ file, line }) + ` title="${esc(file + (line ? ':' + line : ''))}"`) : ''}${btn(t('View rule', 'Voir la règle'), 'openRule', attrs({ code }), false, 'secondary')}</div></div>`;
     }
     return `<div class="card checks-full">${title}${totals}${listPart}<div class="check-editor-detail">${detail}</div></div>`;
@@ -1864,9 +1873,10 @@
     return (S && S.lastCheck && typeof S.lastCheck === 'object') ? S.lastCheck : null;
   }
 
-  function buildStatusPill(kind, label) {
+  function buildStatusPill(kind, label, tip = '') {
     const dot = kind === 'waiting' ? '<span class="bp-dot pulse" aria-hidden="true"></span>' : '';
-    return `<span class="build-pill ${kind}">${dot}${esc(label)}</span>`;
+    const titleAttr = tip ? ` title="${esc(tip)}"` : '';
+    return `<span class="build-pill ${kind}"${titleAttr}>${dot}${esc(label)}</span>`;
   }
 
   function targetErrors(compIds) {
@@ -1875,44 +1885,43 @@
     const files = new Set();
     for (const cid of compIds) {
       const snap = S && S.snapshots && S.snapshots[cid];
-      if (!snap) continue;
-      const src = str(snap, 'file'), tst = str(snap, 'test'), vow = str(snap, 'vow');
-      if (src) files.add(src);
-      if (tst) files.add(tst);
-      if (vow) files.add(vow);
+      if (snap) {
+        const src = str(snap, 'file'), tst = str(snap, 'test'), vow = str(snap, 'vow');
+        if (src) files.add(src);
+        if (tst) files.add(tst);
+        if (vow) files.add(vow);
+        for (const dr of list(snap, 'drift')) {
+          const df = str(dr, 'file');
+          if (df) files.add(df);
+        }
+      }
+    }
+    // 0059: component file/vow paths live in features[*].components[*] on workspace --json
+    for (const f of Object.values((S && S.features) || {})) {
+      for (const c of list(f, 'components')) {
+        if (!compIds.has(str(c, 'id'))) continue;
+        const src = str(c, 'file'), tst = str(c, 'test'), vow = str(c, 'vow');
+        if (src) files.add(src);
+        if (tst) files.add(tst);
+        if (vow) files.add(vow);
+      }
     }
     return vs.filter((v) => {
-      const f = str(v, 'file'), msg = str(v, 'message');
-      if (files.has(f)) return true;
+      const f = str(v, 'file'), msg = str(v, 'message'), vComp = str(v, 'component');
+      if (files.has(f) || (vComp && compIds.has(vComp))) return true;
       for (const cid of compIds) if (msg.includes(`'${cid}'`) || msg.includes(`${cid}:`)) return true;
       return false;
     });
-  }
-
-  function firstOpenReason(compIds) {
-    for (const cid of compIds) {
-      const snap = S && S.snapshots && S.snapshots[cid];
-      if (!snap) continue;
-      for (const d of list(snap, 'decisions')) {
-        if (d && d.questioned && typeof d.questioned === 'object') return str(d.questioned, 'why') || str(d, 'question');
-        if (d && !str(d, 'answer') && !(d.proposal && typeof d.proposal === 'object')) return str(d, 'question');
-      }
-      for (const a of list(snap, 'assumptions')) {
-        if (a && (str(a, 'status') || 'proposed') === 'proposed') return str(a, 'text');
-      }
-      const dr = list(snap, 'drift')[0];
-      if (dr) return str(dr, 'message') || str(dr, 'why');
-    }
-    return '';
   }
 
   function resolveBuildStatus(key, opts) {
     const lc = lastCheckInfo();
     const lcOn = (lc && str(lc, 'on')) || '';
     const lcBy = (lc && str(lc, 'by')) || '';
+    const flowLine = opts.readyDetail || '';
     const w = ui.waiting[key];
     if (w) {
-      if (lcOn !== w.checkOn || opts.resumeNeeded) {
+      if (lcOn !== w.checkOn) {
         delete ui.waiting[key];
       } else {
         const hint = w.mode === 'prefilled'
@@ -1920,7 +1929,7 @@
             `Pré-rempli dans ${w.chat || 'Copilot Chat'} — appuie sur Entrée. Se met à jour quand l'IA termine avec archvow check.`)
           : t('Prompt copied — paste in your AI assistant. Updates when the AI finishes with archvow check.',
             "Prompt copié — colle-le dans ton assistant IA. Se met à jour quand l'IA termine avec archvow check.");
-        return { kind: 'waiting', tone: 'info', pill: buildStatusPill('waiting', t('Waiting for AI', "En attente de l'IA")), detail: hint, waiting: true };
+        return { kind: 'waiting', tone: 'info', pill: buildStatusPill('waiting', t('Waiting for AI', "En attente de l'IA"), hint), detail: flowLine, waiting: true };
       }
     }
     const checkedBy = lcBy ? t(` · checked by ${lcBy}`, ` · vérifié par ${lcBy}`) : '';
@@ -1930,73 +1939,58 @@
         ? t(`${b.files}/${b.max_files} files · ${b.added_lines}/${b.max_added_lines} lines (ARCH022). Commit this slice, then resume.`,
           `${b.files}/${b.max_files} fichiers · ${b.added_lines}/${b.max_added_lines} lignes (ARCH022). Committe cette tranche, puis reprends.`)
         : t('Commit and open the merge request; the rest goes in the next one.', 'Committe et ouvre la merge request ; le reste va dans la suivante.');
-      return { kind: 'budget', tone: 'warn', pill: buildStatusPill('warn', t('▲ Budget full', '▲ Budget atteint')), detail: line, waiting: false };
+      return { kind: 'budget', tone: 'warn', pill: buildStatusPill('warn', t('▲ Budget full', '▲ Budget atteint'), line), detail: flowLine, waiting: false };
     }
     if (opts.allDone) {
+      const doneTip = opts.doneDetail || t(`0 errors${checkedBy} · ready to commit or continue.`, `0 erreur${checkedBy} · prêt à committer ou continuer.`);
       return {
         kind: 'done', tone: 'done',
-        pill: buildStatusPill('done', t('✓ Implemented', '✓ Implémenté')),
-        detail: opts.doneDetail || t(`0 errors${checkedBy} · ready to commit or continue.`, `0 erreur${checkedBy} · prêt à committer ou continuer.`),
+        pill: buildStatusPill('done', t('✓ Implemented', '✓ Implémenté'), doneTip),
+        detail: flowLine,
         waiting: false,
       };
     }
     const errs = opts.errors || [];
     if (!opts.strict && opts.toReviewCount > 0 && errs.length === 0 && opts.hasCoded) {
+      const revTip = t(`0 errors${checkedBy} · ${opts.toReviewCount} AI item${opts.toReviewCount === 1 ? '' : 's'} in To review (ARCH043).`,
+        `0 erreur${checkedBy} · ${opts.toReviewCount} élément${opts.toReviewCount > 1 ? 's' : ''} IA dans À relire (ARCH043).`);
       return {
         kind: 'review', tone: 'review',
-        pill: buildStatusPill('review', t(`● Implemented · To review (${opts.toReviewCount})`, `● Implémenté · À relire (${opts.toReviewCount})`)),
-        detail: t(`0 errors${checkedBy} · ${opts.toReviewCount} AI item${opts.toReviewCount === 1 ? '' : 's'} in To review (ARCH043).`,
-          `0 erreur${checkedBy} · ${opts.toReviewCount} élément${opts.toReviewCount > 1 ? 's' : ''} IA dans À relire (ARCH043).`),
+        pill: buildStatusPill('review', t(`● Implemented · To review (${opts.toReviewCount})`, `● Implémenté · À relire (${opts.toReviewCount})`), revTip),
+        detail: flowLine,
         waiting: false,
-      };
-    }
-    if (opts.openCount > 0 && (opts.started || !!lcOn)) {
-      const why = opts.openReason || '';
-      const more = opts.openCount > 1 ? t(` (+${opts.openCount - 1} more)`, ` (+${opts.openCount - 1} autre${opts.openCount > 2 ? 's' : ''})`) : '';
-      const shortWhy = why ? (why.length > 76 ? why.slice(0, 75) + '…' : why) : '';
-      const detail = shortWhy
-        ? t(`Open question: "${shortWhy}"${more} — answer below.`, `Question ouverte : « ${shortWhy} »${more} — réponds ci-dessous.`)
-        : t(`${opts.openCount} open item${opts.openCount === 1 ? '' : 's'} — answer below.`, `${opts.openCount} point${opts.openCount > 1 ? 's' : ''} ouvert${opts.openCount > 1 ? 's' : ''} — réponds ci-dessous.`);
-      return {
-        kind: 'decision', tone: 'warn',
-        pill: buildStatusPill('warn', t(`▲ Decision needed (${opts.openCount})`, `▲ Décision requise (${opts.openCount})`)),
-        detail, waiting: false,
       };
     }
     if (errs.length > 0 && (opts.started || opts.hasCoded || !!lcOn)) {
       const top = errs[0];
       const code = str(top, 'code');
       const msg = str(top, 'message');
-      const shortMsg = msg.length > 76 ? msg.slice(0, 75) + '…' : msg;
+      const shortMsg = msg.length > 100 ? msg.slice(0, 99) + '…' : msg;
       const more = errs.length > 1 ? t(` (+${errs.length - 1} more)`, ` (+${errs.length - 1} autre${errs.length > 2 ? 's' : ''})`) : '';
+      const errTip = `${code ? code + ' ' : ''}${shortMsg}${more}`;
       return {
         kind: 'checks', tone: 'bad',
-        pill: buildStatusPill('bad', t(`✖ Checks failing (${errs.length})`, `✖ Contrôles en échec (${errs.length})`)),
-        detail: `${code ? code + ' ' : ''}${shortMsg}${more}`,
+        pill: buildStatusPill('bad', t(`✖ Checks failing (${errs.length})`, `✖ Contrôles en échec (${errs.length})`), errTip),
+        detail: flowLine,
         waiting: false,
       };
     }
-    if (opts.resumeNeeded) {
-      return {
-        kind: 'resume', tone: 'info',
-        pill: buildStatusPill('waiting', t('Ready to resume', 'Prêt à reprendre')),
-        detail: t('Decisions saved — click ↻ Resume AI so the AI continues with the updated spec.',
-          "Décisions enregistrées — clique sur ↻ Reprendre l'IA pour que l'IA continue avec la spec à jour."),
-        waiting: false,
-      };
-    }
+    const readyTip = opts.resumeNeeded
+      ? t('Spec updated — click ↻ Resume AI so the AI continues with the updated spec.',
+        "Spec mise à jour — clique sur ↻ Reprendre l'IA pour que l'IA continue avec la spec à jour.")
+      : '';
     return {
       kind: 'ready', tone: 'info',
-      pill: buildStatusPill('ready', t('Ready', 'Prêt')),
-      detail: opts.readyDetail || '',
+      pill: buildStatusPill('ready', t('Ready', 'Prêt'), readyTip),
+      detail: flowLine,
       waiting: false,
     };
   }
 
   function featureResumePromptText(name) {
     return t(
-      `The spec for feature \`${name}\` has been updated (decisions answered or AI items reviewed).\nDo NOT rely on your earlier copy in this chat — re-read the current feature spec and checks first:\n  archvow prompt --feature ${name}\n  archvow check\nThen update the code and tests of \`${name}\` to match the spec and resolve all findings. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
-      `La spec de la fonctionnalité \`${name}\` a été mise à jour (décisions prises ou éléments IA relus).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec et les contrôles :\n  archvow prompt --feature ${name}\n  archvow check\nPuis mets à jour le code et les tests de \`${name}\` pour suivre la spec et résoudre tous les constats. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
+      `The spec for feature \`${name}\` has been updated (decisions answered or AI items reviewed).\nDo NOT rely on your earlier copy in this chat — re-read the current feature spec first:\n  archvow prompt --feature ${name}\nThen update the code and tests of \`${name}\` to match the spec and resolve all findings. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
+      `La spec de la fonctionnalité \`${name}\` a été mise à jour (décisions prises ou éléments IA relus).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec :\n  archvow prompt --feature ${name}\nPuis mets à jour le code et les tests de \`${name}\` pour suivre la spec et résoudre tous les constats. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
     );
   }
 
@@ -2167,15 +2161,15 @@
     const featErrs = targetErrors(ids);
     const featReadyFlow = strict
       ? `${open > 0 ? t(`1 Specify (${open} open)`, `1 Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('1 Specify', '1 Spécifier')} → ${t('2 Code', '2 Coder')} → ${t('3 Check', '3 Vérifier')}`
-      : `${toReviewCount > 0 ? t(`1 Review & accept (${toReviewCount})`, `1 Relire et accepter (${toReviewCount})`) : t('1 Review & accept', '1 Relire et accepter')} → ${featureStarted ? t('2 Resume AI', "2 Reprendre l'IA") : t('2 AI prompt', '2 Prompt IA')} → ${t('3 Check', '3 Vérifier')}`;
+      : `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')}`;
     const featSt = resolveBuildStatus(`feature:${name}`, {
       strict, allDone: allBuilt, budgetFull: !!(S && S.budget && S.budget.full) && !allBuilt,
-      toReviewCount, openCount: open, openReason: firstOpenReason([...ids]), errors: featErrs,
+      toReviewCount, errors: featErrs,
       started: featureStarted, hasCoded, resumeNeeded: !!ui.resumeNeededFeatures[name],
       readyDetail: featReadyFlow,
       doneDetail: t('0 errors · commit: the hooks run the same checks as CI, then open a merge request.', '0 erreur · commit : les hooks lancent les mêmes contrôles que la CI, puis ouvre une merge request.'),
     });
-    const featToneCls = featSt.kind === 'done' ? ' done' : featSt.kind === 'review' ? ' review' : featSt.kind === 'budget' || featSt.kind === 'decision' ? ' warn' : featSt.kind === 'checks' ? ' bad' : '';
+    const featToneCls = featSt.kind === 'done' ? ' done' : featSt.kind === 'review' ? ' review' : featSt.kind === 'budget' ? ' warn' : featSt.kind === 'checks' ? ' bad' : '';
     let buildStripHtml = '';
     if (strict) {
       const canSpecify = comps.length > 0 && open > 0;
@@ -2190,16 +2184,14 @@
         <div class="fbs-right">${btn(open > 0 ? t(`Specify (${open} open)`, `Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('Specify', 'Spécifier'), 'walk', attrs({ kind: 'specify', scope: 'feature', value: name }), !canSpecify, canSpecify ? '' : 'secondary')}<span class="fbs-arrow">→</span>${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, checkPrimary ? '' : 'secondary')}</div>
       </div>`;
     } else {
-      const needReview = toReviewCount > 0;
       const checkPrimary = featSt.waiting || featSt.kind === 'budget';
-      const reviewPrimary = !checkPrimary && needReview;
-      const aiPrimary = !checkPrimary && !needReview && !allBuilt;
+      const aiPrimary = !checkPrimary && !allBuilt;
       const aiBtn = featureStarted
         ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'featureResume', attrs({ id: name }), false, aiPrimary ? '' : 'secondary')
         : btn(t('Copy feature prompt', 'Copier le prompt'), 'featurePrompt', attrs({ id: name }), false, aiPrimary ? '' : 'secondary');
       buildStripHtml = `<div class="feature-build-strip${featToneCls}">
         <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div><span class="muted small">${esc(featSt.detail)}</span></div>
-        <div class="fbs-right">${btn(needReview ? t(`Review & accept (${toReviewCount})`, `Relire et accepter (${toReviewCount})`) : t('Review & accept', 'Relire et accepter'), 'featureTab', attrs({ tab: 'review' }), !needReview, reviewPrimary ? '' : 'secondary')}<span class="fbs-arrow">→</span>${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, checkPrimary ? '' : 'secondary')}</div>
+        <div class="fbs-right">${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, checkPrimary ? '' : 'secondary')}</div>
       </div>`;
     }
 
@@ -2306,8 +2298,8 @@ ${tabBar}
   function packageResumePromptText() {
     const pkg = (S && S.project && S.project.name) || 'the package';
     return fr()
-      ? `La spec du package \`${pkg}\` a été mise à jour ou une nouvelle tranche est prête.\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord le package et les contrôles :\n  archvow prompt --package\n  archvow next --base main\n  archvow check\nPuis poursuis la construction dans les limites du budget ARCH022. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
-      : `The spec for package \`${pkg}\` has been updated or the next slice is ready.\nDo NOT rely on your earlier copy in this chat — re-read the package prompt, budget, and checks first:\n  archvow prompt --package\n  archvow next --base main\n  archvow check\nThen continue building within the ARCH022 change budget. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`;
+      ? `La spec du package \`${pkg}\` a été mise à jour ou une nouvelle tranche est prête.\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord le package et le budget :\n  archvow prompt --package\n  archvow next --base main\nPuis poursuis la construction dans les limites du budget ARCH022. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
+      : `The spec for package \`${pkg}\` has been updated or the next slice is ready.\nDo NOT rely on your earlier copy in this chat — re-read the package prompt and budget first:\n  archvow prompt --package\n  archvow next --base main\nThen continue building within the ARCH022 change budget. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`;
   }
 
   function packageAiMenu(hasCoded) {
@@ -2442,19 +2434,18 @@ ${tabBar}
     const revDone = Math.max(0, revTotal - toReviewCount);
     const metersHtml = `<div class="meters">${meterCell(t('Features built', 'Fonctionnalités construites'), featBuilt, allFeatures.length, false)}${meterCell(t('Components built', 'Composants construits'), compBuilt, compTotal, false)}${meterCell(t('AI items reviewed (optional)', 'Éléments IA relus (optionnel)'), revDone, allFeatures.length ? revTotal : 0, toReviewCount > 0)}</div>`;
 
-    const pkgCompIds = Object.keys(S.snapshots || {});
     const pkgErrs = targetErrors(null);
     const pkgSt = resolveBuildStatus('package', {
       strict: false, allDone: allBuilt && pkgErrs.length === 0,
       budgetFull: budgetFull && compBuilt < compTotal,
-      toReviewCount, openCount: openTotal, openReason: firstOpenReason(pkgCompIds), errors: pkgErrs,
+      toReviewCount, errors: pkgErrs,
       started: started || !!ui.waiting.package, hasCoded, resumeNeeded: false,
-      readyDetail: `${started ? t('1 Resume AI', "1 Reprendre l'IA") : t('1 Copy package prompt', '1 Prompt package')} → ${t('2 Check', '2 Vérifier')} → ${t('3 Review (optional)', '3 Relire (optionnel)')}`,
+      readyDetail: `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')}`,
       doneDetail: toReviewCount > 0
         ? t(`Ready to commit (0 errors). ${toReviewCount} AI items remain optional for async review (ARCH043).`, `Prêt à committer (0 erreur). ${toReviewCount} éléments IA restent optionnels pour revue asynchrone (ARCH043).`)
         : t('Commit: the hooks run the same checks as CI; then open a merge request.', 'Commit : les hooks lancent les mêmes contrôles que la CI ; ouvre ensuite une merge request.'),
     });
-    const pkgToneCls = pkgSt.kind === 'done' ? ' done' : pkgSt.kind === 'review' ? ' review' : pkgSt.kind === 'budget' ? ' budget' : pkgSt.kind === 'decision' ? ' warn' : pkgSt.kind === 'checks' ? ' bad' : '';
+    const pkgToneCls = pkgSt.kind === 'done' ? ' done' : pkgSt.kind === 'review' ? ' review' : pkgSt.kind === 'budget' ? ' budget' : pkgSt.kind === 'checks' ? ' bad' : '';
     const pkgCheckPrimary = pkgSt.waiting || pkgSt.kind === 'budget';
     const pkgAiPrimary = !pkgCheckPrimary && !allBuilt;
     const pkgAiBtn = (started || !!ui.waiting.package)
@@ -2463,7 +2454,7 @@ ${tabBar}
     const buildStripHtml = `<div class="feature-build-strip${pkgToneCls}">
       <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${pkg}`, `Construire ${pkg}`))}</b>${pkgSt.pill}</div>
       <span class="muted small">${esc(pkgSt.detail)}</span></div>
-      <div class="fbs-right">${pkgAiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'packageRunCheck', '', false, pkgCheckPrimary ? '' : 'secondary')}<span class="fbs-arrow">→</span>${btn(toReviewCount > 0 ? t(`Review (${toReviewCount})`, `Relire (${toReviewCount})`) : t('Review', 'Relire'), 'packageTab', attrs({ tab: 'review' }), !toReviewCount, 'secondary')}</div>
+      <div class="fbs-right">${pkgAiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'packageRunCheck', '', false, pkgCheckPrimary ? '' : 'secondary')}</div>
     </div>`;
 
     const actionsRow = [
@@ -3367,6 +3358,7 @@ ${tabBar}
     if (ui.byHand[key]) return;
     const field = document.querySelector(`textarea.answer-field[data-key="${CSS.escape(key)}"]`);
     if (field) field.value = ui.drafts[key] || '';
+    watchAnswerSave(key);
   }
 
   /**
@@ -3491,6 +3483,33 @@ ${tabBar}
   function undoTip(edited) {
     return edited ? t('Put back the recorded text in the field (nothing is saved or removed)', 'Remettre le texte enregistré dans le champ (rien n\'est enregistré ni supprimé)')
       : t('Nothing to undo: the field holds the recorded text', 'Rien à annuler : le champ contient le texte enregistré');
+  }
+
+  /** 1.7.5 + 0061 (Option A): tooltip & live enabled-state sync for Save answer / Save as a proposal / Flag conflict Save. */
+  function saveTip(nonBlank, pending, edited) {
+    if (!nonBlank) return t('Enter an answer first', "Saisis d'abord une réponse");
+    if (!pending && !edited) return t('Already saved — edit the text to save a change', 'Déjà enregistrée — modifie le texte pour enregistrer un changement');
+    return '';
+  }
+  function watchAnswerSave(key) {
+    if (!key) return;
+    const escKey = CSS.escape(key);
+    const el = document.querySelector(`textarea[data-key="${escKey}"]`);
+    if (!el) return;
+    const val = el.value || '';
+    const initial = el.dataset.initial || '';
+    const nonBlank = val.trim().length > 0;
+    const edited = val !== initial;
+    const saveBtn = document.querySelector(`[data-save-answer="${escKey}"]`);
+    if (saveBtn) {
+      const pending = saveBtn.dataset.open === '1';
+      saveBtn.disabled = el.disabled || !nonBlank || (!pending && !edited);
+      saveBtn.title = saveTip(nonBlank, pending, edited);
+    }
+    const propBtn = document.querySelector(`[data-save-propose="${escKey}"]`);
+    if (propBtn) propBtn.disabled = el.disabled || !nonBlank;
+    const conflictBtn = document.querySelector(`[data-save-conflict="${escKey}"]`);
+    if (conflictBtn) conflictBtn.disabled = el.disabled || !nonBlank;
   }
 
   /** Optional structured editor: relevant only when the question is about column properties.
@@ -3677,10 +3696,17 @@ ${tabBar}
           + ` title="${esc(t('Remove this added question (archvow question remove)', 'Retirer cette question ajoutée (archvow question remove)'))}"`, false, 'link') : '',
       ].filter(Boolean);
       const keepRemove = decisionLinks.length ? `<p class="small links">${decisionLinks.join(' · ')}</p>` : '';
-      const save = btn(t('Save answer', 'Enregistrer la réponse'), 'decide', attrs({ action: 'decision make' }));
+      const initialVal = answer || proposed || suggested;
+      const curVal = draft(key, initialVal);
+      const edited = key in ui.drafts && ui.drafts[key] !== initialVal;
+      const nonBlank = curVal.trim().length > 0;
+      const saveDisabled = !nonBlank || (!pending && !edited);
+      const tip = saveTip(nonBlank, pending, edited);
+      const save = btn(t('Save answer', 'Enregistrer la réponse'), 'decide',
+        attrs({ action: 'decision make', 'save-answer': key, open: pending ? '1' : '0' }) + (tip ? ` title="${esc(tip)}"` : ''), saveDisabled);
       // 0.17.2: Save as a proposal is a real button beside Save answer (the ▾ menu of 0.17.0 hid it)
-      const proposeBtn = pending ? btn(t('Save as a proposal', 'Enregistrer comme proposition'), 'decide', attrs({ action: 'decision propose' })
-        + ` title="${esc(t('Recorded, not yet the answer (archvow decision propose)', 'Enregistrée, pas encore la réponse (archvow decision propose)'))}"`, false, 'secondary') : '';
+      const proposeBtn = pending ? btn(t('Save as a proposal', 'Enregistrer comme proposition'), 'decide', attrs({ action: 'decision propose', 'save-propose': key })
+        + ` title="${esc(t('Recorded, not yet the answer (archvow decision propose)', 'Enregistrée, pas encore la réponse (archvow decision propose)'))}"`, !nonBlank, 'secondary') : '';
       right = answerHead(pending ? t(`Answer decision ${number}`, `Répondre à la décision ${number}`) : t(`Decision ${number}`, `Décision ${number}`),
         pending ? '' : isQuestioned ? t('QUESTIONED', 'MIS EN QUESTION') : t('ANSWERED', 'TRAITÉE'),
         isQuestioned ? 'purple' : true) + (origin && origin.tag ? `<p>${originTag(origin)}</p>` : '')
@@ -3714,13 +3740,20 @@ ${tabBar}
       const pending = !answer;
       const key = `q:${ui.component}:${label(row)}`;
       const about = [str(row, 'title'), str(row, 'rule')].filter((x) => x).join(' · ');
+      const qInitial = answer || str(row, 'suggested');
+      const qVal = draft(key, qInitial);
+      const qEdited = key in ui.drafts && ui.drafts[key] !== qInitial;
+      const qNonBlank = qVal.trim().length > 0;
+      const qDisabled = !qNonBlank || (!pending && !qEdited);
+      const qTip = saveTip(qNonBlank, pending, qEdited);
       right = answerHead(pending ? t(`Answer question ${label(row)}`, `Répondre à la question ${label(row)}`) : `Question ${label(row)}`,
         pending ? '' : t('ANSWERED', 'RÉPONDUE'), true)
         + (about ? `<p class="muted small">${esc(about)}</p>` : '')
         + `<p class="answer-q">${esc(str(row, 'question'))}</p>`
         + (answer && byOn(row) ? `<p class="muted small">${esc(t('Recorded by ', 'Enregistrée par ') + byOn(row))}</p>` : '')
-        + answerEditor(key, answer || str(row, 'suggested'), t('Your answer', 'Votre réponse'), '',
-          btn(t('Save answer', 'Enregistrer la réponse'), 'answerQuestion'), 'question')
+        + answerEditor(key, qInitial, t('Your answer', 'Votre réponse'), '',
+          btn(t('Save answer', 'Enregistrer la réponse'), 'answerQuestion',
+            attrs({ 'save-answer': key, open: pending ? '1' : '0' }) + (qTip ? ` title="${esc(qTip)}"` : ''), qDisabled), 'question')
         + confirmation('question') + resultCard('question');
     }
     return split(left, rows.length ? right : '');
@@ -3731,13 +3764,17 @@ ${tabBar}
   /** 1.7.1: Save shows once a field of the safety form differs from what is recorded (no redraw while typing). */
   function watchSave() {
     for (const b of document.querySelectorAll('[data-save-watch]')) {
-      const changed = String(b.dataset.saveWatch).split(' ').some((key) => {
+      const keys = String(b.dataset.saveWatch).split(' ');
+      const changed = keys.some((key) => {
         const el = document.querySelector(`textarea[data-key="${CSS.escape(key)}"]`);
         return el && el.value.trim() !== (el.dataset.initial || '').trim();
       });
+      const hEl = keys[0] ? document.querySelector(`textarea[data-key="${CSS.escape(keys[0])}"]`) : null;
+      const hasHazard = !hEl || hEl.value.trim().length > 0;
       const sel = document.querySelector('select[data-change="severity"]');
       const severity = sel && sel.dataset.initial && sel.value !== sel.dataset.initial;
       if (b.dataset.always !== '1') b.hidden = !(changed || severity);
+      b.disabled = !hasHazard;
     }
   }
 
@@ -3852,7 +3889,7 @@ ${tabBar}
       const alreadyQuestioned = s.state === 'questioned' || !!(hazard && hazard.questioned) || !!(guard && guard.questioned);
       const buttons = str(row, 'dismissed')
         ? btn(t('Remove…', 'Supprimer…'), 'safety', attrs({ action: 'hazard reopen' }), false, 'secondary')
-        : `${btn(t('Save', 'Enregistrer'), 'safetySave', attrs({ 'save-watch': `${hkey} ${ikey}`, always: open ? '1' : '0' }) + (open || edited ? '' : ' hidden'))}`
+        : `${btn(t('Save', 'Enregistrer'), 'safetySave', attrs({ 'save-watch': `${hkey} ${ikey}`, always: open ? '1' : '0' }) + (open || edited ? '' : ' hidden'), !draft(hkey, hazardText).trim())}`
           + btn(t('Not applicable…', 'Non applicable…'), 'safety', attrs({ action: 'hazard dismiss' }), false, 'secondary')
           + (hazard && !ui.asking[qkey] && !alreadyQuestioned ? btn(t('Flag conflict…', 'Signaler un conflit…'), 'askQuestion', attrs({ key: qkey })
             + ` title="${esc(t('Flag that this hazard or invariant cannot hold or contradicts another item (archvow hazard/invariant question)', 'Signaler que ce hazard ou cet invariant ne peut pas tenir ou contredit un autre élément (archvow hazard/invariant question)'))}"`, false, 'secondary') : '')
@@ -3877,10 +3914,96 @@ ${tabBar}
   <label class="small">${esc(t('Conflicts with (optional)', 'En conflit avec (facultatif)'))} <select data-change="askWith" data-key="${esc(key)}">${options.join('')}</select></label>
   <span class="muted small">${esc(t(`Saved as a question on this ${kind}. The architects (or the feature's owners) check it: if you are right, they change or remove it; if not, they keep it and say why. Its task waits until then.`,
     `Enregistré comme une question sur ce ${kind}. Les architectes (ou les propriétaires de la fonctionnalité) la regardent : si tu as raison, ils le changent ou le suppriment ; sinon, ils le gardent et disent pourquoi. Sa tâche attend d'ici là.`))}</span>
-  <div class="row">${btn(t('Save', 'Enregistrer'), 'saveQuestion', attrs({ key, kind }))}${btn(t('Cancel', 'Annuler'), 'cancelQuestion', attrs({ key }), false, 'secondary')}</div></div>`;
+  <div class="row">${btn(t('Save', 'Enregistrer'), 'saveQuestion', attrs({ key, kind, 'save-conflict': key }), !draft(key, '').trim())}${btn(t('Cancel', 'Annuler'), 'cancelQuestion', attrs({ key }), false, 'secondary')}</div></div>`;
   }
 
-  /** 1.7.1: the Drift tab - why the component drifts, one reason per place; each one leads to its place. */
+  /** 0059: extract an embedded `archvow <command> ...` from any drift message using I.commands (for ARCH023, ARCH065, ARCH066, DORA001, custom rules). */
+  function driftCommandFrom(msg) {
+    const text = String(msg || '');
+    const re = /(`?)\barchvow\s+/g;
+    const cmds = (typeof I !== 'undefined' && I && Array.isArray(I.commands)) ? I.commands : [];
+    const readOnly = new Set(['show', 'check', 'next', 'prompt', 'doc', 'search', 'catalog', 'changes', 'audit', 'workspace']);
+    let best = null;
+    for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+      const after = text.slice(m.index + m[0].length);
+      const fenced = m[1] === '`';
+      const close = fenced ? after.indexOf('`') : -1;
+      const chunk = fenced && close >= 0 ? after.slice(0, close) : after;
+      const tokens = [];
+      let i = 0;
+      const stop = new Set(['or', 'and', 'then', 'to', 'after', 'before', 'if', 'when', 'with', 'ou', 'et', 'puis']);
+      while (i < chunk.length) {
+        while (i < chunk.length && /\s/.test(chunk[i])) i++;
+        if (i >= chunk.length) break;
+        if (chunk[i] === '"') {
+          let j = i + 1; let v = '';
+          while (j < chunk.length && chunk[j] !== '"') { if (chunk[j] === '\\' && j + 1 < chunk.length) j++; v += chunk[j++]; }
+          tokens.push({ text: v, quoted: true });
+          i = j + 1;
+          if (!fenced && i < chunk.length && /[,;:)]/.test(chunk[i])) break;
+          continue;
+        }
+        let j = i;
+        while (j < chunk.length && !/\s/.test(chunk[j])) j++;
+        let raw = chunk.slice(i, j);
+        i = j;
+        if (!fenced) {
+          if (raw.startsWith('(') || ['->', '→', '|', ';', '—', '-', '–'].includes(raw) || stop.has(raw.toLowerCase())) break;
+          let end = false;
+          if (/[,;:)]$/.test(raw)) { raw = raw.slice(0, -1); end = true; }
+          else if (raw.endsWith('.') && !raw.endsWith('...') && raw.length > 1) { raw = raw.slice(0, -1); end = true; }
+          if (raw) tokens.push({ text: raw, quoted: false });
+          if (end) break;
+        } else tokens.push({ text: raw, quoted: false });
+      }
+      const words = tokens.map((x) => x.text);
+      const cmd = cmds.find((c) => c.path.length === 2 && c.path[0] === words[0] && c.path[1] === words[1])
+        || cmds.find((c) => c.path.length === 1 && c.path[0] === words[0]);
+      if (!cmd) continue;
+      const name = cmd.path.join(' ');
+      if (readOnly.has(cmd.path[0])) continue;
+      const values = {};
+      const pos = (cmd.parameters || []).filter((p) => !p.flags || !p.flags.length);
+      let next = 0;
+      const args = tokens.slice(cmd.path.length);
+      const isPlaceholder = (s) => /<[^>]*>|\{[^}]*\}|^(\.\.\.|…)$/.test(s);
+      for (let k = 0; k < args.length; k++) {
+        const tok = args[k];
+        const flagged = !tok.quoted && tok.text.startsWith('-')
+          ? (cmd.parameters || []).find((p) => (p.flags || []).includes(tok.text.split('=')[0])) : null;
+        if (flagged) {
+          if (flagged.boolean) { values[flagged.name] = 'true'; continue; }
+          const val = tok.text.includes('=') ? tok.text.slice(tok.text.indexOf('=') + 1) : (args[++k] ? args[k].text : '');
+          if (val && !isPlaceholder(val)) values[flagged.name] = flagged.append && values[flagged.name] ? values[flagged.name] + '\n' + val : val;
+          continue;
+        }
+        if (!tok.quoted && tok.text.startsWith('-')) continue;
+        const p = pos[next];
+        if (!p) continue;
+        if (!isPlaceholder(tok.text)) values[p.name] = p.append && values[p.name] ? values[p.name] + '\n' + tok.text : tok.text;
+        if (!p.multiToken) next++;
+      }
+      best = { name, values };
+      break;
+    }
+    return best;
+  }
+
+  /** 0059: targeted Resume AI prompt for a specific drift item, optionally including the developer's 1-line direction. */
+  function driftResumePromptText(compId, code, file, line, msg, note) {
+    const loc = file ? `${file}${line ? ':' + line : ''}` : compId;
+    const cleanNote = String(note || '').trim();
+    if (fr()) {
+      return `Corrige la dérive sur \`${compId}\` :\n- ${code} (${loc}) : ${msg}`
+        + (cleanNote ? `\nDirection du développeur : ${cleanNote}` : '')
+        + `\n\nRelis d'abord la spec à jour :\n  archvow prompt ${compId}\nNe modifie pas la spec en silence (si un changement de spec est nécessaire, enregistre une question au lieu de deviner).\nMets à jour le code et les tests pour résoudre cette dérive, puis termine toujours par \`archvow check\` + les tests.`;
+    }
+    return `Fix drift on \`${compId}\`:\n- ${code} (${loc}): ${msg}`
+      + (cleanNote ? `\nDeveloper direction: ${cleanNote}` : '')
+      + `\n\nRe-read the current spec first:\n  archvow prompt ${compId}\nDo NOT change the spec silently (if a spec change is required, record a question instead of guessing).\nUpdate the code and tests to resolve the drift, then always finish by running \`archvow check\` + tests.`;
+  }
+
+  /** 1.7.1 & 0059: the Drift tab - why the component drifts, one reason per place; universal 3-pattern actionable cards. */
   function driftView(view) {
     const reasons = list(view, 'drift');
     const label = (r, i) => 'R' + (i + 1);
@@ -3906,28 +4029,47 @@ ${tabBar}
       const arch002Sym = code === 'ARCH002' ? arch002Symbol(msg) : '';
       const arch002Route = code === 'ARCH002' && msg.startsWith('route ');
       const vowFile = file.endsWith('.vow');
+      const arch023Match = code === 'ARCH023' ? /^'([^']+)'\s+is not an approved dependency/.exec(msg) : null;
+      const arch023Pkg = arch023Match ? arch023Match[1] : '';
+      const arch066ExtMatch = code === 'ARCH066' ? /--extends\s+([A-Za-z0-9_]+)/.exec(msg) : null;
+      const arch066Ext = arch066ExtMatch ? arch066ExtMatch[1] : '';
+      const parsedCmd = driftCommandFrom(msg);
+      const isDev = !!(typeof S !== 'undefined' && S && S.role === 'developer');
+      const canAiFix = (!!file && !vowFile) || code === 'ARCH017' || code === 'ARCH031';
       let howToFix;
       if (code === 'ARCH064') {
         howToFix = place === 'decisions'
-          ? t('Go to Decisions, edit the answer (or click ✦ Draft with AI) and Save — or click Keep, because… if it still holds.',
-            'Va dans Décisions, modifie la réponse (ou clique sur ✦ Brouillon IA) et enregistre — ou clique sur Garder, car… si elle tient toujours.')
-          : t('Go to Safety, edit or remove the item, or click Keep, because… if it still holds.',
-            'Va dans Sécurité, modifie ou supprime l\'élément, ou clique sur Garder, car… s\'il tient toujours.');
+          ? t('1) Missing component or Uses: click + Component… or Edit component… (add to Uses). 2) Decision needs changing: click Go to Decisions, edit the answer (or ✦ Draft) and Save answer. 3) AI misread a valid spec: in Decisions, click Keep, because… with a concrete explanation.',
+            '1) Composant ou Uses manquant : clique sur + Composant… ou Modifier le composant… (ajouter à Uses). 2) Décision à corriger : clique sur Aller à Décisions, modifie la réponse (ou ✦ Brouillon IA) et enregistre. 3) L\'IA a mal lu une spec valide : dans Décisions, clique sur Garder, car… avec une explication concrète.')
+          : t('1) Missing component or Uses: click + Component… or Edit component… (add to Uses). 2) Safety item needs changing: click Go to Safety to edit or remove it. 3) AI misread a valid spec: click Keep, because… with a concrete explanation.',
+            '1) Composant ou Uses manquant : clique sur + Composant… ou Modifier le composant… (ajouter à Uses). 2) Sûreté à corriger : clique sur Aller à Sécurité pour modifier ou supprimer l\'élément. 3) L\'IA a mal lu une spec valide : clique sur Garder, car… avec une explication concrète.');
       } else if (code === 'ARCH006') {
         howToFix = target
-          ? t(`Add '${target}' to uses (architect review), or keep uses as is and click ↻ Resume AI above so the AI removes the import, then run Check.`,
-            `Ajoute « ${target} » à uses (revue d'un architecte), ou laisse uses tel quel et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA retire l'import, puis lance Vérifier.`)
-          : t('Add the imported component to uses (Edit…), or keep uses as is and click ↻ Resume AI above, then run Check.',
-            "Ajoute le composant importé à uses (Modifier…), ou laisse uses tel quel et clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier.");
+          ? t(`Add '${target}' to uses (architect review), or click ↻ Resume AI below so the AI removes the import, then run Check.`,
+            `Ajoute « ${target} » à uses (revue d'un architecte), ou clique sur ↻ Reprendre l'IA ci-dessous pour que l'IA retire l'import, puis lance Vérifier.`)
+          : t('Add the imported component to uses (Edit…), or click ↻ Resume AI below so the AI removes the import, then run Check.',
+            "Ajoute le composant importé à uses (Modifier…), ou clique sur ↻ Reprendre l'IA ci-dessous pour que l'IA retire l'import, puis lance Vérifier.");
       } else if (arch002Sym) {
-        howToFix = t(`Click Manage… to expose or unexpose public names on ${compId}. Anything left unexposed stays private — click ↻ Resume AI above, then run Check.`,
-          `Clique sur Gérer… pour exposer ou retirer des noms publics sur ${compId}. Tout ce qui reste non exposé demeure privé — clique sur ↻ Reprendre l'IA ci-dessus, puis lance Vérifier.`);
+        howToFix = t(`Click Manage… to expose or unexpose public names on ${compId}. Anything left unexposed stays private — click ↻ Resume AI below, then run Check.`,
+          `Clique sur Gérer… pour exposer ou retirer des noms publics sur ${compId}. Tout ce qui reste non exposé demeure privé — clique sur ↻ Reprendre l'IA ci-dessous, puis lance Vérifier.`);
       } else if (arch002Route) {
-        howToFix = t('Declare the route in Edit… (Routes), or keep the spec as is and click ↻ Resume AI above so the AI removes it, then run Check.',
-          "Déclare la route dans Modifier… (Routes), ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA la retire, puis lance Vérifier.");
+        howToFix = t('Declare the route in Edit… (Routes), or click ↻ Resume AI below so the AI removes it, then run Check.',
+          "Déclare la route dans Modifier… (Routes), ou clique sur ↻ Reprendre l'IA ci-dessous pour que l'IA la retire, puis lance Vérifier.");
       } else if (code === 'ARCH002' || code === 'ARCH004') {
-        howToFix = t('Update the spec with Edit… if intended, or keep the spec as is and click ↻ Resume AI above so the AI aligns the code, then run Check.',
-          "Mets à jour la spec avec Modifier… si le changement est voulu, ou laisse la spec telle quelle et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA aligne le code, puis lance Vérifier.");
+        howToFix = t('Update the spec with Edit… if intended, or click ↻ Resume AI below so the AI aligns the code, then run Check.',
+          "Mets à jour la spec avec Modifier… si le changement est voulu, ou clique sur ↻ Reprendre l'IA ci-dessous pour que l'IA aligne le code, puis lance Vérifier.");
+      } else if (arch023Pkg) {
+        howToFix = isDev
+          ? t(`Click Propose '${arch023Pkg}'… to add it on your branch (an architect approves project.vow in the MR via CODEOWNERS), or click ↻ Resume AI to replace it with an approved/stdlib library.`,
+            `Clique sur Proposer « ${arch023Pkg} »… pour l'ajouter sur ta branche (un architecte approuve project.vow dans la MR via CODEOWNERS), ou clique sur ↻ Reprendre l'IA pour le remplacer par une bibliothèque approuvée/stdlib.`)
+          : t(`Click Approve '${arch023Pkg}'… to add it to approved dependencies, or click ↻ Resume AI to replace it with an approved/stdlib library.`,
+            `Clique sur Approuver « ${arch023Pkg} »… pour l'ajouter aux dépendances approuvées, ou clique sur ↻ Reprendre l'IA pour le remplacer par une bibliothèque approuvée/stdlib.`);
+      } else if (arch066Ext) {
+        howToFix = t(`Click Set extends '${arch066Ext}'… to declare the inheritance in the spec, or click ↻ Resume AI to remove it from the code.`,
+          `Clique sur Déclarer extends « ${arch066Ext} »… pour déclarer l'héritage dans la spec, ou clique sur ↻ Reprendre l'IA pour le retirer du code.`);
+      } else if (code === 'ARCH065' && parsedCmd) {
+        howToFix = t('Click Edit… to update the method contract in the spec if intended, or click ↻ Resume AI so the AI matches the spec.',
+          "Clique sur Modifier… pour mettre à jour le contrat de méthode dans la spec si voulu, ou clique sur ↻ Reprendre l'IA pour aligner le code.");
       } else if (code === 'PRIV001') {
         howToFix = t('Classify each column with Classify columns… (archvow column set), then run Check.',
           'Classe chaque colonne avec Classer les colonnes… (archvow column set), puis lance Vérifier.');
@@ -3938,20 +4080,20 @@ ${tabBar}
         howToFix = t('Go to Decisions and answer each open decision, then run Check.',
           'Va dans Décisions et réponds à chaque décision ouverte, puis lance Vérifier.');
       } else if (code === 'ARCH034') {
-        howToFix = t('Go to Assumptions and accept each assumption that holds, or reject it and click ↻ Resume AI above so the AI updates the code.',
-          "Va dans Hypothèses et accepte chaque hypothèse qui tient, ou rejette-la et clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA mette à jour le code.");
+        howToFix = t('Go to Assumptions and accept each assumption that holds, or reject it and click ↻ Resume AI so the AI updates the code.',
+          "Va dans Hypothèses et accepte chaque hypothèse qui tient, ou rejette-la et clique sur ↻ Reprendre l'IA pour que l'IA mette à jour le code.");
       } else if (code === 'ARCH017' || place === 'tests') {
-        howToFix = t('Click ↻ Resume AI above so the AI writes the missing test file, then run Check and the tests.',
-          "Clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA écrive le fichier de test manquant, puis lance Vérifier et les tests.");
+        howToFix = t('Click ↻ Resume AI below so the AI writes the missing test file, then run Check and the tests.',
+          "Clique sur ↻ Reprendre l'IA ci-dessous pour que l'IA écrive le fichier de test manquant, puis lance Vérifier et les tests.");
       } else if (code === 'ARCH031' || place === 'safety') {
-        howToFix = t('Click ↻ Resume AI above so the AI writes the marked test for this invariant (or review it in Safety), then run the tests.',
-          "Clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA écrive le test marqué pour cet invariant (ou revois-le dans Sûreté), puis lance les tests.");
+        howToFix = t('Click ↻ Resume AI below so the AI writes the marked test for this invariant (or review it in Safety), then run the tests.',
+          "Clique sur ↻ Reprendre l'IA ci-dessous pour que l'IA écrive le test marqué pour cet invariant (ou revois-le dans Sûreté), puis lance les tests.");
       } else if (file) {
         howToFix = rule.fix
-          ? rule.fix + t(' — click ↻ Resume AI above so the AI fixes the code (or update the spec if intended), then run Check.',
-            " — clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA corrige le code (ou mets à jour la spec si voulu), puis lance Vérifier.")
-          : t('Click ↻ Resume AI above so the AI fixes the code, then run Check.',
-            "Clique sur ↻ Reprendre l'IA ci-dessus pour que l'IA corrige le code, puis lance Vérifier.");
+          ? rule.fix + t(' — optionally guide the AI below and click ↻ Resume AI, or edit the file directly.',
+            " — guide l'IA ci-dessous (facultatif) et clique sur ↻ Reprendre l'IA, ou modifie le fichier directement.")
+          : t('Optionally guide the AI below and click ↻ Resume AI to fix the code, or edit the file directly.',
+            "Guide l'IA ci-dessous (facultatif) et clique sur ↻ Reprendre l'IA pour corriger le code, ou modifie le fichier directement.");
       } else {
         howToFix = rule.fix || t('Go to this section, update the spec, then run Check.',
           'Va dans cette section, mets à jour la spec, puis lance Vérifier.');
@@ -3974,7 +4116,22 @@ ${tabBar}
       const lineNo = str(row, 'line');
       const viewFileLabel = file.startsWith('tests/') ? t('View test', 'Voir le test') : t('View code', 'Voir le code');
       const fileTip = file ? ` title="${esc(lineNo ? `${file}:${lineNo}` : file)}"` : '';
-      if (code === 'ARCH006') {
+      const noteKey = `${compId}:${code}:${file}:${lineNo}:${i}`;
+      const noteVal = (ui.driftNotes && ui.driftNotes[noteKey]) || '';
+      const resumeBtn = (primary) => btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'driftResume',
+        attrs({ id: compId, code, file, line: lineNo, msg, key: noteKey }), false, primary ? 'primary' : 'secondary');
+      let hasSpecAction = false;
+      let archNote = '';
+      if (code === 'ARCH064') {
+        hasSpecAction = true;
+        actions.push(btn(t('Go to ', 'Aller à ') + (placeWord[place] || place), 'driftGo', attrs({ place, item }), false, 'primary'));
+        actions.push(btn(t('Edit component…', 'Modifier le composant…'), 'openCommand',
+          attrs({ command: 'component edit', component: compId }), false, 'secondary'));
+        const feat = str(view, 'feature');
+        actions.push(btn(t('+ Component…', '+ Composant…'), 'openCommand',
+          attrs(feat ? { command: 'component add', feature: feat } : { command: 'component add' }), false, 'secondary'));
+      } else if (code === 'ARCH006') {
+        hasSpecAction = true;
         if (target) {
           const curUses = view && Array.isArray(view.uses) ? view.uses.filter((u) => typeof u === 'string').map((u) => u.trim()) : [];
           const merged = Array.from(new Set([...curUses, target].filter(Boolean))).join(',');
@@ -3984,8 +4141,8 @@ ${tabBar}
           actions.push(btn(t('Edit…', 'Modifier…'), 'openCommand',
             attrs({ command: 'component edit', component: compId }), false, 'primary'));
         }
-        if (file) actions.push(btn(viewFileLabel, 'openFile', attrs({ file, line: lineNo }) + fileTip, false, 'secondary'));
       } else if (arch002Sym) {
+        hasSpecAction = true;
         const candidates = undeclaredFromView(view);
         if (!candidates.length) candidates.push({ name: arch002Sym, spec: inferExpose(arch002Sym) });
         const existing = existingExposed(view);
@@ -3993,25 +4150,54 @@ ${tabBar}
         actions.push(btn(t('Manage…', 'Gérer…'), 'openCommand',
           attrs(preselected ? { command: 'component edit', component: compId, expose: preselected }
             : { command: 'component edit', component: compId }), false, 'primary'));
-        if (file) actions.push(btn(viewFileLabel, 'openFile', attrs({ file, line: lineNo }) + fileTip, false, 'secondary'));
       } else if (code === 'ARCH002' || code === 'ARCH004') {
+        hasSpecAction = true;
         actions.push(btn(t('Edit…', 'Modifier…'), 'openCommand',
           attrs({ command: 'component edit', component: compId }), false, 'primary'));
-        if (file) actions.push(btn(viewFileLabel, 'openFile', attrs({ file, line: lineNo }) + fileTip, false, 'secondary'));
+      } else if (arch023Pkg) {
+        hasSpecAction = true;
+        const btnLabel = isDev
+          ? t(`Propose '${arch023Pkg}'…`, `Proposer « ${arch023Pkg} »…`)
+          : t(`Approve '${arch023Pkg}'…`, `Approuver « ${arch023Pkg} »…`);
+        actions.push(btn(btnLabel, 'openCommand', attrs({ command: 'dependency allow', name: arch023Pkg }), false, 'primary'));
+      } else if (arch066Ext) {
+        hasSpecAction = true;
+        actions.push(btn(t(`Set extends '${arch066Ext}'…`, `Déclarer extends « ${arch066Ext} »…`), 'openCommand',
+          attrs({ command: 'component edit', component: compId, extends: arch066Ext }), false, 'primary'));
+      } else if (code === 'ARCH065' && parsedCmd) {
+        hasSpecAction = true;
+        actions.push(btn(t('Edit…', 'Modifier…'), 'openCommand',
+          attrs({ command: 'component edit', component: compId }), false, 'primary'));
       } else if (code === 'PRIV001') {
+        hasSpecAction = true;
         actions.push(btn(t('Classify columns…', 'Classer les colonnes…'), 'openCommand',
           attrs({ command: 'column set', component: compId }), false, 'primary'));
       } else if (vowFile && code !== 'ARCH064') {
+        hasSpecAction = true;
         actions.push(btn(t('Go to Questions', 'Aller à Questions'), 'driftGo', attrs({ place: 'questions', item: '' }), false, 'primary'));
-      } else if (code === 'ARCH017' || place === 'tests') {
+      } else if (parsedCmd && code !== 'ARCH064') {
+        const canRun = typeof offered === 'function' ? offered(parsedCmd.name) : (!isDev || parsedCmd.name !== 'init');
+        if (canRun) {
+          hasSpecAction = true;
+          actions.push(btn(t(`Prepare: ${parsedCmd.name}…`, `Préparer : ${parsedCmd.name}…`), 'openCommand',
+            attrs({ command: parsedCmd.name, values: JSON.stringify(parsedCmd.values || {}) }), false, 'primary'));
+        } else {
+          archNote = `<p class="muted small">${esc(t('Architect command: ', 'Commande architecte : '))}<code>archvow ${esc(parsedCmd.name)}</code>${esc(t(' — ask an architect to run it.', ' — demande à un architecte de la lancer.'))}</p>`;
+        }
+      }
+      if (canAiFix) actions.push(resumeBtn(!hasSpecAction));
+      if (code === 'ARCH017' || place === 'tests') {
         actions.push(btn(t('View test', 'Voir le test'), 'driftGo', attrs({ place: 'tests', item: '' }), false, 'secondary'));
-      } else if (file) {
+      } else if (file && !vowFile) {
         actions.push(btn(viewFileLabel, 'openFile', attrs({ file, line: lineNo }) + fileTip, false, 'secondary'));
-      } else {
+      } else if (!hasSpecAction) {
         actions.push(btn(t('Go to ', 'Aller à ') + (placeWord[place] || place), 'driftGo', attrs({ place, item }), false, 'secondary'));
       }
       if (conflict) actions.push(btn(t('Go to ', 'Aller à ') + conflict, 'driftGo', attrs({ item: conflict }), false, 'secondary'));
-      right = answerHead(`${t('Drift', 'Dérive')} · ${i + 1} ${t('of', 'sur')} ${reasons.length}`, '', 'bad') + detail
+      const aiNoteHtml = canAiFix
+        ? `<input class="drift-ai-note" type="text" data-input="driftNote" data-key="${esc(noteKey)}" value="${esc(noteVal)}" placeholder="${esc(t('Optional direction for AI (e.g. "move this import to p2_io", "replace with stdlib")', 'Direction facultative pour l\'IA (ex. « déplacer cet import dans p2_io », « remplacer par stdlib »)'))}" />`
+        : '';
+      right = answerHead(`${t('Drift', 'Dérive')} · ${i + 1} ${t('of', 'sur')} ${reasons.length}`, '', 'bad') + detail + archNote + aiNoteHtml
         + `<div class="row wrap">${actions.join('')}</div><p class="muted small">${esc(t('Each reason is also marked where it lives: the dot on its tab, the chip in the list, the line under the field.',
           'Chaque raison est aussi marquée là où elle se trouve : le point sur son onglet, la pastille dans la liste, la ligne sous le champ.'))}</p>`;
     }
@@ -4216,10 +4402,13 @@ ${tabBar}
     let selected = '';
     if (item) {
       const secondary = quickSecondaryLabel(item);
+      const canPrimary = offered(item.command);
+      const archBlock = !canPrimary
+        ? `<p class="muted small">${esc(t('Architect command: ', 'Commande architecte : '))}<code>archvow ${esc(item.command)}</code>${esc(t(' — ask an architect to run it.', ' — demande à un architecte de la lancer.'))}</p>` : '';
       selected = `<div class="details"><h4>${esc(item.title)}</h4>${chip(item.pending ? t('Pending', 'En attente') : t('Resolved', 'Traité'), item.pending ? 'warn' : 'good')}
   ${item.guide ? `<p class="muted small">${esc(t('archvow says', 'archvow dit'))}</p>` : ''}<pre class="plain">${esc(item.detail)}</pre>${item.component ? `<p><b>${esc(t('Component', 'Composant'))}:</b> ${esc(item.component)}</p>` : ''}
-  ${item.guide ? guideHtml(item.guide) : ''}
-  <div class="row">${btn(item.action, 'quickPrimary')}${secondary ? btn(secondary, 'quickSecondary', '', false, 'secondary') : ''}</div></div>${confirmation('quick')}${resultCard('quick')}`;
+  ${item.guide ? guideHtml(item.guide) : ''}${archBlock}
+  <div class="row">${canPrimary ? btn(item.action, 'quickPrimary') : ''}${secondary ? btn(secondary, 'quickSecondary', '', false, canPrimary ? 'secondary' : '') : ''}</div></div>${confirmation('quick')}${resultCard('quick')}`;
     }
     return `<p class="muted">${esc(ui.mode === 'project' ? t('Project-wide work, separate from components and Check & Gates.', 'Travail global du projet, distinct des composants et des contrôles.') : t('Only uncategorised work of this component. Project checks are in Check & Gates.', 'Uniquement les éléments non classés de ce composant. Les contrôles globaux sont dans Check & Gates.'))}</p>
   <nav class="tabs sub">${btn(`${t('Pending', 'En attente')} (${pendingItems.length})`, 'otherList', attrs({ i: 0 }), false, 'tab ' + (ui.otherList === 0 ? 'current' : ''))}
@@ -4844,10 +5033,13 @@ ${tabBar}
   <div id="form-files">${filesBlock(ui.preview.files)}</div>
   <p class="muted small">${esc(t('If archvow refuses (a name already taken, words that protect nothing...), its message shows in red under the form, before anything is written.',
     "Si archvow refuse (un nom déjà pris, des mots qui ne protègent rien...), son message s'affiche en rouge sous le formulaire, avant que rien ne soit écrit."))}</p></aside>`;
+    const depNotice = name === 'dependency allow'
+      ? `<div class="alert warn"><b>${esc(t('Architect approval in MR:', 'Approbation architecte dans la MR :'))}</b> ${esc(t('This edits .archvow/project.vow only (no archvow init, no guard files touched). An architect approves .archvow/project.vow in the merge request via CODEOWNERS & ARCH020.', 'Modifie uniquement .archvow/project.vow (aucun archvow init, aucun fichier de garde touché). Un architecte approuve .archvow/project.vow dans la merge request via CODEOWNERS et ARCH020.'))}</div>`
+      : '';
     // Keep Cancel, Run and the result in their original location. Next/Previous
     // affect only the visible form fields, never the command submitted.
     return `<div class="form-head"><h3>${esc(title)}</h3><div class="muted small"><code>archvow ${esc(name)}</code> - ${esc(command.description)}${extra ? ' ' + esc(extra) : ''}</div>${ui.formHelp ? `<pre class="help">${esc(ui.formHelp)}</pre>` : ''}</div>
-  <div class="form-grid guided-command-layout${ui.confirm && ui.confirm.target === 'command' ? ' has-confirm' : ''}"><div class="form guided-command-column">${nav}<div class="guided-command-fields" data-scroll="command-fields"><section class="guided-panel">${counter}${fields}</section></div>${formAlerts()}
+  <div class="form-grid guided-command-layout${ui.confirm && ui.confirm.target === 'command' ? ' has-confirm' : ''}"><div class="form guided-command-column">${nav}<div class="guided-command-fields" data-scroll="command-fields"><section class="guided-panel">${counter}${fields}</section></div>${depNotice}${formAlerts()}
   <div class="row end guided-actions">${name === 'init' ? initButtons() : ''}${previous}${next}${btn(t('Cancel', 'Annuler'), 'cancelForm', '', false, 'secondary')}${btn(verb, 'runForm')}</div></div>${pane}${confirmation('command')}</div>${resultCard('command')}${tryFollowUp('command', false)}`;
   }
 
@@ -5458,11 +5650,11 @@ ${tabBar}
     buildComponent(rest[0], false);
   }
 
-  /** 0039, 0046 & 0057: short resume note forcing an AI in the same chat to re-read spec + checks and finish with archvow check. */
+  /** 0039, 0046 & 0059: short resume note forcing an AI in the same chat to re-read spec first and run archvow check ONLY at the end. */
   function resumePromptText(id) {
     return t(
-      `The spec for \`${id}\` is ready (check any updated spec or open drift).\nDo NOT rely on your earlier copy in this chat — re-read the current spec and checks first:\n  archvow prompt ${id}\n  archvow check\nThen update \`${id}\` and its tests to match the spec and resolve all drift. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
-      `La spec de \`${id}\` est à jour (ou une dérive reste ouverte).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec et les contrôles :\n  archvow prompt ${id}\n  archvow check\nPuis mets à jour le code et les tests de \`${id}\` pour résoudre toutes les dérives. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
+      `The spec for \`${id}\` is ready (check any updated spec or open drift).\nDo NOT rely on your earlier copy in this chat — re-read the current spec first:\n  archvow prompt ${id}\nThen update \`${id}\` and its tests to match the spec and resolve all drift. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
+      `La spec de \`${id}\` est à jour (ou une dérive reste ouverte).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec :\n  archvow prompt ${id}\nPuis mets à jour le code et les tests de \`${id}\` pour résoudre toutes les dérives. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
     );
   }
 
@@ -5493,8 +5685,9 @@ ${tabBar}
     let w = ui.walk;
     const view = snapshot();
     const id = ui.component;
-    // 0040: track drift/questioned transitions so answering/resolving them highlights Resume AI (never Check)
-    if (id && view) {
+    // 0040 & 0059: track drift/questioned transitions so answering/resolving them highlights Resume AI (never Check),
+    // but NEVER flip resumeNeeded while Waiting for AI is active (avoids mid-run cancellation before archvow check finishes).
+    if (id && view && !ui.waiting[`component:${id}`]) {
       if (hasDriftOrQuestioned(view)) {
         ui.hadDrift[id] = true;
         if (ui.copiedComponents[id] || (w && w.current === id && w.copied)) {
@@ -5518,12 +5711,17 @@ ${tabBar}
         w = null;
       }
     }
-    // 0039, 0041 & 0057: auto-anchor the locked Build strip on any specified component (or any started/waiting component that hit an open question/drift)
-    const compStarted = !!(id && (ui.copiedComponents[id] || ui.waiting[`component:${id}`] || ui.resumeNeeded[id] || ui.hadDrift[id]
-      || (view && ['started', 'drift', 'implemented', 'tested', 'verified'].includes(str(view, 'status').toLowerCase()))));
+    // 0039, 0041 & 0058: auto-anchor the locked Build strip on any specified component (or coded/waiting component);
+    // in strict mode, if a planned component still has open questions and is not waiting for AI, hide the premature Build strip.
+    const compHasCode = !!(view && ['started', 'drift', 'implemented', 'tested', 'verified'].includes(str(view, 'status').toLowerCase()));
+    const compWaiting = !!(id && ui.waiting[`component:${id}`]);
+    if (w && w.kind === 'build' && w.current === id && view && projectMode() === 'strict' && hasOpen(view) && !compHasCode && !compWaiting) {
+      w = null;
+      ui.walk = null;
+    }
     if ((!w || (w.kind === 'build' && w.current !== id)) && id && view
-        && ((!hasOpen(view) && !list(view, 'to_review').length) || compStarted)
-        && (str(view, 'status').toLowerCase() !== 'verified' || undoneTasks(view) > 0 || !!ui.waiting[`component:${id}`] || !!ui.copiedComponents[id])) {
+        && ((!hasOpen(view) && !list(view, 'to_review').length) || compHasCode || compWaiting)
+        && (str(view, 'status').toLowerCase() !== 'verified' || undoneTasks(view) > 0 || compWaiting || !!ui.copiedComponents[id])) {
       const feature = str(view, 'feature');
       const queue = (W().build && W().build[feature]) || [id];
       w = { kind: 'build', scope: 'feature', value: feature, label: feature || id, total: Math.max(1, queue.length),
@@ -5581,27 +5779,26 @@ ${tabBar}
     const compVerified = !!(view && str(view, 'status').toLowerCase() === 'verified' && undoneTasks(view) === 0 && !compOpen && !compErrs.length);
     const isStrictMode = projectMode() === 'strict';
     let primary = buildPrimaryStep(showResume, w.copied, resumeNeeded, w.checkOk || compVerified);
-    const step1Done = primary === 'check' || primary === 'next';
-    const defaultSteps = `${t('1 Code', '1 Code')}${step1Done ? ' ✓' : ''} → ${t('2 Check', '2 Vérifier')}${w.checkLine ? ' ' + w.checkLine : ''} → ${t('3 Next', '3 Suivant')}`;
+    const nextReady = w.checkOk || compVerified;
     const compSt = resolveBuildStatus(`component:${w.current}`, {
-      strict: isStrictMode, allDone: w.checkOk || compVerified,
+      strict: isStrictMode, allDone: nextReady,
       budgetFull: !!(S && S.budget && S.budget.full) && !compVerified,
-      toReviewCount: compToReview, openCount: compOpen, openReason: firstOpenReason([w.current]),
+      toReviewCount: compToReview,
       errors: compErrs, started: showResume,
       hasCoded: !!(view && ['implemented', 'tested', 'verified'].includes(str(view, 'status').toLowerCase())),
-      resumeNeeded, readyDetail: defaultSteps,
+      resumeNeeded, readyDetail: '',
       doneDetail: t('0 errors · spec & tests verified. Ready for the next component or commit.', '0 erreur · spec et tests vérifiés. Prêt pour le composant suivant ou le commit.'),
     });
     const tone = compSt.tone === 'info' && (w.checkLine || '').startsWith('✖') ? 'bad' : compSt.tone;
-    const detail = (w.checkLine && compSt.kind === 'ready') ? defaultSteps : compSt.detail;
     const aiDisabled = isStrictMode && compOpen > 0;
     if (compSt.waiting) primary = 'check';
     else if (compSt.kind === 'checks' && showResume) primary = 'resume';
+    const step1Done = primary === 'check' || primary === 'next';
+    const detail = `${t('1 Code', '1 Code')}${step1Done ? ' ✓' : ''} → ${t('2 Check', '2 Vérifier')}${nextReady ? ' ✓' : ''} → ${t('3 Next', '3 Suivant')}`;
     const arrow = '<span class="walk-arrow" aria-hidden="true">→</span>';
     const step1 = showResume
       ? [btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'walkResume', '', aiDisabled, primary === 'resume' ? 'small' : 'secondary small')]
       : [btn(t('Copy AI prompt', 'Copier le prompt IA'), 'walkCopy', '', aiDisabled, primary === 'copy' ? 'small' : 'secondary small')];
-    const nextReady = w.checkOk || compVerified;
     return strip(tone, '', `${t('Build ', 'Construire ')}${w.current}`, detail, [
       ...step1, arrow,
       btn(t('Check', 'Vérifier'), 'walkCheck', '', false, primary === 'check' ? 'small' : 'secondary small'),
@@ -5966,6 +6163,17 @@ ${tabBar}
       if (ui.walk && ui.walk.current === cid) { ui.walk.copied = true; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
       post({ type: 'copy', text: resumePromptText(cid), assist: true, scope: 'component', target: cid });
     },
+    driftResume: (e) => {
+      const cid = e.dataset.id || ui.component;
+      if (!cid) return;
+      const key = e.dataset.key || '';
+      const note = (ui.driftNotes && ui.driftNotes[key]) || '';
+      ui.copiedComponents[cid] = true;
+      delete ui.resumeNeeded[cid];
+      if (ui.walk && ui.walk.current === cid) { ui.walk.copied = true; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
+      const text = driftResumePromptText(cid, e.dataset.code || '', e.dataset.file || '', e.dataset.line || '', e.dataset.msg || '', note);
+      post({ type: 'copy', text, assist: true, scope: 'component', target: cid });
+    },
     walkCheck: () => {
       const cid = (ui.walk && ui.walk.current) || ui.component;
       if (!cid) return;
@@ -6121,6 +6329,9 @@ ${tabBar}
       if (e.dataset.id) values.id = e.dataset.id;  // hazard accept, rule accept / remove (0.16.0)
       if (e.dataset.brief) values.brief = e.dataset.brief;  // brief accept, from Overview › Briefs
       if (e.dataset.templatename) values.template = e.dataset.templatename;  // template question / rule project, from Overview › Templates
+      if (e.dataset.name) values.name = e.dataset.name;  // 0060: dependency allow / disallow
+      if (e.dataset.extends) values.extends = e.dataset.extends;  // 0059: ARCH066 Set extends
+      if (e.dataset.values) { try { Object.assign(values, JSON.parse(e.dataset.values)); } catch { /* ignore */ } }
       if (e.dataset.field === 'base' && baseNow().trim()) values.base = baseNow().trim();
       post({ type: 'openCommand', command: e.dataset.command, values, selected: ui.component });
     },
@@ -6607,6 +6818,7 @@ ${tabBar}
         return;
       case 'exposeName': ui.exposeName = e.value; return;
       case 'exposeExtra': ui.exposeExtra = e.value; return;
+      case 'driftNote': ui.driftNotes[e.dataset.key || ''] = e.value; return;
       case 'tryIssueQuestion': {
         ui.tryIssue.question = e.value;
         const hit = detectTryComponent(e.value);
@@ -6645,6 +6857,7 @@ ${tabBar}
           if (nowMissing !== (e.dataset.missing === '1')) { render(); return; }
         }
         watchSave();
+        watchAnswerSave(e.dataset.key);
         // 1.1.0: typed by hand in a field a table writes - the table stops writing over it
         if (ui.smartRows[e.dataset.key] || ui.paramRows[e.dataset.key]) {
           ui.byHand[e.dataset.key] = true;

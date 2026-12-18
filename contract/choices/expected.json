@@ -1598,6 +1598,13 @@
       "empty": "No component yet: add one with component add."
      }
     },
+    "dependency disallow": {
+     "name": {
+      "kind": "select",
+      "choices": [],
+      "empty": "No approved dependency in .archvow/project.vow."
+     }
+    },
     "dependency remove": {
      "name": {
       "kind": "select",
@@ -3675,6 +3682,13 @@
        }
       ],
       "empty": "Aucun composant : en ajouter un avec component add."
+     }
+    },
+    "dependency disallow": {
+     "name": {
+      "kind": "select",
+      "choices": [],
+      "empty": "Aucune dépendance approuvée dans .archvow/project.vow."
      }
     },
     "dependency remove": {
@@ -6834,6 +6848,13 @@
        }
       ],
       "empty": "No component yet: add one with component add."
+     }
+    },
+    "dependency disallow": {
+     "name": {
+      "kind": "select",
+      "choices": [],
+      "empty": "No approved dependency in .archvow/project.vow."
      }
     },
     "dependency remove": {
@@ -10074,6 +10095,13 @@
        }
       ],
       "empty": "Aucun composant : en ajouter un avec component add."
+     }
+    },
+    "dependency disallow": {
+     "name": {
+      "kind": "select",
+      "choices": [],
+      "empty": "Aucune dépendance approuvée dans .archvow/project.vow."
      }
     },
     "dependency remove": {
@@ -13561,6 +13589,13 @@
        }
       ],
       "empty": "No component yet: add one with component add."
+     }
+    },
+    "dependency disallow": {
+     "name": {
+      "kind": "select",
+      "choices": [],
+      "empty": "No approved dependency in .archvow/project.vow."
      }
     },
     "dependency remove": {
@@ -17092,6 +17127,13 @@
        }
       ],
       "empty": "Aucun composant : en ajouter un avec component add."
+     }
+    },
+    "dependency disallow": {
+     "name": {
+      "kind": "select",
+      "choices": [],
+      "empty": "Aucune dépendance approuvée dans .archvow/project.vow."
      }
     },
     "dependency remove": {

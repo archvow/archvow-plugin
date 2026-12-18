@@ -229,4 +229,23 @@ test('0051: generalized check solver covers all 5 check families and renders act
   assert.match(html, /Open process_ohlcv →/);
   assert.match(html, /View test file/);
   assert.match(html, /data-a="openRule" data-code="ARCH038"/);
+
+  // 0060: Developer role hides architect-only Prepare buttons (init) while keeping dependency allow
+  const leakReport = JSON.stringify({
+    ok: false, errors: 1, warnings: 1, components: [{ component: 'process_ohlcv' }],
+    violations: [
+      { code: 'ARCH012', severity: 'warning', title: 'Template out of date',
+        message: 'project says python-app@3.7.4, installed is python-app@3.7.5 — archvow init acotr --force', file: '.archvow/project.vow' },
+      { code: 'ARCH023', severity: 'error', title: 'Unapproved dependency',
+        message: "'pandas' is not an approved dependency. Run: archvow dependency allow pandas", file: 'src/acotr/p1_domain/process_ohlcv.py', line: 16 },
+    ],
+  });
+  const devHtml = renderResult('full check', 1, leakReport, '', false, false, {
+    components: known,
+    solve: (v, list) => solveCheck(v, RULES.en, COMMANDS, list, false),
+    offered: (cmd) => !['init', 'feature edit', 'freeze', 'template new', 'template rule', 'template question', 'template agent', 'template update', 'template check'].includes(cmd),
+  });
+  assert.doesNotMatch(devHtml, /data-command="init"/, '0060: Developer full check must not offer Prepare: init');
+  assert.match(devHtml, /Architect command: <\/div>|Architect command: .*archvow init/, '0060: Developer full check shows architect note for init');
+  assert.match(devHtml, /data-command="dependency allow"/, '0060: Developer full check offers Prepare: dependency allow');
 });

@@ -125,7 +125,7 @@ public final class SafetyFormRegression {
             check(drift.show(view) == 2, "two reasons");
             check(drift.rows().equals(List.of("INV1 contradicts decision 2: no unique key | Safety · ARCH064",
                 "imports p3 from p2 | src/x/ibpc_reader.py:12 · ARCH005")), "rows " + drift.rows());
-            check(drift.buttons().equals(List.of("Go to Safety", "Go to decision 2")), "buttons " + drift.buttons());
+            check(drift.buttons().equals(List.of("Go to Safety", "Edit component…", "+ Component…", "Go to decision 2")), "buttons " + drift.buttons());
             // the questioned grid: each value takes the width left by its name, never a narrow column
             javax.swing.JComponent page = drift.component();
             page.setSize(1100, 700);
@@ -137,18 +137,22 @@ public final class SafetyFormRegression {
             // 1.7.5 + 0034: ARCH006 offers Add '<target>' to uses… prefilled with existing uses + target;
             // ARCH004 offers Edit spec…; PRIV001 offers Classify columns…; .vow compliance offers Go to Questions
             List<String> cmds = new ArrayList<>();
+            List<String> resumed = new ArrayList<>();
+            boolean[] devRole = {false};
             ArchvowDriftView actionable = new ArchvowDriftView(new ArchvowDriftView.Actions() {
                 @Override public boolean french() { return false; }
+                @Override public boolean developer() { return devRole[0]; }
                 @Override public void go(String place, String item) { went.add(place + ":" + item); }
                 @Override public void openFile(String file, int line) { went.add(file + "@" + line); }
                 @Override public void openCommand(String command, java.util.Map<String, String> vals) { cmds.add(command + ":" + vals); }
+                @Override public void resumeAi(String compId, String promptText) { resumed.add(compId + ":" + promptText); }
             });
             JsonObject v006 = JsonParser.parseString(
                 "{\"component\":\"circle_cli\",\"uses\":[\"config\"],\"drift\":["
                 + "{\"code\":\"ARCH006\",\"place\":\"code\",\"text\":\"'circle_cli' imports 'process_circle' but does not declare it in `uses`\",\"file\":\"src/acotr/p4_entrypoints/circle_cli.py\",\"line\":17}]}"
             ).getAsJsonObject();
             actionable.show(v006);
-            check(actionable.buttons().equals(List.of("Add 'process_circle' to uses…", "View code")),
+            check(actionable.buttons().equals(List.of("Add 'process_circle' to uses…", "↻ Resume AI", "View code")),
                 "ARCH006 buttons: " + actionable.buttons());
             click((java.awt.Container) actionable.component(), "Add 'process_circle' to uses…");
             check(cmds.size() == 1 && cmds.get(0).contains("component edit:") && cmds.get(0).contains("component=circle_cli")
@@ -173,23 +177,78 @@ public final class SafetyFormRegression {
                 + "{\"code\":\"ARCH004\",\"place\":\"code\",\"text\":\"signature differs\",\"file\":\"src/acotr/p4_entrypoints/circle_cli.py\",\"line\":29}]}"
             ).getAsJsonObject();
             actionable.show(vSig);
-            check(actionable.buttons().equals(List.of("Edit…", "View code")),
-                "ARCH004 offers Edit… + View code: " + actionable.buttons());
+            check(actionable.buttons().equals(List.of("Edit…", "↻ Resume AI", "View code")),
+                "ARCH004 offers Edit… + Resume AI + View code: " + actionable.buttons());
 
-            // 0046 & 0047: ARCH002 public symbol offers direct Manage… button pre-selecting undeclared items + View code
+            // 0046, 0047 & 0059: ARCH002 public symbol offers direct Manage… button + Resume AI + View code
             JsonObject v002 = JsonParser.parseString(
                 "{\"component\":\"process_ohlcv\",\"exposes\":[],\"drift\":["
                 + "{\"code\":\"ARCH002\",\"place\":\"code\",\"text\":\"'InvalidOhlcvInput' is not declared in component 'process_ohlcv' (make it private with a leading underscore or declare it)\",\"file\":\"src/acotr2/p1_domain/process_ohlcv.py\",\"line\":21},"
                 + "{\"code\":\"ARCH002\",\"place\":\"code\",\"text\":\"'MIN_ROWS' is not declared in component 'process_ohlcv' (make it private with a leading underscore or declare it)\",\"file\":\"src/acotr2/p1_domain/process_ohlcv.py\",\"line\":10}]}"
             ).getAsJsonObject();
             actionable.show(v002);
-            check(actionable.buttons().equals(List.of("Manage…", "View code")),
-                "0047 ARCH002 buttons: " + actionable.buttons());
+            check(actionable.buttons().equals(List.of("Manage…", "↻ Resume AI", "View code")),
+                "0047/0059 ARCH002 buttons: " + actionable.buttons());
             cmds.clear();
             click((java.awt.Container) actionable.component(), "Manage…");
             check(cmds.size() == 1 && cmds.get(0).contains("component edit:") && cmds.get(0).contains("component=process_ohlcv")
                 && cmds.get(0).contains("expose=class InvalidOhlcvInput\nconst MIN_ROWS"),
                 "0047 Manage… pre-selects undeclared ARCH002 symbols: " + cmds);
+
+            // 0060: ARCH023 opens surgical `dependency allow` (never `init`) with Approve (Architect) / Propose (Developer)
+            JsonObject v023 = JsonParser.parseString(
+                "{\"component\":\"process_ohlcv\",\"drift\":["
+                + "{\"code\":\"ARCH023\",\"place\":\"code\",\"text\":\"'pandas' is not an approved dependency. Run: archvow dependency allow pandas\",\"file\":\"src/acotr/p1_domain/process_ohlcv.py\",\"line\":16}]}"
+            ).getAsJsonObject();
+            devRole[0] = false;
+            actionable.show(v023);
+            check(actionable.buttons().equals(List.of("Approve 'pandas'…", "↻ Resume AI", "View code")),
+                "0060 ARCH023 Architect buttons: " + actionable.buttons());
+            devRole[0] = true;
+            actionable.show(v023);
+            check(actionable.buttons().equals(List.of("Propose 'pandas'…", "↻ Resume AI", "View code")),
+                "0060 ARCH023 Developer buttons: " + actionable.buttons());
+            cmds.clear();
+            click((java.awt.Container) actionable.component(), "Propose 'pandas'…");
+            check(cmds.size() == 1 && cmds.get(0).contains("dependency allow:") && cmds.get(0).contains("name=pandas"),
+                "0060 ARCH023 opens surgical dependency allow: " + cmds);
+
+            // 0060: Developer Drift seals architect-only commands (init) — hides Prepare button
+            JsonObject v012 = JsonParser.parseString(
+                "{\"component\":\"process_ohlcv\",\"drift\":["
+                + "{\"code\":\"ARCH012\",\"place\":\"code\",\"text\":\"project says python-app@3.7.4, installed is python-app@3.7.5 — archvow init acotr --force\",\"file\":\".archvow/project.vow\",\"line\":1}]}"
+            ).getAsJsonObject();
+            devRole[0] = true;
+            actionable.show(v012);
+            check(!actionable.buttons().stream().anyMatch(b -> b.contains("init")),
+                "0060 Developer Drift must not show init button: " + actionable.buttons());
+
+            // 0060: first-open sidebar width stretches once when narrow, never snaps back after applied
+            check(ArchvowToolWindowFactory.firstOpenDelta(240, false) == 140, "0060 first-open delta from 240 -> 380");
+            check(ArchvowToolWindowFactory.firstOpenDelta(420, false) == 0, "0060 already wide -> no delta");
+            check(ArchvowToolWindowFactory.firstOpenDelta(240, true) == 0, "0060 after first open -> never snaps back");
+
+            // 0061: Option A Save answer state helper (open+text=true, open+blank=false, answered+unchanged=false, answered+edited=true)
+            check(ArchvowPanel.canSaveAnswer(true, "", "Exit code 2"), "0061 open with text -> enabled");
+            check(ArchvowPanel.canSaveAnswer(true, "suggested", "suggested"), "0061 open prefilled -> enabled");
+            check(!ArchvowPanel.canSaveAnswer(true, "", "   "), "0061 open blank -> disabled");
+            check(!ArchvowPanel.canSaveAnswer(false, "Exit code 2", "Exit code 2"), "0061 answered unchanged -> disabled");
+            check(ArchvowPanel.canSaveAnswer(false, "Exit code 2", "Exit code 2 (updated)"), "0061 answered edited -> enabled");
+            check(!ArchvowPanel.canSaveAnswer(false, "Exit code 2", "  "), "0061 answered cleared -> disabled");
+
+            // 0059: pure code-only drift (ARCH005) gets primary Resume AI + View code and sends targeted prompt
+            JsonObject v005 = JsonParser.parseString(
+                "{\"component\":\"process_ohlcv\",\"drift\":["
+                + "{\"code\":\"ARCH005\",\"place\":\"code\",\"text\":\"layer 'p1_domain' may not import from 'p2_io'\",\"file\":\"src/acotr/p1_domain/process_ohlcv.py\",\"line\":8}]}"
+            ).getAsJsonObject();
+            actionable.show(v005);
+            check(actionable.buttons().equals(List.of("↻ Resume AI", "View code")),
+                "0059 ARCH005 code-only buttons: " + actionable.buttons());
+            resumed.clear();
+            click((java.awt.Container) actionable.component(), "↻ Resume AI");
+            check(resumed.size() == 1 && resumed.get(0).contains("ARCH005 (src/acotr/p1_domain/process_ohlcv.py:8)")
+                && resumed.get(0).contains("Do NOT change the spec silently"),
+                "0059 ARCH005 targeted Resume AI: " + resumed);
         });
         // Questioned decision card & heading show purple Questioned (1.7.5 + 0027)
         JsonObject qDec = JsonParser.parseString("{\"number\":1,\"question\":\"Formula?\",\"answer\":\"not specified\",\"questioned\":{\"why\":\"missing\",\"by\":\"copilot\"}}").getAsJsonObject();

@@ -213,6 +213,22 @@ test('Edit spec sends only what the person changed; nothing changed is said, not
   assert.deepEqual(fix.kind === 'run' && fix.args, ['component', 'edit', 'clean_orders', '--uses', 'config,orders_schema', '--json']);
 });
 
+test('0060: dependency disallow offers approved dependencies from project.vow string array', () => {
+  const b = choiceBook(COMMANDS, {
+    spec: { dependencies: ['pandas', 'httpx'] } as any,
+    snapshots: {}, catalog: null, kinds: null, refs: [], base: '', fr: false,
+  });
+  const field = b['dependency disallow']?.name;
+  assert.ok(field && field.kind === 'select', 'dependency disallow name field is a select');
+  assert.deepEqual((field.choices ?? []).map((c) => c.value), ['pandas', 'httpx']);
+  const emptyBook = choiceBook(COMMANDS, {
+    spec: { dependencies: [] } as any,
+    snapshots: {}, catalog: null, kinds: null, refs: [], base: '', fr: false,
+  });
+  assert.equal(emptyBook['dependency disallow']?.name?.choices?.length, 0);
+  assert.match(emptyBook['dependency disallow']?.name?.empty ?? '', /No approved dependency/);
+});
+
 test('the IntelliJ plugin offers the same on every example, in English and in French (contract/choices/expected.json)', () => {
   const entries = EXAMPLES.flatMap((example) => [false, true].map((fr) => ({ example, fr, book: book(example, fr) })));
   // the base and the refused base, on the cases above

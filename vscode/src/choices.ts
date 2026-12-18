@@ -306,6 +306,12 @@ export function choiceBook(commands: Command[], input: ChoiceInput): Book {
         field = { kind: 'select', choices: objects(input.spec, 'project_rules').map((r) => item(str(r, 'id'), str(r, 'text'),
           name === 'rule edit' ? { text: str(r, 'text') } : undefined)),
           empty: tr(fr, 'No rule written for this project.', 'Aucune règle écrite pour ce projet.') };
+      } else if (name === 'dependency disallow' && p === 'name') {
+        const approved = Array.isArray(input.spec?.dependencies)
+          ? (input.spec!.dependencies as unknown[]).filter((d): d is string => typeof d === 'string' && d.trim() !== '')
+          : [];
+        field = { kind: 'select', choices: approved.map((d) => item(d, tr(fr, 'Approved in .archvow/project.vow', 'Approuvée dans .archvow/project.vow'))),
+          empty: tr(fr, 'No approved dependency in .archvow/project.vow.', 'Aucune dépendance approuvée dans .archvow/project.vow.') };
       } else if (name === 'dependency remove' && p === 'name') {
         field = { kind: 'select', choices: objects(input.spec, 'dependencies').map((d) => item(str(d, 'name'), str(d, 'supplier'))),
           empty: tr(fr, 'No dependency declared.', 'Aucune dépendance déclarée.') };

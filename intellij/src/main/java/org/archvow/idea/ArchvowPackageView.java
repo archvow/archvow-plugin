@@ -137,12 +137,12 @@ final class ArchvowPackageView extends JPanel {
     static String resumePrompt(String pkg, boolean fr) {
         return fr
             ? "La spec du package `" + pkg + "` a été mise à jour ou une nouvelle tranche est prête.\n"
-              + "Ne te fie pas à ta copie précédente dans ce chat — relis d'abord le package et les contrôles :\n"
-              + "  archvow prompt --package\n  archvow next --base main\n  archvow check\n"
+              + "Ne te fie pas à ta copie précédente dans ce chat — relis d'abord le package et le budget :\n"
+              + "  archvow prompt --package\n  archvow next --base main\n"
               + "Puis poursuis la construction dans les limites du budget ARCH022. Termine toujours par `archvow check` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests."
             : "The spec for package `" + pkg + "` has been updated or the next slice is ready.\n"
-              + "Do NOT rely on your earlier copy in this chat — re-read the package prompt, budget, and checks first:\n"
-              + "  archvow prompt --package\n  archvow next --base main\n  archvow check\n"
+              + "Do NOT rely on your earlier copy in this chat — re-read the package prompt and budget first:\n"
+              + "  archvow prompt --package\n  archvow next --base main\n"
               + "Then continue building within the ARCH022 change budget. Always finish by running `archvow check` (even when stopping on a question, drift or budget limit) + tests.";
     }
 
@@ -258,11 +258,10 @@ final class ArchvowPackageView extends JPanel {
         briefButton.setText("+ Brief");
         docButton.setText(fr ? "Ouvrir la doc" : "Open doc");
 
-        // Fixed-button Build strip + deterministic status pill (0057)
+        // Fixed-button Build strip + deterministic status pill (0057 & 0059: compact 1-row, strictly non-dynamic)
         buildStrip.setLeaveVisible(false);
         List<JsonObject> pkgErrs = ArchvowBuildStatus.targetErrors(lastWorkspace, null);
-        String readyDetail = (started ? (fr ? "1 Reprendre l'IA" : "1 Resume AI") : (fr ? "1 Prompt package" : "1 Copy package prompt"))
-            + " → " + (fr ? "2 Vérifier" : "2 Check") + " → " + (fr ? "3 Relire (optionnel)" : "3 Review (optional)");
+        String readyDetail = fr ? "1 Coder → 2 Vérifier" : "1 Code → 2 Check";
         String doneDetail = toReview > 0
             ? (fr ? "Prêt à committer (0 erreur). " + toReview + " éléments IA restent optionnels (ARCH043)."
                 : "Ready to commit (0 errors). " + toReview + " AI items remain optional for async review (ARCH043).")
@@ -270,7 +269,7 @@ final class ArchvowPackageView extends JPanel {
                 : "Commit: the hooks run the same checks as CI; then open a merge request.");
         ArchvowBuildStatus.Verdict v = ArchvowBuildStatus.resolve(
             lastWorkspace, waiting, false, allBuilt && pkgErrs.isEmpty(), budgetFull && compBuilt < compTotal,
-            toReview, openTotal, ArchvowBuildStatus.firstOpenReason(lastWorkspace, compIds),
+            toReview,
             pkgErrs, started || waiting != null, compBuilt > 0, false, readyDetail, doneDetail, fr);
         if (waiting != null && !v.waiting()) waiting = null;
         boolean checkPrimary = v.waiting() || "budget".equals(v.kind());
@@ -284,10 +283,8 @@ final class ArchvowPackageView extends JPanel {
                 () -> { copiedOnce = true; actions.copyPackagePrompt(); }));
         }
         acts.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", checkPrimary, true, true, () -> { clearWaiting(); actions.runCheck(); }));
-        acts.add(new ArchvowWalkStrip.Action(toReview > 0 ? (fr ? "Relire (" + toReview + ")" : "Review (" + toReview + ")") : (fr ? "Relire" : "Review"),
-            false, toReview > 0, true, () -> selectTab("review")));
         buildStrip.show(v.tone(), "", 0, 0, (fr ? "Construire " : "Build ") + pkg, v.detail(), acts);
-        buildStrip.setStatusPill(v.pillLabel(), v.pillTone());
+        buildStrip.setStatusPill(v.pillLabel(), v.pillTone(), v.pillTooltip());
 
         // Tabs
         boolean showReview = toReview > 0;

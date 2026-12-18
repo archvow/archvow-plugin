@@ -10706,7 +10706,7 @@
   "guide": {
    "code": "ARCH023",
    "meaning": "an import of a third-party package not approved (in any Python file; every folder of a container is read, and outside them every folder but those Git ignores, the virtualenvs - a folder holding `pyvenv.cfg` - and the hidden ones: a folder is never skipped for its name)",
-   "todo": "use the standard library or an approved package; an architect approves it with `archvow init <package> --force -a dependencies=a,b`. Imported outside the folder it is approved for (`dependencies_by_path`, optional): call it from that folder (Shared libraries)",
+   "todo": "use the standard library or an approved package, or allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (an architect approves `.archvow/project.vow` in the merge request via `CODEOWNERS` and `ARCH020`). Imported outside the folder it is approved for (`dependencies_by_path`, optional): call it from that folder (Shared libraries)",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -10734,7 +10734,7 @@
   "guide": {
    "code": "ARCH023",
    "meaning": "l'import d'un paquet tiers non approuvé (dans tout fichier Python ; chaque dossier d'un conteneur est lu, et hors des conteneurs chaque dossier sauf ceux que Git ignore, les virtualenvs - un dossier qui contient `pyvenv.cfg` - et les dossiers cachés : un dossier n'est jamais écarté pour son nom)",
-   "todo": "utiliser la bibliothèque standard ou un paquet approuvé ; un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b`. Importé hors du dossier pour lequel il est approuvé (`dependencies_by_path`, facultatif) : l'appeler depuis ce dossier (Bibliothèques partagées)",
+   "todo": "utiliser la bibliothèque standard ou un paquet approuvé, ou l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (un architecte approuve `.archvow/project.vow` dans la merge request via `CODEOWNERS` et `ARCH020`). Importé hors du dossier pour lequel il est approuvé (`dependencies_by_path`, facultatif) : l'appeler depuis ce dossier (Bibliothèques partagées)",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -10762,7 +10762,7 @@
   "guide": {
    "code": "ARCH023",
    "meaning": "an import of a third-party package not approved (in any Python file; every folder of a container is read, and outside them every folder but those Git ignores, the virtualenvs - a folder holding `pyvenv.cfg` - and the hidden ones: a folder is never skipped for its name)",
-   "todo": "use the standard library or an approved package; an architect approves it with `archvow init <package> --force -a dependencies=a,b`. Imported outside the folder it is approved for (`dependencies_by_path`, optional): call it from that folder (Shared libraries)",
+   "todo": "use the standard library or an approved package, or allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (an architect approves `.archvow/project.vow` in the merge request via `CODEOWNERS` and `ARCH020`). Imported outside the folder it is approved for (`dependencies_by_path`, optional): call it from that folder (Shared libraries)",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -10790,7 +10790,7 @@
   "guide": {
    "code": "ARCH023",
    "meaning": "l'import d'un paquet tiers non approuvé (dans tout fichier Python ; chaque dossier d'un conteneur est lu, et hors des conteneurs chaque dossier sauf ceux que Git ignore, les virtualenvs - un dossier qui contient `pyvenv.cfg` - et les dossiers cachés : un dossier n'est jamais écarté pour son nom)",
-   "todo": "utiliser la bibliothèque standard ou un paquet approuvé ; un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b`. Importé hors du dossier pour lequel il est approuvé (`dependencies_by_path`, facultatif) : l'appeler depuis ce dossier (Bibliothèques partagées)",
+   "todo": "utiliser la bibliothèque standard ou un paquet approuvé, ou l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (un architecte approuve `.archvow/project.vow` dans la merge request via `CODEOWNERS` et `ARCH020`). Importé hors du dossier pour lequel il est approuvé (`dependencies_by_path`, facultatif) : l'appeler depuis ce dossier (Bibliothèques partagées)",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -10818,7 +10818,7 @@
   "guide": {
    "code": "ARCH023",
    "meaning": "an import of a third-party package not approved (in any Python file; every folder of a container is read, and outside them every folder but those Git ignores, the virtualenvs - a folder holding `pyvenv.cfg` - and the hidden ones: a folder is never skipped for its name)",
-   "todo": "use the standard library or an approved package; an architect approves it with `archvow init <package> --force -a dependencies=a,b`. Imported outside the folder it is approved for (`dependencies_by_path`, optional): call it from that folder (Shared libraries)",
+   "todo": "use the standard library or an approved package, or allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (an architect approves `.archvow/project.vow` in the merge request via `CODEOWNERS` and `ARCH020`). Imported outside the folder it is approved for (`dependencies_by_path`, optional): call it from that folder (Shared libraries)",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -10846,7 +10846,7 @@
   "guide": {
    "code": "ARCH023",
    "meaning": "l'import d'un paquet tiers non approuvé (dans tout fichier Python ; chaque dossier d'un conteneur est lu, et hors des conteneurs chaque dossier sauf ceux que Git ignore, les virtualenvs - un dossier qui contient `pyvenv.cfg` - et les dossiers cachés : un dossier n'est jamais écarté pour son nom)",
-   "todo": "utiliser la bibliothèque standard ou un paquet approuvé ; un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b`. Importé hors du dossier pour lequel il est approuvé (`dependencies_by_path`, facultatif) : l'appeler depuis ce dossier (Bibliothèques partagées)",
+   "todo": "utiliser la bibliothèque standard ou un paquet approuvé, ou l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (un architecte approuve `.archvow/project.vow` dans la merge request via `CODEOWNERS` et `ARCH020`). Importé hors du dossier pour lequel il est approuvé (`dependencies_by_path`, facultatif) : l'appeler depuis ce dossier (Bibliothèques partagées)",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -10874,7 +10874,7 @@
   "guide": {
    "code": "ARCH023",
    "meaning": "an import of a third-party package not approved (in any Python file; every folder of a container is read, and outside them every folder but those Git ignores, the virtualenvs - a folder holding `pyvenv.cfg` - and the hidden ones: a folder is never skipped for its name)",
-   "todo": "use the standard library or an approved package; an architect approves it with `archvow init <package> --force -a dependencies=a,b`. Imported outside the folder it is approved for (`dependencies_by_path`, optional): call it from that folder (Shared libraries)",
+   "todo": "use the standard library or an approved package, or allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (an architect approves `.archvow/project.vow` in the merge request via `CODEOWNERS` and `ARCH020`). Imported outside the folder it is approved for (`dependencies_by_path`, optional): call it from that folder (Shared libraries)",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -10902,7 +10902,7 @@
   "guide": {
    "code": "ARCH023",
    "meaning": "l'import d'un paquet tiers non approuvé (dans tout fichier Python ; chaque dossier d'un conteneur est lu, et hors des conteneurs chaque dossier sauf ceux que Git ignore, les virtualenvs - un dossier qui contient `pyvenv.cfg` - et les dossiers cachés : un dossier n'est jamais écarté pour son nom)",
-   "todo": "utiliser la bibliothèque standard ou un paquet approuvé ; un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b`. Importé hors du dossier pour lequel il est approuvé (`dependencies_by_path`, facultatif) : l'appeler depuis ce dossier (Bibliothèques partagées)",
+   "todo": "utiliser la bibliothèque standard ou un paquet approuvé, ou l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (un architecte approuve `.archvow/project.vow` dans la merge request via `CODEOWNERS` et `ARCH020`). Importé hors du dossier pour lequel il est approuvé (`dependencies_by_path`, facultatif) : l'appeler depuis ce dossier (Bibliothèques partagées)",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -10930,7 +10930,7 @@
   "guide": {
    "code": "ARCH023",
    "meaning": "an import of a third-party package not approved (in any Python file; every folder of a container is read, and outside them every folder but those Git ignores, the virtualenvs - a folder holding `pyvenv.cfg` - and the hidden ones: a folder is never skipped for its name)",
-   "todo": "use the standard library or an approved package; an architect approves it with `archvow init <package> --force -a dependencies=a,b`. Imported outside the folder it is approved for (`dependencies_by_path`, optional): call it from that folder (Shared libraries)",
+   "todo": "use the standard library or an approved package, or allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (an architect approves `.archvow/project.vow` in the merge request via `CODEOWNERS` and `ARCH020`). Imported outside the folder it is approved for (`dependencies_by_path`, optional): call it from that folder (Shared libraries)",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -10958,7 +10958,7 @@
   "guide": {
    "code": "ARCH023",
    "meaning": "l'import d'un paquet tiers non approuvé (dans tout fichier Python ; chaque dossier d'un conteneur est lu, et hors des conteneurs chaque dossier sauf ceux que Git ignore, les virtualenvs - un dossier qui contient `pyvenv.cfg` - et les dossiers cachés : un dossier n'est jamais écarté pour son nom)",
-   "todo": "utiliser la bibliothèque standard ou un paquet approuvé ; un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b`. Importé hors du dossier pour lequel il est approuvé (`dependencies_by_path`, facultatif) : l'appeler depuis ce dossier (Bibliothèques partagées)",
+   "todo": "utiliser la bibliothèque standard ou un paquet approuvé, ou l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (un architecte approuve `.archvow/project.vow` dans la merge request via `CODEOWNERS` et `ARCH020`). Importé hors du dossier pour lequel il est approuvé (`dependencies_by_path`, facultatif) : l'appeler depuis ce dossier (Bibliothèques partagées)",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -10986,7 +10986,7 @@
   "guide": {
    "code": "ARCH023",
    "meaning": "an import of a third-party package not approved (in any Python file; every folder of a container is read, and outside them every folder but those Git ignores, the virtualenvs - a folder holding `pyvenv.cfg` - and the hidden ones: a folder is never skipped for its name)",
-   "todo": "use the standard library or an approved package; an architect approves it with `archvow init <package> --force -a dependencies=a,b`. Imported outside the folder it is approved for (`dependencies_by_path`, optional): call it from that folder (Shared libraries)",
+   "todo": "use the standard library or an approved package, or allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (an architect approves `.archvow/project.vow` in the merge request via `CODEOWNERS` and `ARCH020`). Imported outside the folder it is approved for (`dependencies_by_path`, optional): call it from that folder (Shared libraries)",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11014,7 +11014,7 @@
   "guide": {
    "code": "ARCH023",
    "meaning": "l'import d'un paquet tiers non approuvé (dans tout fichier Python ; chaque dossier d'un conteneur est lu, et hors des conteneurs chaque dossier sauf ceux que Git ignore, les virtualenvs - un dossier qui contient `pyvenv.cfg` - et les dossiers cachés : un dossier n'est jamais écarté pour son nom)",
-   "todo": "utiliser la bibliothèque standard ou un paquet approuvé ; un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b`. Importé hors du dossier pour lequel il est approuvé (`dependencies_by_path`, facultatif) : l'appeler depuis ce dossier (Bibliothèques partagées)",
+   "todo": "utiliser la bibliothèque standard ou un paquet approuvé, ou l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (un architecte approuve `.archvow/project.vow` dans la merge request via `CODEOWNERS` et `ARCH020`). Importé hors du dossier pour lequel il est approuvé (`dependencies_by_path`, facultatif) : l'appeler depuis ce dossier (Bibliothèques partagées)",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11042,7 +11042,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11070,7 +11070,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11098,7 +11098,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11126,7 +11126,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11154,7 +11154,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11182,7 +11182,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11210,7 +11210,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11238,7 +11238,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11266,7 +11266,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11294,7 +11294,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11322,7 +11322,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11350,7 +11350,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11378,7 +11378,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11406,7 +11406,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11434,7 +11434,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11462,7 +11462,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11490,7 +11490,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11518,7 +11518,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11546,7 +11546,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11574,7 +11574,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11602,7 +11602,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11630,7 +11630,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11658,7 +11658,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11686,7 +11686,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11714,7 +11714,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11742,7 +11742,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -11770,7 +11770,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "a package in `requirements.txt`, `requirements-*.txt` (and the files their `-r` lines include, in the project) or `pyproject.toml` (`[project]` dependencies and optional-dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, uv's and PDM's dev-dependencies) nobody approved - an error in mode strict, an error at `check --complete` in mode guided, a warning in mode free",
-   "todo": "an architect approves it with `archvow init <package> --force -a dependencies=a,b` (the requirements name or the import name); the template's own packages are approved",
+   "todo": "allow it in `.archvow/project.vow` with `archvow dependency allow <package>` (the requirements name or the import name; an architect approves `.archvow/project.vow` in the merge request); the template's own packages are approved",
    "who": "An architect: it changes the guards of the whole project.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -11798,7 +11798,7 @@
   "guide": {
    "code": "ARCH024",
    "meaning": "un paquet de `requirements.txt`, de `requirements-*.txt` (et des fichiers que leurs lignes `-r` incluent, dans le projet) ou de `pyproject.toml` (dépendances et dépendances optionnelles de `[project]`, `[dependency-groups]`, dépendances, dev-dependencies et groupes de Poetry, dev-dependencies de uv et de PDM) que personne n'a approuvé - une erreur en mode strict, une erreur à `check --complete` en mode guided, un avertissement en mode free",
-   "todo": "un architecte l'approuve avec `archvow init <package> --force -a dependencies=a,b` (le nom de requirements ou le nom importé) ; les paquets du template lui-même sont approuvés",
+   "todo": "l'autoriser dans `.archvow/project.vow` avec `archvow dependency allow <package>` (le nom de requirements ou le nom importé ; un architecte approuve `.archvow/project.vow` dans la merge request) ; les paquets du template lui-même sont approuvés",
    "who": "Un architecte : cela change les garde-fous de tout le projet.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",

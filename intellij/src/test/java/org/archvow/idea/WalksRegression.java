@@ -250,9 +250,11 @@ public final class WalksRegression {
                 "0049: staged expose uses wrapped amber Pending save notice");
             picker.setValue("");
             check(picker.value().isEmpty(), "0046: picker clears cleanly");
-            check(ArchvowPanel.resumePrompt("process_ohlcv", false).contains("archvow check\n"),
-                "0046: Resume AI runs archvow check");
-            // 0057: deterministic Build status pills, zero mid-run flicker until last_check.on advances, and smart chat matching
+            check(!ArchvowPanel.resumePrompt("process_ohlcv", false).contains("archvow check\n"),
+                "0059: Resume AI does not run archvow check at step 1");
+            check(ArchvowPanel.resumePrompt("process_ohlcv", false).contains("archvow prompt process_ohlcv"),
+                "0059: Resume AI reads archvow prompt first");
+            // 0057 & 0059: deterministic compact Build status pills (tooltip detail, short flow line), zero mid-run flicker, smart chat matching
             check(ArchvowPanel.resumePrompt("process_ohlcv", false).contains("Always finish by running `archvow check`"),
                 "0057: Component Resume AI instructs finish with archvow check");
             check(ArchvowFeatureView.resumePrompt("orders", false).contains("Always finish by running `archvow check`"),
@@ -264,26 +266,59 @@ public final class WalksRegression {
             check(ArchvowBuildStatus.matchingChatPatterns(List.of("codex")).isEmpty(),
                 "0057: external CLI agent matches no IDE toolwindow");
             JsonObject wsWait = JsonParser.parseString("{\"last_check\":{\"on\":\"2026-12-18T02:00:00.000Z\",\"by\":\"person\",\"errors\":0,\"warnings\":0},"
-                + "\"check\":{\"violations\":[{\"code\":\"ARCH017\",\"severity\":\"error\",\"component\":\"c1\",\"message\":\"Missing test\"}]}}").getAsJsonObject();
+                + "\"features\":{\"orders\":{\"components\":[{\"id\":\"c1\",\"file\":\"src/app/p1/c1.py\"}]}},"
+                + "\"check\":{\"violations\":[{\"code\":\"ARCH023\",\"severity\":\"error\",\"file\":\"src/app/p1/c1.py\",\"message\":\"'pandas' is not an approved dependency\"}]}}").getAsJsonObject();
             var wMid = ArchvowBuildStatus.resolve(wsWait, new ArchvowBuildStatus.Waiting("2026-12-18T02:00:00.000Z", "Junie"),
-                true, false, false, 0, 0, "", ArchvowBuildStatus.targetErrors(wsWait, java.util.Set.of("c1")),
-                true, true, false, "1 Code → 2 Check", "", false);
-            check("waiting".equals(wMid.kind()) && wMid.waiting() && wMid.detail().contains("Junie"),
-                "0057: stays Waiting for AI while last_check.on unchanged");
+                true, false, false, 0, ArchvowBuildStatus.targetErrors(wsWait, java.util.Set.of("c1")),
+                true, true, true, "1 Code → 2 Check → 3 Next", "", false);
+            check("waiting".equals(wMid.kind()) && wMid.waiting() && wMid.pillTooltip().contains("Junie")
+                && "1 Code → 2 Check → 3 Next".equals(wMid.detail()),
+                "0059: stays Waiting for AI even with resumeNeeded=true, keeps short flow line & tooltip");
             JsonObject wsAfter = JsonParser.parseString("{\"last_check\":{\"on\":\"2026-12-18T02:02:00.000Z\",\"by\":\"junie\",\"errors\":1,\"warnings\":0},"
-                + "\"check\":{\"violations\":[{\"code\":\"ARCH017\",\"severity\":\"error\",\"component\":\"c1\",\"message\":\"Missing test\"}]}}").getAsJsonObject();
+                + "\"features\":{\"orders\":{\"components\":[{\"id\":\"c1\",\"file\":\"src/app/p1/c1.py\"}]}},"
+                + "\"check\":{\"violations\":[{\"code\":\"ARCH023\",\"severity\":\"error\",\"file\":\"src/app/p1/c1.py\",\"message\":\"'pandas' is not an approved dependency\"}]}}").getAsJsonObject();
             var wFail = ArchvowBuildStatus.resolve(wsAfter, new ArchvowBuildStatus.Waiting("2026-12-18T02:00:00.000Z", "Junie"),
-                true, false, false, 0, 0, "", ArchvowBuildStatus.targetErrors(wsAfter, java.util.Set.of("c1")),
-                true, true, false, "1 Code → 2 Check", "", false);
+                true, false, false, 0, ArchvowBuildStatus.targetErrors(wsAfter, java.util.Set.of("c1")),
+                true, true, false, "1 Code → 2 Check → 3 Next", "", false);
             check("checks".equals(wFail.kind()) && !wFail.waiting() && wFail.pillLabel().contains("Checks failing (1)")
-                && wFail.detail().contains("ARCH017 Missing test"),
-                "0057: flips to Checks failing once last_check.on advances");
-            var wRev = ArchvowBuildStatus.resolve(wsAfter, null, false, false, false, 4, 0, "", List.of(),
-                true, true, false, "", "", false);
-            check("review".equals(wRev.kind()) && wRev.tone() == ArchvowWalkStrip.Tone.REVIEW && wRev.pillLabel().contains("To review (4)"),
-                "0057: guided/free To review status pill");
-            strip.setStatusPill(wRev.pillLabel(), wRev.pillTone());
-            check(strip.statusPillText().contains("To review (4)"), "0057: ArchvowWalkStrip renders status pill");
+                && wFail.pillTooltip().contains("ARCH023") && "1 Code → 2 Check → 3 Next".equals(wFail.detail()),
+                "0059: matches ARCH023 via features[*].components[*].file, keeps short flow line & moves error to tooltip");
+            var wRev = ArchvowBuildStatus.resolve(wsAfter, null, false, false, false, 4, List.of(),
+                true, true, false, "1 Code → 2 Check", "", false);
+            check("review".equals(wRev.kind()) && wRev.tone() == ArchvowWalkStrip.Tone.REVIEW && wRev.pillLabel().contains("To review (4)")
+                && "1 Code → 2 Check".equals(wRev.detail()),
+                "0059: guided/free To review status pill with compact flow line");
+            // 0059: universal Drift helpers (ARCH023, ARCH066, targeted driftResumePrompt)
+            check("pandas".equals(ArchvowDriftView.unapprovedDependency("'pandas' is not an approved dependency. An architect approves it: archvow init acotr --force -a dependencies=pandas")),
+                "0059: extracts ARCH023 unapproved dependency name");
+            check("base_repo".equals(ArchvowDriftView.undeclaredExtends("'CsvRepo' inherits from 'BaseRepo' -> archvow component edit csv_repo --extends base_repo")),
+                "0059: extracts ARCH066 --extends target");
+            String dPrompt = ArchvowDriftView.driftResumePrompt("process_ohlcv", "ARCH005", "src/p1/process_ohlcv.py", "16",
+                "layer 'p1_domain' may not import from 'p2_io'", "Move CSV load to p2_io", false);
+            check(dPrompt.contains("ARCH005 (src/p1/process_ohlcv.py:16)") && dPrompt.contains("Developer direction: Move CSV load to p2_io")
+                && dPrompt.contains("Do NOT change the spec silently") && dPrompt.contains("`archvow check`"),
+                "0059: targeted Drift Resume AI prompt includes drift, direction, and Archvow guardrail");
+            // 0058: open questions do NOT emit redundant "Open question:" / "Decision needed" status in the Build strip,
+            // and ArchvowWalkStrip never duplicates "Build <comp>" or drops statusPill when stacked/narrow.
+            var wNoOpenNoise = ArchvowBuildStatus.resolve(wsAfter, null, true, false, false, 0, List.of(),
+                true, false, false, "1 Code → 2 Check → 3 Next", "", false);
+            check("ready".equals(wNoOpenNoise.kind()) && !wNoOpenNoise.detail().contains("Open question")
+                && !wNoOpenNoise.pillLabel().contains("Decision needed"),
+                "0058: Build strip omits redundant Open question / Decision needed status");
+            strip.setLeaveVisible(false);
+            strip.show(ArchvowWalkStrip.Tone.INFO, "Build process_ohlcv · 1/1", 0, 1, "Build process_ohlcv",
+                "1 Code → 2 Check → 3 Next", List.of(
+                    new ArchvowWalkStrip.Action("Copy AI prompt", true, true, false, () -> {}),
+                    new ArchvowWalkStrip.Action("Check", false, true, true, () -> {}),
+                    new ArchvowWalkStrip.Action("Build next ▸", false, false, true, () -> {})));
+            strip.setStatusPill(wFail.pillLabel(), wFail.pillTone(), wFail.pillTooltip());
+            strip.setSize(320, 120);
+            strip.doLayout();
+            int dupCount = countVisibleLabelText(strip, "Build process_ohlcv");
+            check(dupCount == 1, "0058: stacked WalkStrip never duplicates Build <comp> title (was " + dupCount + ")");
+            check(containsVisibleName(strip, "archvow.walk.pill"), "0058: stacked WalkStrip preserves statusPill in component tree");
+            check(strip.statusPillText().contains("Checks failing (1)") && strip.statusPillTooltip().contains("ARCH023"),
+                "0059: ArchvowWalkStrip renders status pill with error tooltip");
             ArchvowMotion.EditorTabButton utab = new ArchvowMotion.EditorTabButton("Decisions ✓");
             utab.putClientProperty("archvow.tab.underline", Boolean.TRUE);
             ArchvowMotion.installViewButton(utab);
@@ -319,5 +354,24 @@ public final class WalksRegression {
             check(ArchvowFeatureView.resumePrompt("orders", true).contains("archvow prompt --feature orders"), "feature resume note FR");
         });
         System.out.println("WalksRegression: " + count + " cases as VS Code's, the strip and the feature page OK");
+    }
+
+    private static int countVisibleLabelText(java.awt.Container root, String text) {
+        int found = 0;
+        for (java.awt.Component c : root.getComponents()) {
+            if (!c.isVisible()) continue;
+            if (c instanceof javax.swing.JLabel l && text.equals(l.getText())) found++;
+            if (c instanceof java.awt.Container child) found += countVisibleLabelText(child, text);
+        }
+        return found;
+    }
+
+    private static boolean containsVisibleName(java.awt.Container root, String name) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (!c.isVisible()) continue;
+            if (name.equals(c.getName())) return true;
+            if (c instanceof java.awt.Container child && containsVisibleName(child, name)) return true;
+        }
+        return false;
     }
 }

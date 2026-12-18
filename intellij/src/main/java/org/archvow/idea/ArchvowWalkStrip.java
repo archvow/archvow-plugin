@@ -133,20 +133,32 @@ final class ArchvowWalkStrip extends JPanel {
             body.add(wordsHolder, BorderLayout.CENTER);
             body.add(btnHolder, BorderLayout.EAST);
         } else {
-            topLine.add(progress);
-            topLine.add(steps);
-            topLine.add(count);
             topRow.setVisible(progress.isVisible() || leaveVisible);
             leave.setVisible(leaveVisible);
+            // 0046 & 0058: when row 1 already displays the exact same title ("Build <comp>"), omit the duplicate on row 2
+            // and place statusPill right beside it on topLine so it never disappears in stacked or wrapped mode.
+            boolean dupTitle = topRow.isVisible() && progress.getText() != null && progress.getText().equals(title.getText());
+            topLine.add(progress);
+            if (dupTitle && statusPill.isVisible()) {
+                topLine.add(Box.createHorizontalStrut(6));
+                topLine.add(statusPill);
+            }
+            topLine.add(steps);
+            topLine.add(count);
             if (stack) {
-                wordsStacked.add(title, BorderLayout.NORTH);
+                if (!dupTitle) {
+                    wordsInline.add(title);
+                    if (statusPill.isVisible()) {
+                        wordsInline.add(Box.createHorizontalStrut(6));
+                        wordsInline.add(statusPill);
+                    }
+                    wordsStacked.add(wordsInline, BorderLayout.NORTH);
+                }
                 wordsStacked.add(detail, BorderLayout.CENTER);
                 buttons.setLayout(new ArchvowWrapLayout(FlowLayout.LEFT, 4, 2));
                 body.add(wordsStacked, BorderLayout.CENTER);
                 body.add(buttons, BorderLayout.SOUTH);
             } else {
-                // 0046: when row 1 already displays the exact same title ("Build <comp>"), omit the duplicate on row 2
-                boolean dupTitle = topRow.isVisible() && progress.getText() != null && progress.getText().equals(title.getText());
                 if (!dupTitle) {
                     wordsInline.add(title);
                     if (statusPill.isVisible()) {
@@ -198,9 +210,10 @@ final class ArchvowWalkStrip extends JPanel {
         int width = rawW - getInsets().left - getInsets().right;
         String text = detail.getText() == null ? "" : detail.getText();
         boolean longDetail = text.contains("\n") || text.length() > 80;
+        int pillW = statusPill.isVisible() ? 6 + statusPill.getPreferredSize().width : 0;
         int stepsW = (steps.isVisible() ? 6 + steps.getPreferredSize().width : 0)
             + (count.isVisible() ? 4 + count.getPreferredSize().width : 0);
-        int titleRowW = title.getPreferredSize().width + stepsW;
+        int titleRowW = title.getPreferredSize().width + pillW + stepsW;
         int detailRowW = inlineDetail.isVisible() ? inlineDetail.getPreferredSize().width : 0;
         int leftW = Math.max(titleRowW, detailRowW);
         int buttonsW = 0;
@@ -285,10 +298,15 @@ final class ArchvowWalkStrip extends JPanel {
         repaint();
     }
 
-    /** 0057: display a compact status pill right next to the Build title (null/blank hides it). */
+    /** 0057 & 0059: display a compact status pill right next to the Build title with optional hover tooltip. */
     void setStatusPill(String label, Tone pillTone) {
+        setStatusPill(label, pillTone, "");
+    }
+
+    void setStatusPill(String label, Tone pillTone, String tooltip) {
         if (label == null || label.isBlank()) {
             statusPill.setText("");
+            statusPill.setToolTipText(null);
             statusPill.setVisible(false);
         } else {
             boolean dark = ArchvowMotion.dark();
@@ -297,6 +315,7 @@ final class ArchvowWalkStrip extends JPanel {
                         : new Color[] {new Color(0xF0, 0xF2, 0xF6), new Color(0xC6, 0xCD, 0xD9), new Color(0x5C, 0x65, 0x77)})
                 : colors(pillTone);
             statusPill.setText(label);
+            statusPill.setToolTipText(tooltip == null || tooltip.isBlank() ? null : tooltip);
             statusPill.setBackground(pc[0]);
             statusPill.setForeground(pc[2]);
             statusPill.setBorder(BorderFactory.createCompoundBorder(
@@ -305,11 +324,13 @@ final class ArchvowWalkStrip extends JPanel {
             statusPill.setVisible(true);
         }
         applyRowLayout(stacked, compactOneRow);
+        adaptLayout();
         revalidate();
         repaint();
     }
 
     String statusPillText() { return statusPill.isVisible() ? statusPill.getText() : ""; }
+    String statusPillTooltip() { return statusPill.getToolTipText() == null ? "" : statusPill.getToolTipText(); }
 
     void close() { setVisible(false); }
 

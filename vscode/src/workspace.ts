@@ -808,9 +808,11 @@ export class ArchvowProject {
   private sendResult(target: Target, labelText: string, result: CliResult): void {
     const fr = this.state.fr;
     const rules = fs.readFileSync(path.join(this.resources, fr ? 'rules.fr.md' : 'rules.md'), 'utf8');
+    const archCmds = Array.isArray(this.forms.architect_commands) ? this.forms.architect_commands : [];
     const context = {
       components: this.state.rows.map((r) => r.id),
       solve: (v: Json, known: string[]) => solveCheck(v, rules, this.commands, known, fr),
+      offered: (cmd: string) => this.state.role !== 'developer' || !archCmds.includes(cmd),
     };
     const html = result.startError !== undefined
       ? renderResult(labelText, -1, '', result.startError, false, fr, context)
@@ -1786,8 +1788,20 @@ export class ArchvowProject {
           const kind = String(m.kind ?? 'invariant');
           target = kind === 'decision' ? 'decision' : 'safety';
           const label = kind === 'decision' ? tr(fr, `decision ${m.id}`, `la décision ${m.id}`) : String(m.id ?? '');
-          const because = await vscode.window.showInputBox({ prompt: tr(fr, `Keep ${label} as it is: why does it hold?`, `Garder ${label} tel quel : pourquoi tient-il ?`), ignoreFocusOut: true });
-          if (because === undefined) return;
+          const because = await vscode.window.showInputBox({
+            title: tr(fr, `Keep ${label} as it is — why does it hold?`, `Garder ${label} tel quel — pourquoi tient-il ?`),
+            prompt: tr(fr,
+              'Only keep if the AI misread a valid spec — state concretely how it holds. If a component or uses dependency is missing, add/edit it instead (otherwise the AI will stay stuck).',
+              "Ne garde que si l'IA a mal lu une spec valide — explique concrètement comment elle tient. S'il manque un composant ou une dépendance uses, ajoute/modifie-le plutôt (sinon l'IA restera bloquée)."),
+            placeHolder: tr(fr,
+              'e.g. Call the already-declared service in uses (no new component needed)',
+              'ex. Appeler le service déjà déclaré dans uses (aucun nouveau composant nécessaire)'),
+            validateInput: (v) => (v.trim() ? undefined : tr(fr,
+              'Write a concrete reason why this item still holds.',
+              'Écris une raison concrète expliquant pourquoi cet élément tient toujours.')),
+            ignoreFocusOut: true,
+          });
+          if (because === undefined || !because.trim()) return;
           args = inline.keep(kind, component, String(m.id ?? ''), because);
           summary = tr(fr, `Keep ${label}, because: `, `Garder ${label}, car : `) + because;
           break;

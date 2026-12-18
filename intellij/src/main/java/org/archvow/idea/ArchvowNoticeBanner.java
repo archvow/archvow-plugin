@@ -86,10 +86,13 @@ final class ArchvowNoticeBanner extends JPanel {
         // --- Input card ---
         JPanel inputPanel = new JPanel(new BorderLayout(0, 4));
         inputPanel.setOpaque(false);
-        JPanel inputHead = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        JPanel inputHead = new JPanel();
+        inputHead.setLayout(new BoxLayout(inputHead, BoxLayout.Y_AXIS));
         inputHead.setOpaque(false);
         inputTitle.setFont(inputTitle.getFont().deriveFont(Font.BOLD, 12f));
+        inputTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
         inputSubtitle.setFont(inputSubtitle.getFont().deriveFont(Font.PLAIN, 11.5f));
+        inputSubtitle.setAlignmentX(Component.LEFT_ALIGNMENT);
         inputHead.add(inputTitle);
         inputHead.add(inputSubtitle);
         inputPanel.add(inputHead, BorderLayout.NORTH);
@@ -103,6 +106,12 @@ final class ArchvowNoticeBanner extends JPanel {
         inputCancel.addActionListener(e -> hideBanner());
         inputSubmit.addActionListener(e -> submitInput());
         inputField.addActionListener(e -> submitInput());
+        inputField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            private void sync() { inputSubmit.setEnabled(!inputField.getText().trim().isEmpty()); }
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { sync(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { sync(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { sync(); }
+        });
         inputField.registerKeyboardAction(e -> hideBanner(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_FOCUSED);
         inputButtons.add(inputCancel);
         inputButtons.add(inputSubmit);
@@ -218,11 +227,14 @@ final class ArchvowNoticeBanner extends JPanel {
         Color[] palette = palette(this.tone, darkTheme());
         inputTitle.setText(title == null ? "" : title);
         inputTitle.setForeground(palette[2]);
-        inputSubtitle.setText(subtitle == null ? "" : subtitle);
+        String sub = subtitle == null ? "" : subtitle.strip();
+        inputSubtitle.setText(sub.isEmpty() ? "" : "<html>" + sub.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</html>");
+        inputSubtitle.setVisible(!sub.isEmpty());
         inputSubtitle.setForeground(UIManager.getColor("Label.disabledForeground"));
         inputField.setText(initial == null ? "" : initial);
         inputCancel.setText(french ? "Annuler" : "Cancel");
         inputSubmit.setText(confirmLabel == null || confirmLabel.isBlank() ? (french ? "Continuer →" : "Continue →") : confirmLabel);
+        inputSubmit.setEnabled(!inputField.getText().trim().isEmpty());
         modeLayout.show(modes, "input");
         setVisible(true);
         revalidate();

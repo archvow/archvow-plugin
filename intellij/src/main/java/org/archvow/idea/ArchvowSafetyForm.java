@@ -29,6 +29,10 @@ final class ArchvowSafetyForm extends JPanel {
         String ask(String prompt, String initial);
         /** 0036: Non-blocking inline text prompt (defaults to synchronous ask() for headless tests). */
         default void askAsync(String tone, String prompt, String initial, java.util.function.Consumer<String> onValue) {
+            askAsync(tone, prompt, "", initial, onValue);
+        }
+        /** 0061: Non-blocking inline text prompt with optional guardrail subtitle. */
+        default void askAsync(String tone, String prompt, String subtitle, String initial, java.util.function.Consumer<String> onValue) {
             String value = ask(prompt, initial);
             if (value != null && !value.isBlank()) onValue.accept(value);
         }
@@ -216,7 +220,7 @@ final class ArchvowSafetyForm extends JPanel {
         refresh();
     }
 
-    /** Save shows once a field differs from what is recorded (always on an open question). */
+    /** Save shows once a field differs from what is recorded (always on an open question); disabled while hazard text is blank (0061). */
     private void watchSave() {
         if (row == null) return;
         boolean open = ArchvowGrammar.objects(row, "hazards").isEmpty();
@@ -224,6 +228,7 @@ final class ArchvowSafetyForm extends JPanel {
             || !invariantField.getText().trim().equals(invariantInitial.trim())
             || !String.valueOf(severity.getSelectedItem()).equals(severityInitial);
         save.setVisible(open || changed);
+        save.setEnabled(!hazardField.getText().trim().isEmpty());
         buttons.revalidate();
     }
 
@@ -318,7 +323,11 @@ final class ArchvowSafetyForm extends JPanel {
                     : ArchvowInlineCommands.removeHazard(host.component(), id)),
                 (fr ? "Supprimer " : "Remove ") + id + " ?", number)));
             actions.add(link(fr ? "Garder, car…" : "Keep, because…", () ->
-                host.askAsync("purple", fr ? "Garder " + id + " tel quel : pourquoi tient-il ?" : "Keep " + id + " as it is: why does it hold?", "",
+                host.askAsync("purple",
+                    fr ? "Garder " + id + " tel quel — pourquoi tient-il ?" : "Keep " + id + " as it is — why does it hold?",
+                    fr ? "Ne garde que si l'IA a mal lu une spec valide — explique concrètement comment elle tient. S'il manque un composant ou une dépendance uses, ajoute/modifie-le plutôt (sinon l'IA restera bloquée)."
+                       : "Only keep if the AI misread a valid spec — state concretely how it holds. If a component or uses dependency is missing, add/edit it instead (otherwise the AI will stay stuck).",
+                    "",
                     because -> host.save(kind + " accept", List.of(ArchvowInlineCommands.keep(kind, host.component(), id, because)),
                         (fr ? "Garder " + id + ", car : " : "Keep " + id + ", because: ") + because, number))));
             actions.add(text(fr ? "(les propriétaires de la spec)" : "(the spec's owners)", UIManager.getColor("Label.disabledForeground"), false));
@@ -377,6 +386,13 @@ final class ArchvowSafetyForm extends JPanel {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         actions.setOpaque(false);
         JButton ok = ArchvowSplitView.primary(fr ? "Enregistrer" : "Save");
+        ok.setEnabled(!reason.getText().trim().isEmpty());
+        reason.getDocument().addDocumentListener(new DocumentListener() {
+            private void sync() { ok.setEnabled(!reason.getText().trim().isEmpty()); }
+            @Override public void insertUpdate(DocumentEvent e) { sync(); }
+            @Override public void removeUpdate(DocumentEvent e) { sync(); }
+            @Override public void changedUpdate(DocumentEvent e) { sync(); }
+        });
         ok.addActionListener(e -> {
             if (reason.getText().isBlank()) { reason.requestFocusInWindow(); return; }
             String target = values.get(Math.max(0, with.getSelectedIndex()));

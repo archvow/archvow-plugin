@@ -2894,6 +2894,52 @@
     {
       "path": [
         "dependency",
+        "allow"
+      ],
+      "description": "Allow a third-party package in .archvow/project.vow (architect approves in MR).",
+      "json": true,
+      "parameters": [
+        {
+          "name": "name",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the package or top-level import name (e.g. pandas, httpx)",
+          "hidden": false,
+          "metavar": "name"
+        }
+      ]
+    },
+    {
+      "path": [
+        "dependency",
+        "disallow"
+      ],
+      "description": "Remove an approved third-party package from .archvow/project.vow.",
+      "json": true,
+      "parameters": [
+        {
+          "name": "name",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the package to remove from approved dependencies",
+          "hidden": false,
+          "metavar": "name"
+        }
+      ]
+    },
+    {
+      "path": [
+        "dependency",
         "add"
       ],
       "description": "Record a package of requirements.txt in the register.",

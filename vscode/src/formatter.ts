@@ -9,6 +9,8 @@ import { Json, objects, str } from './workItems';
 export interface CheckContext {
   solve: (violation: Json, knownComponents: string[]) => CheckSolution;
   components: string[];
+  /** 1.7.5 + 0060: whether a command is offered to the current role (hides architect commands for Developer). */
+  offered?: (commandName: string) => boolean;
 }
 
 export function esc(text: unknown): string {
@@ -185,19 +187,24 @@ function check(out: Out, report: Json, fr: boolean, label: string, context?: Che
         extra += `<div class="check-solve"><b>${esc(tr(fr, 'How to solve', 'Comment résoudre'))}:</b> ${esc(sol.howToSolve)}</div>`;
       }
       const actions: string[] = [];
+      const canPrepare = Boolean(sol.prepare && (!context.offered || context.offered(sol.prepare.name)));
       const compBtn = (primary: boolean): string => {
         const lbl = tr(fr, 'Open ', 'Ouvrir ') + sol.component + (sol.viewLabel ? ` (${sol.viewLabel})` : '') + ' →';
         return `<button type="button" class="${primary ? 'small' : 'secondary small'}" data-a="openCheckComponent" data-component="${esc(sol.component)}" data-view="${sol.view}">${esc(lbl)}</button>`;
       };
       const prepBtn = (primary: boolean): string => {
-        if (!sol.prepare) return '';
+        if (!sol.prepare || !canPrepare) return '';
         const lbl = tr(fr, 'Prepare: ', 'Préparer : ') + sol.prepare.name;
         return `<button type="button" class="${primary ? 'small' : 'secondary small'}" data-a="prepareCheckCmd" data-command="${esc(sol.prepare.name)}" data-values="${esc(JSON.stringify(sol.prepare.values))}">${esc(lbl)}</button>`;
       };
       if (sol.primaryAction === 'component' && sol.component) actions.push(compBtn(true));
-      else if (sol.primaryAction === 'prepare' && sol.prepare) actions.push(prepBtn(true));
-      if (sol.primaryAction !== 'prepare' && sol.prepare) actions.push(prepBtn(false));
-      if (sol.primaryAction !== 'component' && sol.component) actions.push(compBtn(false));
+      else if (sol.primaryAction === 'prepare' && canPrepare) actions.push(prepBtn(true));
+      else if (sol.primaryAction === 'prepare' && !canPrepare && sol.component) actions.push(compBtn(true));
+      if (sol.primaryAction !== 'prepare' && canPrepare) actions.push(prepBtn(false));
+      if (sol.primaryAction !== 'component' && !(sol.primaryAction === 'prepare' && !canPrepare) && sol.component) actions.push(compBtn(false));
+      if (sol.prepare && !canPrepare) {
+        extra += `<div class="check-arch-note muted small">${esc(tr(fr, 'Architect command: ', 'Commande architecte : '))}<code>archvow ${esc(sol.prepare.name)}</code>${esc(tr(fr, ' — ask an architect to run it.', ' — demande à un architecte de la lancer.'))}</div>`;
+      }
       if (sol.file) {
         actions.push(`<button type="button" class="secondary small" data-a="openFile" data-file="${esc(sol.file.path)}" data-line="${sol.file.line}">${esc(sol.file.label)}</button>`);
       }

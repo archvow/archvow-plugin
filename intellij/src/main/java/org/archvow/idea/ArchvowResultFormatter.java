@@ -78,17 +78,32 @@ final class ArchvowResultFormatter {
         return java.net.URLDecoder.decode(href.substring(CHECK_RULE.length()), java.nio.charset.StandardCharsets.UTF_8);
     }
 
+    /** 1.7.5 + 0060: 1-click undo link on a successful `dependency allow` result card. */
+    static final String DEP_DISALLOW = "archvow-dep-disallow:";
+    private static final java.util.regex.Pattern DEP_ALLOW_ARGS =
+        java.util.regex.Pattern.compile("^(?:archvow\\s+)?dependency\\s+allow\\s+([A-Za-z0-9][A-Za-z0-9._-]*)");
+
+    static String depDisallowOf(String href) {
+        if (href == null || !href.startsWith(DEP_DISALLOW)) return "";
+        return java.net.URLDecoder.decode(href.substring(DEP_DISALLOW.length()), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     private static String enc(String s) {
         return java.net.URLEncoder.encode(s == null ? "" : s, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     static String render(String label, int exitCode, String output, boolean cancelled,
                          String arguments, boolean french, boolean dark) {
-        return render(label, exitCode, output, cancelled, arguments, french, dark, null);
+        return render(label, exitCode, output, cancelled, arguments, french, dark, null, "");
     }
 
     static String render(String label, int exitCode, String output, boolean cancelled,
                          String arguments, boolean french, boolean dark, java.util.Set<String> knownComponents) {
+        return render(label, exitCode, output, cancelled, arguments, french, dark, knownComponents, "");
+    }
+
+    static String render(String label, int exitCode, String output, boolean cancelled,
+                         String arguments, boolean french, boolean dark, java.util.Set<String> knownComponents, String role) {
         String raw = output == null ? "" : output.strip();
         Palette p = Palette.of(dark);
         String key = label == null ? "" : label.toLowerCase(Locale.ROOT).strip();
@@ -101,7 +116,7 @@ final class ArchvowResultFormatter {
         }
         if (!cancelled && !reported && parsed != null) {
             if (isCheck(key) && parsed.isJsonObject() && parsed.getAsJsonObject().has("violations")) {
-                check(out, parsed.getAsJsonObject(), p, french, key, knownComponents);
+                check(out, parsed.getAsJsonObject(), p, french, key, knownComponents, role);
                 reported = true;
             } else if (key.startsWith("audit") && parsed.isJsonArray()) {
                 audit(out, parsed.getAsJsonArray(), p, french);
@@ -148,6 +163,15 @@ final class ArchvowResultFormatter {
                     out.append("<pre style='white-space:pre-wrap;font-family:monospace;margin:8px 0;color:")
                         .append(p.foreground).append("'>").append(esc(cut(raw, 16000))).append("</pre>");
                 } else paragraph(out, cut(raw, 16000), p.foreground);
+            }
+        }
+        if (!cancelled && exitCode == 0 && arguments != null) {
+            java.util.regex.Matcher depAllow = DEP_ALLOW_ARGS.matcher(arguments.strip());
+            if (depAllow.find()) {
+                String pkg = depAllow.group(1);
+                String lbl = french ? "Erreur ? Retirer « " + pkg + " »…" : "Made a mistake? Disallow '" + pkg + "'…";
+                out.append("<p style='margin:6px 0'><a href='").append(DEP_DISALLOW).append(enc(pkg))
+                    .append("'>").append(esc(lbl)).append("</a></p>");
             }
         }
         String body = out.toString();
@@ -221,7 +245,7 @@ final class ArchvowResultFormatter {
     }
 
     private static void check(StringBuilder out, JsonObject report, Palette p, boolean fr, String label,
-                              java.util.Set<String> knownComponents) {
+                              java.util.Set<String> knownComponents, String role) {
         int errors = intValue(report, "errors"), warnings = intValue(report, "warnings");
         boolean ok = bool(report, "ok");
         heading(out, p, ("full check".equals(label) ? tr(fr, "Full check", "Contrôle complet")
@@ -279,16 +303,26 @@ final class ArchvowResultFormatter {
                         .append("</td></tr></table>");
                 }
                 List<String> links = new ArrayList<>();
+                boolean canPrepare = sol.prepare() != null && ArchvowRole.offered(role, sol.prepare().name());
                 if ("component".equals(sol.primaryAction()) && !sol.component().isBlank()) {
                     links.add(compLink(sol, fr, true));
-                } else if ("prepare".equals(sol.primaryAction()) && sol.prepare() != null) {
+                } else if ("prepare".equals(sol.primaryAction()) && canPrepare) {
                     links.add(prepLink(sol.prepare(), fr, true));
+                } else if ("prepare".equals(sol.primaryAction()) && !canPrepare && !sol.component().isBlank()) {
+                    links.add(compLink(sol, fr, true));
                 }
-                if (!"prepare".equals(sol.primaryAction()) && sol.prepare() != null) {
+                if (!"prepare".equals(sol.primaryAction()) && canPrepare) {
                     links.add(prepLink(sol.prepare(), fr, false));
                 }
-                if (!"component".equals(sol.primaryAction()) && !sol.component().isBlank()) {
+                if (!"component".equals(sol.primaryAction()) && !("prepare".equals(sol.primaryAction()) && !canPrepare) && !sol.component().isBlank()) {
                     links.add(compLink(sol, fr, false));
+                }
+                if (sol.prepare() != null && !canPrepare) {
+                    details.append("<div style='margin-top:4px;color:").append(p.muted).append("'>")
+                        .append(esc(tr(fr, "Architect command: ", "Commande architecte : ")))
+                        .append("<code>archvow ").append(esc(sol.prepare().name())).append("</code>")
+                        .append(esc(tr(fr, " — ask an architect to run it.", " — demande à un architecte de la lancer.")))
+                        .append("</div>");
                 }
                 if (sol.file() != null) {
                     links.add("<a href='" + CHECK_FILE + enc(sol.file().path()) + "|" + sol.file().line() + "'>"

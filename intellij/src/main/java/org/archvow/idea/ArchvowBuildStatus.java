@@ -14,7 +14,7 @@ final class ArchvowBuildStatus {
     record Waiting(String checkOn, String chatName) { }
 
     record Verdict(String kind, ArchvowWalkStrip.Tone tone, String pillLabel, ArchvowWalkStrip.Tone pillTone,
-                   String detail, boolean waiting) { }
+                   String pillTooltip, String detail, boolean waiting) { }
 
     private ArchvowBuildStatus() { }
 
@@ -66,12 +66,31 @@ final class ArchvowBuildStatus {
         List<JsonObject> out = new ArrayList<>();
         if (workspace == null || !(workspace.get("check") instanceof JsonObject chk)) return out;
         Set<String> files = new HashSet<>();
-        if (compIds != null && workspace.get("components") instanceof JsonObject comps) {
-            for (String cid : compIds) {
-                if (!(comps.get(cid) instanceof JsonObject snap)) continue;
-                for (String k : List.of("file", "test", "vow")) {
-                    String p = ArchvowGrammar.str(snap, k);
-                    if (!p.isBlank()) files.add(p);
+        if (compIds != null) {
+            if (workspace.get("components") instanceof JsonObject comps) {
+                for (String cid : compIds) {
+                    if (!(comps.get(cid) instanceof JsonObject snap)) continue;
+                    for (String k : List.of("file", "test", "vow")) {
+                        String p = ArchvowGrammar.str(snap, k);
+                        if (!p.isBlank()) files.add(p);
+                    }
+                    for (JsonObject dr : ArchvowGrammar.objects(snap, "drift")) {
+                        String df = ArchvowGrammar.str(dr, "file");
+                        if (!df.isBlank()) files.add(df);
+                    }
+                }
+            }
+            // 0059: component file/vow paths live in features[*].components[*] on workspace --json
+            if (workspace.get("features") instanceof JsonObject feats) {
+                for (var entry : feats.entrySet()) {
+                    if (!(entry.getValue() instanceof JsonObject fObj)) continue;
+                    for (JsonObject c : ArchvowGrammar.objects(fObj, "components")) {
+                        if (!compIds.contains(ArchvowGrammar.str(c, "id"))) continue;
+                        for (String k : List.of("file", "test", "vow")) {
+                            String p = ArchvowGrammar.str(c, k);
+                            if (!p.isBlank()) files.add(p);
+                        }
+                    }
                 }
             }
         }
@@ -89,39 +108,14 @@ final class ArchvowBuildStatus {
         return out;
     }
 
-    static String firstOpenReason(JsonObject workspace, Collection<String> compIds) {
-        if (workspace == null || compIds == null || !(workspace.get("components") instanceof JsonObject comps)) return "";
-        for (String cid : compIds) {
-            if (!(comps.get(cid) instanceof JsonObject snap)) continue;
-            for (JsonObject d : ArchvowGrammar.objects(snap, "decisions")) {
-                if (d.has("questioned") && d.get("questioned").isJsonObject()) {
-                    String why = ArchvowGrammar.str(d.getAsJsonObject("questioned"), "why");
-                    return why.isBlank() ? ArchvowGrammar.str(d, "question") : why;
-                }
-                if (ArchvowGrammar.str(d, "answer").isBlank() && !(d.has("proposal") && d.get("proposal").isJsonObject())) {
-                    return ArchvowGrammar.str(d, "question");
-                }
-            }
-            for (JsonObject a : ArchvowGrammar.objects(snap, "assumptions")) {
-                String st = ArchvowGrammar.str(a, "status");
-                if (st.isBlank() || "proposed".equals(st)) return ArchvowGrammar.str(a, "text");
-            }
-            List<JsonObject> drift = ArchvowGrammar.objects(snap, "drift");
-            if (!drift.isEmpty()) {
-                String msg = ArchvowGrammar.str(drift.get(0), "message");
-                return msg.isBlank() ? ArchvowGrammar.str(drift.get(0), "why") : msg;
-            }
-        }
-        return "";
-    }
-
     static Verdict resolve(JsonObject workspace, Waiting waiting, boolean strict, boolean allDone, boolean budgetFull,
-                           int toReviewCount, int openCount, String openReason, List<JsonObject> errors,
+                           int toReviewCount, List<JsonObject> errors,
                            boolean started, boolean hasCoded, boolean resumeNeeded,
                            String readyDetail, String doneDetail, boolean fr) {
         String lcOn = lastCheckOn(workspace);
         String lcBy = lastCheckBy(workspace);
-        if (waiting != null && Objects.equals(lcOn, waiting.checkOn()) && !resumeNeeded) {
+        String flowLine = readyDetail == null ? "" : readyDetail;
+        if (waiting != null && Objects.equals(lcOn, waiting.checkOn())) {
             String chat = waiting.chatName() == null ? "" : waiting.chatName();
             String hint = !chat.isBlank()
                 ? (fr ? "Copié et " + chat + " ouvert — colle (⌘V) puis Entrée. Se met à jour quand l'IA termine avec archvow check."
@@ -129,7 +123,7 @@ final class ArchvowBuildStatus {
                 : (fr ? "Prompt copié — colle-le dans ton assistant IA. Se met à jour quand l'IA termine avec archvow check."
                     : "Prompt copied — paste in your AI assistant. Updates when the AI finishes with archvow check.");
             return new Verdict("waiting", ArchvowWalkStrip.Tone.INFO,
-                fr ? "● En attente de l'IA" : "● Waiting for AI", ArchvowWalkStrip.Tone.INFO, hint, true);
+                fr ? "● En attente de l'IA" : "● Waiting for AI", ArchvowWalkStrip.Tone.INFO, hint, flowLine, true);
         }
         String checkedBy = lcBy.isBlank() ? "" : (fr ? " · vérifié par " + lcBy : " · checked by " + lcBy);
         if (budgetFull && !allDone) {
@@ -145,60 +139,42 @@ final class ArchvowBuildStatus {
                     : "Commit and open the merge request; the rest goes in the next one.";
             }
             return new Verdict("budget", ArchvowWalkStrip.Tone.WARN,
-                fr ? "▲ Budget atteint" : "▲ Budget full", ArchvowWalkStrip.Tone.WARN, line, false);
+                fr ? "▲ Budget atteint" : "▲ Budget full", ArchvowWalkStrip.Tone.WARN, line, flowLine, false);
         }
         if (allDone) {
-            String detail = doneDetail != null && !doneDetail.isBlank() ? doneDetail
+            String tip = doneDetail != null && !doneDetail.isBlank() ? doneDetail
                 : (fr ? "0 erreur" + checkedBy + " · prêt à committer ou continuer."
                     : "0 errors" + checkedBy + " · ready to commit or continue.");
             return new Verdict("done", ArchvowWalkStrip.Tone.DONE,
-                fr ? "✓ Implémenté" : "✓ Implemented", ArchvowWalkStrip.Tone.DONE, detail, false);
+                fr ? "✓ Implémenté" : "✓ Implemented", ArchvowWalkStrip.Tone.DONE, tip, flowLine, false);
         }
         List<JsonObject> errs = errors == null ? List.of() : errors;
         if (!strict && toReviewCount > 0 && errs.isEmpty() && hasCoded) {
-            String detail = fr ? "0 erreur" + checkedBy + " · " + toReviewCount + " élément" + (toReviewCount > 1 ? "s" : "") + " IA dans À relire (ARCH043)."
+            String tip = fr ? "0 erreur" + checkedBy + " · " + toReviewCount + " élément" + (toReviewCount > 1 ? "s" : "") + " IA dans À relire (ARCH043)."
                 : "0 errors" + checkedBy + " · " + toReviewCount + " AI item" + (toReviewCount == 1 ? "" : "s") + " in To review (ARCH043).";
             return new Verdict("review", ArchvowWalkStrip.Tone.REVIEW,
                 fr ? "● Implémenté · À relire (" + toReviewCount + ")" : "● Implemented · To review (" + toReviewCount + ")",
-                ArchvowWalkStrip.Tone.REVIEW, detail, false);
-        }
-        if (openCount > 0 && (started || !lcOn.isBlank())) {
-            String why = openReason == null ? "" : openReason.trim();
-            if (why.length() > 76) why = why.substring(0, 75) + "…";
-            String more = openCount > 1
-                ? (fr ? " (+" + (openCount - 1) + " autre" + (openCount > 2 ? "s" : "") + ")" : " (+" + (openCount - 1) + " more)")
-                : "";
-            String detail = !why.isBlank()
-                ? (fr ? "Question ouverte : « " + why + " »" + more + " — réponds ci-dessous."
-                    : "Open question: \"" + why + "\"" + more + " — answer below.")
-                : (fr ? openCount + " point" + (openCount > 1 ? "s" : "") + " ouvert" + (openCount > 1 ? "s" : "") + " — réponds ci-dessous."
-                    : openCount + " open item" + (openCount == 1 ? "" : "s") + " — answer below.");
-            return new Verdict("decision", ArchvowWalkStrip.Tone.WARN,
-                fr ? "▲ Décision requise (" + openCount + ")" : "▲ Decision needed (" + openCount + ")",
-                ArchvowWalkStrip.Tone.WARN, detail, false);
+                ArchvowWalkStrip.Tone.REVIEW, tip, flowLine, false);
         }
         if (!errs.isEmpty() && (started || hasCoded || !lcOn.isBlank())) {
             JsonObject top = errs.get(0);
             String code = ArchvowGrammar.str(top, "code");
             String msg = ArchvowGrammar.str(top, "message");
-            if (msg.length() > 76) msg = msg.substring(0, 75) + "…";
+            if (msg.length() > 100) msg = msg.substring(0, 99) + "…";
             String more = errs.size() > 1
                 ? (fr ? " (+" + (errs.size() - 1) + " autre" + (errs.size() > 2 ? "s" : "") + ")" : " (+" + (errs.size() - 1) + " more)")
                 : "";
-            String detail = (code.isBlank() ? "" : code + " ") + msg + more;
+            String tip = (code.isBlank() ? "" : code + " ") + msg + more;
             return new Verdict("checks", ArchvowWalkStrip.Tone.BAD,
                 fr ? "✖ Contrôles en échec (" + errs.size() + ")" : "✖ Checks failing (" + errs.size() + ")",
-                ArchvowWalkStrip.Tone.BAD, detail, false);
+                ArchvowWalkStrip.Tone.BAD, tip, flowLine, false);
         }
-        if (resumeNeeded) {
-            return new Verdict("resume", ArchvowWalkStrip.Tone.INFO,
-                fr ? "Prêt à reprendre" : "Ready to resume", ArchvowWalkStrip.Tone.INFO,
-                fr ? "Décisions enregistrées — clique sur ↻ Reprendre l'IA pour que l'IA continue avec la spec à jour."
-                    : "Decisions saved — click ↻ Resume AI so the AI continues with the updated spec.",
-                false);
-        }
+        String readyTip = resumeNeeded
+            ? (fr ? "Spec mise à jour — clique sur ↻ Reprendre l'IA pour que l'IA continue avec la spec à jour."
+                : "Spec updated — click ↻ Resume AI so the AI continues with the updated spec.")
+            : "";
         return new Verdict("ready", ArchvowWalkStrip.Tone.INFO,
-            fr ? "Prêt" : "Ready", null, readyDetail == null ? "" : readyDetail, false);
+            fr ? "Prêt" : "Ready", null, readyTip, flowLine, false);
     }
 
     static List<String> aiToolsFrom(JsonObject manifest) {
