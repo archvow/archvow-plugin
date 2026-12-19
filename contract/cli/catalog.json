@@ -3,7 +3,7 @@
   "templates": [
     {
       "name": "fastapi-service",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "default": false,
       "chain": [
         "python-base",
@@ -112,6 +112,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -139,6 +140,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -237,6 +239,30 @@
           "required": false
         },
         {
+          "id": "foundations",
+          "prompt": "The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out",
+          "default": "all",
+          "multiple": true,
+          "choices_from": "foundations",
+          "required": false,
+          "choices": [
+            "settings",
+            "logging_setup",
+            "all",
+            "none"
+          ],
+          "foundations": [
+            {
+              "id": "settings",
+              "description": "The service's settings, read from the environment (pydantic-settings), never from code."
+            },
+            {
+              "id": "logging_setup",
+              "description": "Configures logging once, at the app's startup - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). Level from the settings, one line per event with the request id, never a secret, a token or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py - later logs must not write to a test's closed stream)."
+            }
+          ]
+        },
+        {
           "id": "dependencies",
           "prompt": "Approved third-party packages besides fastapi, pydantic, uvicorn, httpx, pytest and hypothesis, comma-separated, as imported (e.g. sqlalchemy, jwt)",
           "default": "",
@@ -265,6 +291,24 @@
           "default": "",
           "pattern": "^([1-9][0-9]*)?$",
           "pattern_hint": "a whole number, or empty for no limit",
+          "required": false,
+          "multiple": false
+        },
+        {
+          "id": "mr_max_files",
+          "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+          "default": "30",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+          "required": false,
+          "multiple": false
+        },
+        {
+          "id": "mr_max_added_lines",
+          "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+          "default": "1000",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
           "required": false,
           "multiple": false
         },
@@ -450,6 +494,23 @@
           "signature_overridable": true,
           "kinds": []
         },
+        "protocol": {
+          "layer": "p1_domain",
+          "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+          "addable": true,
+          "name_pattern": "^[a-z][a-z0-9_]*$",
+          "name_hint": "the port, e.g. invoice_store",
+          "module": "{name}_protocol",
+          "symbols": [
+            {
+              "kind": "class",
+              "name": "{Name}Protocol"
+            }
+          ],
+          "implicit_dependency": false,
+          "signature_overridable": false,
+          "kinds": []
+        },
         "dependency": {
           "layer": "p0_common",
           "description": "Something routes receive through Depends (the database session, the current user...).",
@@ -555,12 +616,15 @@
           "kinds": []
         }
       },
+      "run_types": [
+        "app"
+      ],
       "source": "<archvow>/templates/fastapi-service",
       "abstract": false
     },
     {
       "name": "langgraph-agent",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "default": false,
       "chain": [
         "python-base",
@@ -669,6 +733,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -696,6 +761,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -795,6 +861,50 @@
           "required": false
         },
         {
+          "id": "foundations",
+          "prompt": "The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out",
+          "default": "all",
+          "multiple": true,
+          "choices_from": "foundations",
+          "required": false,
+          "choices": [
+            "settings",
+            "models",
+            "logging_setup",
+            "access",
+            "documents",
+            "memory",
+            "all",
+            "none"
+          ],
+          "foundations": [
+            {
+              "id": "settings",
+              "description": "The assistant's settings, read from the environment (pydantic-settings), never from code - keys and passwords included."
+            },
+            {
+              "id": "models",
+              "description": "The only place that knows the models - one per role, created here and nowhere else (AGT001, AGT002); the agents ask models.chat(\"<role>\") and models.embeddings(). Timeouts, retries, fallbacks and cost limits live here; the tests get fake models from here (fake(messages), a model that answers these messages in turn), never a real one."
+            },
+            {
+              "id": "logging_setup",
+              "description": "Configures logging once, at startup - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). One line per event with the request id and the conversation (thread) id, never a secret, a prompt, an answer's text or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py)."
+            },
+            {
+              "id": "access",
+              "description": "The access scope - who asks: the user, their groups, the tenant. Built by the API from the signed-in user, given to the graph in its config and to the tools by the runtime; never filled by the model."
+            },
+            {
+              "id": "documents",
+              "description": "The shapes of the company's data. A Document is one piece of content from any source - a file, an e-mail, a database row, a dashboard's description, a page - with source_id, source_kind, text, url, modified_at and allowed (the groups that may read it). A Passage is a piece of a Document that is indexed and cited - source_id, chunk_id, text, url, allowed, score."
+            },
+            {
+              "id": "memory",
+              "description": "The conversations' memory - the checkpointer every graph is compiled with (AGT003), and the long-term memory if any. Where they are kept, for how long, and how one user's history is erased."
+            }
+          ]
+        },
+        {
           "id": "dependencies",
           "prompt": "Approved third-party packages besides langgraph, langchain_core, fastapi, pydantic, uvicorn, httpx, pytest and hypothesis, comma-separated, as imported - the model providers too (e.g. langchain_anthropic, langchain_ollama, langchain_postgres)",
           "default": "",
@@ -823,6 +933,24 @@
           "default": "",
           "pattern": "^([1-9][0-9]*)?$",
           "pattern_hint": "a whole number, or empty for no limit",
+          "required": false,
+          "multiple": false
+        },
+        {
+          "id": "mr_max_files",
+          "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+          "default": "30",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+          "required": false,
+          "multiple": false
+        },
+        {
+          "id": "mr_max_added_lines",
+          "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+          "default": "1000",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
           "required": false,
           "multiple": false
         },
@@ -956,6 +1084,23 @@
           ],
           "implicit_dependency": false,
           "signature_overridable": true,
+          "kinds": []
+        },
+        "protocol": {
+          "layer": "p1_domain",
+          "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+          "addable": true,
+          "name_pattern": "^[a-z][a-z0-9_]*$",
+          "name_hint": "the port, e.g. invoice_store",
+          "module": "{name}_protocol",
+          "symbols": [
+            {
+              "kind": "class",
+              "name": "{Name}Protocol"
+            }
+          ],
+          "implicit_dependency": false,
+          "signature_overridable": false,
           "kinds": []
         },
         "state": {
@@ -1222,12 +1367,15 @@
           "kinds": []
         }
       },
+      "run_types": [
+        "api"
+      ],
       "source": "<archvow>/templates/langgraph-agent",
       "abstract": false
     },
     {
       "name": "pyspark-pipeline",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "default": false,
       "chain": [
         "python-base",
@@ -1336,6 +1484,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -1363,6 +1512,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -1461,6 +1611,35 @@
           "required": false
         },
         {
+          "id": "foundations",
+          "prompt": "The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out",
+          "default": "all",
+          "multiple": true,
+          "choices_from": "foundations",
+          "required": false,
+          "choices": [
+            "spark",
+            "config",
+            "logging_setup",
+            "all",
+            "none"
+          ],
+          "foundations": [
+            {
+              "id": "spark",
+              "description": "Creates the SparkSession with the project's Spark settings (spark.* keys); with master local[*] it also sets spark.driver.bindAddress=127.0.0.1 and spark.driver.host=127.0.0.1, so Spark starts on a laptop (VPN, several networks)."
+            },
+            {
+              "id": "config",
+              "description": "The job's own parameters (paths, run date, options), given by the entry point to the job."
+            },
+            {
+              "id": "logging_setup",
+              "description": "Configures logging once, for the entry point - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). Level from the config, one line per event on stderr - the cluster keeps it - with the run id and the run date, never a secret, a row or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py - later logs, Spark's too, must not write to a test's closed stream)."
+            }
+          ]
+        },
+        {
           "id": "dependencies",
           "prompt": "Approved third-party packages besides pyspark, pytest and hypothesis, comma-separated, as imported (e.g. yaml, requests)",
           "default": "",
@@ -1489,6 +1668,24 @@
           "default": "",
           "pattern": "^([1-9][0-9]*)?$",
           "pattern_hint": "a whole number, or empty for no limit",
+          "required": false,
+          "multiple": false
+        },
+        {
+          "id": "mr_max_files",
+          "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+          "default": "30",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+          "required": false,
+          "multiple": false
+        },
+        {
+          "id": "mr_max_added_lines",
+          "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+          "default": "1000",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
           "required": false,
           "multiple": false
         },
@@ -1637,6 +1834,23 @@
           ],
           "implicit_dependency": true,
           "signature_overridable": true,
+          "kinds": []
+        },
+        "protocol": {
+          "layer": "p1_domain",
+          "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+          "addable": true,
+          "name_pattern": "^[a-z][a-z0-9_]*$",
+          "name_hint": "the port, e.g. invoice_store",
+          "module": "{name}_protocol",
+          "symbols": [
+            {
+              "kind": "class",
+              "name": "{Name}Protocol"
+            }
+          ],
+          "implicit_dependency": false,
+          "signature_overridable": false,
           "kinds": []
         },
         "schema": {
@@ -1800,12 +2014,15 @@
           "kinds": []
         }
       },
+      "run_types": [
+        "entrypoint"
+      ],
       "source": "<archvow>/templates/pyspark-pipeline",
       "abstract": false
     },
     {
       "name": "python-app",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "default": true,
       "chain": [
         "python-base",
@@ -1914,6 +2131,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -1941,6 +2159,7 @@
             "junie",
             "kiro",
             "opencode",
+            "qwen-code",
             "roo",
             "windsurf",
             "none"
@@ -2038,6 +2257,30 @@
           "required": false
         },
         {
+          "id": "foundations",
+          "prompt": "The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out",
+          "default": "all",
+          "multiple": true,
+          "choices_from": "foundations",
+          "required": false,
+          "choices": [
+            "config",
+            "logging_setup",
+            "all",
+            "none"
+          ],
+          "foundations": [
+            {
+              "id": "config",
+              "description": "The program's settings, read from the environment and the command line, never from code."
+            },
+            {
+              "id": "logging_setup",
+              "description": "Configures logging once, for the entry points - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). Level from the config, one line per event with an id that follows one run, never a secret or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py - later logs must not write to a test's closed stream)."
+            }
+          ]
+        },
+        {
           "id": "dependencies",
           "prompt": "Approved third-party packages besides pytest and hypothesis, comma-separated, as imported (e.g. requests, yaml)",
           "default": "",
@@ -2066,6 +2309,24 @@
           "default": "",
           "pattern": "^([1-9][0-9]*)?$",
           "pattern_hint": "a whole number, or empty for no limit",
+          "required": false,
+          "multiple": false
+        },
+        {
+          "id": "mr_max_files",
+          "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+          "default": "30",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+          "required": false,
+          "multiple": false
+        },
+        {
+          "id": "mr_max_added_lines",
+          "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+          "default": "1000",
+          "pattern": "^[1-9][0-9]*$",
+          "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
           "required": false,
           "multiple": false
         },
@@ -2242,6 +2503,23 @@
           "signature_overridable": true,
           "kinds": []
         },
+        "protocol": {
+          "layer": "p1_domain",
+          "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+          "addable": true,
+          "name_pattern": "^[a-z][a-z0-9_]*$",
+          "name_hint": "the port, e.g. invoice_store",
+          "module": "{name}_protocol",
+          "symbols": [
+            {
+              "kind": "class",
+              "name": "{Name}Protocol"
+            }
+          ],
+          "implicit_dependency": false,
+          "signature_overridable": false,
+          "kinds": []
+        },
         "repository": {
           "layer": "p2_io",
           "description": "Stores and finds one kind of data (files, a database).",
@@ -2312,6 +2590,9 @@
           "kinds": []
         }
       },
+      "run_types": [
+        "cli"
+      ],
       "source": "<archvow>/templates/python-app",
       "abstract": false
     }
@@ -2326,7 +2607,9 @@
       "skills": [
         ".agents/skills"
       ],
-      "files": [],
+      "files": [
+        ".aider.conf.yml"
+      ],
       "owns": [
         ".aider.conf.yml"
       ],
@@ -2608,7 +2891,9 @@
       "skills": [
         ".agents/skills"
       ],
-      "files": [],
+      "files": [
+        ".gemini/settings.json"
+      ],
       "owns": [
         "GEMINI.md",
         ".gemini"
@@ -2732,6 +3017,36 @@
       "draft": false,
       "skill": false,
       "seen": false,
+      "unseen": ""
+    },
+    {
+      "name": "qwen-code",
+      "title": "Qwen Code",
+      "source": "archvow",
+      "standard": false,
+      "skills": [
+        ".agents/skills"
+      ],
+      "files": [
+        ".qwen/settings.json"
+      ],
+      "owns": [
+        "QWEN.md",
+        ".qwen"
+      ],
+      "detect": {
+        "processes": [
+          "qwen"
+        ],
+        "env": [],
+        "yolo": [],
+        "unseen": "",
+        "fix": ""
+      },
+      "review": false,
+      "draft": false,
+      "skill": false,
+      "seen": true,
       "unseen": ""
     },
     {

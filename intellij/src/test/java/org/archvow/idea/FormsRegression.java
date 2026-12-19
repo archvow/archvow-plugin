@@ -63,7 +63,9 @@ public final class FormsRegression {
         Map<String, String> question = ArchvowForms.stages("question add", ArchvowForms.ordered(command("question add")));
         check(question.get("component").equals("Main settings") && question.get("question").equals("Main settings")
             && question.get("source").equals("Other options") && question.get("why").equals("Other options"), "question add: two steps " + question);
-        check(new java.util.HashSet<>(ArchvowForms.stages("prompt", ArchvowForms.ordered(command("prompt"))).values()).size() == 1, "prompt: one step, no steps bar");
+        check(new java.util.HashSet<>(ArchvowForms.stages("next", ArchvowForms.ordered(command("next"))).values()).size() == 1, "next: one step, no steps bar");
+        Map<String, String> promptStages = ArchvowForms.stages("prompt", ArchvowForms.ordered(command("prompt")));
+        check("Main settings".equals(promptStages.get("package")) && "Other options".equals(promptStages.get("clarify")), "prompt: essential vs other options " + promptStages);
         Map<String, String> column = ArchvowForms.stages("column set", ArchvowForms.ordered(command("column set")));
         check(column.values().stream().filter("Main settings"::equals).count() == 5
             && column.containsValue("Main settings (continued)#2"), "column set: five per step " + column);

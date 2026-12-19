@@ -4,6 +4,15 @@
   "firstSteps": {
    "steps": [
     {
+     "step": "plan",
+     "title": "Plan the product",
+     "detail": "briefs/orders.md",
+     "command": "archvow brief plan <name> -d \"what to build\"",
+     "done": true,
+     "progress": null,
+     "also": null
+    },
+    {
      "step": "foundations",
      "title": "Answer the foundations",
      "detail": "Their decisions are made",
@@ -58,16 +67,54 @@
      "also": null
     }
    ],
-   "done": 4,
-   "current": 4
+   "done": 5,
+   "current": 5,
+   "state": "first",
+   "feature": "orders"
   },
   "firstFinding": null,
+  "tests": {
+   "command": "python -m pytest --junitxml=test-results.xml",
+   "ran": "",
+   "passed": 0,
+   "failed": 0,
+   "skipped": 0,
+   "olderThanCode": false,
+   "failures": [],
+   "evidence": [],
+   "attention": false,
+   "line": "Tests · not run on this machine yet",
+   "lineFr": "Tests · pas encore lancés sur cette machine"
+  },
+  "runs": [
+   {
+    "component": "main",
+    "ready": true,
+    "line": "Try it locally: make run, then curl localhost:8000<prefix>/orders/<order_id>",
+    "command": "make run",
+    "runnable": true,
+    "base": "make run",
+    "arguments": "",
+    "env": [],
+    "pythonpath": "src",
+    "paramsHint": ""
+   }
+  ],
   "suggested": []
  },
  {
   "example": "pyspark-pipeline",
   "firstSteps": {
    "steps": [
+    {
+     "step": "plan",
+     "title": "Plan the product",
+     "detail": "briefs/orders.md",
+     "command": "archvow brief plan <name> -d \"what to build\"",
+     "done": true,
+     "progress": null,
+     "also": null
+    },
     {
      "step": "foundations",
      "title": "Answer the foundations",
@@ -126,8 +173,10 @@
      "also": null
     }
    ],
-   "done": 2,
-   "current": 2
+   "done": 3,
+   "current": 3,
+   "state": "first",
+   "feature": "vat_report"
   },
   "firstFinding": {
    "title": "Safety question of a component not answered (no hazard, no dismissal)",
@@ -137,6 +186,33 @@
    "line": 0,
    "where": "ARCH035 · order_totals.vow"
   },
+  "tests": {
+   "command": "python -m pytest --junitxml=test-results.xml",
+   "ran": "",
+   "passed": 0,
+   "failed": 0,
+   "skipped": 0,
+   "olderThanCode": false,
+   "failures": [],
+   "evidence": [],
+   "attention": false,
+   "line": "Tests · not run on this machine yet",
+   "lineFr": "Tests · pas encore lancés sur cette machine"
+  },
+  "runs": [
+   {
+    "component": "my_pipeline_main",
+    "ready": false,
+    "line": "Not ready to run yet: my_pipeline_main needs config (planned), logging_setup (planned), spark (planned), orders_schema (planned), orders_reader (planned), clean_orders (planned), compute_vat (planned), vat_schema (planned), vat_writer (planned), my_pipeline_job (planned), my_pipeline_main (planned)",
+    "command": "",
+    "runnable": false,
+    "base": "",
+    "arguments": "",
+    "env": [],
+    "pythonpath": "",
+    "paramsHint": ""
+   }
+  ],
   "suggested": [
    {
     "component": "order_totals",
@@ -149,6 +225,15 @@
   "example": "python-app",
   "firstSteps": {
    "steps": [
+    {
+     "step": "plan",
+     "title": "Plan the product",
+     "detail": "briefs/invoices.md",
+     "command": "archvow brief plan <name> -d \"what to build\"",
+     "done": true,
+     "progress": null,
+     "also": null
+    },
     {
      "step": "foundations",
      "title": "Answer the foundations",
@@ -204,10 +289,39 @@
      "also": null
     }
    ],
-   "done": 4,
-   "current": 4
+   "done": 5,
+   "current": 5,
+   "state": "first",
+   "feature": "invoices"
   },
   "firstFinding": null,
+  "tests": {
+   "command": "python -m pytest --junitxml=test-results.xml",
+   "ran": "",
+   "passed": 0,
+   "failed": 0,
+   "skipped": 0,
+   "olderThanCode": false,
+   "failures": [],
+   "evidence": [],
+   "attention": false,
+   "line": "Tests · not run on this machine yet",
+   "lineFr": "Tests · pas encore lancés sur cette machine"
+  },
+  "runs": [
+   {
+    "component": "invoices_cli",
+    "ready": true,
+    "line": "Try it locally: PYTHONPATH=src python -m invoicing.p4_entrypoints.invoices_cli --data-dir <data_dir> <number>",
+    "command": "python -m invoicing.p4_entrypoints.invoices_cli --data-dir <data_dir> <number>",
+    "runnable": false,
+    "base": "python -m invoicing.p4_entrypoints.invoices_cli",
+    "arguments": "--data-dir <data_dir> <number>",
+    "env": [],
+    "pythonpath": "src",
+    "paramsHint": "Required: --data-dir (str), number; optional: --log-level (default \"INFO\")"
+   }
+  ],
   "suggested": []
  }
 ]

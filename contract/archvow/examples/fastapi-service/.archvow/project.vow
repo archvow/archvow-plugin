@@ -8,7 +8,7 @@ system
   name orders_api
   description "Orders"
 
-# --- containers
+# --- the package (one per project)
 container orders_api
   template fastapi-service
   package orders_api
@@ -29,6 +29,7 @@ init_answers
   sonar no
   auto_approve yes
   sandbox yes
+  foundations all
   briefs briefs
   max_components ""
   max_code_lines ""
@@ -42,10 +43,10 @@ mode strict
 families [all]
 templates
   fastapi-service
-    version 3.7.4
+    version 3.7.5
     source archvow
-    digest 719e62c8df8f
+    digest b8ac9dda9036
   python-base
-    version 3.7.4
+    version 3.7.5
     source archvow
-    digest 785fad402008
+    digest ed956dc5efcc

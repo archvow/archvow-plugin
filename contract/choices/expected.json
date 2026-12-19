@@ -68,7 +68,7 @@
       "choices": [
        {
         "value": "cli",
-        "label": "cli — The command line - parses the arguments, calls a service, prints the result, sets the exit code."
+        "label": "cli — Entry point · The command line - parses the arguments, calls a service, prints the result, sets the exi…"
        },
        {
         "value": "client",
@@ -85,6 +85,10 @@
        {
         "value": "model",
         "label": "model — A data class - the shape and the validation of one kind of data."
+       },
+       {
+        "value": "protocol",
+        "label": "protocol — A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or se…"
        },
        {
         "value": "repository",
@@ -124,6 +128,7 @@
        "model": [],
        "error": [],
        "logic": [],
+       "protocol": [],
        "repository": [],
        "client": [],
        "service": [],
@@ -1593,6 +1598,13 @@
       "empty": "No component yet: add one with component add."
      }
     },
+    "dependency disallow": {
+     "name": {
+      "kind": "select",
+      "choices": [],
+      "empty": "No approved dependency in .archvow/project.vow."
+     }
+    },
     "dependency remove": {
      "name": {
       "kind": "select",
@@ -2142,7 +2154,7 @@
       "choices": [
        {
         "value": "cli",
-        "label": "cli — The command line - parses the arguments, calls a service, prints the result, sets the exit code."
+        "label": "cli — Point d'entrée · The command line - parses the arguments, calls a service, prints the result, sets the …"
        },
        {
         "value": "client",
@@ -2159,6 +2171,10 @@
        {
         "value": "model",
         "label": "model — A data class - the shape and the validation of one kind of data."
+       },
+       {
+        "value": "protocol",
+        "label": "protocol — A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or se…"
        },
        {
         "value": "repository",
@@ -2198,6 +2214,7 @@
        "model": [],
        "error": [],
        "logic": [],
+       "protocol": [],
        "repository": [],
        "client": [],
        "service": [],
@@ -3667,6 +3684,13 @@
       "empty": "Aucun composant : en ajouter un avec component add."
      }
     },
+    "dependency disallow": {
+     "name": {
+      "kind": "select",
+      "choices": [],
+      "empty": "Aucune dépendance approuvée dans .archvow/project.vow."
+     }
+    },
     "dependency remove": {
      "name": {
       "kind": "select",
@@ -4216,7 +4240,7 @@
       "choices": [
        {
         "value": "app",
-        "label": "app — The FastAPI app - routers, prefix, lifespan, error mapping. Run with uvicorn --factory."
+        "label": "app — Entry point · The FastAPI app - routers, prefix, lifespan, error mapping. Run with uvicorn --factory."
        },
        {
         "value": "client",
@@ -4237,6 +4261,10 @@
        {
         "value": "model",
         "label": "model — A Pydantic model - the shape and the validation of one kind of data."
+       },
+       {
+        "value": "protocol",
+        "label": "protocol — A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or se…"
        },
        {
         "value": "repository",
@@ -4280,6 +4308,7 @@
        "model": [],
        "error": [],
        "logic": [],
+       "protocol": [],
        "dependency": [],
        "repository": [],
        "client": [],
@@ -6821,6 +6850,13 @@
       "empty": "No component yet: add one with component add."
      }
     },
+    "dependency disallow": {
+     "name": {
+      "kind": "select",
+      "choices": [],
+      "empty": "No approved dependency in .archvow/project.vow."
+     }
+    },
     "dependency remove": {
      "name": {
       "kind": "select",
@@ -7451,7 +7487,7 @@
       "choices": [
        {
         "value": "app",
-        "label": "app — The FastAPI app - routers, prefix, lifespan, error mapping. Run with uvicorn --factory."
+        "label": "app — Point d'entrée · The FastAPI app - routers, prefix, lifespan, error mapping. Run with uvicorn --factory."
        },
        {
         "value": "client",
@@ -7472,6 +7508,10 @@
        {
         "value": "model",
         "label": "model — A Pydantic model - the shape and the validation of one kind of data."
+       },
+       {
+        "value": "protocol",
+        "label": "protocol — A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or se…"
        },
        {
         "value": "repository",
@@ -7515,6 +7555,7 @@
        "model": [],
        "error": [],
        "logic": [],
+       "protocol": [],
        "dependency": [],
        "repository": [],
        "client": [],
@@ -10056,6 +10097,13 @@
       "empty": "Aucun composant : en ajouter un avec component add."
      }
     },
+    "dependency disallow": {
+     "name": {
+      "kind": "select",
+      "choices": [],
+      "empty": "Aucune dépendance approuvée dans .archvow/project.vow."
+     }
+    },
     "dependency remove": {
      "name": {
       "kind": "select",
@@ -10686,11 +10734,15 @@
       "choices": [
        {
         "value": "entrypoint",
-        "label": "entrypoint — Process entry point that parses arguments and runs one job."
+        "label": "entrypoint — Entry point · Process entry point that parses arguments and runs one job."
        },
        {
         "value": "job",
         "label": "job — Orchestrates read -> transform -> write for one output."
+       },
+       {
+        "value": "protocol",
+        "label": "protocol — A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or se…"
        },
        {
         "value": "reader",
@@ -10735,6 +10787,7 @@
       "by": "type",
       "lists": {
        "utility": [],
+       "protocol": [],
        "schema": [],
        "transformation": [],
        "reader": [
@@ -11377,7 +11430,12 @@
       "lists": {
        "config": [],
        "logging_setup": [],
-       "spark": [],
+       "spark": [
+        {
+         "value": "1",
+         "label": "1 — Spark settings every session sets, key=value separated by commas - e.g. spark.sql.session.timeZone=UTC, s…"
+        }
+       ],
        "clean_orders": [],
        "compute_vat": [],
        "order_totals": [],
@@ -13533,6 +13591,13 @@
       "empty": "No component yet: add one with component add."
      }
     },
+    "dependency disallow": {
+     "name": {
+      "kind": "select",
+      "choices": [],
+      "empty": "No approved dependency in .archvow/project.vow."
+     }
+    },
     "dependency remove": {
      "name": {
       "kind": "select",
@@ -14207,11 +14272,15 @@
       "choices": [
        {
         "value": "entrypoint",
-        "label": "entrypoint — Process entry point that parses arguments and runs one job."
+        "label": "entrypoint — Point d'entrée · Process entry point that parses arguments and runs one job."
        },
        {
         "value": "job",
         "label": "job — Orchestrates read -> transform -> write for one output."
+       },
+       {
+        "value": "protocol",
+        "label": "protocol — A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or se…"
        },
        {
         "value": "reader",
@@ -14256,6 +14325,7 @@
       "by": "type",
       "lists": {
        "utility": [],
+       "protocol": [],
        "schema": [],
        "transformation": [],
        "reader": [
@@ -14898,7 +14968,12 @@
       "lists": {
        "config": [],
        "logging_setup": [],
-       "spark": [],
+       "spark": [
+        {
+         "value": "1",
+         "label": "1 — Spark settings every session sets, key=value separated by commas - e.g. spark.sql.session.timeZone=UTC, s…"
+        }
+       ],
        "clean_orders": [],
        "compute_vat": [],
        "order_totals": [],
@@ -17052,6 +17127,13 @@
        }
       ],
       "empty": "Aucun composant : en ajouter un avec component add."
+     }
+    },
+    "dependency disallow": {
+     "name": {
+      "kind": "select",
+      "choices": [],
+      "empty": "Aucune dépendance approuvée dans .archvow/project.vow."
      }
     },
     "dependency remove": {

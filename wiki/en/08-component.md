@@ -78,7 +78,7 @@ choices when the component changes.
 |---|---|---|---|
 | Decisions | the answer or the proposal | Save answer, Propose, Accept proposal, Use suggestion (only those that apply) | `decision make`, `decision propose`, `decision accept` |
 | Questions | the answer | Save answer | `decision make <c> <key>` |
-| Safety (1.7.1: one form) | the hazard above its invariant, the severity, Draft with AI on the hazard field; pre-filled with the template's text while the question is open; under a field, a question on it (purple: what it contradicts, why, who) or why it was kept | Save (when something changed), Not applicable… (asks the reason), Question it… (why it cannot hold, what it contradicts), Remove…; on a questioned item: Edit, Remove, Keep, because…; the list shows Open, Not applicable, Not verified (grey before the code, amber after), Verified, Questioned | `hazard add` then `invariant add` (`--from-decision N` when the decision covers it), `hazard edit`, `invariant edit`, `hazard dismiss`, `hazard remove` (also `S<n>`: undo not applicable), `invariant remove`, `invariant/hazard question`, `invariant/hazard accept --because` |
+| Safety (1.7.1: one form) | the hazard above its invariant, the severity, Draft with AI on the hazard field and on editable invariants (hidden when `from_decision`); pre-filled with the template's text while the question is open; under a field, a question on it (purple: what it contradicts, why, who) or why it was kept | Save (when something changed), Not applicable… (asks the reason), Flag conflict… (when not already questioned: why it cannot hold, what it contradicts), Remove…; on a questioned item: Edit, Remove, Keep, because…; the list shows Open, Not applicable, Not verified (grey before the code, amber after), Verified, Questioned | `hazard add` then `invariant add` (`--from-decision N` when the decision covers it), `hazard edit`, `invariant edit`, `hazard dismiss`, `hazard remove` (also `S<n>`: undo not applicable), `invariant remove`, `invariant/hazard question`, `invariant/hazard accept --because` |
 | Drift (1.7.1, after Safety, only while the component drifts) | the reasons (show --json `drift`): a code finding, a decision still to make, a questioned item...; Decisions and Safety carry a dot when a reason lives there | Go to <place>, Go to <item it contradicts>, Open <file> | - |
 | Assumptions | - | Accept, Reject (forms), + Assumption | `assumption accept`, `assumption reject`, `assumption add` |
 
@@ -126,6 +126,7 @@ greyed) or copies the prompt instead. Both run `archvow draft <component> <quest
 writes nothing) and put the draft in the field, marked "AI draft · Claude Code", with ↻ and ×; a save then adds
 `--drafted-with <assistant>` (and `--unchanged`). Off here (`ai_drafts.why_not` in `workspace --json`: not in the
 project's `ai_runs`, or a sandbox needed): the icon greyed, its hover and a click (1.4.0) say why (`draftCorner()`, `draftedOf()`; `ArchvowDraftBox`, `DraftBoxRegression`).
+A `Missing:` draft in a decision or question box (1.7.5 + 0024) offers **Keep it open** and **Ask it** (`question add`) instead of Save, and any refusal from `decision make` shows directly under Save (`isMissingDraft()`, `ArchvowDraftBox.Host`).
 
 **The bar** between the list and the answer (`split()`, `ArchvowSplitView.Bar`): dragged, or ← → when focused;
 double-click for half and half; kept for every view; under 680 px the two stack and the bar moves up and down. Save
@@ -163,7 +164,7 @@ No tab of its own: what the AI added sits in Decisions, Safety and Rules, marked
 (`originTag()`, `ArchvowItemCards.tag`); `to_accept` makes it **To review** (a blue outline). The views count
 them (a blue dot on the view, "N from AI to review" next to the name), **All / Open / To review** filters the
 cards (IntelliJ finds the row of a filtered card by its number: `selectedRecord`). In the answer panels: **Why
-the AI asked**; an AI question has **Keep, answer later** (`question accept`) and **Remove question**, Save answer
+the AI asked**; an AI question has **Keep, answer later** (`question accept`) and **Remove question** (also shown on any added non-template question), Save answer
 keeps it too; an AI hazard **Keep** (`hazard accept`); an AI rule **Keep** / **Remove** (`rule accept`, `rule
 remove`).
 

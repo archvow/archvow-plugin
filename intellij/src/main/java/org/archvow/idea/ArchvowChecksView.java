@@ -212,18 +212,24 @@ final class ArchvowChecksView extends JPanel {
             openLocation.setText(ArchvowCheckActions.fileLabel(location.path(), french));
             openLocation.setToolTipText(location.path() + (location.line() > 0 ? ":" + location.line() : ""));
         }
-        ArchvowCheckActions.FixAction fix = selectedFix();
+        ArchvowCheckActions.FixAction rawFix = selectedRawFix();
+        ArchvowCheckActions.FixAction fix = rawFix != null && ArchvowRole.offered(role, rawFix.name()) ? rawFix : null;
         prepareFix.setVisible(inlineDetails && fix != null);
         if (fix != null) {
             prepareFix.setText(french ? "Préparer : " + fix.name() : "Prepare: " + fix.name());
             prepareFix.setToolTipText(french ? "Ouvre le formulaire prérempli, sans exécution automatique"
                 : "Open the prefilled command form; nothing runs automatically");
         }
+        String archNote = rawFix != null && fix == null
+            ? "\n\n" + (french ? "Commande architecte : archvow " : "Architect command: archvow ")
+                + rawFix.name() + (french ? " — demande à un architecte de la lancer." : " — ask an architect to run it.")
+            : "";
         String help = ArchvowRuleDocs.explain(ArchvowRuleDocs.canonical(selected.code()), french);
         details.setText(selected.code() + "\n\n" + selected.message()
             + (help.isBlank() ? "" : "\n\n" + (french ? "Explication : " : "Explanation: ") + help)
             + (guidance == null || guidance.todo().isBlank() ? ""
-                : "\n\n" + (french ? "Action recommandée : " : "Suggested action: ") + guidance.todo()));
+                : "\n\n" + (french ? "Action recommandée : " : "Suggested action: ") + guidance.todo())
+            + archNote);
         details.setCaretPosition(0);
     }
     private ArchvowGuidance.Guidance selectedGuidance() {
@@ -234,10 +240,13 @@ final class ArchvowChecksView extends JPanel {
             ArchvowGrammar.str(source, "file"), ArchvowGrammar.number(source, "line"),
             ArchvowGuidance.rules(french), ArchvowGrammar.COMMANDS, french);
     }
-    private ArchvowCheckActions.FixAction selectedFix() {
+    private ArchvowCheckActions.FixAction selectedRawFix() {
         Diagnostic d = list.getSelectedValue();
         if (d == null) return null;
-        ArchvowCheckActions.FixAction fix = ArchvowCheckActions.fix(d.source(), selectedGuidance());
+        return ArchvowCheckActions.fix(d.source(), selectedGuidance());
+    }
+    private ArchvowCheckActions.FixAction selectedFix() {
+        ArchvowCheckActions.FixAction fix = selectedRawFix();
         return fix != null && !ArchvowRole.offered(role, fix.name()) ? null : fix;
     }
     private void openSelectedLocation() {

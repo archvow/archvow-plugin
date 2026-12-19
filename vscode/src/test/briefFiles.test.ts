@@ -30,7 +30,7 @@ const status = {
 };
 
 function fns(ui: any): Record<string, (...a: any[]) => string> {
-  const source = piece('  /**\n   * Overview › Briefs (0.16.0)', "  /** The project's commands (0.25.0)");
+  const source = piece('  /**\n   * Overview › Briefs (0.16.0)', '  /** First steps (0.25.0)');
   const helpers: Record<string, unknown> = {
     t: (en: string) => en, esc, str, list, ui, S: { briefStatus: status, spec: {} }, offered: () => false,
     btn: (label: string, a: string, extra = '', disabled = false, cls = '') => `<button class="${cls}" data-a="${a}" ${extra}${disabled ? ' disabled' : ''}>${esc(label)}</button>`,
@@ -101,7 +101,7 @@ test('1.7.3: Documents & images in the Add forms - the files and their kinds, Br
   assert.match(html, /A .txt or .md becomes a brief/);
   assert.equal(fns({}).fileKind('a.csv'), '');
   const stages = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
-  assert.match(stages, /stage\('Source & advanced', 'Source et options', \['signature', 'route', 'source'\], 'files'\)/);
+  assert.match(stages, /stage\('Source & advanced', 'Source et options', \['signature', 'route', 'expose', 'source'\], 'files'\)/);
   assert.match(stages, /stage\('Adopt', 'Adopter', \['file'\], 'adopt'\)/);
   assert.match(fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8'), /this.attachAfterAdd\(/);
 });
@@ -113,4 +113,46 @@ test('1.7.3: Edit spec gets Documents & images too, and its Signature follows th
   assert.match(page, /Choose the component first \(step 1\)/);
   const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
   assert.match(host, /Edit spec with only Documents & images/);
+});
+
+test('1.7.4: feature add --brief and brief accept / detach / attach offer the briefs; Existing code offers the files without a component', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /\['feature add', 'brief accept', 'brief detach', 'brief attach'\]\.includes\(command\)/);
+  assert.match(page, /if \(command === 'feature add'\) return briefChoices\(\)/, 'a feature\'s brief: a file, or its section of a plan (1.7.5)');
+  assert.match(page, /str\(v, 'code'\) === 'ARCH001'/, 'Existing code: what archvow found without a component');
+  const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
+  assert.match(host, /m\.field === 'file'.*\n.*showOpenDialog/, 'a file, given from the project root');
+});
+
+test('1.7.4: Existing code says when there is nothing to adopt, and when archvow will refuse a file outside its package', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /No code without a component in \$\{where\}: archvow adopts only code inside its package\./);
+  assert.match(page, /archvow will refuse it: \$\{file\} is not inside \$\{where\}, the package it checks\./);
+  assert.match(page, /attrs\(\{ field: 'file', folder: packages\(\)\[0\] \|\| '' \}\)/, 'Browse… opens in the package');
+});
+
+test('1.7.5: after Plan, the next step archvow names - Draft from a brief, or Add feature from the plan when archvow starts no AI skill', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /archvow feature add \(\\w\+\)/, 'the feature add archvow answers with');
+  assert.match(page, /'featureFromPlan', attrs\(\{ name: by\[1\], brief: by\[2\] \}\)/);
+  assert.match(page, /featureFromPlan: \(e\) => post\(\{ type: 'openCommand', command: 'feature add', values: \{ name:/);
+  // 0019: the title says it - Start a feature, then Continue <feature>; no number of steps, the card stays
+  assert.match(page, /t\('Start a feature', 'Commencer une fonctionnalité'\)/, 'no number of steps; the card stays (1.7.5 + 0016 + 0019)');
+});
+
+test('1.7.5 + 0017: The brief starts as # Name and the description, follows them until typed in; ✦ in its corner completes it', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /function planStart\(\)/, 'the start: what archvow writes when nothing is changed');
+  assert.match(page, /name\.charAt\(0\)\.toUpperCase\(\) \+ name\.slice\(1\)\.toLowerCase\(\)/, 'as plans.title_of: capitalize');
+  assert.match(page, /ui\.planTouched = true;/, 'typed in: it no longer follows');
+  assert.match(page, /if \(box\) box\.value = planStart\(\);/, 'it follows Name and description');
+  assert.match(page, /\$\{planCorner\(!!ready\)\}<\/div>/, 'the ✦ sits in the box, as an answer\'s');
+  assert.match(page, /data-a="planDraftPrompt"><span class="check"><\/span>\$\{esc\(t\('Copy the prompt instead'/, 'the same menu');
+  assert.doesNotMatch(page, /t\('✦ Draft with AI', "✦ Rédiger avec l'IA"\), 'planDraft'/, 'no button under the box any more');
+  assert.match(page, /function planSent\(\) \{ return ui\.planTouched \|\| ui\.planDraftBy \? ui\.planText : ''; \}/, 'the start alone: no --stdin');
+  const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
+  assert.match(host, /'--draft', \.\.\.\(tool \? \['--with', tool\] : \[\]\), \.\.\.given, '--json'\], start \|\| undefined\)/, 'the box goes to the AI (--stdin), with the AI chosen');
+  assert.match(host, /'--prompt', \.\.\.given\], start \|\| undefined\)/, 'Copy the prompt: the same beginning');
+  assert.match(page, /type: 'formPreview', fr: fr\(\),/, 'the Files list in the page\'s language');
+  assert.match(host, /typeof m\.fr === 'boolean' \? m\.fr : this\.state\.fr/);
 });

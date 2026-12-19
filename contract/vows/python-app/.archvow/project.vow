@@ -8,7 +8,7 @@ system
   name invoicing
   description "Marks invoices paid, from the command line"
 
-# --- containers
+# --- the package (one per project)
 container invoicing
   template python-app
   package invoicing
@@ -32,6 +32,7 @@ init_answers
   sonar no
   auto_approve yes
   sandbox yes
+  foundations all
   briefs briefs
   max_components ""
   max_code_lines ""
@@ -41,10 +42,10 @@ init_answers
   ci_image ""
 templates
   python-app
-    version 3.7.4
+    version 3.7.5
     source archvow
-    digest 71ab92c7d8a4
+    digest f5bd149f9cce
   python-base
-    version 3.7.4
+    version 3.7.5
     source archvow
-    digest 785fad402008
+    digest ed956dc5efcc

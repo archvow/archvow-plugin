@@ -226,3 +226,15 @@ test('1.7.4: archvow 3.7.4\'s cache (.archvow/cache.local/*.json) never wakes th
   for (const kept of ['report.json', 'files.json', 'prompts.json']) assert.equal(watched(`.archvow/cache.local/${kept}`), false);
   assert.equal(watched('.archvow/features/orders/orders.vow'), true);
 });
+
+test('1.7.4: a component\'s state and open items stay next to its name, as in IntelliJ', () => {
+  const css = fs.readdirSync(path.resolve(__dirname, '..', '..', 'media')).filter((f) => f.endsWith('.css'))
+    .map((f) => fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', f), 'utf8')).join('\n');
+  assert.match(css, /\.component-head h2 \.component-state \{ font-size: \.48em; margin-left: 0; \}/);
+});
+
+test('1.7.5 + 0024: inline questionAdd builds archvow question add --json', () => {
+  assert.deepEqual(inline.questionAdd('process_circle', 'What is the formula for the area?'),
+    ['question', 'add', 'process_circle', 'What is the formula for the area?', '--json']);
+  assert.throws(() => inline.questionAdd('process_circle', '  '), /Missing question/);
+});

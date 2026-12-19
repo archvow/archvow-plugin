@@ -58,6 +58,7 @@ public final class FeatureViewRegression {
         // archvow 2.8.0: Check before coding, after Copy AI prompt - archvow prompt --feature <feature> --clarify
         check(ArchvowFeatureView.promptArgs("orders", true).equals(java.util.List.of("prompt", "--feature", "orders", "--clarify")), "the check");
         check(ArchvowFeatureView.promptArgs("orders", false).equals(java.util.List.of("prompt", "--feature", "orders")), "the prompt, unchanged");
+        // 1.7.5 + 0053: refactored Feature page - ✦ AI ▾ menu, strict vs guided/free mode, tabs
         java.util.List<String> copied = new java.util.ArrayList<>();
         ArchvowFeatureView view = new ArchvowFeatureView(new ArchvowFeatureView.Actions() {
             @Override public void showComponent(String id) { }
@@ -69,18 +70,23 @@ public final class FeatureViewRegression {
             @Override public void nextSteps(String feature) { }
         });
         view.show(orders, spec, Map.of(), Map.of(), false);
-        javax.swing.JButton button = find(view, "archvow.feature.check");
-        check(button != null && "Check before coding".equals(button.getText()), "its label");
-        check(button.getToolTipText().startsWith("archvow prompt --feature orders --clarify: the AI checks the whole feature before any code")
-            && button.getToolTipText().endsWith("It writes no code."), "what it does, on hover: " + button.getToolTipText());
-        java.awt.Container row = button.getParent();
-        java.util.List<String> labels = new java.util.ArrayList<>();
-        for (java.awt.Component c : row.getComponents()) if (c instanceof javax.swing.JButton b) labels.add(b.getText());
-        check(labels.indexOf("Check before coding") == labels.indexOf("Copy AI prompt") + 1, "right after Copy AI prompt: " + labels);
-        for (java.awt.event.ActionListener l : button.getActionListeners()) l.actionPerformed(new java.awt.event.ActionEvent(button, 0, ""));
-        check(copied.equals(java.util.List.of("orders check")), "it copies the check of this feature: " + copied);
+        check("strict".equals(view.mode()) && view.addButtonShown(), "strict mode shows + Add component on action bar");
+        java.util.List<java.util.List<ArchvowMenu.Item>> groups = view.buildAiMenuGroups();
+        check(groups.size() == 2 && groups.get(0).stream().anyMatch(i -> "Check before coding".equals(i.title()) && i.enabled()),
+            "✦ AI ▾ menu offers Check before coding when >= 2 components");
+        ArchvowMenu.Item clarifyItem = groups.get(0).stream().filter(i -> "clarify".equals(i.tag())).findFirst().orElseThrow();
+        clarifyItem.action().run();
+        check(copied.equals(java.util.List.of("orders check")), "Check before coding copies clarify prompt: " + copied);
         view.show(orders, spec, Map.of(), Map.of(), true);
-        check("Vérifier avant de coder".equals(button.getText()) && button.getToolTipText().contains("l'IA vérifie toute la fonctionnalité"), "in French");
+        check(view.buildAiMenuGroups().get(0).stream().anyMatch(i -> "Vérifier avant de coder".equals(i.title())), "in French");
+        // guided mode: hides + Add component from top bar and adds Build feature (AI drafts components) in ✦ AI ▾
+        JsonObject guidedEmpty = JsonParser.parseString("{\"feature\":\"billing\",\"mode\":\"guided\",\"components\":[]}").getAsJsonObject();
+        view.show(guidedEmpty, spec, Map.of(), Map.of(), false);
+        check("guided".equals(view.mode()) && !view.addButtonShown(), "guided mode hides + Add component from top bar");
+        check(view.buildAiMenuGroups().get(0).stream().anyMatch(i -> "implement".equals(i.tag()) && i.suggested()),
+            "guided 0 components suggests Build feature (AI drafts components)");
+        check(view.buildAiMenuGroups().get(0).stream().anyMatch(i -> "clarify".equals(i.tag()) && !i.enabled()),
+            "0 components disables Check before coding with why-not");
         // 1.7.0 (archvow 3.6): who approves its spec; Owners… (feature edit, an architect's) opens with its owners now
         check(html.contains("approved by the architects"), "no owners of its own: the architects");
         JsonObject owned = orders.deepCopy();
@@ -111,6 +117,63 @@ public final class FeatureViewRegression {
         check(!roles.ownersShown(), "a developer is not offered Owners…");
         check(ArchvowForms.emptyMeansNone("feature edit", "owners") && !ArchvowForms.emptyMeansNone("feature edit", "feature"),
             "an empty Owners field gives the feature back to the architects");
-        System.out.println("OK: a feature's page - head, map, components by layer, what is open, an AI agent's to accept, Check before coding, who approves it and Owners… (EN and FR)");
+        // 0054: Accept component vs Accept answer clarity in To review + restoreTab + universal Back + narrow-width fixes
+        JsonObject guidedReview = JsonParser.parseString(
+            "{\"feature\":\"process_ohlcv\",\"mode\":\"guided\",\"to_review\":2,\"components\":["
+                + "{\"id\":\"calc\",\"type\":\"logic\",\"layer\":\"p1_domain\",\"status\":\"planned\",\"origin\":\"ai\",\"file\":\"src/demo/p1_domain/calc.py\"}"
+                + "]}").getAsJsonObject();
+        JsonObject wsReview = JsonParser.parseString(
+            "{\"components\":{\"calc\":{\"origin\":\"ai\",\"decisions\":["
+                + "{\"number\":1,\"question\":\"Which periods?\",\"answer\":\"\",\"proposed\":\"RSI 14, SMA 20\"}"
+                + "]}}}").getAsJsonObject();
+        view.show(guidedReview, spec, Map.of("calc", 3), Map.of(), null, wsReview, false);
+        view.selectTab("review");
+        check("review".equals(view.activeTab()), "selectTab switches to review");
+        view.restoreTab("review");
+        check("review".equals(view.activeTab()), "restoreTab keeps review tab");
+        String panelSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/org/archvow/idea/ArchvowPanel.java"));
+        String fvSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/org/archvow/idea/ArchvowFeatureView.java"));
+        String treeSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/org/archvow/idea/ArchvowComponentTree.java"));
+        check(fvSrc.contains("Accept component") && fvSrc.contains("Accept answer") && fvSrc.contains("Two separate reviews:")
+            && fvSrc.contains("Components added by AI") && fvSrc.contains("Proposed answers"),
+            "0054: To review clearly distinguishes Accept component vs Accept answer");
+        check(panelSrc.contains("case \"feature\" ->") && panelSrc.contains("List.of(\"feature\", \"result\", \"search\", \"checks\", \"briefs\", \"try\")")
+            && panelSrc.contains("runFromOverview(\"check\"") && panelSrc.contains("navHistory.size() > 25")
+            && panelSrc.contains("featureView.restoreTab("),
+            "0054: universal ← Back covers Feature -> Command/Skill/Check/Specify and restores Feature tab");
+        check(treeSrc.contains("rightZoneTotal") && treeSrc.contains("g2.drawString(\"…\""),
+            "0054: narrow tree masks right badge zone and truncates long component names with ellipsis");
+        // 0055: Package page (free mode), mode-oriented Overview, inline 0-height MR budget per mode, init MR budget options
+        JsonObject budgetObj = JsonParser.parseString("{\"max_files\":12,\"max_added_lines\":400,\"files\":6,\"added_lines\":210,\"full\":false}").getAsJsonObject();
+        check(ArchvowFeatureView.mrBudgetInlineHtml(budgetObj, "guided", "guided", false).contains("6/12f · 210/400L"),
+            "0055: inline MR budget renders for matching mode");
+        check(ArchvowFeatureView.mrBudgetInlineHtml(budgetObj, "free", "guided", false).isEmpty(),
+            "0055: inline MR budget stays hidden on non-matching mode");
+        ArchvowPackageView pkgView = new ArchvowPackageView(new ArchvowPackageView.Actions() {
+            @Override public void showFeature(String feature) { }
+            @Override public void showComponent(String component) { }
+            @Override public void openFile(String path) { }
+            @Override public void openCommand(String command, Map<String, String> values) { }
+            @Override public void copyPackagePrompt() { }
+            @Override public void copyPackageResume(String text) { }
+            @Override public void runCheck() { }
+            @Override public void openDoc() { }
+            @Override public void reviewChanges() { }
+            @Override public void openBudget() { }
+        });
+        JsonObject wsFree = JsonParser.parseString(
+            "{\"project\":{\"system\":{\"name\":\"demo\",\"description\":\"Demo pkg\"},\"mode\":\"free\"},"
+            + "\"budget\":{\"max_files\":30,\"max_added_lines\":1000,\"full\":false},"
+            + "\"features\":{\"orders\":{\"feature\":\"orders\",\"origin\":\"ai\",\"brief\":\"briefs/demo.md\",\"components\":["
+            + "{\"id\":\"calc\",\"type\":\"logic\",\"layer\":\"p1_domain\",\"status\":\"verified\",\"origin\":\"ai\"}]}},"
+            + "\"components\":{\"calc\":{\"origin\":\"ai\",\"decisions\":[{\"number\":1,\"question\":\"Rounding?\",\"proposal\":{\"answer\":\"HALF_EVEN\"}}]}}}"
+        ).getAsJsonObject();
+        pkgView.show(wsFree, Map.of(), Map.of(), java.util.List.of("briefs/demo.md"), false);
+        pkgView.restoreTab("review");
+        check("review".equals(pkgView.activeTab()), "0055: PackageView switches to To review tab");
+        String initSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/org/archvow/idea/ArchvowInitQuestions.java"));
+        check(initSrc.contains("mr_max_files") && initSrc.contains("mr_max_added_lines"),
+            "0055: mr_max_files and mr_max_added_lines grouped under Limits & integration");
+        System.out.println("OK: a feature's page - head, map, components by layer, what is open, an AI agent's to accept, Check before coding, who approves it, Owners…, To review clarity, universal ← Back, and 0055 Package view + MR budget (EN and FR)");
     }
 }

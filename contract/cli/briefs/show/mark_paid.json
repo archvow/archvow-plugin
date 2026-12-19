@@ -29,6 +29,11 @@
   "used_by": [
     "invoices_cli"
   ],
+  "exposes": [],
+  "is_class": false,
+  "implements": [],
+  "methods": [],
+  "extends": "",
   "evidence": [
     {
       "item": "decision 1",

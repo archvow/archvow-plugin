@@ -55,17 +55,19 @@ function make(role) {
   const click = (a, dataset = {}) => handlers.click({ target: {
     closest: () => ({ dataset: { a, ...dataset }, disabled: false }) } });
   const change = (kind, value, dataset = {}) => handlers.change({ target: { dataset: { change: kind, ...dataset }, value } });
+  const input = (kind, value, dataset = {}) => handlers.input({ target: { dataset: { input: kind, ...dataset }, value } });
   message({ type: 'init', commands, forms, catalog: null, types: {}, rules: {} });
   message({ type: 'state', state });
-  return { app, posted, message, click, change };
+  return { app, posted, message, click, change, input };
 }
 const nav = make('nav');
 assert.equal(forms.command_groups[0].id, 'project', 'Project & checks is the first command group');
-assert.match(nav.app.innerHTML, /data-tab="ai"/, 'fourth AI skills tab is present');
+assert.doesNotMatch(nav.app.innerHTML, /data-tab="ai"|data-tab="commands"/, '0056: top bar has 2 tabs only (no AI skills or Commands tab)');
+assert.match(nav.app.innerHTML, /data-a="openCommands"/, '0056: Commands link sits in the footer beside Settings…');
 assert.match(nav.app.innerHTML, /data-a="openComponents"/, 'Overview links to the Components browser');
 assert.doesNotMatch(nav.app.innerHTML, /Command reference|Brief folders|Base: origin/, 'Overview contains no redundant reference, briefs or base');
 assert.equal((nav.app.innerHTML.match(/data-a="refresh"/g) || []).length, 1, 'one reload in the header');
-assert.equal((nav.app.innerHTML.match(/title="Check"/g) || []).length, 1, 'one complete Check action');
+assert.equal((nav.app.innerHTML.match(/title="Check"/g) || []).length, 0, '0019: no Check bar - the release check is in the steps card\'s ⋯');
 nav.click('tab', { tab: 'components' });
 // 0.24.0 (contract 2.0): by feature first - what the product does, shared last - each with its "+"
 assert.match(nav.app.innerHTML, /data-a="groupBy" data-id="feature"/, 'the By feature / By layer switch');
@@ -82,10 +84,9 @@ assert.match(nav.app.innerHTML, /class="count">1<\/span>/, 'by layer: per-compon
 nav.click('groupBy', { id: 'feature' });
 nav.click('openComponents');
 assert.match(nav.app.innerHTML, /data-tab="components"/, 'Overview shortcut reaches Components');
-nav.click('tab', { tab: 'ai' });
-assert.match(nav.app.innerHTML, /data-a="openSkill"/, 'AI skills live under their own tab');
-nav.click('tab', { tab: 'commands' });
-assert.match(nav.app.innerHTML, /command-group-toggle/);
+nav.click('openCommands');
+assert.match(nav.app.innerHTML, /command-group-toggle/, '0056: footer Commands link opens the command catalog');
+assert.match(nav.app.innerHTML, /commands-head/, '0056: Commands view has back-to-Overview header');
 assert.ok(nav.app.innerHTML.indexOf('data-id="project"') < nav.app.innerHTML.indexOf('data-id="components"'), 'project group precedes component group');
 assert.doesNotMatch(nav.app.innerHTML, /data-id="ai"|data-a="openSkill"/, 'Commands excludes AI skills');
 assert.doesNotMatch(nav.app.innerHTML, /data-name="component edit"/, 'command groups start collapsed');
@@ -219,6 +220,147 @@ drafting.message({ type: 'state', state: { ...state, aiDrafts: { ...aiDrafts, on
 drafting.message({ type: 'select', component: 'schema' });
 assert.match(drafting.app.innerHTML, /archvow does not start AI drafts in this project \(ai_runs in project.vow\)/, 'not in ai_runs: said');
 console.log('Draft with AI: icon, menu, draft marked, saved as the person\'s, off here with archvow\'s reason: OK');
+
+// 1.7.5 + 0024 / 0029: a `Missing:` draft offers Keep it open and ✦ Suggest a concrete answer (draft --suggest) instead of Save;
+// decision make refusal shows under Save
+const missingDraft = make('editor');
+missingDraft.message({ type: 'state', state: { ...state, aiTools: ['claude-code'], aiDrafts } });
+missingDraft.message({ type: 'select', component: 'schema' });
+missingDraft.click('draftRun', { key: 'd:schema:1' });
+missingDraft.message({ type: 'drafted', key: 'd:schema:1', draft: 'Missing: the formula for the area', tool: 'claude-code', title: 'Claude Code' });
+assert.match(missingDraft.app.innerHTML, /<button class="" data-a="keepOpen"[^>]*>Keep it open</, 'Missing draft offers Keep it open as primary');
+assert.match(missingDraft.app.innerHTML, /<button class="secondary" data-a="suggestMissing"[^>]*>✦ Suggest a concrete answer</, 'Missing draft offers Suggest a concrete answer as secondary');
+assert.doesNotMatch(missingDraft.app.innerHTML, /data-a="askMissing"/, 'Missing draft no longer creates duplicate questions with Ask it');
+assert.doesNotMatch(missingDraft.app.innerHTML, />Save answer</, 'Missing draft hides Save answer');
+assert.doesNotMatch(missingDraft.app.innerHTML, />Save as a proposal</, 'Missing draft hides Save as a proposal');
+// Suggest a concrete answer posts draft with suggest: true (never writes to the spec)
+missingDraft.click('suggestMissing', { key: 'd:schema:1', tool: 'claude-code' });
+assert.equal(JSON.stringify(missingDraft.posted.at(-1)), JSON.stringify({
+  type: 'draft', key: 'd:schema:1', component: 'schema', ref: '1', tool: 'claude-code', suggest: true }));
+// When the AI replies with a concrete suggestion, Save answer returns so the person reviews and saves it as their own decision
+missingDraft.message({ type: 'drafted', key: 'd:schema:1', draft: 'area = pi * r**2', tool: 'claude-code', title: 'Claude Code' });
+assert.match(missingDraft.app.innerHTML, />Save answer</, 'after concrete suggestion arrives, Save answer returns');
+// Keep it open drops the draft and keeps the decision open
+missingDraft.click('draftRun', { key: 'd:schema:1' });
+missingDraft.message({ type: 'drafted', key: 'd:schema:1', draft: 'Missing: domain error', tool: 'claude-code', title: 'Claude Code' });
+assert.match(missingDraft.app.innerHTML, />Keep it open</);
+missingDraft.click('keepOpen', { key: 'd:schema:1', target: 'decision' });
+assert.match(missingDraft.app.innerHTML, />Save answer</, 'Keep it open restores the open box');
+assert.doesNotMatch(missingDraft.app.innerHTML, /Missing: domain error/, 'Keep it open clears the Missing draft');
+// Refusal message from decision make shows under Save
+missingDraft.message({ type: 'result', target: 'decision', ok: false, label: 'decision make', html: '<p>Error</p>', raw: '{}',
+  args: 'archvow decision make', refusal: 'the draft says what is missing, not the decision - write the answer itself, or leave the question open' });
+assert.match(missingDraft.app.innerHTML, /class="tone-bad small answer-refusal"[^>]*>the draft says what is missing/, 'decision make refusal shows under Save');
+// French labels
+const missingFr = make('editor');
+missingFr.message({ type: 'state', state: { ...state, fr: true, aiTools: ['claude-code'], aiDrafts } });
+missingFr.message({ type: 'select', component: 'schema' });
+missingFr.click('draftRun', { key: 'd:schema:1' });
+missingFr.message({ type: 'drafted', key: 'd:schema:1', draft: 'Missing: formule', tool: 'claude-code', title: 'Claude Code' });
+assert.match(missingFr.app.innerHTML, />Laisser ouverte</);
+assert.match(missingFr.app.innerHTML, />✦ Proposer une réponse concrète</);
+// 1.7.5 + 0026 / 0029: any non-template decision shows Remove question (template decisions do not);
+// when AI drafts are off, Suggest a concrete answer is hidden on a Missing: draft (only Keep it open remains)
+const customQ = make('editor');
+const customSnap = {
+  ...state.snapshots.schema,
+  decisions: [
+    { number: 1, template: true, question: 'Formula?', answer: 'area = pi * r**2' },
+    { number: 2, template: false, question: 'Inputs and outputs?', answer: '' },
+  ],
+};
+customQ.message({ type: 'state', state: { ...state, aiTools: ['claude-code'], aiDrafts, snapshots: { ...state.snapshots, schema: customSnap } } });
+customQ.message({ type: 'select', component: 'schema' });
+assert.match(customQ.app.innerHTML, /data-command="question remove"[^>]*>Remove question</, 'non-template decision offers Remove question');
+customQ.click('draftRun', { key: 'd:schema:2' });
+customQ.message({ type: 'drafted', key: 'd:schema:2', draft: 'Missing: circle inputs', tool: 'claude-code', title: 'Claude Code' });
+customQ.message({ type: 'state', state: { ...state, aiTools: ['claude-code'], aiDrafts: { ...aiDrafts, on: false }, snapshots: { ...state.snapshots, schema: customSnap } } });
+assert.match(customQ.app.innerHTML, /data-a="keepOpen"[^>]*>Keep it open</, 'Missing draft keeps Keep it open when AI drafts are off');
+assert.doesNotMatch(customQ.app.innerHTML, /data-a="suggestMissing"/, 'Suggest a concrete answer is hidden when AI drafts are off');
+customQ.click('keepOpen', { key: 'd:schema:2', target: 'decision' });
+// Template decision (1) does NOT show Remove question
+customQ.click('sel', { kind: 'decision', key: 'D1' });
+assert.doesNotMatch(customQ.app.innerHTML, /data-command="question remove"/, 'template decision does not offer Remove question');
+// 1.7.5 + 0029: to_review (ARCH057) banner offers Confirm still holds… (component accept)
+const toReview = make('editor');
+toReview.message({ type: 'state', state: { ...state, snapshots: { ...state.snapshots, schema: {
+  ...state.snapshots.schema,
+  to_review: [{ item: 'hazard H1', why: 'decision 2 changed on 2026-12-13' }],
+} } } });
+toReview.message({ type: 'select', component: 'schema' });
+assert.match(toReview.app.innerHTML, /1 item to review after its change \(ARCH057\)/, 'to_review banner shows review count');
+assert.match(toReview.app.innerHTML, /hazard H1 \(decision 2 changed on 2026-12-13\)/, 'to_review banner lists item and reason');
+assert.match(toReview.app.innerHTML, /data-command="component accept"[^>]*>Confirm still holds…/, 'to_review banner offers Confirm still holds…');
+// 1.7.5 + 0029: Build ▸ empty queue reports the real blocked readiness from next instead of blindly saying Specify first
+const blockedBuild = make('editor');
+blockedBuild.message({ type: 'state', state: {
+  ...state,
+  next: [{ component: 'schema', readiness: 'blocked: 1 item to review after its change' }],
+  walks: { ...(state.walks || {}), build: { orders: [] }, featureOf: { schema: 'orders' }, budget: false },
+} });
+blockedBuild.message({ type: 'walk', kind: 'build', scope: 'feature', value: 'orders' });
+assert.equal(blockedBuild.posted.at(-1).text, 'Nothing ready to build in orders: schema — blocked: 1 item to review after its change.');
+console.log('Missing draft (Keep it open / Suggest a concrete answer / refusal under Save), non-template Remove question, to_review banner & blocked Build: OK');
+
+// 1.7.5 + 0025: questioned decisions/safety and drifts keep progress bars amber (never green), replace ✓ resolved with Drift · N,
+// drop contradictory ✓ on drifting tabs, and replace "all done" with a link to Drift
+const drifting = make('editor');
+const driftedSnap = {
+  ...state.snapshots.schema,
+  decisions: [
+    { number: 1, question: 'Formula?', answer: 'not specified', questioned: { why: 'missing', by: 'copilot' } },
+    { number: 2, question: 'Error?', answer: 'not specified', questioned: { why: 'missing', by: 'copilot' } },
+    { number: 3, question: 'Precision?', answer: 'not specified', questioned: { why: 'missing', by: 'copilot' } },
+  ],
+  safety: [
+    { number: 1, guide_word: 'WRONG', question: 'Wrong input?', status: 'answered', state: 'questioned',
+      hazards: [{ id: 'schema.H1', severity: 'high', description: 'bad input',
+        prevented_by: [{ id: 'schema.INV1', statement: 'check', questioned: { why: 'missing', by: 'copilot' } }] }] },
+  ],
+  drift: [
+    { code: 'ARCH064', place: 'decisions', text: 'decision 1 is questioned', item: 'schema decision 1' },
+    { code: 'ARCH064', place: 'decisions', text: 'decision 2 is questioned', item: 'schema decision 2' },
+    { code: 'ARCH064', place: 'decisions', text: 'decision 3 is questioned', item: 'schema decision 3' },
+    { code: 'ARCH064', place: 'safety', text: 'INV1 contradicts decision 2', item: 'schema.INV1' },
+  ],
+};
+drifting.message({ type: 'state', state: { ...state, snapshots: { schema: driftedSnap },
+  derived: { schema: { counts: { pending: [0, 0, 0, 0, 0, 0], total: [3, 0, 1, 0, 0, 0] }, safety: [{ status: 'RESOLVED' }] } },
+  work: { ...state.work, pending: [], pendingByComponent: {} } } });
+drifting.message({ type: 'select', component: 'schema' });
+assert.match(drifting.app.innerHTML, /class="progress-part partial" data-part="decisions"/, 'questioned 3/3 decisions bar is amber, not green');
+assert.match(drifting.app.innerHTML, /Decisions made <b>3\/3<\/b> <span class="progress-note">· 3 questioned<\/span>/, 'decisions keeps 3/3 with · 3 questioned');
+assert.match(drifting.app.innerHTML, /class="progress-part partial" data-part="safety"/, 'questioned 1/1 safety bar is amber, not green');
+assert.match(drifting.app.innerHTML, /Safety answered <b>1\/1<\/b> <span class="progress-note">· 1 questioned<\/span>/, 'safety keeps 1/1 with · 1 questioned');
+assert.match(drifting.app.innerHTML, /class="progress-fill p100"/, '3/3 bar stays 100% wide in amber');
+assert.match(drifting.app.innerHTML, /<span class="badge-drift">Drift · 4<\/span>/, 'header badge shows Drift · 4 instead of ✓ resolved');
+assert.doesNotMatch(drifting.app.innerHTML, /badge-done">✓ resolved/, 'no green ✓ resolved while drifting');
+assert.doesNotMatch(drifting.app.innerHTML, /Decisions ✓<span class="drift-dot">/, 'no contradictory ✓ beside drift dot on Decisions');
+assert.doesNotMatch(drifting.app.innerHTML, /Safety ✓<span class="drift-dot">/, 'no contradictory ✓ beside drift dot on Safety');
+assert.match(drifting.app.innerHTML, /Decisions: 3 drifts ›/, 'filter bar shows link to Drift instead of green all done');
+assert.doesNotMatch(drifting.app.innerHTML, /Decisions: all done/, 'no green Decisions: all done while drifting');
+// 1.7.5 + 0027 & 0028: questioned decisions show purple Questioned chip on line 2 (card-a, never clipped), QUESTIONED heading, purple banner with Edit & Keep, because…
+assert.match(drifting.app.innerHTML, /class="card-a tone-purple"[^>]*><span class="chip state-purple">Questioned<\/span> · not specified/, 'questioned decision card shows purple Questioned chip on line 2 (not clipped)');
+assert.match(drifting.app.innerHTML, /class="tone-purple">QUESTIONED</, 'questioned decision heading shows purple QUESTIONED');
+assert.match(drifting.app.innerHTML, /class="questioned-line"/, 'questioned decision shows purple banner under answer box');
+assert.match(drifting.app.innerHTML, /data-a="keepItem" data-kind="decision" data-id="1"[^>]*>Keep, because…/, 'questioned decision offers Keep, because…');
+drifting.click('keepItem', { kind: 'decision', id: '1' });
+assert.equal(drifting.posted.at(-1).action, 'keep', 'Keep, because… on decision posts inline keep');
+assert.equal(drifting.posted.at(-1).kind, 'decision');
+assert.equal(drifting.posted.at(-1).id, '1');
+// 0046: code-only drift keeps clean spec bars green while header badge & Drift tab stay red
+const codeDriftSnap = {
+  ...state.snapshots.schema,
+  decisions: [{ number: 1, question: 'Formula?', answer: 'pi * r**2' }],
+  safety: [{ number: 1, guide_word: 'WRONG', question: 'Wrong input?', status: 'answered', state: 'verified', hazards: [] }],
+  drift: [{ code: 'ARCH005', place: 'code', text: 'illegal import' }],
+};
+drifting.message({ type: 'state', state: { ...state, snapshots: { schema: codeDriftSnap }, work: { ...state.work, pending: [], pendingByComponent: {} } } });
+drifting.message({ type: 'select', component: 'schema' });
+assert.match(drifting.app.innerHTML, /class="progress-part complete" data-part="decisions"/, 'code-only drift keeps clean decisions bar green');
+assert.doesNotMatch(drifting.app.innerHTML, /Decisions made <b>1\/1<\/b> <span class="progress-note">· drift<\/span>/, 'code-only drift does not label clean decisions as drift');
+assert.match(drifting.app.innerHTML, /<span class="badge-drift">Drift · 1<\/span>/);
+console.log('Questioned & drift progress bars, header badge, and tabs: OK');
 
 // 1.2.1: layouts that squeezed or cut at some width (the real widths are measured in a browser; here, their markup)
 const css = fs.readFileSync(path.join(root, 'vscode/media/workspace.css'), 'utf8');
@@ -374,3 +516,282 @@ settingsNav.message({ type: 'state', state: { ...state, role: 'architect' } });
 settingsNav.click('openSettings');
 assert.equal(JSON.stringify(settingsNav.posted.at(-1)), JSON.stringify({ type: 'openSettings' }));
 console.log('Done items on Features (resolved), Open settings to archvow\'s settings: OK');
+
+// 0056: mode-oriented 2-tab nav (Components / Features / Package), hiding empty shared,
+// free-mode Overview Build button + Package sidebar card, Release notes in ⋯, Check template by role.
+const guidedNav = make('nav');
+guidedNav.message({ type: 'state', state: { ...state, spec: { ...state.spec, mode: 'guided' } } });
+assert.match(guidedNav.app.innerHTML, /data-tab="components">Features</, 'guided mode 2nd tab is Features');
+const freeEmptySpec = {
+  ...state.spec,
+  mode: 'free',
+  system: { name: 'acotr4_free', description: 'demo' },
+  features: [{ name: 'shared', description: 'Shared' }],
+  containers: [{ id: 'app', package: 'app', components: [] }],
+};
+const freeNav = make('nav');
+freeNav.message({
+  type: 'state',
+  state: {
+    ...state,
+    spec: freeEmptySpec,
+    features: { shared: { feature: 'shared', components: [] } },
+    overview: {
+      ...state.overview,
+      firstSteps: {
+        state: 'first', done: 1, current: 1,
+        steps: [
+          { step: 'plan', title: 'Plan the product', detail: 'briefs/app.md', command: 'archvow brief plan', done: true },
+          { step: 'build', title: 'Build the package with AI, then Check', detail: 'Copy prompt', command: 'archvow prompt --package', done: false },
+          { step: 'commit', title: 'Commit', detail: 'Hooks', command: 'git commit', done: false },
+        ],
+      },
+    },
+  },
+});
+assert.match(freeNav.app.innerHTML, /data-tab="components">Package</, 'free mode 2nd tab is Package');
+assert.match(freeNav.app.innerHTML, /data-a="openPackage"[^>]*>Build</, 'free mode Overview button says Build and opens Package page');
+assert.doesNotMatch(freeNav.app.innerHTML, />Copy package prompt</, 'Overview no longer shows Copy package prompt button');
+freeNav.click('projectMore');
+assert.match(freeNav.app.innerHTML, /Release notes/, 'Overview ⋯ menu includes Release notes (changes)');
+freeNav.click('tab', { tab: 'components' });
+assert.match(freeNav.app.innerHTML, /pkg-sidebar-card/, 'free mode Package tab shows clickable Package card');
+assert.match(freeNav.app.innerHTML, /No feature yet/, 'empty tree shows clean No feature yet hint');
+assert.doesNotMatch(freeNav.app.innerHTML, /data-id="shared"/, 'empty built-in shared feature is hidden');
+const tplEd = make('editor');
+tplEd.message({ type: 'state', state: { ...state, role: 'architect', templates: [{ name: 'python-base', version: '3.7.5', source: 'archvow', state: 'ok' }] } });
+tplEd.message({ type: 'templates' });
+assert.match(tplEd.app.innerHTML, /Check template/, 'Architect sees Check template on Templates page');
+tplEd.message({ type: 'state', state: { ...state, role: 'developer', templates: [{ name: 'python-base', version: '3.7.5', source: 'archvow', state: 'ok' }] } });
+tplEd.message({ type: 'templates' });
+assert.doesNotMatch(tplEd.app.innerHTML, /Check template|New template|Update/, 'Developer does not see Architect template actions');
+assert.match(tplEd.app.innerHTML, /Read-only/, 'Developer sees Read-only indicator on Templates page');
+console.log('0056: 2-tab mode nav, footer Commands, Build button, empty shared hidden, Release notes & Check template: OK');
+
+// 0057: fixed-button Build strip + end-of-run `archvow check` status pill (no mid-run flicker) + smart chat assist
+const stEd = make('editor');
+const compStateBase = {
+  ...state,
+  spec: { ...state.spec, mode: 'strict', ai_tools: ['copilot'] },
+  lastCheck: { on: '2026-12-18T02:00:00.000Z', by: 'person', errors: 0, warnings: 0 },
+  snapshots: {
+    schema: {
+      component: 'schema', feature: 'orders', type: 'schema', layer: 'p1_domain', status: 'planned',
+      file: 'src/app/p1_domain/schema.py', test: 'tests/p1_domain/test_schema.py', vow: '.archvow/features/orders/components/schema.vow',
+      decisions: [{ number: 1, question: 'Q1?', answer: 'A1' }], safety: [], assumptions: [], drift: [], to_review: [], tasks: [],
+    },
+  },
+  work: { ...state.work, pendingByComponent: {} },
+  check: { violations: [] },
+};
+stEd.message({ type: 'state', state: compStateBase });
+stEd.message({ type: 'select', component: 'schema' });
+assert.match(stEd.app.innerHTML, /class="build-pill ready">Ready</, '0057: initial Build strip shows Ready pill');
+// Prompt handed off (Copilot pre-filled): enters Waiting for AI anchored to lastCheck.on
+stEd.message({ type: 'promptDelivered', scope: 'component', target: 'schema', mode: 'prefilled', chat: 'Copilot Chat' });
+stEd.message({ type: 'walkCopied', component: 'schema' });
+assert.match(stEd.app.innerHTML, /class="build-pill waiting".*Waiting for AI/, '0057: enters Waiting for AI after handoff');
+assert.match(stEd.app.innerHTML, /class="build-pill waiting"[^>]*title="[^"]*Pre-filled in Copilot Chat/, '0059: Copilot pre-fill hint moves cleanly to pill tooltip');
+assert.match(stEd.app.innerHTML, /class="walk-steps-text">1 Code ✓ → 2 Check → 3 Next</, '0059: compact flow line stays on row 2 while Waiting for AI');
+// Mid-run file write WITH drift (lastCheck.on has NOT changed yet) -> stays calmly Waiting for AI!
+stEd.message({
+  type: 'state',
+  state: {
+    ...compStateBase,
+    snapshots: {
+      schema: {
+        ...compStateBase.snapshots.schema,
+        status: 'drift',
+        drift: [{ code: 'ARCH017', place: 'code', file: 'src/app/p1_domain/schema.py', line: 1, text: 'Missing test file' }],
+      },
+    },
+    check: { violations: [{ code: 'ARCH017', severity: 'error', file: 'src/app/p1_domain/schema.py', message: 'Missing test file' }] },
+  },
+});
+assert.match(stEd.app.innerHTML, /Waiting for AI/, '0059: mid-run drift never cancels Waiting for AI before archvow check runs');
+// AI finishes with `archvow check` -> lastCheck.on advances -> flips automatically to Checks failing (1),
+// keeping compact flow line on row 2 and exact error on pill tooltip (including ARCH023 matched via features[*].components[*].file)!
+stEd.message({
+  type: 'state',
+  state: {
+    ...compStateBase,
+    lastCheck: { on: '2026-12-18T02:02:00.000Z', by: 'copilot', errors: 1, warnings: 0 },
+    features: {
+      orders: {
+        feature: 'orders',
+        components: [{ id: 'schema', file: 'src/app/p1_domain/schema.py', vow: '.archvow/features/orders/components/schema.vow', status: 'drift' }],
+      },
+    },
+    snapshots: {
+      schema: {
+        ...compStateBase.snapshots.schema,
+        file: '',
+        status: 'drift',
+        drift: [{ code: 'ARCH023', place: 'code', file: 'src/app/p1_domain/schema.py', line: 16, text: "'pandas' is not an approved dependency. An architect approves it: archvow init acotr --force -a dependencies=pandas" }],
+      },
+    },
+    check: { violations: [{ code: 'ARCH023', severity: 'error', file: 'src/app/p1_domain/schema.py', message: "'pandas' is not an approved dependency. An architect approves it: archvow init acotr --force -a dependencies=pandas" }] },
+  },
+});
+assert.match(stEd.app.innerHTML, /✖ Checks failing \(1\)/, '0059: flips to Checks failing via features[*].components[*].file (ARCH023)');
+assert.match(stEd.app.innerHTML, /class="build-pill bad"[^>]*title="[^"]*ARCH023/, '0059: exact error sits on pill tooltip');
+assert.match(stEd.app.innerHTML, /class="walk-steps-text">1 Code → 2 Check → 3 Next</, '0059: error text never replaces compact flow line');
+// Resume AI sends assist: true, reads prompt at start (NOT archvow check), and finishes with archvow check
+stEd.click('walkResume');
+const resumeMsg = stEd.posted.at(-1);
+assert.equal(resumeMsg.type, 'copy');
+assert.equal(resumeMsg.assist, true, '0057: Resume AI uses smart chat assist');
+assert.doesNotMatch(resumeMsg.text, /archvow check\n/, '0059: Resume note does not run archvow check at step 1');
+assert.match(resumeMsg.text, /Always finish by running `archvow check`/, '0057: Resume note instructs AI to finish with archvow check');
+// 0059: Universal Drift cards — ARCH023 (Architect Approve vs Developer Propose) + code-only ARCH005 (Optional direction + Resume AI)
+stEd.message({ type: 'state', state: { ...compStateBase, role: 'developer', lastCheck: { on: '2026-12-18T02:02:30.000Z', by: 'copilot', errors: 1, warnings: 0 },
+  snapshots: { schema: { ...compStateBase.snapshots.schema, status: 'drift', drift: [
+    { code: 'ARCH023', place: 'code', file: 'src/app/p1_domain/schema.py', line: 16, text: "'pandas' is not an approved dependency. An architect approves it: archvow init acotr --force -a dependencies=pandas" },
+    { code: 'ARCH005', place: 'code', file: 'src/app/p1_domain/schema.py', line: 22, text: "layer 'p1_domain' may not import from 'p2_io' (allowed: p0_common, p1_domain)" },
+  ] } } } });
+stEd.click('view', { i: '9' });
+assert.match(stEd.app.innerHTML, /Propose &#39;pandas&#39;…|Propose 'pandas'…/, '0059: Developer ARCH023 Drift card offers unblocked Propose button');
+assert.match(stEd.app.innerHTML, /data-input="driftNote"/, '0059: Drift card shows Optional direction for AI input');
+assert.match(stEd.app.innerHTML, /data-a="driftResume"/, '0059: Drift card offers targeted Resume AI button');
+stEd.click('sel', { kind: 'drift', id: 'R2' });
+const keyMatch = /data-input="driftNote" data-key="([^"]+)"/.exec(stEd.app.innerHTML);
+assert.ok(keyMatch, '0059: code-only ARCH005 drift has Optional direction input');
+stEd.input('driftNote', 'Move CSV loading to p2_io', { key: keyMatch[1] });
+stEd.click('driftResume', {
+  id: 'schema', code: 'ARCH005', file: 'src/app/p1_domain/schema.py', line: '22',
+  msg: "layer 'p1_domain' may not import from 'p2_io' (allowed: p0_common, p1_domain)", key: keyMatch[1],
+});
+const driftMsg = stEd.posted.at(-1);
+assert.equal(driftMsg.type, 'copy');
+assert.equal(driftMsg.assist, true, '0059: Drift Resume AI uses smart chat assist');
+assert.match(driftMsg.text, /ARCH005 \(src\/app\/p1_domain\/schema\.py:22\)/, '0059: Drift Resume AI names exact rule and location');
+assert.match(driftMsg.text, /Developer direction: Move CSV loading to p2_io/, '0059: Drift Resume AI includes developer direction');
+assert.match(driftMsg.text, /Do NOT change the spec silently/, '0059: Drift Resume AI enforces Archvow spec guardrail');
+// AI fixes and finishes with `archvow check` -> verified -> ✓ Implemented!
+stEd.message({
+  type: 'state',
+  state: {
+    ...compStateBase,
+    lastCheck: { on: '2026-12-18T02:03:00.000Z', by: 'copilot', errors: 0, warnings: 0 },
+    snapshots: { schema: { ...compStateBase.snapshots.schema, status: 'verified' } },
+    check: { violations: [] },
+  },
+});
+assert.match(stEd.app.innerHTML, /✓ Implemented/, '0057: flips to ✓ Implemented when verified');
+// 0058: open questions do NOT emit redundant "Open question:" / "Decision needed" status in Build strip,
+// and a planned strict component with open questions (not waiting) hides the premature Build strip.
+stEd.message({
+  type: 'state',
+  state: {
+    ...compStateBase,
+    lastCheck: { on: '2026-12-18T02:04:00.000Z', by: 'copilot', errors: 0, warnings: 1 },
+    snapshots: {
+      schema: {
+        ...compStateBase.snapshots.schema,
+        status: 'planned',
+        decisions: [{ number: 1, question: 'What input columns are required?', answer: '' }],
+      },
+    },
+    work: { ...state.work, pendingByComponent: { schema: 1 } },
+    check: { violations: [] },
+  },
+});
+assert.doesNotMatch(stEd.app.innerHTML, /Open question:|Decision needed/, '0058: no redundant Open question / Decision needed text in Build strip');
+assert.doesNotMatch(stEd.app.innerHTML, /class="walk-strip walk-build/, '0058: planned strict component with open questions hides premature Build strip');
+console.log('0057/0058/0059: compact 1-row Build strip, accurate Waiting/ARCH023 tracking & universal Drift cards: OK');
+
+// 0060: surgical `dependency allow` / `dependency disallow`, 1-click undo on result card, and Developer→Architect leak seal
+const depEd = make('editor');
+depEd.message({ type: 'state', state: { ...compStateBase, role: 'developer', snapshots: { schema: { ...compStateBase.snapshots.schema, status: 'drift', drift: [
+  { code: 'ARCH023', place: 'code', file: 'src/app/p1_domain/schema.py', line: 16, text: "'pandas' is not an approved dependency. Run: archvow dependency allow pandas (an architect approves .archvow/project.vow in the merge request)" },
+  { code: 'ARCH012', place: 'code', file: 'pyproject.toml', line: 1, text: 'project template out of date: archvow init app --force' },
+] } } } });
+depEd.message({ type: 'select', component: 'schema' });
+depEd.click('view', { i: '9' });
+assert.match(depEd.app.innerHTML, /data-command="dependency allow"[^>]*data-name="pandas"/, '0060: ARCH023 Drift opens surgical dependency allow (never init)');
+assert.doesNotMatch(depEd.app.innerHTML, /data-command="init"/, '0060: ARCH023 Drift never exposes archvow init');
+depEd.click('openCommand', { command: 'dependency allow', name: 'pandas' });
+assert.equal(depEd.posted.at(-1).command, 'dependency allow');
+assert.equal(depEd.posted.at(-1).values.name, 'pandas', '0060: openCommand forwards data-name for dependency allow');
+depEd.click('sel', { kind: 'drift', key: 'R2' });
+assert.doesNotMatch(depEd.app.innerHTML, /data-command="init"/, '0060: Developer Drift hides architect init button');
+assert.match(depEd.app.innerHTML, /Architect command: .*archvow init/, '0060: Developer Drift shows architect note instead of init button');
+depEd.message({ type: 'openCommand', command: 'dependency allow', values: { name: 'pandas' } });
+assert.match(depEd.app.innerHTML, /Architect approval in MR:/, '0060: dependency allow form shows amber Architect MR approval notice');
+depEd.message({ type: 'result', target: 'command', ok: true, label: 'dependency allow', html: '<p>Allowed pandas</p>', raw: 'Allowed pandas', args: 'archvow dependency allow pandas' });
+assert.match(depEd.app.innerHTML, /Made a mistake\? Disallow (&#39;|')pandas(&#39;|')…/, '0060: dependency allow result card offers 1-click Disallow recovery');
+assert.match(depEd.app.innerHTML, /data-command="dependency disallow"[^>]*data-name="pandas"/, '0060: Disallow button opens dependency disallow prefilled with package');
+// Developer role seals Leak #3 (Checks split view) and Leak #4 (Other tab)
+depEd.message({ type: 'state', state: {
+  ...compStateBase,
+  role: 'developer',
+  check: { ok: false, errors: 1, warnings: 0, violations: [{ code: 'ARCH012', severity: 'error', message: 'out of date: archvow init app --force', file: '.archvow/project.vow', line: 1 }] },
+  work: {
+    ...state.work,
+    pending: [
+      { kind: 'ERROR', title: 'ARCH012 · out of date: archvow init app --force', detail: 'out of date: archvow init app --force\n\n.archvow/project.vow:1', component: '', pending: true, action: 'Prepare: archvow init app --force', command: 'init', preset: { package: 'app', force: 'true' }, source: 'check' },
+    ],
+    otherPending: [
+      { kind: 'ERROR', title: 'ARCH039 · Brief folder', detail: 'archvow init app --force -a briefs=docs', component: 'schema', pending: true, action: 'Add this folder (architect)', command: 'init', preset: { view: 'other', package: 'app' } },
+    ],
+  },
+} });
+depEd.message({ type: 'showCheckDetails', index: 0 });
+assert.doesNotMatch(depEd.app.innerHTML, /data-a="prepareCheck"/, '0060: Developer Checks split view hides Prepare fix: init');
+assert.match(depEd.app.innerHTML, /Architect command: .*archvow init/, '0060: Developer Checks split view shows architect note for init');
+depEd.message({ type: 'select', component: 'schema' });
+depEd.click('view', { i: '7' });
+depEd.click('otherSel', { i: '0' });
+assert.doesNotMatch(depEd.app.innerHTML, /data-a="quickPrimary"/, '0060: Developer Component Other tab hides Add this folder (architect)');
+assert.match(depEd.app.innerHTML, /Architect command: .*archvow init/, '0060: Developer Component Other tab shows architect note');
+console.log('0060: surgical dependency allow/disallow, 1-click undo & 4-surface Developer->Architect leak seal: OK');
+
+// 0061: Option A smart Save buttons everywhere (Decisions, Questions, Safety, Flag conflict) + ARCH064 Drift 3-path actions
+const saveEd = make('editor');
+saveEd.message({ type: 'state', state: {
+  ...compStateBase,
+  snapshots: {
+    schema: {
+      ...compStateBase.snapshots.schema,
+      feature: 'orders',
+      decisions: [
+        { number: 1, template: true, question: 'Exit code?', answer: 'Exit code 2 with usage' },
+        { number: 2, template: true, question: 'Output format?', answer: '', suggested: 'One line per row' },
+        { number: 3, template: false, question: 'Custom rule?', answer: '' },
+      ],
+      questions: [
+        { key: 'P1', question: 'Personal data?', answer: 'None' },
+        { key: 'P2', question: 'Retention?', answer: '' },
+      ],
+      drift: [
+        { code: 'ARCH064', place: 'decisions', item: 'schema decision 1', text: 'schema decision 1 is questioned: references missing service not in uses' },
+      ],
+    },
+  },
+} });
+saveEd.message({ type: 'select', component: 'schema' });
+// Open decision 2 (prefilled with suggestion) -> Save answer & Save as a proposal are ACTIVE immediately
+assert.match(saveEd.app.innerHTML, /data-a="decide" data-action="decision make" data-save-answer="d:schema:2" data-open="1"[^>]*>Save answer/, '0061: open prefilled decision enables Save answer immediately');
+assert.doesNotMatch(saveEd.app.innerHTML, /data-save-answer="d:schema:2"[^>]*disabled/, '0061: open prefilled decision Save answer is not disabled');
+// Select open decision 3 (empty) -> Save answer & Save as a proposal are DISABLED until text is entered
+saveEd.click('sel', { kind: 'decision', key: 'D3' });
+assert.match(saveEd.app.innerHTML, /data-save-answer="d:schema:3"[^>]*disabled/, '0061: empty open decision disables Save answer');
+assert.match(saveEd.app.innerHTML, /data-save-propose="d:schema:3"[^>]*disabled/, '0061: empty open decision disables Save as a proposal');
+// Select already-answered decision 1 (unchanged) -> Save answer is DISABLED
+saveEd.click('sel', { kind: 'decision', key: 'D1' });
+assert.match(saveEd.app.innerHTML, /data-save-answer="d:schema:1" data-open="0"[^>]*disabled/, '0061: answered unchanged decision disables Save answer');
+// Edit decision 1 -> Save answer activates
+saveEd.input('draft', 'Exit code 2 with usage (updated)', { key: 'd:schema:1', initial: 'Exit code 2 with usage' });
+saveEd.click('sel', { kind: 'decision', key: 'D1' });
+assert.doesNotMatch(saveEd.app.innerHTML, /data-save-answer="d:schema:1"[^>]*disabled/, '0061: editing answered decision activates Save answer');
+// Questions tab: answered P1 disables Save answer; empty open P2 disables Save answer
+saveEd.click('view', { i: '1' });
+assert.match(saveEd.app.innerHTML, /data-save-answer="q:schema:P2" data-open="1"[^>]*disabled/, '0061: empty open question disables Save answer');
+saveEd.click('sel', { kind: 'question', key: 'P1' });
+assert.match(saveEd.app.innerHTML, /data-save-answer="q:schema:P1" data-open="0"[^>]*disabled/, '0061: answered unchanged question disables Save answer');
+// ARCH064 Drift card offers Go to Decisions + Edit component… + Component…
+saveEd.click('view', { i: '9' });
+assert.match(saveEd.app.innerHTML, />Go to Decisions</, '0061: ARCH064 Drift has Go to Decisions');
+assert.match(saveEd.app.innerHTML, /data-command="component edit"[^>]*>Edit component…</, '0061: ARCH064 Drift offers Edit component…');
+assert.match(saveEd.app.innerHTML, /data-command="component add"[^>]*data-feature="orders"[^>]*>\+ Component…</, '0061: ARCH064 Drift offers + Component… prefilled with feature');
+console.log('0061: Option A smart Save buttons everywhere & ARCH064 Drift 3-path actions: OK');

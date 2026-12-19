@@ -40,8 +40,8 @@ public final class BriefsRegression {
         check(ArchvowBriefs.slug("日本").isEmpty(), "no ascii");
         List<ArchvowBriefs.Section> found = ArchvowBriefs.sections("# Plan\n## Données\ntext\n## Données\n## Données ##\n### Été\n#NoSpace\n####### seven\n");
         StringBuilder slugs = new StringBuilder();
-        for (ArchvowBriefs.Section s : found) slugs.append(s.slug()).append('@').append(s.line()).append(' ');
-        check(slugs.toString().equals("plan@1 donnees@2 donnees-2@4 donnees-3@5 ete@6 "), "sections: " + slugs);
+        for (ArchvowBriefs.Section s : found) slugs.append(s.slug()).append('@').append(s.line()).append('L').append(s.level()).append(' ');
+        check(slugs.toString().equals("plan@1L1 donnees@2L2 donnees-2@4L2 donnees-3@5L2 ete@6L3 "), "sections: " + slugs);
         check(ArchvowBriefs.sections("# 日本").get(0).slug().equals("section"), "a heading without letters");
 
         // the files of the declared folders only
@@ -66,6 +66,12 @@ public final class BriefsRegression {
         check(ArchvowBriefs.drawnFrom(drawn).equals("specs/001-orders/plan.md#paying-an-invoice"), "drawn from");
         String head = ArchvowBriefs.drawnFromHtml(drawn, false);
         check(head.contains("Drawn from: <a href='brief:specs%2F001-orders%2Fplan.md%23paying-an-invoice'>"), head);
+        check(head.contains("[CONTEXT]"), "0051 brief context badge: " + head);
+        check(ArchvowBriefs.choiceLabel("specs/001-orders/plan.md#data-model", briefs, "feature add", false).contains("## Data model")
+            && ArchvowBriefs.choiceLabel("specs/001-orders/plan.md#data-model", briefs, "feature add", false).contains("feature"),
+            "0051 feature heading label");
+        check(ArchvowBriefs.fieldTip("feature add", false).contains("##")
+            && ArchvowBriefs.fieldTip("component add", false).contains("###"), "0051 brief field tips");
         check(ArchvowBriefs.briefOf("brief:specs%2F001-orders%2Fplan.md%23paying-an-invoice").equals("specs/001-orders/plan.md#paying-an-invoice"), "brief link");
         check(ArchvowBriefs.drawnFromHtml(new JsonObject(), true).isEmpty(), "drawn from nothing");
         String refusal = "✖ archvow: error: --from: specs/001-orders/plan.md: specs/ is not a briefs folder of this project (briefs: briefs)"

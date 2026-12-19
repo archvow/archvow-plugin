@@ -115,7 +115,7 @@ final class ArchvowTasksView extends JPanel {
 
     void setFrench(boolean value) {
         french = value;
-        openCode.setText(value ? "Ouvrir le code" : "Open code");
+        openCode.setText(value ? "Voir le code" : "View code");
         editDescription.setText(value ? "Modifier la description du composant…" : "Edit component description…");
         detailTitle.setText(value ? "Détails et description" : "Details and description");
         showSelected();

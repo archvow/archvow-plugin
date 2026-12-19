@@ -384,6 +384,7 @@
     "sonar": "no",
     "auto_approve": "yes",
     "sandbox": "yes",
+    "foundations": "all",
     "briefs": "briefs,specs",
     "max_components": "",
     "max_code_lines": "",
@@ -394,14 +395,14 @@
   },
   "templates": {
     "python-app": {
-      "version": "3.7.4",
+      "version": "3.7.5",
       "source": "archvow",
-      "digest": "71ab92c7d8a4"
+      "digest": "f5bd149f9cce"
     },
     "python-base": {
-      "version": "3.7.4",
+      "version": "3.7.5",
       "source": "archvow",
-      "digest": "785fad402008"
+      "digest": "ed956dc5efcc"
     }
   },
   "features": [

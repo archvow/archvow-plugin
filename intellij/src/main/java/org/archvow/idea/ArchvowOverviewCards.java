@@ -3,13 +3,12 @@ package org.archvow.idea;
 import javax.swing.*;
 import java.awt.*;
 import java.util.List;
-import java.util.function.Consumer;
 
 /**
- * The Overview's cards (0.25.0), drawn as the VS Code page draws them (media/workspace.js: firstStepsCard,
- * architectureView, checksCard; the design in docs): First steps, the project's commands (Next and Check named,
- * More holding the rest), Architecture with its own items, Checks with the first finding. Plain Swing: no
- * IntelliJ class, so the plain regressions draw them (OverviewCardsRegression).
+ * The Overview's cards (0.25.0; 0019), drawn as the VS Code page draws them (media/workspace.js: firstStepsCard,
+ * cardMenu, checksCard, tryButton): the steps (Start a feature, Continue feature, All built) with the project's
+ * commands in their ⋯, the tests, Checks with the first finding (one quiet line when nothing is to fix), the Try it
+ * locally button. Plain Swing: no IntelliJ class, so the plain regressions draw them (OverviewCardsRegression).
  */
 final class ArchvowOverviewCards {
     private ArchvowOverviewCards() {}
@@ -22,8 +21,28 @@ final class ArchvowOverviewCards {
         void openProjectItems();
         void openChecks();
         void openFile(String path, int line);
+        /** 0051: jump straight to a component (and optional tab index, -1 default) from Overview First finding. */
+        default void openComponent(String component, int view) { openChecks(); }
         void step(ArchvowOverview.FirstStep step);
         void tryExample();
+        /** 1.7.5: All built - Add feature and Plan (the same forms as the steps' buttons). */
+        default void addFeature() {}
+        default void plan() {}
+        /** 0055: free mode All built - copy package prompt (`archvow prompt --package`). */
+        default void packagePrompt() {}
+        /** 0018: the template's test command in the IDE's Run window; the Overview reads the report when it ends. */
+        default void runTests() {}
+        /** 0018: Try it locally - an entry point's command (Run), or into the clipboard (Copy). */
+        default void tryRun(ArchvowOverview.TryLine line) {}
+        default void copy(String text) {}
+        /** 0019: Ready to build → Build (the first ready component's feature), from the items line. */
+        default void build() {}
+        /** 0019: the Try it locally form, in the editor tab (the entry point is chosen there). */
+        default void openTryLocally() {}
+        /** 0032: open `component add` prefilled with the template's entry-point type when none exists yet. */
+        default void addEntryPoint(String type) {}
+        /** 0019: the steps card's ⋯ - Next, Release check, then the other project commands. */
+        default List<MenuCommand> projectCommands() { return List.of(); }
     }
 
     static boolean dark() { return ArchvowMotion.dark(); }
@@ -225,14 +244,14 @@ final class ArchvowOverviewCards {
         }
     }
 
-    /** First steps: the five, "N of 5 done", the current one with its button; null steps: no card. */
+    /** First steps: each step, "N of M done", the current one with its button; null steps: no card. */
     /** 1.6.0: asked once, until a role is chosen (ArchvowRole), as VS Code's roleCard. */
     static JPanel roleAsk(boolean fr, java.util.function.Consumer<String> choose) {
         JPanel card = card(yellow(), 2, dark() ? new Color(42, 38, 24) : new Color(255, 250, 235));
         card.add(label(t(fr, "How do you work on this project?", "Comment travailles-tu sur ce projet ?"), text(), Font.BOLD, 14f));
         card.add(gap(6));
-        card.add(wrapped(t(fr, "As a developer, the commands that set archvow up in the project (init, freeze, templates) are not offered; the spec commands all stay - their changes still go through the architects in the merge request. Change it any time at the bottom of the Overview.",
-            "En développeur, les commandes qui installent archvow dans le projet (init, freeze, templates) ne sont pas proposées ; toutes les commandes de la spec restent - leurs changements passent toujours par les architectes dans la merge request. À changer quand tu veux en bas de la Vue d'ensemble."), muted(), 12f));
+        card.add(wrapped(t(fr, "As a developer, the commands that set archvow up in the project (init, freeze, templates) are not offered; the spec commands all stay - their changes still go through the architects in the merge request. Change it any time in the settings (Settings… at the bottom of the Overview).",
+            "En développeur, les commandes qui installent archvow dans le projet (init, freeze, templates) ne sont pas proposées ; toutes les commandes de la spec restent - leurs changements passent toujours par les architectes dans la merge request. À changer quand tu veux dans les paramètres (Paramètres… en bas de la Vue d'ensemble)."), muted(), 12f));
         card.add(gap(8));
         JPanel buttons = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
         buttons.setOpaque(false);
@@ -248,10 +267,55 @@ final class ArchvowOverviewCards {
     }
 
     static JPanel firstSteps(ArchvowOverview.FirstSteps f, boolean fr, Actions actions) {
+        return firstSteps(f, null, false, fr, actions);
+    }
+
+    /** 0018: with the last local test run - its line and Run the tests under the Build step and on All built. */
+    static JPanel firstSteps(ArchvowOverview.FirstSteps f, ArchvowOverview.TestRun tests, boolean running, boolean fr, Actions actions) {
+        return firstSteps(f, tests, running, "strict", fr, actions);
+    }
+
+    /** 0055: mode-oriented journey card (strict = component-level, guided = feature-level, free = package-level). */
+    static JPanel firstSteps(ArchvowOverview.FirstSteps f, ArchvowOverview.TestRun tests, boolean running, String projectMode, boolean fr, Actions actions) {
         if (f == null) return null;
+        String mode = "guided".equals(projectMode) || "free".equals(projectMode) ? projectMode : "strict";
         JPanel card = card(yellow(), 2, dark() ? new Color(42, 38, 24) : new Color(255, 250, 235));
-        card.add(row(label(t(fr, "First steps", "Premiers pas"), text(), Font.BOLD, 14f),
-            label(t(fr, f.done() + " of " + f.steps().size() + " done", f.done() + " sur " + f.steps().size() + " faits"), muted(), Font.PLAIN, 12.5f)));
+        if ("built".equals(f.state())) {  // 1.7.5: the card stays - another feature gets the same steps
+            card.add(row(titleWithMode(t(fr, "All built", "Tout est construit"), mode),
+                withMenu(label(t(fr, "every feature built and committed", "chaque fonctionnalité construite et commitée"), muted(), Font.PLAIN, 12.5f), fr, actions)));
+            card.add(gap(10));
+            JPanel buttons = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 10, 4));
+            buttons.setOpaque(false);
+            buttons.setAlignmentX(0f);
+            // 0020 + 0056: Plan first, then Add feature (or Open package in free mode)
+            buttons.add(button(t(fr, "Plan", "Planifier"), true, actions::plan));
+            if ("free".equals(mode)) {
+                buttons.add(button(t(fr, "Open package", "Ouvrir le package"), false, actions::packagePrompt));
+            } else {
+                JButton add = button(t(fr, "Add feature", "Ajouter une fonctionnalité"), false, actions::addFeature);
+                add.setName("archvow.firstSteps.addFeature");
+                buttons.add(add);
+            }
+            card.add(buttons);
+            card.add(gap(6));
+            card.add(wrapped("free".equals(mode)
+                ? t(fr, "Add or update a brief so the AI builds the next capability - the steps come back automatically.",
+                    "Ajoute ou mets à jour un brief pour que l'IA construise la suite - les étapes reviennent automatiquement.")
+                : t(fr, "Plan the next feature, or add it straight away - the steps come back for it.",
+                    "Planifie la prochaine fonctionnalité, ou ajoute-la directement - les étapes reviennent pour elle."), muted(), 12f));
+            JPanel run = testsLine(tests, running, fr, actions);
+            if (run != null) {
+                card.add(gap(8));
+                card.add(run);
+            }
+            return card;
+        }
+        // 0019 + 0055: mode-oriented heading - Build the package (free), Continue <feature>, or Start a feature
+        String heading = "free".equals(mode) ? t(fr, "Build the package", "Construire le package")
+            : "next".equals(f.state()) && !f.feature().isBlank() ? t(fr, "Continue " + f.feature(), "Continuer " + f.feature())
+            : t(fr, "Start a feature", "Commencer une fonctionnalité");
+        card.add(row(titleWithMode(heading, mode),
+            withMenu(label(t(fr, f.done() + " of " + f.steps().size() + " done", f.done() + " sur " + f.steps().size() + " faits"), muted(), Font.PLAIN, 12.5f), fr, actions)));
         for (int i = 0; i < f.steps().size(); i++) {
             ArchvowOverview.FirstStep step = f.steps().get(i);
             boolean now = i == f.current();
@@ -276,6 +340,11 @@ final class ArchvowOverviewCards {
             if (now && step.total() > 1 && step.built() > 0) {  // 1.2.0: the feature's components built, as bars
                 words.add(gap(6));
                 words.add(new Bars(step.built(), step.total()));
+            }
+            JPanel run = "build".equals(step.step()) ? testsLine(tests, running, fr, actions) : null;
+            if (run != null) {
+                words.add(gap(6));
+                words.add(run);
             }
             JPanel body = new JPanel(new ArchvowSideOrBelow(12, 170));
             body.setOpaque(false);
@@ -304,19 +373,176 @@ final class ArchvowOverviewCards {
             line.add(body, BorderLayout.CENTER);
             card.add(line);
         }
-        card.add(gap(12));
-        JSeparator rule = new JSeparator();
-        rule.setForeground(border());
-        rule.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
-        rule.setAlignmentX(0f);
-        card.add(rule);
-        card.add(gap(10));
-        card.add(wrapped(t(fr, "Each step is read from the spec and Git, on this machine. The card goes once the five are done.",
-            "Chaque étape est lue dans la spec et Git, sur cette machine. La carte part une fois les cinq faites."), muted(), 12f));
-        Link tryIt = link(t(fr, "Try archvow on an example first", "Essayer archvow sur un exemple d'abord"), actions::tryExample);
-        tryIt.setAlignmentX(0f);
-        card.add(tryIt);
+        if ("first".equals(f.state())) {  // 0019: the foot keeps only the example link
+            card.add(gap(12));
+            Link tryIt = link(t(fr, "Try archvow on an example first", "Essayer archvow sur un exemple d'abord"), actions::tryExample);
+            tryIt.setAlignmentX(0f);
+            card.add(tryIt);
+        }
         return card;
+    }
+
+    /** 0018: the last local test run in one line, with Run the tests (as the page's testsLine()); while it runs, it
+     *  says so until the report is read again. Null with an archvow that does not say it. */
+    static JPanel testsLine(ArchvowOverview.TestRun run, boolean running, boolean fr, Actions actions) {
+        if (run == null) return null;
+        JPanel line = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 8, 2));
+        line.setOpaque(false);
+        line.setAlignmentX(0f);
+        if (running) {
+            line.add(label("⏳ " + t(fr, "Running in the Run window - the result shows here when it ends",
+                "En cours dans la fenêtre Run - le résultat s'affiche ici à la fin"), muted(), Font.PLAIN, 12f));
+            return line;
+        }
+        line.add(label(t(fr, run.line(), run.lineFr()), run.attention() ? warn() : run.ran().isEmpty() ? muted() : good(), Font.PLAIN, 12f));
+        JButton go = button(t(fr, "Run the tests", "Lancer les tests"), false, actions::runTests);
+        go.setName("archvow.tests.run");
+        go.setToolTipText(run.command());
+        line.add(go);
+        return line;
+    }
+
+    /** 0018: the Tests card, only when something needs the developer - a failure, a marked test that did not pass, a
+     *  run older than the code (as the page's testsCard()). */
+    static JPanel tests(ArchvowOverview.TestRun run, boolean running, boolean fr, Actions actions) {
+        if (run == null || !run.attention() || running) return null;
+        JPanel card = card(border(), 1, null);
+        card.add(row(label("Tests", text(), Font.BOLD, 14f), label(t(fr, run.line(), run.lineFr()), muted(), Font.PLAIN, 12f)));
+        int shown = 0;
+        for (ArchvowOverview.Failure f : run.failures()) {
+            if (shown++ == 5) break;
+            card.add(gap(8));
+            JPanel words = new JPanel();
+            words.setOpaque(false);
+            words.setLayout(new BoxLayout(words, BoxLayout.Y_AXIS));
+            JLabel test = label("✖ " + f.test(), bad(), Font.PLAIN, 12.5f);
+            words.add(test);
+            if (!f.message().isBlank()) words.add(wrapped(f.message(), muted(), 12f));
+            card.add(row(words, f.file().isBlank() ? null : link(t(fr, "Open the test", "Ouvrir le test"), () -> actions.openFile(f.file(), 0))));
+        }
+        for (ArchvowOverview.Evidence e : run.evidence()) {
+            if (e.state().equals("passed")) continue;
+            card.add(gap(8));
+            String state = switch (e.state()) {
+                case "failed" -> t(fr, "failed", "en échec");
+                case "not run" -> t(fr, "not run", "pas lancé");
+                case "skipped" -> t(fr, "skipped", "ignoré");
+                default -> e.state();
+            };
+            String who = e.component().isBlank() ? t(fr, "the project", "le projet") : e.component();
+            card.add(wrapped(who + " · " + String.join(", ", e.items()) + " - " + state, e.state().equals("failed") ? bad() : warn(), 12.5f));
+        }
+        card.add(gap(10));
+        JPanel buttons = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 10, 4));
+        buttons.setOpaque(false);
+        buttons.setAlignmentX(0f);
+        JButton again = button(t(fr, "Run the tests again", "Relancer les tests"), true, actions::runTests);
+        again.setToolTipText(run.command());
+        buttons.add(again);
+        card.add(buttons);
+        card.add(wrapped(t(fr, "CI runs the same tests, then archvow check --test-report test-results.xml.",
+            "La CI lance les mêmes tests, puis archvow check --test-report test-results.xml."), muted(), 12f));
+        return card;
+    }
+
+    /** 0019: Try it locally on the Overview - one button and what it does; the form opens in the editor tab, where
+     *  the entry point is chosen (as VS Code's tryButton()). No entry point: nothing. */
+    static JPanel tryButton(List<ArchvowOverview.TryLine> lines, boolean fr, Actions actions) {
+        return tryButton(lines, List.of(), false, fr, actions);
+    }
+
+    /** 0032: when no entry point exists yet and the project has components + a template entry-point type
+     *  ({@code catalog.run_types}), show a quiet hint and {@code + Add <type>} button (as VS Code's tryButton()). */
+    static JPanel tryButton(List<ArchvowOverview.TryLine> lines, List<String> entryTypes, boolean hasComponents,
+                            boolean fr, Actions actions) {
+        if (lines == null || lines.isEmpty()) {
+            if (!hasComponents || entryTypes == null || entryTypes.isEmpty()) return null;
+            String ep = entryTypes.get(0);
+            JPanel card = card(border(), 1, null);
+            JButton add = button(t(fr, "+ Add " + ep, "+ Ajouter " + ep), false, () -> actions.addEntryPoint(ep));
+            add.setName("archvow.try.add");
+            card.add(wrapped(t(fr, "No entry point yet — add a " + ep + " component to run this project locally.",
+                "Pas encore de point d'entrée — ajoute un composant " + ep + " pour lancer ce projet en local."), muted(), 12f));
+            card.add(gap(8));
+            JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+            buttons.setOpaque(false);
+            buttons.setAlignmentX(0f);
+            buttons.add(add);
+            buttons.setMaximumSize(new Dimension(Integer.MAX_VALUE, add.getPreferredSize().height));
+            card.add(buttons);
+            return card;
+        }
+        JPanel card = card(border(), 1, null);
+        JButton open = button(t(fr, "▶ Try it locally…", "▶ Essayer en local…"), false, actions::openTryLocally);
+        open.setName("archvow.try.open");
+        // 0023: the line, then the button under it in its own row (beside the wrapping text it got no height: a grey bar)
+        card.add(wrapped(t(fr, "Run an entry point on this machine - never a deployment. You choose which one in the form.",
+            "Lance un point d'entrée sur cette machine - jamais un déploiement. Tu choisis lequel dans le formulaire."), muted(), 12f));
+        card.add(gap(8));
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        buttons.setOpaque(false);
+        buttons.setAlignmentX(0f);
+        buttons.add(open);
+        buttons.setMaximumSize(new Dimension(Integer.MAX_VALUE, open.getPreferredSize().height));
+        card.add(buttons);
+        return card;
+    }
+
+    /** 0019: one quiet line under Checks - what the Architecture card linked to (move, never drop): Ready to build,
+     *  Open / Done / Project items, Components →; "✓ Nothing to fix" first when check found nothing (as VS Code's
+     *  itemsLine()). */
+    static JPanel itemsLine(boolean nothingToFix, int ready, int open, int done, int projectItems, boolean fr, Actions actions) {
+        JPanel line = new Line(new ArchvowWrapLayout(FlowLayout.LEFT, 6, 0));
+        line.setOpaque(false);
+        line.setName("archvow.overview.items");
+        if (nothingToFix) line.add(label("✓ " + t(fr, "Nothing to fix", "Rien à corriger") + " ·", muted(), Font.PLAIN, 12f));
+        if (ready > 0) {
+            line.add(link(t(fr, "Ready to build: " + ready + " → Build", "Prêts à construire : " + ready + " → Construire"), actions::build));
+            line.add(label("·", muted(), Font.PLAIN, 12f));
+        }
+        line.add(link(t(fr, "Open items (" + open + ")", "Éléments ouverts (" + open + ")"), () -> actions.openItems(0)));
+        line.add(label("·", muted(), Font.PLAIN, 12f));
+        line.add(link(t(fr, "Done items (" + done + ")", "Éléments faits (" + done + ")"), () -> actions.openItems(1)));
+        line.add(label("·", muted(), Font.PLAIN, 12f));
+        if (projectItems > 0) {
+            Link project = link(t(fr, "Project items (" + projectItems + ")", "Éléments projet (" + projectItems + ")"), actions::openProjectItems);
+            project.setToolTipText(t(fr, "Project-wide items, not attributed to components", "Éléments du projet non attribués aux composants"));
+            line.add(project);
+            line.add(label("·", muted(), Font.PLAIN, 12f));
+        }
+        line.add(link(t(fr, "Components →", "Composants →"), actions::openComponents));
+        return line;
+    }
+
+    /** 0019: the steps card's ⋯ beside {@code beside}: Next (archvow next's whole answer), Release check
+     *  (check --complete), then Doctor, Audit, Briefs, Budget / Next, Diff, AI review, Test archvow. */
+    static JPanel withMenu(JComponent beside, boolean fr, Actions actions) {
+        // 0020: the text and the ⋯ flush with the card's right edge, on the title's line (a JButton kept the IDE's
+        // minimum button width: the ⋯ floated mid-card, lower than the title)
+        JPanel east = new JPanel(new BorderLayout(10, 0));
+        east.setOpaque(false);
+        east.add(beside, BorderLayout.CENTER);
+        List<MenuCommand> commands = actions.projectCommands();
+        if (commands.isEmpty()) return east;
+        String label = t(fr, "Project commands", "Commandes du projet");
+        JPopupMenu menu = new JPopupMenu();
+        Link[] holder = new Link[1];
+        Link dots = link("⋯", () -> menu.show(holder[0], 0, holder[0].getHeight() + 4));
+        holder[0] = dots;
+        dots.setFont(dots.getFont().deriveFont(Font.BOLD, 15f));
+        dots.setName("archvow.firstSteps.menu");
+        dots.setToolTipText(label);
+        dots.getAccessibleContext().setAccessibleName(label);
+        for (MenuCommand c : commands) {
+            if (c == null) { menu.addSeparator(); continue; }
+            JMenuItem item = new JMenuItem(c.label());
+            item.setIcon(ArchvowUiIcons.iconFor(item, c.icon()));
+            item.setIconTextGap(10);
+            item.addActionListener(e -> c.run().run());
+            menu.add(item);
+        }
+        east.add(dots, BorderLayout.EAST);
+        return east;
     }
 
     /** Step 4's components built, of how many: one short bar each, green when built. */
@@ -347,18 +573,45 @@ final class ArchvowOverviewCards {
         }
     }
 
-    /** The current step's button: what the page's firstStepsCard() shows. Empty: no button (Commit). */
+    /** 0055: heading with compact mode pill (strict / guided / free). */
+    private static JPanel titleWithMode(String heading, String mode) {
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        row.setOpaque(false);
+        row.add(label(heading, text(), Font.BOLD, 14f));
+        Color fg = "free".equals(mode) ? good() : "guided".equals(mode) ? new Color(0x58, 0xA6, 0xFF) : yellow();
+        JLabel badge = label(mode, fg, Font.BOLD, 11f);
+        badge.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(fg, 1, true),
+            BorderFactory.createEmptyBorder(1, 6, 1, 6)));
+        row.add(badge);
+        return row;
+    }
+
     /** archvow's words for `also`, in French when the IDE is. */
     static String alsoLabel(String label, boolean fr) {
         if (!fr) return label;
         if (label.equals("+ Component")) return "+ Composant";
+        if (label.equals("+ Brief")) return "+ Brief";
+        if (label.contains("Resume AI")) return "↻ Reprendre l'IA";
+        if (label.startsWith("Review ")) return label.replaceFirst("^Review ", "Relire ");
+        if (label.startsWith("Specify ")) return label.replaceFirst("^Specify ", "Spécifier ");
+        if (label.matches("^Build the \\d+ ready$")) return label.replaceFirst("^Build the (\\d+) ready$", "Construire les $1 prêts");
         return label.replaceFirst("^Build the (\\d+) specified$", "Construire les $1 spécifiés");
     }
 
     static String stepVerb(ArchvowOverview.FirstStep step, boolean fr) {
-        if (step.command().startsWith("archvow specify ")) return t(fr, "Specify", "Spécifier");
-        if (step.command().startsWith("archvow prompt ")) return t(fr, "Build ▸", "Construire ▸");  // step 4 while one is to build
+        String cmd = step.command();
+        if ("archvow prompt --package".equals(cmd)) {
+            return t(fr, "Build", "Construire");
+        }
+        if (cmd.startsWith("archvow show ") && cmd.endsWith(" --review")) return t(fr, "Review", "Relire");
+        if (cmd.startsWith("archvow show ")) {
+            return "build".equals(step.step()) ? t(fr, "Build feature ▸", "Construire ▸") : t(fr, "Open feature ▸", "Ouvrir ▸");
+        }
+        if (cmd.startsWith("archvow specify ")) return t(fr, "Specify", "Spécifier");
+        if (cmd.startsWith("archvow prompt ")) return t(fr, "Build ▸", "Construire ▸");  // step 4 while one is to build
         return switch (step.step()) {
+            case "plan" -> t(fr, "Plan", "Planifier");  // 1.7.5
             case "feature" -> t(fr, "Add feature", "Ajouter une feature");
             case "component" -> t(fr, "Add component", "Ajouter un composant");
             case "build" -> t(fr, "Check", "Vérifier");
@@ -392,39 +645,6 @@ final class ArchvowOverviewCards {
         }
     }
 
-    /** Architecture: the components, its own items done (decisions, questions, tasks) and the links to them. */
-    static JPanel architecture(int components, int done, int open, int projectItems, boolean firstStepsShown, boolean fr, Actions actions) {
-        JPanel card = card(border(), 1, null);
-        card.add(row(label("Architecture", text(), Font.BOLD, 14f),
-            link(t(fr, "Open Components for details →", "Voir les composants en détail →"), actions::openComponents)));
-        card.add(gap(10));
-        card.add(label(components + t(fr, " components", " composants"), dark() ? new Color(196, 196, 204) : text(), Font.PLAIN, 13f));
-        card.add(gap(10));
-        int total = done + open;
-        card.add(row(label(t(fr, "Items done", "Éléments faits"), text(), Font.PLAIN, 13f),
-            label(t(fr, done + " of " + total, done + " sur " + total), text(), Font.BOLD, 13f)));
-        card.add(gap(10));
-        card.add(new Bar(ArchvowOverview.percent(done, total), t(fr, done + " of " + total + " items done", done + " éléments faits sur " + total)));
-        if (open > 0 && !firstStepsShown) {
-            card.add(gap(10));
-            card.add(wrapped(t(fr, open + " open: decisions, questions and tasks. Check findings count in Checks.",
-                open + " ouverts : décisions, questions et tâches. Les constats des contrôles comptent dans Contrôles."), muted(), 12f));
-        }
-        card.add(gap(10));
-        JPanel links = new Line(new ArchvowWrapLayout(FlowLayout.LEFT, 16, 0));  // 1.2.1: the links wrap (a third one fell out of the card)
-        ((FlowLayout) links.getLayout()).setHgap(0);
-        links.add(link(t(fr, "Open items (" + open + ")", "Éléments ouverts (" + open + ")"), () -> actions.openItems(0)));
-        links.add(Box.createHorizontalStrut(16));
-        links.add(link(t(fr, "Done items (" + done + ")", "Éléments faits (" + done + ")"), () -> actions.openItems(1)));
-        if (projectItems > 0) {
-            links.add(Box.createHorizontalStrut(16));
-            Link project = link(t(fr, "Project items (" + projectItems + ")", "Éléments projet (" + projectItems + ")"), actions::openProjectItems);
-            project.setToolTipText(t(fr, "Project-wide items, not attributed to components", "Éléments du projet non attribués aux composants"));
-            links.add(project);
-        }
-        card.add(links);
-        return card;
-    }
 
     /** "10 errors · 20 warnings", red and amber when there are some, green when there are none. */
     static JComponent totals(int errors, int warnings, boolean fr) {
@@ -435,8 +655,12 @@ final class ArchvowOverviewCards {
         return line;
     }
 
-    /** Checks: the totals and, when there is one, the first finding - its rule in words, where, Open file. */
+    /** Checks: the totals and, when there is one, the first finding - its rule in words, where, Open component or Checks. */
     static JPanel checks(int errors, int warnings, ArchvowOverview.Finding first, boolean fr, Actions actions) {
+        return checks(errors, warnings, first, "", fr, actions);
+    }
+
+    static JPanel checks(int errors, int warnings, ArchvowOverview.Finding first, String firstComponent, boolean fr, Actions actions) {
         JPanel card = card(border(), 1, null);
         Link open = link(t(fr, "Open Checks →", "Voir les contrôles →"), actions::openChecks);
         if (first == null) {
@@ -464,71 +688,28 @@ final class ArchvowOverviewCards {
         words.add(gap(2));
         words.add(label(first.title(), text(), Font.BOLD, 13f));
         words.add(gap(2));
-        JLabel where = label(first.where(), muted(), Font.PLAIN, 12f);
+        String comp = firstComponent == null ? "" : firstComponent.trim();
+        String whereText = !comp.isEmpty() ? (first.code().isBlank() ? comp : first.code() + " · " + comp) : first.where();
+        JLabel where = label(whereText, muted(), Font.PLAIN, 12f);
         where.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         where.setToolTipText(first.file() + (first.line() > 0 ? ":" + first.line() : ""));
         words.add(where);
         box.add(words, BorderLayout.CENTER);
         JPanel holder = new JPanel(new GridBagLayout());
         holder.setOpaque(false);
-        holder.add(first.file().isBlank() ? button(t(fr, "Open Checks", "Voir les contrôles"), false, actions::openChecks)
-            // named by what the file is (Open source, Open vow, Show configuration folder...), as in the Checks list
-            : button(ArchvowCheckActions.fileLabel(first.file(), fr), false, () -> actions.openFile(first.file(), first.line())));
+        if (!comp.isEmpty()) {
+            int targetView = ArchvowGuidance.targetViewForCode(first.code());
+            holder.add(button(t(fr, "Open ", "Ouvrir ") + comp, true, () -> actions.openComponent(comp, targetView)));
+        } else {
+            holder.add(first.file().isBlank() ? button(t(fr, "Open Checks", "Voir les contrôles"), false, actions::openChecks)
+                : button(ArchvowCheckActions.fileLabel(first.file(), fr), false, () -> actions.openFile(first.file(), first.line())));
+        }
         box.add(holder, BorderLayout.EAST);
         card.add(box);
         return card;
     }
 
-    /** One project command of the bar: an icon and its name (Next, Check), or More with its arrow. */
-    static JButton command(String icon, String label, Runnable run) {
-        JButton b = new JButton(label);
-        if (!icon.isBlank()) b.setIcon(ArchvowUiIcons.iconFor(b, icon));
-        b.setIconTextGap(8);
-        b.setFocusPainted(false);
-        b.setMargin(new Insets(4, 12, 4, 12));
-        b.getAccessibleContext().setAccessibleName(label);
-        b.setToolTipText(label);
-        b.addActionListener(e -> run.run());
-        return b;
-    }
-
-    /** A command of More's menu: what it does and the icon that goes with it. */
+    /** A command of the steps card's ⋯ (null: a separator): what it does and the icon that goes with it. */
     record MenuCommand(String icon, String label, Runnable run) {}
 
-    /** The project's commands: Next and Check named, then More ▾ with the others (Doctor, Audit, Briefs,
-     *  Budget / Next, Diff, AI review), each with its icon - as the VS Code page's projectToolbar(). */
-    static JPanel toolbar(Runnable next, Runnable check, List<MenuCommand> more, boolean fr, Consumer<JPopupMenu> shown) {
-        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        bar.setOpaque(false);
-        bar.setAlignmentX(0f);
-        bar.add(command("arrow", "Next", next));
-        bar.add(Box.createHorizontalStrut(8));
-        bar.add(command("check", "Check", check));
-        bar.add(Box.createHorizontalStrut(8));
-        String moreLabel = t(fr, "More project commands", "Autres commandes du projet");
-        JButton moreButton = new JButton(t(fr, "More", "Plus"));
-        moreButton.setIcon(ArchvowUiIcons.iconFor(moreButton, "down"));
-        moreButton.putClientProperty(ArchvowUiIcons.NO_ICON, true);  // keep the arrow: "More" would get the dots
-        moreButton.setHorizontalTextPosition(SwingConstants.LEFT);
-        moreButton.setIconTextGap(6);
-        moreButton.setFocusPainted(false);
-        moreButton.setMargin(new Insets(4, 12, 4, 12));
-        moreButton.setToolTipText(moreLabel);
-        moreButton.getAccessibleContext().setAccessibleName(moreLabel);
-        JPopupMenu menu = new JPopupMenu();
-        for (MenuCommand c : more) {
-            JMenuItem item = new JMenuItem(c.label());
-            item.setIcon(ArchvowUiIcons.iconFor(item, c.icon()));
-            item.setIconTextGap(10);
-            item.addActionListener(e -> c.run().run());
-            menu.add(item);
-        }
-        moreButton.addActionListener(e -> {
-            menu.show(moreButton, 0, moreButton.getHeight() + 4);
-            if (shown != null) shown.accept(menu);
-        });
-        bar.add(moreButton);
-        bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, bar.getPreferredSize().height));
-        return bar;
-    }
 }

@@ -59,14 +59,24 @@ test('a component shows what it uses and what uses it (show --json `uses`, `used
   const source = page.match(/function links\(view\) \{[\s\S]*?\n  \}/);
   assert.ok(source, 'links() is in the page');
   const esc = (x: string) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  const list = (o: Record<string, unknown>, k: string) => (Array.isArray(o[k]) ? (o[k] as unknown[]) : []);
-  const links = new Function('t', 'esc', 'list', `${source[0]}; return links;`)((en: string) => en, esc, list);
+  // 0043: match real workspace.js list() semantics (objects only) so string uses/used_by regressions are caught!
+  const list = (o: Record<string, unknown>, k: string) => (o && Array.isArray(o[k]) ? (o[k] as unknown[]).filter((x) => x && typeof x === 'object') : []);
+  const str = (o: Record<string, unknown>, k: string) => (o && o[k] !== null && o[k] !== undefined ? String(o[k]) : '');
+  const links = new Function('t', 'esc', 'list', 'str', 'S', `${source[0]}; return links;`)((en: string) => en, esc, list, str, undefined);
   const cli = path.resolve(ROOT, '..', 'contract', 'cli', 'pyspark-pipeline', 'show');
   const view = JSON.parse(fs.readFileSync(path.join(cli, 'orders_reader.json'), 'utf8'));
   assert.deepEqual(view.used_by, ['my_pipeline_job']);
   assert.equal(links(view), '<p class="links muted small">Uses: <span class="link" data-a="pick" data-id="orders_schema">orders_schema</span>'
     + '  ·  Used by: <span class="link" data-a="pick" data-id="my_pipeline_job">my_pipeline_job</span></p>');
   assert.equal(links({ uses: [], used_by: [] }), '');
+  // 0043: clickable high-contrast status pills when S.check reports planned / open / drift dependencies
+  const linksWithState = new Function('t', 'esc', 'list', 'str', 'S', `${source[0]}; return links;`)(
+    (en: string) => en, esc, list, str,
+    { check: { components: [{ component: 'logging_setup', status: 'planned', open_questions: 0 }, { component: 'config', status: 'planned', open_questions: 2 }] }, work: { pendingByComponent: { config: 2 } } },
+  );
+  const badgeHtml = linksWithState({ uses: ['logging_setup', 'config'], used_by: [] });
+  assert.match(badgeHtml, /class="dep-warn" data-a="pick" data-id="logging_setup">not built<\/span>/);
+  assert.match(badgeHtml, /class="dep-warn" data-a="pick" data-id="config">2 open<\/span>/);
   assert.match(page, /\$\{links\(view\)\}/);
 });
 
@@ -159,9 +169,13 @@ test('the items as cards on the left, the selected one answered on the right (0.
 });
 
 test('Overview is a summary only; the Components browser owns the full status + pending inventory', () => {
-  assert.match(page, /function architectureView\(\)/);
-  assert.match(page, /class="card architecture-card"/);
-  assert.match(page, /data-a="openComponents"/);
+  // 0019: no Architecture card - its links moved into one line under Checks (move, never drop)
+  assert.doesNotMatch(page, /function architectureView\(\)/);
+  const items = page.match(/function itemsLine\(\) \{[\s\S]*?\n  \}/);
+  assert.ok(items, 'itemsLine() is in the page');
+  for (const link of ['data-a="walk"', 'data-a="quickList" data-i="0"', 'data-a="quickList" data-i="1"', 'data-a="projectWork"', 'data-a="openComponents"'])
+    assert.ok(items[0].includes(link), link + ' kept');
+  assert.match(items[0], /Nothing to fix', 'Rien à corriger'/);
   assert.doesNotMatch(page, /<table class="arch"><thead>/, 'Overview no longer contains the component table');
   assert.match(page, /class="component-state \$\{esc\(stateTone\(state\)\)\}"/, 'component rows show their own status');
   assert.match(page, /<span class="count">\$\{p\}<\/span>/, 'pending count is preserved');
@@ -221,34 +235,31 @@ test('a component shows its progress in one bar (show --json), as IntelliJ\'s Ar
 });
 
 
-test('the Overview as designed (0.25.0): Next and Check named, More with the rest, the cards of the design', () => {
+test('the Overview as designed (0019): the card\'s ⋯ with Next, Release check and the rest, the cards of the design', () => {
   const css = fs.readFileSync(path.join(ROOT, 'media', 'workspace.css'), 'utf8');
-  assert.match(css, /\.project-action:hover:not\(\[disabled\]\)/);
-  assert.match(css, /\.project-action:focus-visible/);
-  assert.match(css, /\.project-action-container \{ container: project-actions \/ inline-size/);
-  // the toolbar: Next and Check with their names, More with the six others, each with its icon; no slots that
-  // hide one at a time any more (0.24.x), and no Project vow button (the vow is read, never edited by hand)
-  const toolbar = page.match(/function projectToolbar\(\) \{[\s\S]*?\n  \}/);
-  assert.ok(toolbar, 'projectToolbar() is in the page');
-  assert.match(toolbar[0], /\['next', 'Next', 'run'[\s\S]*\['check', 'Check', 'run'/);
-  for (const name of ["'Doctor'", "t\\('Briefs', 'Briefs'\\)", "'Budget / Next'", "'Diff'", "'AI review'", "'Audit'"])
-    assert.match(toolbar[0], new RegExp(name));
-  assert.match(toolbar[0], /t\('More', 'Plus'\)/);
+  // 0019: the project's commands are in the steps card's ⋯ - Next (archvow next's whole answer), Release check
+  // (check --complete), then Doctor, Audit, Briefs, Budget / Next, Diff, AI review, Test archvow
+  const menu = page.match(/function cardMenu\(\) \{[\s\S]*?\n  \}/);
+  assert.ok(menu, 'cardMenu() is in the page');
+  assert.match(menu[0], /\['next', 'Next', 'run'[\s\S]*\['check', t\('Release check', 'Contrôle de livraison'\), 'run', run\('full check', 'check --complete --json'\)\]/);
+  for (const name of ["'Doctor'", "t\\('Briefs', 'Briefs'\\)", "'Budget / Next'", "'Diff'", "'AI review'", "'Audit'", "'--version'"])
+    assert.match(menu[0], new RegExp(name));
+  assert.match(page, /label: 'check', args: 'check --json'/, 'the build step checks what blocks the commit');
   assert.doesNotMatch(css, /action-slot/);
   assert.doesNotMatch(page, /\['document', t\('Project vow'/, 'the Overview toolbar has no Project vow button');
   assert.doesNotMatch(page, /t\('Project status', 'État du projet'\)/, 'no Project status strip: the cards say it');
-  assert.match(page, /class="project-action-container"/);
   assert.match(page, /\['folder', t\('Briefs', 'Briefs'\), 'openBriefCommands'/,
     'Briefs uses a real folder icon and opens the editor browser');
   assert.match(page, /\['propose', 'AI review', 'openCommand', attrs\(\{ command: 'review'/,
     'AI review has a distinct icon and retains the review command');
-  // the cards: First steps before the toolbar, then Architecture, Checks, Packs
+  // 0019: the cards - the branch warning, the steps, the tests, the checks, Try it locally, the footer
   const overview = page.match(/function overviewTab\(\) \{[\s\S]*?\n  \}/);
   assert.ok(overview);
-  const order = ['firstStepsCard()', 'projectToolbar()', 'architectureView()', 'checksCard()', 'templatesSummary()'].map((f) => overview[0].indexOf(f));
-  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), 'First steps, toolbar, Architecture, Checks, Packs');
+  const order = ['${branchWarning}', 'firstStepsCard()', 'testsCard()', 'checksCard()', 'tryButton()', 'overviewFooter()'].map((f) => overview[0].indexOf(f));
+  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), 'branch, steps, tests, checks, try, footer');
+  for (const gone of ['projectToolbar()', 'architectureView()', 'templatesSummary()', 'tryCard()'])
+    assert.ok(!overview[0].includes(gone), gone + ' moved out of the Overview');
   assert.match(page, /First finding', 'Premier constat'/);
-  assert.match(page, /Check findings count in Checks\./);
   assert.match(page, /Try archvow on an example first/);
   assert.match(page, /openBriefCommands: \(\) =>/);
   assert.match(page, /post\(\{ type: 'openBriefs' \}\)/);
@@ -264,8 +275,7 @@ test('the Overview as designed (0.25.0): Next and Check named, More with the res
   assert.match(page, /class="card checks-card"/);
   assert.match(page, /data-a="openChecks"/);
   assert.doesNotMatch(page, /class="checks-badges"/, 'diagnostic counters live in the Checks card');
-  assert.match(css, /\.checks-summary, \.templates-summary \{ display: flex; align-items: center; justify-content: space-between;/,
-    'the Packs card is one row like Architecture and Checks: its link on the right, not under the title');
+  assert.match(css, /\.checks-summary, \.templates-summary \{ display: flex; align-items: center; justify-content: space-between;/);
 });
 
 

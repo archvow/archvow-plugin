@@ -94,6 +94,9 @@ function unplugged(whole: Record<string, unknown>): Record<string, unknown> {
     if (!Array.isArray(tools)) continue;
     for (const tool of tools) if (tool !== null && typeof tool === 'object' && 'installed' in tool) (tool as Record<string, unknown>).installed = false;
   }
+  if (copy.last_check !== null && typeof copy.last_check === 'object' && 'on' in (copy.last_check as Record<string, unknown>)) {
+    (copy.last_check as Record<string, unknown>).on = '<on>';
+  }
   return copy;
 }
 

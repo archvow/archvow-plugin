@@ -17,6 +17,11 @@
     "create_order",
     "orders_router"
   ],
+  "exposes": [],
+  "is_class": true,
+  "implements": [],
+  "methods": [],
+  "extends": "",
   "evidence": [
     {
       "item": "decision 1",

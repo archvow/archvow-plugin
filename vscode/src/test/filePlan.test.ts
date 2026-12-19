@@ -157,7 +157,7 @@ test('the Components tab: a "+" per layer offers the types of that layer, in the
   const layers = addableByLayer(spec('pyspark-pipeline'), CATALOG);
   assert.deepEqual(Object.keys(layers), ['p0_common', 'p1_domain', 'p2_io', 'p3_jobs', 'p4_entrypoints']);
   assert.deepEqual(layers.p2_io.map((x) => x.type), ['reader', 'writer']);
-  assert.deepEqual(layers.p1_domain.map((x) => x.type), ['schema', 'transformation']);
+  assert.deepEqual(layers.p1_domain.map((x) => x.type), ['protocol', 'schema', 'transformation']);
   assert.ok(!layers.p0_common.some((x) => x.type === 'foundation'), 'the template\'s own types are not offered');
   const page = fs.readFileSync(path.join(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
   for (const piece of ["data-a=\"addComponent\"", 'data-a="addHere"', 'data-a="addType"', "command: 'component add', values: { type: e.dataset.id }"]) {

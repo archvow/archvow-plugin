@@ -50,6 +50,18 @@ export function ruleRow(markdown: string, code: string): { when: string; fix: st
   return { when: '', fix: '' };
 }
 
+/** 1.7.5 + 0034: every rule code row in archvow's rules.md / rules.fr.md, keyed by code, for the Drift tab. */
+export function ruleMap(markdown: string): Record<string, { when: string; fix: string }> {
+  const out: Record<string, { when: string; fix: string }> = {};
+  for (const line of (markdown ?? '').split('\n')) {
+    const m = /^\s*\|\s*([A-Z]{2,6}\d{3})\s*\|(.*)\|\s*$/.exec(line);
+    if (!m) continue;
+    const cells = m[2].split(/(?<!\\)\|/).map((c) => clean(c.replace(/\\\|/g, '|')));
+    out[m[1]] = { when: cells[0] ?? '', fix: cells.slice(1).join(' ').trim() };
+  }
+  return out;
+}
+
 /** A cell as plain text: links as their words, the severity in brackets left to `blocking`. */
 function clean(cell: string): string {
   return cell.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/^\s*\((?:a )?warning[^)]*\)\s*/i, '')
@@ -326,4 +338,189 @@ function specific(code: string, message: string, fr: boolean, command: GuideComm
     }
   }
   return {};
+}
+
+// ------------------------------------------------------------------ 0051: generalized check-card solver (all 5 families)
+
+export interface CheckSolution {
+  component: string;
+  /** Component tab index (0 Decisions, 1 Questions, 2 Safety, 3 Assumptions, 5 Tasks, 8 Examples, 9 Drift, -1 default). */
+  view: number;
+  viewLabel: string;
+  whoLabel: string;
+  whoTone: 'spec' | 'ctx' | 'arch' | 'docs';
+  howToSolve: string;
+  prepare: GuideCommand | null;
+  primaryAction: 'component' | 'prepare' | 'none';
+  file: { path: string; line: number; label: string } | null;
+}
+
+const PROCESS_CODES = new Set(['ARCH020', 'ARCH021', 'ARCH022', 'ARCH042', 'ARCH051', 'ARCH052', 'ARCH053', 'ARCH054']);
+const PROJECT_CMD_CODES = new Set(['ARCH001', 'ARCH009', 'ARCH010', 'ARCH012', 'ARCH014', 'ARCH015', 'ARCH023', 'ARCH024',
+  'ARCH036', 'ARCH039', 'ARCH040', 'ARCH041', 'ARCH050', 'ARCH058', 'ARCH060', 'ARCH063', 'DORA002', 'DORA003', 'DORA006']);
+const SPEC_EXTRA_CODES = new Set(['ARCH004', 'ARCH006', 'ARCH019', 'ARCH061', 'ARCH062', 'DORA001']);
+
+/** Resolve the component a check violation belongs to (explicit field, .vow path, quoted id, or source/test filename). */
+export function violationComponent(
+  violation: { component?: string; file?: string; message?: string },
+  known: Iterable<string> = [],
+): string {
+  const knownSet = new Set(known);
+  const direct = String(violation.component ?? '').trim();
+  if (direct && (knownSet.size === 0 || knownSet.has(direct))) return direct;
+  const file = String(violation.file ?? '').replace(/\\/g, '/').trim();
+  const vowMatch = /(?:^|\/)components\/([A-Za-z_][A-Za-z0-9_.-]*)\.vow$/i.exec(file);
+  if (vowMatch && (knownSet.size === 0 || knownSet.has(vowMatch[1]))) return vowMatch[1];
+  const msg = String(violation.message ?? '');
+  if (knownSet.size > 0) {
+    for (const m of msg.matchAll(/'([A-Za-z_][A-Za-z0-9_.-]*)'/g)) if (knownSet.has(m[1])) return m[1];
+    const base = file.split('/').pop() ?? '';
+    const py = /^(?:test_)?([A-Za-z_][A-Za-z0-9_.-]*)\.py$/i.exec(base);
+    if (py && knownSet.has(py[1])) return py[1];
+  } else {
+    const quoted = /^'([A-Za-z_][A-Za-z0-9_.-]*)'/.exec(msg.trim());
+    if (quoted) return quoted[1];
+  }
+  return direct;
+}
+
+/** Component view tab for a check code (-1 opens the default component view with Resume AI at the top). */
+export function targetViewForCode(code0: string): number {
+  const c = (code0 || '').toUpperCase();
+  if (c === 'ARCH033' || c === 'ARCH043' || c === 'ARCH057') return 0; // Decisions
+  if (c.startsWith('GDPR') || c.startsWith('USP') || c.startsWith('GLBA') || c === 'DORA005') return 1; // Questions
+  if (c === 'ARCH030' || c === 'ARCH035' || c === 'ARCH037' || c === 'PRIV003') return 2; // Safety
+  if (c === 'ARCH034') return 3; // Assumptions
+  if (c === 'PRIV001' || c === 'PRIV006') return 5; // Tasks (columns + tasks)
+  if (c === 'ARCH055' || c === 'ARCH056') return 8; // Examples
+  if (c === 'ARCH002' || c === 'ARCH004' || c === 'ARCH006' || c === 'ARCH064') return 9; // Drift
+  return -1;
+}
+
+function viewName(view: number, fr: boolean): string {
+  switch (view) {
+    case 0: return tr(fr, 'Decisions', 'Décisions');
+    case 1: return 'Questions';
+    case 2: return tr(fr, 'Safety', 'Sécurité');
+    case 3: return tr(fr, 'Assumptions', 'Hypothèses');
+    case 5: return tr(fr, 'Tasks', 'Tâches');
+    case 8: return tr(fr, 'Examples', 'Exemples');
+    case 9: return tr(fr, 'Drift', 'Dérive');
+    default: return '';
+  }
+}
+
+function viewFileLabel(path: string, fr: boolean): string {
+  const p = path.replace(/\\/g, '/').toLowerCase();
+  const base = p.split('/').pop() ?? '';
+  if (base.startsWith('test_') || p.startsWith('tests/') || p.includes('/tests/')) return tr(fr, 'View test file', 'Voir le test');
+  if (p.endsWith('.py') || p.endsWith('.java') || p.endsWith('.ts') || p.endsWith('.js')) return tr(fr, 'View source', 'Voir le code');
+  if (p.endsWith('.md')) return tr(fr, 'View document', 'Voir le document');
+  return tr(fr, 'View file', 'Voir le fichier');
+}
+
+function endDot(s: string): string {
+  const t = (s || '').trim();
+  return !t ? '' : /[.!?…]$/.test(t) ? t : t + '.';
+}
+
+/** Generalized "How to solve" + spec-first actions for every check code (120+ built-in + custom company rules). */
+export function solveCheck(
+  violation: { code?: string; severity?: string; message?: string; file?: string; line?: number; component?: string },
+  rules: string,
+  commands: Command[],
+  knownComponents: Iterable<string>,
+  fr: boolean,
+): CheckSolution {
+  const code = String(violation.code ?? '').toUpperCase();
+  const g = guide(violation, rules, commands, fr);
+  const component = violationComponent(violation, knownComponents);
+  const view = component ? targetViewForCode(code) : -1;
+  const vLabel = viewName(view, fr);
+  const prepare = g.command && !g.command.readOnly ? g.command : null;
+  const isArchitect = ARCHITECT_CODES.has(code) || code === 'DORA002' || prepare?.name === 'init';
+  const isProcess = PROCESS_CODES.has(code);
+  const isProjectCmd = PROJECT_CMD_CODES.has(code);
+  const isSpecChoice = component !== '' && (view >= 0 || SPEC_EXTRA_CODES.has(code)) && !isProjectCmd && !isProcess;
+
+  let whoLabel: string;
+  let whoTone: CheckSolution['whoTone'];
+  if (isArchitect) {
+    whoLabel = tr(fr, 'Architect', 'Architecte');
+    whoTone = 'arch';
+  } else if (isProcess) {
+    whoLabel = tr(fr, 'Process', 'Processus');
+    whoTone = 'docs';
+  } else if (code === 'ARCH002' || isSpecChoice) {
+    whoLabel = tr(fr, 'Person → AI', 'Personne → IA');
+    whoTone = 'ctx';
+  } else if (isProjectCmd || !component) {
+    whoLabel = tr(fr, 'Person', 'Personne');
+    whoTone = 'ctx';
+  } else {
+    whoLabel = tr(fr, 'AI via Resume AI', 'IA via Reprendre IA');
+    whoTone = 'spec';
+  }
+
+  let howToSolve: string;
+  if (code === 'ARCH002' && component) {
+    howToSolve = tr(fr,
+      `Open ${component} → Drift → Manage… to expose it, or leave private and click ↻ Resume AI, then Check.`,
+      `Ouvre ${component} → Dérive → Gérer… pour l'exposer, ou laisse privé et clique sur ↻ Reprendre l'IA, puis Vérifier.`);
+  } else if (code === 'ARCH033' && component) {
+    howToSolve = tr(fr,
+      `Open ${component} → Decisions and answer the open question, then click ↻ Resume AI and Check.`,
+      `Ouvre ${component} → Décisions et réponds à la question ouverte, puis clique sur ↻ Reprendre l'IA et Vérifier.`);
+  } else if (code === 'ARCH034' && component) {
+    howToSolve = tr(fr,
+      `Open ${component} → Assumptions and accept or reject it. If rejected, click ↻ Resume AI, then Check.`,
+      `Ouvre ${component} → Hypothèses pour l'accepter ou la rejeter. Si rejetée, clique sur ↻ Reprendre l'IA, puis Vérifier.`);
+  } else if ((code === 'ARCH030' || code === 'ARCH035' || code === 'ARCH037' || code === 'PRIV003') && component) {
+    howToSolve = tr(fr,
+      `Open ${component} → Safety to answer or add the invariant, then click ↻ Resume AI and Check.`,
+      `Ouvre ${component} → Sécurité pour répondre ou ajouter l'invariant, puis clique sur ↻ Reprendre l'IA et Vérifier.`);
+  } else if ((code.startsWith('GDPR') || code.startsWith('USP') || code.startsWith('GLBA') || code === 'DORA005') && component) {
+    howToSolve = tr(fr,
+      `Open ${component} → Questions and answer the compliance question, then click ↻ Resume AI and Check.`,
+      `Ouvre ${component} → Questions et réponds à la question de conformité, puis clique sur ↻ Reprendre l'IA et Vérifier.`);
+  } else if ((code === 'PRIV001' || code === 'PRIV006') && component) {
+    howToSolve = tr(fr,
+      `Open ${component} → Tasks (or prepare column set) to classify the column, then Check.`,
+      `Ouvre ${component} → Tâches (ou prépare column set) pour classifier la colonne, puis Vérifier.`);
+  } else if ((code === 'ARCH057' || code === 'ARCH043') && component) {
+    howToSolve = tr(fr,
+      `Open ${component} → Decisions to review and accept or update, then Check.`,
+      `Ouvre ${component} → Décisions pour relire et accepter ou mettre à jour, puis Vérifier.`);
+  } else if (code === 'ARCH064' && component) {
+    howToSolve = tr(fr,
+      `Open ${component} → Drift to resolve the questioned item, then click ↻ Resume AI and Check.`,
+      `Ouvre ${component} → Dérive pour résoudre l'élément remis en question, puis clique sur ↻ Reprendre l'IA et Vérifier.`);
+  } else if (code === 'ARCH044' && component) {
+    howToSolve = tr(fr,
+      `Split ${component} into smaller components, or build one task at a time from ${component}.`,
+      `Découpe ${component} en plus petits composants, ou construis une tâche à la fois depuis ${component}.`);
+  } else if (component && !isProjectCmd && !isProcess) {
+    const base = endDot(g.todo);
+    const suffix = tr(fr,
+      `Open ${component} and click ↻ Resume AI, then Check.`,
+      `Ouvre ${component} et clique sur ↻ Reprendre l'IA, puis Vérifier.`);
+    howToSolve = base ? `${base} ${suffix}` : suffix;
+  } else {
+    howToSolve = endDot(g.todo);
+  }
+
+  let primaryAction: CheckSolution['primaryAction'] = 'none';
+  if (isProjectCmd || isArchitect) {
+    primaryAction = prepare ? 'prepare' : (component ? 'component' : 'none');
+  } else if (component && !isProcess) {
+    primaryAction = 'component';
+  } else if (prepare) {
+    primaryAction = 'prepare';
+  }
+
+  const file = g.file && !isProcess && code !== 'ARCH033' && code !== 'ARCH034' && code !== 'ARCH035'
+    ? { path: g.file.path, line: g.file.line, label: viewFileLabel(g.file.path, fr) }
+    : null;
+
+  return { component, view, viewLabel: vLabel, whoLabel, whoTone, howToSolve, prepare, primaryAction, file };
 }

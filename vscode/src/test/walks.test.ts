@@ -100,3 +100,168 @@ test('the page uses the walks: the strip in place of the modal, Build apart from
   assert.match(page, /' to build', ' à construire'/);
   assert.doesNotMatch(page, /Pending actions/);
 });
+
+test('0039: Resume AI prompt, locked 1-row Build strip with arrows, compact Features bar + ARCHITECTURE header, and Escape only closes Specify', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.css'), 'utf8');
+  assert.match(page, /function resumePromptText\(id\)/);
+  assert.match(page, /Do NOT rely on your earlier copy in this chat/);
+  assert.match(page, /archvow prompt \$\{id\}/);
+  assert.match(page, /archvow check/);
+  assert.match(page, /walkResume: \(\) =>/);
+  assert.match(page, /aiResume: \(\) =>/);
+  assert.match(page, /copiedComponents/);
+  assert.match(page, /↻ Resume AI/);
+  assert.match(page, /walk-arrow/);
+  assert.match(page, /ui\.walk && ui\.walk\.kind === 'specify'/);
+  assert.match(page, /arch-tree-head/);
+  assert.match(page, /ARCHITECTURE/);
+  assert.match(page, /filter-words/);
+  assert.match(css, /\.arch-tree-head\b/);
+  assert.match(css, /\.arch-tree-card\b/);
+  assert.match(css, /\.walk-strip\.walk-build\b/);
+  assert.match(css, /\.walk-strip \.walk-arrow\b/);
+  assert.match(css, /\.tree\.features > \.feature \+ \.feature/);
+});
+
+test('0040: Build strip highlights Resume AI (not Check) after answering questioned items or drift, and advances to Check on Resume click', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /function hasDriftOrQuestioned\(view\)/);
+  assert.match(page, /function buildPrimaryStep\(showResume, copied, resumeNeeded, checkOk\)/);
+  assert.match(page, /resumeNeeded: \{\}, hadDrift: \{\}/);
+  assert.match(page, /primary === 'resume' \? 'small' : 'secondary small'/);
+  assert.match(page, /primary === 'check' \? 'small' : 'secondary small'/);
+  assert.match(page, /delete ui\.resumeNeeded\[cid\]/);
+  assert.match(page, /ui\.resumeNeeded\[id\] = true/);
+});
+
+test('0041: Build strip stays visible while tasks remain, Uses: flags unready dependencies, and Features tree shows task chip', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.css'), 'utf8');
+  const ws = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'workspace.ts'), 'utf8');
+  assert.match(page, /function undoneTasks\(view\)/);
+  assert.match(page, /status'\)\.toLowerCase\(\) !== 'verified' \|\| undoneTasks\(view\) > 0/);
+  assert.match(page, /const depBadge = \(id\) =>/);
+  assert.match(page, /not built/);
+  assert.match(page, /pas encore construit/);
+  assert.match(page, /class="task-chip"/);
+  assert.match(page, /has-tasks/);
+  assert.match(ws, /ARCH038/);
+  assert.match(ws, /taskMarks/);
+  assert.match(css, /\.dep-warn/);
+  assert.match(css, /\.dep-bad/);
+  assert.match(css, /\.task-chip/);
+});
+
+test('0042: AI spec button is regular secondary, Build flow buttons match height, and component views use underline tabs', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.css'), 'utf8');
+  assert.match(page, /'secondary ai-skills'/);
+  assert.match(css, /\.walk-strip \.walk-actions button \{[^}]*padding: 3px 10px/);
+  assert.match(css, /\.tabs\.views \.tab \{[^}]*border-bottom: 2px solid transparent; border-radius: 0/);
+  assert.match(css, /\.tabs\.views \.tab\.current \{[^}]*background: transparent/);
+});
+
+test('0043: VS Code cache-busts workspace.css/js and Uses: pills are clickable', () => {
+  const ws = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'workspace.ts'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.css'), 'utf8');
+  assert.match(ws, /workspace\.css'\)\}\?v=\$\{bust\}/);
+  assert.match(ws, /workspace\.js'\)\}\?v=\$\{bust\}/);
+  assert.match(css, /\.dep-warn, \.dep-bad \{[^}]*cursor: pointer/);
+});
+
+test('0044: multi-step Back navigation stack for in-page links (Uses:, Used by:, In the feature)', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  assert.match(page, /backStack: \[\], goingBack: false/);
+  assert.match(page, /ui\.backStack\.push\(ui\.backArmed\)/);
+  assert.match(page, /ui\.backStack\.pop\(\)/);
+  assert.match(page, /pick: \(e\) => \{ if \(NAV\) ui\.component = e\.dataset\.id; else ui\.backArmed = here\(\);/);
+  assert.match(page, /pickFeature: \(e\) => \{ if \(!NAV\) ui\.backArmed = here\(\);/);
+});
+
+test('0046-0049: ARCH002 Manage… prefill parity, Exposes amber pending save, Edit/Remove… bar, View code, and Resume AI', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.js'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '..', '..', 'media', 'workspace.css'), 'utf8');
+  const grammar = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'grammar.ts'), 'utf8');
+  const forms = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '..', 'contract', 'forms', 'forms.json'), 'utf8'));
+  assert.deepEqual(forms.labels.expose, ['Exposes', 'Expose']);
+  assert.ok(forms.commands['component edit'].hints?.expose?.length === 2);
+  assert.ok(forms.commands['component add'].hints?.expose?.length === 2);
+  assert.match(page, /function exposesLine\(view\)/);
+  assert.match(page, /t\('Exposes:', 'Expose :'\)/);
+  assert.match(page, /function exposePicker\(value\)/);
+  assert.match(page, /expose-add-grid/);
+  assert.match(page, /expose-col-lbl/);
+  assert.match(page, /exposeQuick:/);
+  assert.match(page, /expose-pending-save/);
+  assert.match(page, /Pending save:/);
+  assert.match(page, /t\('Clear all', 'Tout retirer'\)/);
+  assert.match(page, /btn\('✎ ' \+ t\('Edit', 'Modifier'\)/);
+  assert.match(page, /btn\('✕ ' \+ t\('Remove…', 'Retirer…'\), 'openCommand', attrs\(\{ command: 'component remove'/);
+  assert.match(page, /for \(const \[k, v\] of Object\.entries\(ui\.formBaseline\)\)/);
+  assert.match(page, /const hasPlace = \(place\) => drifts\.some/);
+  assert.match(page, /t\('Manage…', 'Gérer…'\)/);
+  assert.match(page, /t\('View code', 'Voir le code'\)/);
+  assert.match(page, /unexposeAll: \(\) =>/);
+  assert.match(css, /\.expose-picker\b/);
+  assert.match(css, /\.expose-add-grid\b/);
+  assert.match(css, /\.expose-undeclared\b/);
+  assert.match(css, /\.expose-pending-save\b/);
+  assert.match(css, /button\.remove-quiet:hover\b/);
+  assert.match(css, /\.try-issue-panel\b/);
+  assert.match(page, /Found an issue\?/);
+  assert.match(page, /Save question/);
+  assert.doesNotMatch(page, /t\('Full prompt', 'Prompt complet'\)/);
+  assert.match(page, /w\.view === 'built'/);
+  assert.match(page, /String\(m\.status \|\| ''\)\.toLowerCase\(\) === 'planned'/);
+  assert.match(grammar, /export function exposedFrom/);
+  assert.match(grammar, /param\.name === 'expose' \|\| param\.name === 'implements'/);
+});
+
+test('0053: Refactored Feature page (strict vs guided/free, ✦ AI ▾ menu, Build strip, tabs) and OO class contracts', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '../../media/workspace.js'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../../media/workspace.css'), 'utf8');
+  const forms = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../resources/archvow/forms.json'), 'utf8'));
+  // Feature page refactor
+  assert.match(page, /function featureResumePromptText\(name\)/);
+  assert.match(page, /function featureAiMenu\(/);
+  assert.match(page, /feature-build-strip/);
+  assert.match(page, /t\('Copy feature prompt', 'Copier le prompt'\)/);
+  assert.doesNotMatch(page, /t\('Review & accept', 'Relire et accepter'\)/);
+  assert.match(page, /t\('Build feature \(AI drafts components\)'/);
+  assert.match(page, /t\('Map & Vow', 'Carte et Vow'\)/);
+  assert.match(page, /strict \? btn\(t\('\+ Add component'/);
+  assert.match(css, /\.feature-build-strip\b/);
+  assert.match(css, /\.feature-empty\b/);
+  assert.match(css, /\.feature-review-row\b/);
+  // OO class contracts
+  assert.deepEqual(forms.labels.implements, ['Implements', 'Implémente']);
+  assert.deepEqual(forms.labels.method, ['Methods', 'Méthodes']);
+  assert.deepEqual(forms.labels.extends, ['Extends', 'Étend']);
+  assert.match(page, /function ooLine\(view\)/);
+  assert.match(page, /function isClassComponentForm\(name\)/);
+  assert.match(page, /stage\('Class contract', 'Contrat de classe', \['implements', 'method', 'extends'\]\)/);
+});
+
+test('0054: To review Accept component vs Accept answer clarity, universal ← Back stack, and narrow wrapping', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '../../media/workspace.js'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, '../../media/workspace.css'), 'utf8');
+  // To review clarity
+  assert.match(page, /Two separate reviews:/);
+  assert.match(page, /t\('Accept component', 'Accepter le composant'\)/);
+  assert.match(page, /t\('Accept answer', 'Accepter la réponse'\)/);
+  assert.match(page, /Components added by AI/);
+  assert.match(page, /Proposed answers/);
+  // Universal Back across all modes + Feature tab restore
+  assert.match(page, /const pushBack = \(next, prev\) =>/);
+  assert.match(page, /featureTab: ui\.featureTab \|\| 'components'/);
+  assert.match(page, /if \(to\.featureTab\) ui\.featureTab = to\.featureTab/);
+  assert.match(page, /pushBack\(\{ component: id \}\)/);
+  assert.match(page, /pushBack\(\{ mode: 'result' \}\)/);
+  assert.match(page, /pushBack\(\{ mode: 'checks' \}\)/);
+  assert.match(page, /pushBack\(\{ briefs: true \}\)/);
+  assert.match(page, /templates: 'Templates'/);
+  // Narrow wrapping CSS
+  assert.match(css, /\.tabs\.views \{ flex-wrap: wrap; \}/);
+  assert.match(css, /\.feature-review-row\.proposal\b/);
+});

@@ -8,6 +8,14 @@ public final class TerminalRegression {
     private static void check(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
     }
+    private static Component findNamed(Component root, String name) {
+        if (name.equals(root.getName())) return root;
+        if (root instanceof Container c) for (Component child : c.getComponents()) {
+            Component found = findNamed(child, name);
+            if (found != null) return found;
+        }
+        return null;
+    }
     public static void main(String[] args) throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             JTextArea command = new JTextArea("archvow init project --answer mode=strict");
@@ -55,8 +63,41 @@ public final class TerminalRegression {
             ArchvowConfirmPanel confirm = new ArchvowConfirmPanel();
             confirm.showConfirmation("check", "archvow check --complete --json", false, () -> {});
             check(confirm.isVisible(), "confirmation hidden");
-            confirm.showConfirmation("decision make", "A decision that requires human approval", false, () -> {});
+            JToggleButton toggle = (JToggleButton) findNamed(confirm, "archvow.confirm.commandToggle");
+            Component inlineTerm = findNamed(confirm, "archvow.confirm.inlineTerminal");
+            check(toggle != null && !toggle.isVisible(), "0038 shell-only confirmation hides toggle");
+            confirm.showConfirmation("decision make", "D3 — Rounding?\n\nAnswer: Decimal\n\nThis changes the Archvow specification. Confirm?",
+                "archvow decision make process_ohlcv 3 \"Decimal\" --json", false, () -> {}, null);
             check(confirm.isVisible(), "human confirmation lost");
+            check(toggle.isVisible() && !toggle.isSelected() && inlineTerm != null && !inlineTerm.isVisible(),
+                "0038 inline confirmation shows Command toggle and starts collapsed");
+            toggle.doClick();
+            check(toggle.isSelected() && inlineTerm.isVisible(), "0038 clicking Command expands macOS terminal");
+            toggle.doClick();
+            check(!toggle.isSelected() && !inlineTerm.isVisible(), "0038 second click collapses macOS terminal");
+            String[] split = ArchvowConfirmPanel.splitTrailingNote("D3 — Rounding?\n\nAnswer: Decimal\n\nThis changes the Archvow specification. Confirm?");
+            check(split[0].equals("D3 — Rounding?\nAnswer: Decimal") && split[1].startsWith("This changes"), "0036 compact confirm split");
+            // 0036: distinct tinted result surfaces for ok, err, run in both themes
+            for (boolean dark : new boolean[] { true, false }) {
+                Color ok = ArchvowResultPane.surfaceColors("ok", dark)[0];
+                Color err = ArchvowResultPane.surfaceColors("err", dark)[0];
+                Color run = ArchvowResultPane.surfaceColors("run", dark)[0];
+                check(!ok.equals(err) && !ok.equals(run) && !err.equals(run), "0036 distinct result surface tints");
+            }
+            // 0036: non-blocking inline notice banner replaces modal JOptionPane alerts/inputs/branch pickers
+            ArchvowNoticeBanner banner = new ArchvowNoticeBanner();
+            banner.showMessage("Copied.", false);
+            check(banner.isVisible() && "ok".equals(banner.currentTone()), "0036 ok toast tone");
+            banner.showMessage("Required field: package", false);
+            check("warn".equals(banner.currentTone()), "0036 warn tone");
+            banner.showMessage("Code not found for circle_cli", false);
+            check("err".equals(banner.currentTone()), "0036 err tone");
+            check(ArchvowNoticeBanner.inferTone("ARCH006\n\nUndeclared dependency").equals("info"), "0036 info tone for rule code");
+            String[] gotInput = { "" };
+            banner.showInput("purple", "Keep decision 4", "", "intentional", null, false, v -> gotInput[0] = v);
+            check(banner.isVisible() && "purple".equals(banner.currentTone()), "0036 inline input visible");
+            banner.hideBanner();
+            check(!banner.isVisible(), "0036 banner dismisses cleanly");
         });
         System.out.println("TerminalRegression: OK");
     }

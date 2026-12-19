@@ -75,6 +75,11 @@ final class ArchvowItemCards {
         String answer = ArchvowGrammar.str(d, "answer");
         String proposed = ArchvowGrammar.str(d, "proposed");
         boolean open = answer.isBlank();
+        boolean questioned = d != null && d.has("questioned") && d.get("questioned").isJsonObject();
+        if (questioned) {
+            return new Card(ArchvowGrammar.str(d, "number"), ArchvowGrammar.str(d, "question"), false,
+                french ? "Mis en question" : "Questioned", answer, byOn(d, french), "", null, "purple");
+        }
         return new Card(ArchvowGrammar.str(d, "number"), ArchvowGrammar.str(d, "question"), open,
             french ? "Ouvert" : "Open", answer, open ? "" : byOn(d, french),
             open && !proposed.isBlank() ? (french ? "Proposition IA : " : "AI proposal: ") + proposed : "");

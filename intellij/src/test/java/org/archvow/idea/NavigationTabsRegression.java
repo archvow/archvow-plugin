@@ -90,6 +90,18 @@ public final class NavigationTabsRegression {
                         if (overview.getSelectedIndex() != 2)
                             throw new AssertionError("Wrapped Briefs button stopped responding");
                     }
+                    // 0056: hiding Commands tab button keeps its card selectable programmatically from footer
+                    sidebar.setTabButtonVisible(2, false);
+                    if (sidebar.getNavigationButton(2).isVisible())
+                        throw new AssertionError("Hidden tab button should not be visible");
+                    sidebar.setSelectedIndex(2);
+                    if (sidebar.getSelectedIndex() != 2)
+                        throw new AssertionError("Hidden tab card should remain selectable programmatically");
+                    sidebar.setTabButtonVisible(2, true);
+                    // 0056: Overview free-mode stepVerb is Build / Construire
+                    ArchvowOverview.FirstStep pkgStep = new ArchvowOverview.FirstStep("build", "Build", "Copy", "archvow prompt --package", false, 0, 0, "", "");
+                    if (!"Build".equals(ArchvowOverviewCards.stepVerb(pkgStep, false)) || !"Construire".equals(ArchvowOverviewCards.stepVerb(pkgStep, true)))
+                        throw new AssertionError("free mode Overview stepVerb must be Build / Construire");
                 }
             }
         });

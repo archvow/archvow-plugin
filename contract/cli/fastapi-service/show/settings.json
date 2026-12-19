@@ -7,6 +7,11 @@
   "description": "The service's settings, read from the environment (pydantic-settings), never from code.",
   "uses": [],
   "used_by": [],
+  "exposes": [],
+  "is_class": true,
+  "implements": [],
+  "methods": [],
+  "extends": "",
   "evidence": [
     {
       "item": "decision 1",

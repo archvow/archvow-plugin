@@ -7,6 +7,11 @@
   "description": "The authenticated customer's id, from the X-Customer header",
   "uses": [],
   "used_by": [],
+  "exposes": [],
+  "is_class": false,
+  "implements": [],
+  "methods": [],
+  "extends": "",
   "evidence": [
     {
       "item": "decision 1",

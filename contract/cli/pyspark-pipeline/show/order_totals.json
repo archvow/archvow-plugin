@@ -7,6 +7,11 @@
   "description": "The day's total per customer: customer_id, total decimal(18,2) = sum(amount) + sum(vat)",
   "uses": [],
   "used_by": [],
+  "exposes": [],
+  "is_class": false,
+  "implements": [],
+  "methods": [],
+  "extends": "",
   "evidence": [
     {
       "item": "R2",

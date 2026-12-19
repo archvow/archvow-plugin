@@ -69,11 +69,15 @@ test('the form: hazard above invariant, the question in place under the invarian
   assert.match(html, /<b>Contradicts<\/b> <button class="link" data-a="driftGo" data-item="decision 2">decision 2 ›<\/button>/);
   assert.match(html, /“no unique key” · ann@acme\.io · its task waits/);
   assert.match(html, /data-a="keepItem" data-kind="invariant" data-id="ibpc_reader\.INV1">Keep, because…/);
-  for (const b of ['safetySave', "data-action=\"hazard dismiss\"", 'askQuestion', 'hazardRemove']) assert.ok(html.includes(b), b);
+  for (const b of ['safetySave', "data-action=\"hazard dismiss\"", 'hazardRemove']) assert.ok(html.includes(b), b);
+  assert.ok(!html.includes('askQuestion'), 'already questioned: Flag conflict… is hidden');
   assert.match(html, /Not verified: no marked test yet/);
-  // Draft with AI (1.2.0) stays on the hazard field, as in Decisions and Questions; not on the invariant
+  // Draft with AI: on the hazard field AND on editable invariants (hidden when from_decision makes the invariant read-only)
   assert.match(html, /<div class="answer-box"><textarea[^>]*data-key="s:ibpc_reader:2"[^>]*>[^<]*<\/textarea><div class="draft-ai" data-key="s:ibpc_reader:2">/);
-  assert.ok(!html.includes('data-key="i:ibpc_reader:2">✦'));
+  assert.match(html, /<div class="answer-box"><textarea[^>]*data-key="i:ibpc_reader:2"[^>]*>[^<]*<\/textarea><div class="draft-ai" data-key="i:ibpc_reader:2">/);
+  // An answered safety item that is not questioned offers Flag conflict…
+  const s3 = draw('S3');
+  assert.match(s3, /data-a="askQuestion"[^>]*>Flag conflict…<\/button>/);
 });
 
 test('an open question opens pre-filled with the template\'s text; nothing is written until Save', () => {
@@ -84,18 +88,92 @@ test('an open question opens pre-filled with the template\'s text; nothing is wr
   assert.ok(!html.includes('askQuestion'), 'nothing to question before a hazard exists');
 });
 
-test('Question it… asks why and what it contradicts, under the field', () => {
-  const html = draw('S2', { 'q:ibpc_reader:2': true });
+test('Flag conflict… asks why and what it contradicts, under the field', () => {
+  const html = draw('S3', { 'q:ibpc_reader:3': true });
   assert.match(html, /Why can't this invariant hold\?/);
   assert.match(html, /<option value="2" >decision 2 · Keep every row as it is<\/option>/);
-  assert.match(html, /data-a="saveQuestion" data-key="q:ibpc_reader:2" data-kind="invariant"/);
+  assert.match(html, /data-a="saveQuestion" data-key="q:ibpc_reader:3" data-kind="invariant"/);
+  assert.ok(!html.includes('Flag conflict…'), 'hidden while the conflict form is open');
 });
 
-test('the Drift tab lists the reasons; each leads to its place', () => {
+test('the Drift tab lists the reasons; each leads to its place and says how to fix', () => {
   const html = draw('', {}, 'driftView');
   assert.match(html, /INV1 contradicts decision 2: no unique key/);
   assert.match(html, /Drift · 1 of 1/);
+  assert.match(html, /How to fix/);
   assert.match(html, /data-a="driftGo" data-place="safety" data-item="ibpc_reader\.INV1">Go to Safety/);
   assert.match(html, /data-a="driftGo" data-item="decision 2">Go to decision 2/);
   assert.match(html, /<span>ann@acme\.io · 2026-12-03<\/span>/);
+});
+
+test('0034: Drift tab gives actionable fixes for ARCH006, ARCH004, PRIV001, .vow compliance, and ARCH017', () => {
+  const source = piece('  /** 1.7.1: Save shows once', '  function assumptionsView(view) {');
+  const ruleRows = {
+    ARCH006: { when: 'a component imports another one not listed in its uses', fix: 'archvow component edit <component> -u a,b' },
+    ARCH004: { when: 'signature differs from the spec', fix: 'align code or spec' },
+    PRIV001: { when: 'column not classified', fix: 'archvow column set' },
+  };
+  const renderDrift = (v: any): string => {
+    const ui: any = { component: v.component, sel: {}, drafts: {}, severity: {}, asking: {}, aiDraft: {}, aiDrafting: {}, aiError: {} };
+    const helpers = {
+      S: { ruleRows }, t: (en: string) => en, esc, str, list, ui, short: (s: string) => s, open0: () => false,
+      btn: (label: string, a: string, extra = '', disabled = false, cls = '') => `<button class="${cls}" data-a="${a}" ${extra}${disabled ? ' disabled' : ''}>${esc(label)}</button>`,
+      attrs: (o: Record<string, string>) => Object.entries(o).map(([k, val]) => `data-${k}="${esc(val)}"`).join(' '),
+      draft: (_k: string, initial: string) => initial,
+      cards: (_k: string, rows: any[], _l: any, card: any) => rows.map((r, i) => `<li>${esc(card(r, i).title)}</li>`).join(''),
+      current: (_k: string, rows: any[]) => rows[0] || null,
+      split: (l: string, r: string) => `<div class="list">${l}</div><aside>${r}</aside>`,
+      answerHead: (text: string) => `<h3>${esc(text)}</h3>`,
+      confirmation: () => '', resultCard: () => '', aiOf: () => null, originTag: () => '', snapshot: () => v, draftCorner: () => '',
+    };
+    const names = Object.keys(helpers);
+    const fn = new Function(...names, `${source}; return driftView;`)(...names.map((n) => (helpers as any)[n]));
+    return fn(v);
+  };
+  const h006 = renderDrift({
+    component: 'circle_cli', uses: ['config'],
+    drift: [{ code: 'ARCH006', place: 'code', text: "'circle_cli' imports 'process_circle' but does not declare it in `uses`", file: 'src/acotr/p4_entrypoints/circle_cli.py', line: 17 }],
+  });
+  assert.match(h006, /ARCH006 — a component imports another one not listed in its uses/);
+  assert.match(h006, /data-a="openCommand" data-command="component edit" data-component="circle_cli" data-uses="config,process_circle">Add &#39;process_circle&#39; to uses…|data-a="openCommand" data-command="component edit" data-component="circle_cli" data-uses="config,process_circle">Add 'process_circle' to uses…/);
+  assert.match(h006, /data-a="openFile" data-file="src\/acotr\/p4_entrypoints\/circle_cli\.py"/);
+
+  const h004 = renderDrift({
+    component: 'circle_cli',
+    drift: [{ code: 'ARCH004', place: 'code', text: 'signature differs', file: 'src/acotr/p4_entrypoints/circle_cli.py', line: 29 }],
+  });
+  assert.match(h004, /data-a="openCommand" data-command="component edit" data-component="circle_cli">Edit…/);
+
+  const hPriv = renderDrift({
+    component: 'orders_schema',
+    drift: [{ code: 'PRIV001', place: 'decisions', text: 'column email not classified', file: '.archvow/features/orders/components/orders_schema.vow', line: 1 }],
+  });
+  assert.match(hPriv, /data-a="openCommand" data-command="column set" data-component="orders_schema">Classify columns…/);
+  assert.ok(!hPriv.includes('openFile'), 'PRIV001 must not open raw .vow');
+
+  const hRegime = renderDrift({
+    component: 'orders_schema',
+    drift: [{ code: 'GDPR002', place: 'decisions', text: 'P1 open', file: '.archvow/features/orders/components/orders_schema.vow', line: 1 }],
+  });
+  assert.match(hRegime, /data-a="driftGo" data-place="questions" data-item="">Go to Questions/);
+  assert.ok(!hRegime.includes('openFile'), 'GDPR002 must not open raw .vow');
+
+  const h017 = renderDrift({
+    component: 'circle_cli',
+    drift: [{ code: 'ARCH017', place: 'tests', text: 'no unit test yet: tests/p4_entrypoints/test_circle_cli.py' }],
+  });
+  assert.match(h017, /data-a="driftGo" data-place="tests" data-item="">View test/);
+
+  // 0046 & 0047: ARCH002 public symbol offers direct Manage… button pre-selecting undeclared items + View code
+  const h002 = renderDrift({
+    component: 'process_ohlcv',
+    exposes: [],
+    drift: [
+      { code: 'ARCH002', place: 'code', text: "'InvalidOhlcvInput' is not declared in component 'process_ohlcv' (make it private with a leading underscore or declare it)", file: 'src/acotr2/p1_domain/process_ohlcv.py', line: 21 },
+      { code: 'ARCH002', place: 'code', text: "'MIN_ROWS' is not declared in component 'process_ohlcv' (make it private with a leading underscore or declare it)", file: 'src/acotr2/p1_domain/process_ohlcv.py', line: 10 },
+    ],
+  });
+  assert.match(h002, /data-a="openCommand" data-command="component edit" data-component="process_ohlcv" data-expose="class InvalidOhlcvInput\nconst MIN_ROWS"\s*>Manage…/);
+  assert.match(h002, /data-a="openFile" data-file="src\/acotr2\/p1_domain\/process_ohlcv\.py" data-line="21" title="src\/acotr2\/p1_domain\/process_ohlcv\.py:21">View code/);
+  assert.match(h002, /↻ Resume AI/);
 });

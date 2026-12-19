@@ -33,7 +33,9 @@ final class ArchvowWrapLabel extends JTextArea {
      * has one: a hint under a field made the whole form as wide as its text, cut at the window's edge).
      */
     @Override public Dimension getPreferredSize() {
-        int width = getWidth() > 0 ? getWidth() : getParent() == null || getParent().getWidth() == 0 ? FIRST_WIDTH : getParent().getWidth();
+        Insets insets = getParent() == null ? null : getParent().getInsets();
+        int parentInner = getParent() == null ? 0 : getParent().getWidth() - (insets == null ? 0 : insets.left + insets.right);
+        int width = getWidth() > 0 ? getWidth() : parentInner > 0 ? parentInner : FIRST_WIDTH;
         if (getSize().width != width) setSize(width, Short.MAX_VALUE);
         Dimension size = super.getPreferredSize();
         return new Dimension(width, size.height);

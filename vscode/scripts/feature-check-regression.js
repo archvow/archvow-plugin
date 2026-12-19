@@ -30,24 +30,28 @@ const state = (fr) => ({ fr, project: { name: 't', root: '/tmp/t' }, install: {}
 handlers.message({ data: { type: 'state', state: state(false) } });
 handlers.message({ data: { type: 'feature', feature: 'orders' } });
 let html = app.innerHTML;
-const prompt = html.indexOf('data-a="featurePrompt"');
-const check = html.indexOf('data-a="featureCheck"');
-assert.ok(prompt > 0 && check > prompt, 'Check before coding comes after Copy AI prompt: ' + html.slice(0, 400));
-assert.match(html, /data-a="featureCheck"[^>]*data-id="orders"/, 'for this feature');
+assert.match(html, /feature-build-strip/, 'refactored Feature page shows locked Build strip');
+assert.match(html, /data-a="featureAiMenu"/, 'refactored Feature page shows ✦ AI ▾ menu');
+assert.match(html, /data-a="addToFeature"/, 'strict mode keeps + Add component on action bar');
+window.audit.actions.featureAiMenu();
+handlers.message({ data: { type: 'feature', feature: 'orders' } });
+html = app.innerHTML;
+assert.match(html, /data-a="featureCheck"[^>]*data-id="orders"/, 'Check before coding inside ✦ AI ▾ menu');
 assert.match(html, />Check before coding</, 'its label');
-assert.match(html, /archvow prompt --feature orders --clarify: the AI checks the whole feature before any code/, 'what it does, on hover');
-assert.match(html, /It writes no code\./, 'and what it does not');
+assert.match(html, /Finds contradictions and handoff gaps/, 'what it does');
 
 window.audit.actions.featureCheck({ dataset: { id: 'orders' } });
 assert.deepEqual({ ...posted.at(-1) }, { type: 'featureCheck', feature: 'orders' }, 'the extension copies the check');
 window.audit.actions.featurePrompt({ dataset: { id: 'orders' } });
-assert.deepEqual({ ...posted.at(-1) }, { type: 'featurePrompt', feature: 'orders' }, 'Copy AI prompt is unchanged');
+assert.deepEqual({ ...posted.at(-1) }, { type: 'featurePrompt', feature: 'orders' }, 'Copy feature prompt works');
 
 handlers.message({ data: { type: 'state', state: state(true) } });
+window.audit.actions.featureAiMenu();
+handlers.message({ data: { type: 'feature', feature: 'orders' } });
 html = app.innerHTML;
 assert.match(html, />Vérifier avant de coder</, 'in French');
-assert.match(html, /l&#39;IA vérifie toute la fonctionnalité avant tout code|l'IA vérifie toute la fonctionnalité avant tout code/, 'what it does, in French');
+assert.match(html, /Trouve les contradictions et manques/, 'what it does, in French');
 
 const extension = fs.readFileSync(path.join(root, 'vscode', 'src', 'workspace.ts'), 'utf8');
 assert.match(extension, /case 'featureCheck':\n\s+return this\.copyPrompt\('', String\(m\.feature\), true\);/, 'the extension answers the button');
-console.log('OK: a feature page offers Check before coding (archvow prompt --feature <feature> --clarify), in English and French');
+console.log('OK: refactored feature page offers ✦ AI ▾ menu with Check before coding (archvow prompt --feature <feature> --clarify), in English and French');

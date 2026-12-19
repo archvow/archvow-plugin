@@ -546,21 +546,6 @@
           "metavar": "signature"
         },
         {
-          "name": "container",
-          "flags": [
-            "--container"
-          ],
-          "required": false,
-          "boolean": false,
-          "append": false,
-          "multiToken": false,
-          "optionalValue": false,
-          "choices": [],
-          "help": "container id, when the project has several (default: the first)",
-          "hidden": false,
-          "metavar": "container"
-        },
-        {
           "name": "group",
           "flags": [
             "-g",
@@ -591,6 +576,66 @@
           "help": "for a router: one route, \"<function>: <METHOD> <path>\" (repeatable), e.g. \"get_order: GET /orders/{order_id}\"",
           "hidden": false,
           "metavar": "ROUTE"
+        },
+        {
+          "name": "expose",
+          "flags": [
+            "--expose"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": true,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "extra public API items to expose in this module, one --expose each (\"class <Name>\", \"def <name>[(...)]\", or \"const <NAME>[: <Type>]\")",
+          "hidden": false,
+          "metavar": "ITEM"
+        },
+        {
+          "name": "implements",
+          "flags": [
+            "--implements"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "for a class component: comma-separated protocol/class component ids it implements",
+          "hidden": false,
+          "metavar": "IDS"
+        },
+        {
+          "name": "method",
+          "flags": [
+            "--method"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": true,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "for a class component: public method contract on its class, one --method each (\"get(self, id: str) -> Item | None\")",
+          "hidden": false,
+          "metavar": "SIG"
+        },
+        {
+          "name": "extends",
+          "flags": [
+            "--extends"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "for a class component: parent class component id it inherits from",
+          "hidden": false,
+          "metavar": "ID"
         },
         {
           "name": "source",
@@ -739,6 +784,66 @@
           "help": "for a router: the complete new list of routes, one -r each",
           "hidden": false,
           "metavar": "ROUTE"
+        },
+        {
+          "name": "expose",
+          "flags": [
+            "--expose"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": true,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "extra public API items to expose in this module, one --expose each (\"class <Name>\", \"def <name>[(...)]\", or \"const <NAME>[: <Type>]\"; \"\" clears extras; personal-data classes should still be a model component)",
+          "hidden": false,
+          "metavar": "ITEM"
+        },
+        {
+          "name": "implements",
+          "flags": [
+            "--implements"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "for a class component: comma-separated protocol/class component ids it implements ('' for none)",
+          "hidden": false,
+          "metavar": "IDS"
+        },
+        {
+          "name": "method",
+          "flags": [
+            "--method"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": true,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "for a class component: public method contract on its class, one --method each (\"get(self, id: str) -> Item | None\"; \"\" clears methods)",
+          "hidden": false,
+          "metavar": "SIG"
+        },
+        {
+          "name": "extends",
+          "flags": [
+            "--extends"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "for a class component: parent class component id it inherits from ('' for none)",
+          "hidden": false,
+          "metavar": "ID"
         },
         {
           "name": "source",
@@ -1795,6 +1900,105 @@
     },
     {
       "path": [
+        "brief",
+        "plan"
+      ],
+      "description": "The first brief of a product, before any feature: its title and your description, or the text you kept from an AI draft (--draft: one ## section per feature, nothing written). Then Draft from a brief drafts the features from it (a person, never the AI).",
+      "json": true,
+      "parameters": [
+        {
+          "name": "name",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the brief's file name, without .md (e.g. orders): <briefs folder>/<name>.md",
+          "hidden": false,
+          "metavar": "NAME"
+        },
+        {
+          "name": "description",
+          "flags": [
+            "-d",
+            "--description"
+          ],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "what to build, in plain words (a sentence or a few)",
+          "hidden": false,
+          "metavar": "description"
+        },
+        {
+          "name": "draft",
+          "flags": [
+            "--draft"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "ask one of the project's AI assistants for the brief, text only: it is printed, nothing is written",
+          "hidden": false,
+          "metavar": "draft"
+        },
+        {
+          "name": "with_tool",
+          "flags": [
+            "--with"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "--draft: which AI assistant (default: the first one installed on this computer)",
+          "hidden": false,
+          "metavar": "TOOL"
+        },
+        {
+          "name": "prompt",
+          "flags": [
+            "--prompt"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "print what the AI assistant would read, and run nothing",
+          "hidden": false,
+          "metavar": "prompt"
+        },
+        {
+          "name": "stdin",
+          "flags": [
+            "--stdin"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the brief's text from standard input (the draft you kept); with --draft or --prompt, the beginning the AI completes",
+          "hidden": false,
+          "metavar": "stdin"
+        }
+      ]
+    },
+    {
+      "path": [
         "hazard",
         "add"
       ],
@@ -2690,6 +2894,52 @@
     {
       "path": [
         "dependency",
+        "allow"
+      ],
+      "description": "Allow a third-party package in .archvow/project.vow (architect approves in MR).",
+      "json": true,
+      "parameters": [
+        {
+          "name": "name",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the package or top-level import name (e.g. pandas, httpx)",
+          "hidden": false,
+          "metavar": "name"
+        }
+      ]
+    },
+    {
+      "path": [
+        "dependency",
+        "disallow"
+      ],
+      "description": "Remove an approved third-party package from .archvow/project.vow.",
+      "json": true,
+      "parameters": [
+        {
+          "name": "name",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the package to remove from approved dependencies",
+          "hidden": false,
+          "metavar": "name"
+        }
+      ]
+    },
+    {
+      "path": [
+        "dependency",
         "add"
       ],
       "description": "Record a package of requirements.txt in the register.",
@@ -2919,6 +3169,22 @@
           "help": "component id, as `archvow next` or `archvow show` shows it (with --feature: the one to build now; default: the feature's next ready one)",
           "hidden": false,
           "metavar": "component"
+        },
+        {
+          "name": "package",
+          "flags": [
+            "-p",
+            "--package"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the whole package: product briefs, ARCH022 change budget, existing architecture, and package-first build instructions (mode free)",
+          "hidden": false,
+          "metavar": "package"
         },
         {
           "name": "feature",
@@ -3601,7 +3867,7 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "the question's number in archvow show: 2, P1, or a safety question S1",
+          "help": "the question's number in archvow show: 2, P1, or a safety question S1 (or its invariant I1)",
           "hidden": false,
           "metavar": "question"
         },
@@ -3634,6 +3900,21 @@
           "help": "print what the AI assistant would read, and run nothing",
           "hidden": false,
           "metavar": "prompt"
+        },
+        {
+          "name": "suggest",
+          "flags": [
+            "--suggest"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "ask the AI to propose a sensible concrete default answer to review when the brief is silent",
+          "hidden": false,
+          "metavar": "suggest"
         }
       ]
     },

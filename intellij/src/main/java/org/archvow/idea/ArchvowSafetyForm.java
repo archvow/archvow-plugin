@@ -27,6 +27,17 @@ final class ArchvowSafetyForm extends JPanel {
         void save(String label, List<List<String>> steps, String summary, String number);
         /** A line of text the person types (a reason): null when cancelled. */
         String ask(String prompt, String initial);
+        /** 0036: Non-blocking inline text prompt (defaults to synchronous ask() for headless tests). */
+        default void askAsync(String tone, String prompt, String initial, java.util.function.Consumer<String> onValue) {
+            askAsync(tone, prompt, "", initial, onValue);
+        }
+        /** 0061: Non-blocking inline text prompt with optional guardrail subtitle. */
+        default void askAsync(String tone, String prompt, String subtitle, String initial, java.util.function.Consumer<String> onValue) {
+            String value = ask(prompt, initial);
+            if (value != null && !value.isBlank()) onValue.accept(value);
+        }
+        /** 0036: Non-blocking inline notice (replaces modal JOptionPane.showMessageDialog). */
+        default void notice(String text) { }
         /** Show an item: "decision 2", "rule R1", "invariant <c>.INV3"... */
         void go(String item);
         /** Buttons of the panel's own for this question (Keep the AI's hazard), at the end of the row. */
@@ -52,13 +63,14 @@ final class ArchvowSafetyForm extends JPanel {
     private String hazardInitial = "", invariantInitial = "", severityInitial = "";
     private boolean asking;
     private final ArchvowDraftBox draftBox;
+    private final ArchvowDraftBox invariantDraftBox;
 
     ArchvowSafetyForm(Host host) {
         super();
         this.host = host;
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
         setOpaque(false);
-        setBorder(BorderFactory.createEmptyBorder(9, 12, 9, 12));
+        setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
         heading.setFont(heading.getFont().deriveFont(Font.BOLD, 11f));
         stateLabel.setFont(stateLabel.getFont().deriveFont(Font.BOLD, 11f));
         question.setFont(question.getFont().deriveFont(14f));
@@ -80,17 +92,23 @@ final class ArchvowSafetyForm extends JPanel {
         severity.addActionListener(e -> watchSave());
         buttons.setOpaque(false);
         for (JComponent part : List.of(head, question, prefilled)) add(left(part));
-        add(Box.createVerticalStrut(8));
+        add(Box.createVerticalStrut(5));
         JScrollPane hazardScroll = fieldScroll(hazardField);
         // ✦ drafts the hazard with the project's assistant (archvow draft <component> S<n>), ▾ another one
         draftBox = new ArchvowDraftBox(host.draftHost(() -> row == null || !ArchvowGrammar.str(row, "dismissed").isBlank()
             ? null : "S" + ArchvowGrammar.str(row, "number")), hazardField, hazardScroll);
         add(left(fieldBlock(label("Must never happen", "Ne doit jamais arriver"), severityBox(), draftBox, hazardBelow)));
-        add(Box.createVerticalStrut(8));
-        add(left(fieldBlock(label("Always true, so it can't happen", "Toujours vrai, donc ça ne peut pas arriver"), null, fieldScroll(invariantField), invariantBelow)));
-        add(Box.createVerticalStrut(6));
+        add(Box.createVerticalStrut(5));
+        JScrollPane invariantScroll = fieldScroll(invariantField);
+        // 1.7.5 + 0027: ✦ drafts the invariant (archvow draft <component> I<n>) when editable (hidden when from_decision)
+        invariantDraftBox = new ArchvowDraftBox(host.draftHost(() -> {
+            if (row == null || !ArchvowGrammar.str(row, "dismissed").isBlank() || isFromDecision(row)) return null;
+            return "I" + ArchvowGrammar.str(row, "number");
+        }), invariantField, invariantScroll);
+        add(left(fieldBlock(label("Always true, so it can't happen", "Toujours vrai, donc ça ne peut pas arriver"), null, invariantDraftBox, invariantBelow)));
+        add(Box.createVerticalStrut(4));
         add(left(verified));
-        add(Box.createVerticalStrut(6));
+        add(Box.createVerticalStrut(4));
         add(left(buttons));
         show(null);
     }
@@ -103,14 +121,21 @@ final class ArchvowSafetyForm extends JPanel {
         asking = false;
         render();
         draftBox.follow();
+        invariantDraftBox.follow();
+    }
+
+    private static boolean isFromDecision(JsonObject question) {
+        JsonObject hazard = first(ArchvowGrammar.objects(question, "hazards"));
+        JsonObject guard = hazard == null ? null : first(ArchvowGrammar.objects(hazard, "prevented_by"));
+        return guard != null && guard.has("from_decision");
     }
 
     private void render() {
         boolean fr = host.french();
         boolean dark = ArchvowMotion.dark();
         buttons.removeAll();
-        hazardBelow.removeAll();
-        invariantBelow.removeAll();
+        hazardBelow.removeAll(); hazardBelow.setOpaque(false); hazardBelow.setBorder(BorderFactory.createEmptyBorder()); hazardBelow.setVisible(false);
+        invariantBelow.removeAll(); invariantBelow.setOpaque(false); invariantBelow.setBorder(BorderFactory.createEmptyBorder()); invariantBelow.setVisible(false);
         if (row == null) {
             heading.setText(fr ? "Sélectionne une question de sécurité." : "Select a safety question.");
             for (JComponent c : List.of(stateLabel, question, prefilled, verified)) c.setVisible(false);
@@ -157,9 +182,11 @@ final class ArchvowSafetyForm extends JPanel {
         invariantField.setEditable(guard == null || !guard.has("from_decision"));
         severity.setSelectedItem(severityInitial);
         if (hazard != null) questioned(hazardBelow, hazard, "hazard", ArchvowGrammar.str(hazard, "id"), hazardField);
-        if (asking) invariantBelow.add(askArea(guard != null ? "invariant" : "hazard",
-            guard != null ? ArchvowGrammar.str(guard, "id") : ArchvowGrammar.str(hazard, "id"), number));
-        else if (guard != null) questioned(invariantBelow, guard, "invariant", ArchvowGrammar.str(guard, "id"), invariantField);
+        if (asking) {
+            invariantBelow.add(left(askArea(guard != null ? "invariant" : "hazard",
+                guard != null ? ArchvowGrammar.str(guard, "id") : ArchvowGrammar.str(hazard, "id"), number)));
+            invariantBelow.setVisible(true);
+        } else if (guard != null) questioned(invariantBelow, guard, "invariant", ArchvowGrammar.str(guard, "id"), invariantField);
         boolean tested = guard != null && ArchvowGrammar.flag(guard, "tested");
         verified.setText(guard == null ? "" : tested ? (fr ? "Vérifié par son test marqué" : "Verified by its marked test")
             : (fr ? "Non vérifié : pas encore de test marqué" : "Not verified: no marked test yet"));
@@ -169,7 +196,16 @@ final class ArchvowSafetyForm extends JPanel {
         save.setText(fr ? "Enregistrer" : "Save");
         buttons.add(save);
         buttons.add(button(fr ? "Non applicable…" : "Not applicable…", () -> dismiss(number)));
-        if (hazard != null && !asking) buttons.add(button(fr ? "Le mettre en question…" : "Question it…", () -> { asking = true; render(); }));
+        boolean alreadyQuestioned = "questioned".equals(ArchvowSafetyState.state(row))
+            || (hazard != null && hazard.has("questioned") && hazard.get("questioned").isJsonObject())
+            || (guard != null && guard.has("questioned") && guard.get("questioned").isJsonObject());
+        if (hazard != null && !asking && !alreadyQuestioned) {
+            JButton flagBtn = button(fr ? "Signaler un conflit…" : "Flag conflict…", () -> { asking = true; render(); });
+            flagBtn.setToolTipText(fr
+                ? "Signaler que ce hazard ou cet invariant ne peut pas tenir ou contredit un autre élément (archvow hazard/invariant question)"
+                : "Flag that this hazard or invariant cannot hold or contradicts another item (archvow hazard/invariant question)");
+            buttons.add(flagBtn);
+        }
         if (hazard != null) {
             String id = ArchvowGrammar.str(hazard, "id");
             buttons.add(button(fr ? "Supprimer…" : "Remove…", () -> host.save("hazard remove",
@@ -184,7 +220,7 @@ final class ArchvowSafetyForm extends JPanel {
         refresh();
     }
 
-    /** Save shows once a field differs from what is recorded (always on an open question). */
+    /** Save shows once a field differs from what is recorded (always on an open question); disabled while hazard text is blank (0061). */
     private void watchSave() {
         if (row == null) return;
         boolean open = ArchvowGrammar.objects(row, "hazards").isEmpty();
@@ -192,6 +228,7 @@ final class ArchvowSafetyForm extends JPanel {
             || !invariantField.getText().trim().equals(invariantInitial.trim())
             || !String.valueOf(severity.getSelectedItem()).equals(severityInitial);
         save.setVisible(open || changed);
+        save.setEnabled(!hazardField.getText().trim().isEmpty());
         buttons.revalidate();
     }
 
@@ -242,26 +279,26 @@ final class ArchvowSafetyForm extends JPanel {
                     : "From " + title + "'s draft" + (same ? ", unchanged" : ", edited") + ": saved as your answer.");
             }
         } catch (IllegalArgumentException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Archvow", JOptionPane.INFORMATION_MESSAGE);
+            host.notice(ex.getMessage());
             return;
         }
         host.save(steps.get(0).get(0) + " " + steps.get(0).get(1), steps,
             "S" + number + " — " + ArchvowGrammar.str(row, "question") + "\n\n" + String.join("\n", lines), number);
         draftBox.saved();
+        invariantDraftBox.saved();
     }
 
     private void dismiss(String number) {
         boolean fr = host.french();
-        String reason = host.ask(fr ? "S" + number + " : pourquoi ça ne peut pas arriver ici ?" : "S" + number + ": why can't it happen here?",
-            ArchvowSafetyState.notApplicable(row));
-        if (reason == null) return;
-        if (reason.isBlank()) return;
         String word = ArchvowGrammar.str(row, "guide_word");
-        host.save("hazard dismiss", List.of(ArchvowInlineCommands.dismiss(host.component(), word.isBlank() ? "S" + number : word, reason)),
-            "S" + number + " — " + ArchvowGrammar.str(row, "question") + "\n\n" + (fr ? "Non applicable : " : "Not applicable: ") + reason, number);
+        String qText = ArchvowGrammar.str(row, "question");
+        host.askAsync("warn", fr ? "S" + number + " : pourquoi ça ne peut pas arriver ici ?" : "S" + number + ": why can't it happen here?",
+            ArchvowSafetyState.notApplicable(row), reason ->
+                host.save("hazard dismiss", List.of(ArchvowInlineCommands.dismiss(host.component(), word.isBlank() ? "S" + number : word, reason)),
+                    "S" + number + " — " + qText + "\n\n" + (fr ? "Non applicable : " : "Not applicable: ") + reason, number));
     }
 
-    /** The purple line under a questioned item, or the grey line of an item kept after a question. */
+    /** The purple banner under a questioned item, or the grey line of an item kept after a question (wraps full text like VS Code). */
     private void questioned(JPanel below, JsonObject item, String kind, String id, JTextArea field) {
         boolean fr = host.french();
         boolean dark = ArchvowMotion.dark();
@@ -271,30 +308,38 @@ final class ArchvowSafetyForm extends JPanel {
             Color purple = ArchvowSafetyState.color("purple", dark);
             String conflict = ArchvowGrammar.str(asked, "conflicts_with");
             if (!conflict.isBlank()) {
-                below.add(text(fr ? "Contredit" : "Contradicts", purple, true));
-                below.add(link(conflict + " ›", () -> host.go(conflict)));
+                JPanel conflictRow = wrapRow(4, 1);
+                conflictRow.add(text(fr ? "Contredit" : "Contradicts", purple, true));
+                conflictRow.add(link(conflict + " ›", () -> host.go(conflict)));
+                below.add(conflictRow);
             }
             String who = ArchvowGrammar.str(asked, "added_by").isBlank() ? ArchvowGrammar.str(asked, "by") : ArchvowGrammar.str(asked, "added_by");
-            below.add(text("· “" + ArchvowGrammar.str(asked, "why") + "” · " + who + " · " + (fr ? "sa tâche attend" : "its task waits"), purple, false));
+            below.add(wrapped("“" + ArchvowGrammar.str(asked, "why") + "” · " + who + " · " + (fr ? "sa tâche attend" : "its task waits"), purple));
             String number = ArchvowGrammar.str(row, "number");
-            below.add(link(fr ? "Modifier" : "Edit", field::requestFocusInWindow));
-            below.add(link(fr ? "Supprimer" : "Remove", () -> host.save(kind + " remove",
+            JPanel actions = wrapRow(6, 1);
+            actions.add(link(fr ? "Modifier" : "Edit", field::requestFocusInWindow));
+            actions.add(link(fr ? "Supprimer" : "Remove", () -> host.save(kind + " remove",
                 List.of("invariant".equals(kind) ? ArchvowInlineCommands.removeInvariant(host.component(), id)
                     : ArchvowInlineCommands.removeHazard(host.component(), id)),
                 (fr ? "Supprimer " : "Remove ") + id + " ?", number)));
-            below.add(link(fr ? "Garder, car…" : "Keep, because…", () -> {
-                String because = host.ask(fr ? "Garder " + id + " tel quel : pourquoi tient-il ?" : "Keep " + id + " as it is: why does it hold?", "");
-                if (because == null || because.isBlank()) return;
-                host.save(kind + " accept", List.of(ArchvowInlineCommands.keep(kind, host.component(), id, because)),
-                    (fr ? "Garder " + id + ", car : " : "Keep " + id + ", because: ") + because, number);
-            }));
-            below.add(text(fr ? "(les propriétaires de la spec)" : "(the spec's owners)", UIManager.getColor("Label.disabledForeground"), false));
+            actions.add(link(fr ? "Garder, car…" : "Keep, because…", () ->
+                host.askAsync("purple",
+                    fr ? "Garder " + id + " tel quel — pourquoi tient-il ?" : "Keep " + id + " as it is — why does it hold?",
+                    fr ? "Ne garde que si l'IA a mal lu une spec valide — explique concrètement comment elle tient. S'il manque un composant ou une dépendance uses, ajoute/modifie-le plutôt (sinon l'IA restera bloquée)."
+                       : "Only keep if the AI misread a valid spec — state concretely how it holds. If a component or uses dependency is missing, add/edit it instead (otherwise the AI will stay stuck).",
+                    "",
+                    because -> host.save(kind + " accept", List.of(ArchvowInlineCommands.keep(kind, host.component(), id, because)),
+                        (fr ? "Garder " + id + ", car : " : "Keep " + id + ", because: ") + because, number))));
+            actions.add(text(fr ? "(les propriétaires de la spec)" : "(the spec's owners)", UIManager.getColor("Label.disabledForeground"), false));
+            below.add(actions);
+            below.setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 8));
             below.setBackground(ArchvowMotion.blend(getBackground() == null ? Color.DARK_GRAY : getBackground(), purple, .14));
             below.setOpaque(true);
             below.setVisible(true);
         } else if (kept != null) {
-            below.add(text((fr ? "Gardé après une question (« " : "Kept after a question (“") + ArchvowGrammar.str(kept, "question")
-                + (fr ? " ») : " : "”): ") + ArchvowGrammar.str(kept, "because"), UIManager.getColor("Label.disabledForeground"), false));
+            below.add(wrapped((fr ? "Gardé après une question (« " : "Kept after a question (“") + ArchvowGrammar.str(kept, "question")
+                + (fr ? " ») : " : "”): ") + ArchvowGrammar.str(kept, "because"), UIManager.getColor("Label.disabledForeground")));
+            below.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
             below.setOpaque(false);
             below.setVisible(true);
         } else {
@@ -341,6 +386,13 @@ final class ArchvowSafetyForm extends JPanel {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         actions.setOpaque(false);
         JButton ok = ArchvowSplitView.primary(fr ? "Enregistrer" : "Save");
+        ok.setEnabled(!reason.getText().trim().isEmpty());
+        reason.getDocument().addDocumentListener(new DocumentListener() {
+            private void sync() { ok.setEnabled(!reason.getText().trim().isEmpty()); }
+            @Override public void insertUpdate(DocumentEvent e) { sync(); }
+            @Override public void removeUpdate(DocumentEvent e) { sync(); }
+            @Override public void changedUpdate(DocumentEvent e) { sync(); }
+        });
         ok.addActionListener(e -> {
             if (reason.getText().isBlank()) { reason.requestFocusInWindow(); return; }
             String target = values.get(Math.max(0, with.getSelectedIndex()));
@@ -416,10 +468,31 @@ final class ArchvowSafetyForm extends JPanel {
     }
 
     private static JPanel line() {
-        JPanel panel = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 4, 2));
+        JPanel panel = new JPanel() {
+            @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+        };
+        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
         panel.setOpaque(false);
         panel.setVisible(false);
         return panel;
+    }
+
+    private static JPanel wrapRow(int hgap, int vgap) {
+        JPanel row = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, hgap, vgap));
+        row.setOpaque(false);
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        return row;
+    }
+
+    private static ArchvowWrapLabel wrapped(String value, Color color) {
+        ArchvowWrapLabel label = new ArchvowWrapLabel();
+        label.setText(value);
+        label.setForeground(color);
+        label.setFont(label.getFont().deriveFont(Font.PLAIN, 12f));
+        label.setOpaque(false);
+        label.setBorder(BorderFactory.createEmptyBorder(0, 2, 2, 2));
+        label.setAlignmentX(LEFT_ALIGNMENT);
+        return label;
     }
 
     private static JComponent left(JComponent c) {
@@ -468,6 +541,7 @@ final class ArchvowSafetyForm extends JPanel {
     boolean prefilledShown() { return prefilled.isVisible(); }
     boolean asking() { return asking; }
     ArchvowDraftBox draftBox() { return draftBox; }
+    ArchvowDraftBox invariantDraftBox() { return invariantDraftBox; }
     void startAsking() { asking = true; render(); }
 
     /** The words of every button and label under the fields and in the row, in order. */
@@ -483,6 +557,7 @@ final class ArchvowSafetyForm extends JPanel {
         for (Component c : container.getComponents()) {
             if (c instanceof AbstractButton b) out.add(b.getText());
             else if (c instanceof JLabel l) out.add(l.getText());
+            else if (c instanceof javax.swing.text.JTextComponent t) out.add(t.getText());
             else if (c instanceof Container inner) collect(inner, out);
         }
     }
