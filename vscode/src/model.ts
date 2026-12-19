@@ -275,6 +275,10 @@ export interface WorkspaceAnswer {
   snapshots: Record<string, Record<string, unknown>>;
   /** The build plan, as `next --json`. */
   next: Record<string, unknown>[];
+  /** 1.7.5 + 0055: ARCH022 merge-request budget limits and live branch counts (`workspace --json` budget). */
+  budget: Record<string, unknown> | null;
+  /** 1.7.5 + 0057: last explicit `archvow check` run (`workspace --json` last_check: {on, by, errors, warnings}). */
+  lastCheck: Record<string, unknown> | null;
   /** The findings, as `check --json`. */
   check: Record<string, unknown>;
   /** The briefs, as `brief show --json`. */
@@ -288,6 +292,13 @@ export interface WorkspaceAnswer {
   templates: Record<string, unknown>[];
   /** Contract 2.1: the first steps of a new project, each `{step, title, detail, command, done}` (the Overview's card). */
   firstSteps: Record<string, unknown>[];
+  /** 1.7.5 (archvow 3.7.5 + 0007): where the card is - `{feature, first}`, null once all is done; undefined: an archvow
+   *  that does not say it (the card then goes once all are done, as before). */
+  inProgress: Record<string, unknown> | null | undefined;
+  /** 1.7.5 + 0018 (archvow 0009): the last local test run, and how to try each entry point locally (null / []
+   *  with an older archvow). */
+  tests: Record<string, unknown> | null;
+  runs: Record<string, unknown>[];
   /** 1.2.0 (archvow 3.2): Draft with AI - `{on, why_not, tools: [{name, title, program, installed}]}`, null before. */
   aiDrafts: Record<string, unknown> | null;
   /** 1.3.0 (archvow 3.3): AI skills run here - `{on, why_not, runs, tools}`, null before. */
@@ -315,11 +326,15 @@ export function readWorkspace(answer: Record<string, unknown> | null): Workspace
     const shown = componentView(record(view), id);
     if (shown !== null) snapshots[id] = shown;
   }
-  return { digest: answer.digest, spec, snapshots, next: answer.next as Record<string, unknown>[], check,
+  return { digest: answer.digest, spec, snapshots, next: answer.next as Record<string, unknown>[],
+    budget: record(answer.budget), lastCheck: record(answer.last_check), check,
     briefStatus: record(answer.briefs), catalog: record(answer.catalog),
     features: Object.fromEntries(Object.entries(record(answer.features) ?? {}).map(([k, v]) => [k, record(v)]).filter(([, v]) => v !== null)) as Record<string, Record<string, unknown>>,
     templates: Array.isArray(answer.templates) ? (answer.templates as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],
     firstSteps: Array.isArray(answer.first_steps) ? (answer.first_steps as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],
+    inProgress: 'in_progress' in answer ? record(answer.in_progress) : undefined,
+    tests: record(answer.tests),
+    runs: Array.isArray(answer.runs) ? (answer.runs as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],
     aiDrafts: record(answer.ai_drafts), aiSkills: record(answer.ai_skills),
     reviewers: Array.isArray(answer.reviewers) ? (answer.reviewers as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [] };
 }

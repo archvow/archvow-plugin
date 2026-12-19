@@ -69,7 +69,7 @@ Une fenêtre d'outils ou une barre latérale est souvent étroite. Les règles :
 | l'en-tête de la fenêtre d'outils | le nom du projet se coupe, jamais sous les boutons ; la langue est en bas d'Overview | `buildHeader` (le nom au centre d'un `BorderLayout`) |
 | le conseil de branche | sur plusieurs lignes | `ArchvowWrapLabel` |
 | les cartes d'Overview (0.25.0) | une phrase passe à la ligne ; une carte a la hauteur de son contenu | `ArchvowOverviewCards.Line`, `wrapped` |
-| la barre des commandes | Next, Check et Plus ▾ toujours | `ArchvowOverviewCards.toolbar` |
+| le ⋯ de la carte des étapes (0019) | il reste à droite du titre | `ArchvowOverviewCards.withMenu` |
 | les vues d'un composant | ce qui ne tient pas passe dans Plus ▾ | `ArchvowCompactViews` |
 | le tableau d'architecture | Composant, État, En attente restent ; les autres colonnes partent | `ArchvowArchitectureView.columnWidths`, règles `@media` |
 | un composant | le panneau de réponse passe sous les cartes | `ArchvowSplitView.SIDE_BY_SIDE`, `.split` |

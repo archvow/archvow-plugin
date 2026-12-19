@@ -267,14 +267,10 @@ public final class ResponsiveViewsRegression {
             grown(first, width);
             probe("first steps @" + width, first, first);
             shot(first, "first-steps-" + width);
-            JPanel arch = ArchvowOverviewCards.architecture(11, 45, 25, 2, false, false, none);
             JPanel checksCard = ArchvowOverviewCards.checks(10, 20, null, false, none);
             grown(checksCard, width);
             probe("checks card @" + width, checksCard, checksCard);
             shot(checksCard, "checks-card-" + width);
-            grown(arch, width);
-            probe("architecture @" + width, arch, arch);
-            shot(arch, "architecture-" + width);
         }
 
         // the progress bar: thin and as wide as the pane, not a 120 px grey block

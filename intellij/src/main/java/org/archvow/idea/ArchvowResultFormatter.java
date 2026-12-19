@@ -29,8 +29,81 @@ final class ArchvowResultFormatter {
         }
     }
 
+    static final String CHECK_COMP = "archvow-check-comp:";
+    static final String CHECK_FIX = "archvow-check-fix:";
+    static final String CHECK_FILE = "archvow-check-file:";
+    static final String CHECK_RULE = "archvow-check-rule:";
+
+    record CheckCompLink(String component, int view) {}
+    record CheckFixLink(String command, java.util.Map<String, String> values) {}
+    record CheckFileLink(String path, int line) {}
+
+    static CheckCompLink checkCompOf(String href) {
+        if (href == null || !href.startsWith(CHECK_COMP)) return null;
+        String[] parts = href.substring(CHECK_COMP.length()).split("\\|", 2);
+        String comp = java.net.URLDecoder.decode(parts[0], java.nio.charset.StandardCharsets.UTF_8);
+        int view = -1;
+        if (parts.length > 1) try { view = Integer.parseInt(parts[1]); } catch (NumberFormatException ignored) {}
+        return comp.isBlank() ? null : new CheckCompLink(comp, view);
+    }
+
+    static CheckFixLink checkFixOf(String href) {
+        if (href == null || !href.startsWith(CHECK_FIX)) return null;
+        String[] parts = href.substring(CHECK_FIX.length()).split("\\|", 2);
+        String cmd = java.net.URLDecoder.decode(parts[0], java.nio.charset.StandardCharsets.UTF_8);
+        java.util.Map<String, String> values = new java.util.LinkedHashMap<>();
+        if (parts.length > 1 && !parts[1].isBlank()) {
+            try {
+                JsonElement el = JsonParser.parseString(java.net.URLDecoder.decode(parts[1], java.nio.charset.StandardCharsets.UTF_8));
+                if (el.isJsonObject()) {
+                    for (var e : el.getAsJsonObject().entrySet())
+                        if (e.getValue().isJsonPrimitive()) values.put(e.getKey(), e.getValue().getAsString());
+                }
+            } catch (RuntimeException ignored) {}
+        }
+        return cmd.isBlank() ? null : new CheckFixLink(cmd, values);
+    }
+
+    static CheckFileLink checkFileOf(String href) {
+        if (href == null || !href.startsWith(CHECK_FILE)) return null;
+        String[] parts = href.substring(CHECK_FILE.length()).split("\\|", 2);
+        String path = java.net.URLDecoder.decode(parts[0], java.nio.charset.StandardCharsets.UTF_8);
+        int line = 0;
+        if (parts.length > 1) try { line = Integer.parseInt(parts[1]); } catch (NumberFormatException ignored) {}
+        return path.isBlank() ? null : new CheckFileLink(path, line);
+    }
+
+    static String checkRuleOf(String href) {
+        if (href == null || !href.startsWith(CHECK_RULE)) return "";
+        return java.net.URLDecoder.decode(href.substring(CHECK_RULE.length()), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** 1.7.5 + 0060: 1-click undo link on a successful `dependency allow` result card. */
+    static final String DEP_DISALLOW = "archvow-dep-disallow:";
+    private static final java.util.regex.Pattern DEP_ALLOW_ARGS =
+        java.util.regex.Pattern.compile("^(?:archvow\\s+)?dependency\\s+allow\\s+([A-Za-z0-9][A-Za-z0-9._-]*)");
+
+    static String depDisallowOf(String href) {
+        if (href == null || !href.startsWith(DEP_DISALLOW)) return "";
+        return java.net.URLDecoder.decode(href.substring(DEP_DISALLOW.length()), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static String enc(String s) {
+        return java.net.URLEncoder.encode(s == null ? "" : s, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     static String render(String label, int exitCode, String output, boolean cancelled,
                          String arguments, boolean french, boolean dark) {
+        return render(label, exitCode, output, cancelled, arguments, french, dark, null, "");
+    }
+
+    static String render(String label, int exitCode, String output, boolean cancelled,
+                         String arguments, boolean french, boolean dark, java.util.Set<String> knownComponents) {
+        return render(label, exitCode, output, cancelled, arguments, french, dark, knownComponents, "");
+    }
+
+    static String render(String label, int exitCode, String output, boolean cancelled,
+                         String arguments, boolean french, boolean dark, java.util.Set<String> knownComponents, String role) {
         String raw = output == null ? "" : output.strip();
         Palette p = Palette.of(dark);
         String key = label == null ? "" : label.toLowerCase(Locale.ROOT).strip();
@@ -43,7 +116,7 @@ final class ArchvowResultFormatter {
         }
         if (!cancelled && !reported && parsed != null) {
             if (isCheck(key) && parsed.isJsonObject() && parsed.getAsJsonObject().has("violations")) {
-                check(out, parsed.getAsJsonObject(), p, french, key);
+                check(out, parsed.getAsJsonObject(), p, french, key, knownComponents, role);
                 reported = true;
             } else if (key.startsWith("audit") && parsed.isJsonArray()) {
                 audit(out, parsed.getAsJsonArray(), p, french);
@@ -92,13 +165,48 @@ final class ArchvowResultFormatter {
                 } else paragraph(out, cut(raw, 16000), p.foreground);
             }
         }
+        if (!cancelled && exitCode == 0 && arguments != null) {
+            java.util.regex.Matcher depAllow = DEP_ALLOW_ARGS.matcher(arguments.strip());
+            if (depAllow.find()) {
+                String pkg = depAllow.group(1);
+                String lbl = french ? "Erreur ? Retirer « " + pkg + " »…" : "Made a mistake? Disallow '" + pkg + "'…";
+                out.append("<p style='margin:6px 0'><a href='").append(DEP_DISALLOW).append(enc(pkg))
+                    .append("'>").append(esc(lbl)).append("</a></p>");
+            }
+        }
+        String body = out.toString();
+        String trailingSpacer = spacer(6);
+        if (body.endsWith(trailingSpacer)) out.setLength(out.length() - trailingSpacer.length());
         out.append("<table id='av-footer' width='100%' cellspacing='0' cellpadding='0' border='0'>")
-            .append("<tr><td style='padding:9px 12px;'><small><font color='").append(p.muted).append("'>")
+            .append("<tr><td style='padding:3px 2px 0;'><small><font color='").append(p.muted).append("'>")
             .append(tr(french, "Exit code: ", "Code retour : ")).append(exitCode)
             .append(" &nbsp;·&nbsp; ")
             .append(tr(french, "Original output available via 'Raw output'", "Sortie originale accessible via « Sortie brute »"))
             .append("</font></small></td></tr></table>");
         return out.append("</body></html>").toString();
+    }
+
+    /** 0037: extract the plain text of the top av-heading-* table so the outer result header shows it once. */
+    static String extractHeading(String html) {
+        if (html == null || html.isEmpty()) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+            "<table id='av-heading-[^']+'[\\s\\S]*?</table>").matcher(html);
+        if (!m.find()) return "";
+        String plain = m.group().replaceAll("<[^>]+>", " ")
+            .replace("&#9670;", "").replace("&nbsp;", " ")
+            .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\"").replace("&#39;", "'")
+            .replaceAll("\\s+", " ").trim();
+        return plain;
+    }
+
+    /** 0037: strip the redundant inner av-heading-* table (and its spacer) once promoted to the card header. */
+    static String stripHeading(String html) {
+        if (html == null || html.isEmpty()) return html;
+        String out = html.replaceFirst(
+            "<table id='av-heading-[^']+'[\\s\\S]*?</table>(?:<table width='100%' cellspacing='0' cellpadding='0' border='0'><tr><td height='\\d+'></td></tr></table>)?",
+            "");
+        return out;
     }
 
     /** Escaped raw source for an explicit toggle in the inline result card. */
@@ -136,7 +244,8 @@ final class ArchvowResultFormatter {
         out.append("</font></td></tr></table>");
     }
 
-    private static void check(StringBuilder out, JsonObject report, Palette p, boolean fr, String label) {
+    private static void check(StringBuilder out, JsonObject report, Palette p, boolean fr, String label,
+                              java.util.Set<String> knownComponents, String role) {
         int errors = intValue(report, "errors"), warnings = intValue(report, "warnings");
         boolean ok = bool(report, "ok");
         heading(out, p, ("full check".equals(label) ? tr(fr, "Full check", "Contrôle complet")
@@ -149,6 +258,17 @@ final class ArchvowResultFormatter {
         JsonArray violations = array(report, "violations");
         section(out, p, tr(fr, "Diagnostics", "Diagnostics") + " (" + violations.size() + ")");
         if (violations.size() == 0) empty(out, p, tr(fr, "No violations detected.", "Aucune violation détectée."));
+        java.util.Set<String> known = new java.util.LinkedHashSet<>();
+        if (knownComponents != null) known.addAll(knownComponents);
+        if (known.isEmpty()) {
+            for (JsonElement c : array(report, "components")) {
+                if (c.isJsonObject()) {
+                    String cid = str(c.getAsJsonObject(), "component");
+                    if (!cid.isBlank()) known.add(cid);
+                }
+            }
+        }
+        String rulesMd = knownComponents != null ? ArchvowGuidance.rules(fr) : "";
         int count = 0;
         for (JsonElement item : violations) {
             if (!item.isJsonObject()) continue;
@@ -164,6 +284,57 @@ final class ArchvowResultFormatter {
             String content = rule.isBlank() ? str(v, "message") : coded + " — " + str(v, "message");
             StringBuilder details = new StringBuilder();
             if (!file.isBlank()) locationField(details, file, intValue(v, "line"), fr);
+            if (knownComponents != null) {
+                ArchvowGuidance.CheckSolution sol = ArchvowGuidance.solveCheck(
+                    code, severity, str(v, "message"), str(v, "component"), file, intValue(v, "line"),
+                    rulesMd, ArchvowGrammar.COMMANDS, known, fr);
+                String whoColor = switch (sol.whoTone()) {
+                    case "spec" -> p.good;
+                    case "ctx" -> p.blue;
+                    case "arch" -> p.warn;
+                    default -> p.muted;
+                };
+                if (!sol.howToSolve().isBlank()) {
+                    details.append("<table width='100%' cellspacing='0' cellpadding='6' border='0' style='margin-top:4px'><tr><td bgcolor='")
+                        .append(p.bg).append("'><font color='").append(p.blue).append("'><b>")
+                        .append(esc(tr(fr, "How to solve", "Comment résoudre"))).append(":</b></font> ")
+                        .append("<font color='").append(p.foreground).append("'>").append(esc(sol.howToSolve())).append("</font>")
+                        .append(" &nbsp;<font color='").append(whoColor).append("'><b>[").append(esc(sol.whoLabel())).append("]</b></font>")
+                        .append("</td></tr></table>");
+                }
+                List<String> links = new ArrayList<>();
+                boolean canPrepare = sol.prepare() != null && ArchvowRole.offered(role, sol.prepare().name());
+                if ("component".equals(sol.primaryAction()) && !sol.component().isBlank()) {
+                    links.add(compLink(sol, fr, true));
+                } else if ("prepare".equals(sol.primaryAction()) && canPrepare) {
+                    links.add(prepLink(sol.prepare(), fr, true));
+                } else if ("prepare".equals(sol.primaryAction()) && !canPrepare && !sol.component().isBlank()) {
+                    links.add(compLink(sol, fr, true));
+                }
+                if (!"prepare".equals(sol.primaryAction()) && canPrepare) {
+                    links.add(prepLink(sol.prepare(), fr, false));
+                }
+                if (!"component".equals(sol.primaryAction()) && !("prepare".equals(sol.primaryAction()) && !canPrepare) && !sol.component().isBlank()) {
+                    links.add(compLink(sol, fr, false));
+                }
+                if (sol.prepare() != null && !canPrepare) {
+                    details.append("<div style='margin-top:4px;color:").append(p.muted).append("'>")
+                        .append(esc(tr(fr, "Architect command: ", "Commande architecte : ")))
+                        .append("<code>archvow ").append(esc(sol.prepare().name())).append("</code>")
+                        .append(esc(tr(fr, " — ask an architect to run it.", " — demande à un architecte de la lancer.")))
+                        .append("</div>");
+                }
+                if (sol.file() != null) {
+                    links.add("<a href='" + CHECK_FILE + enc(sol.file().path()) + "|" + sol.file().line() + "'>"
+                        + esc(sol.fileLabel()) + "</a>");
+                }
+                if (!code.isBlank()) {
+                    links.add("<a href='" + CHECK_RULE + enc(code) + "'>" + esc(tr(fr, "View rule", "Voir la règle")) + "</a>");
+                }
+                if (!links.isEmpty()) {
+                    details.append("<div style='margin-top:5px'>").append(String.join(" &nbsp;·&nbsp; ", links)).append("</div>");
+                }
+            }
             card(out, p, title, content, "error".equalsIgnoreCase(severity) ? p.bad : p.warn, details.toString());
             if (++count >= 35) break;
         }
@@ -176,6 +347,21 @@ final class ArchvowResultFormatter {
         }
         JsonObject budget = obj(report, "budget");
         if (budget != null) budget(out, budget, p, fr);
+    }
+
+    private static String compLink(ArchvowGuidance.CheckSolution sol, boolean fr, boolean primary) {
+        String lbl = tr(fr, "Open ", "Ouvrir ") + sol.component()
+            + (sol.viewLabel().isBlank() ? "" : " (" + sol.viewLabel() + ")") + " →";
+        String inner = primary ? "<b>" + esc(lbl) + "</b>" : esc(lbl);
+        return "<a href='" + CHECK_COMP + enc(sol.component()) + "|" + sol.view() + "'>" + inner + "</a>";
+    }
+
+    private static String prepLink(ArchvowGuidance.GuideCommand cmd, boolean fr, boolean primary) {
+        JsonObject vals = new JsonObject();
+        for (var e : cmd.values().entrySet()) vals.addProperty(e.getKey(), e.getValue());
+        String lbl = tr(fr, "Prepare: ", "Préparer : ") + cmd.name();
+        String inner = primary ? "<b>" + esc(lbl) + "</b>" : esc(lbl);
+        return "<a href='" + CHECK_FIX + enc(cmd.name()) + "|" + enc(vals.toString()) + "'>" + inner + "</a>";
     }
 
     private static void audit(StringBuilder out, JsonArray entries, Palette p, boolean fr) {
@@ -514,9 +700,8 @@ final class ArchvowResultFormatter {
     private static void generic(StringBuilder out, JsonElement value, Palette p, boolean fr) {
         if (value.isJsonObject()) {
             JsonObject root = value.getAsJsonObject();
-            // A machine-readable response may contain several collections. Keep their
-            // headings and nested fields instead of serializing whole JSON arrays.
-            fieldsCard(out, p, root, tr(fr,"Details", "Détails"), fr);
+            // 0037: omit noisy generic "Details" title; the card header already names the command.
+            fieldsCard(out, p, root, "", fr);
         } else if (value.isJsonArray()) {
             JsonArray rows = value.getAsJsonArray();
             summary(out, p, List.of(chip(rows.size() + tr(fr," items", " éléments"), p.blue)));
@@ -541,14 +726,28 @@ final class ArchvowResultFormatter {
             return;
         }
         StringBuilder extra = new StringBuilder();
+        List<String> shortInline = new ArrayList<>();
+        StringBuilder longRows = new StringBuilder();
         List<java.util.Map.Entry<String, JsonElement>> nested = new ArrayList<>();
         int count = 0;
         for (var entry : object.entrySet()) {
-            if (++count > 45) { field(extra, p, "…", tr(fr,"More in Raw output", "Suite dans Sortie brute")); break; }
+            if (++count > 45) { field(longRows, p, "…", tr(fr,"More in Raw output", "Suite dans Sortie brute")); break; }
             JsonElement item = entry.getValue();
             if (item.isJsonArray() || item.isJsonObject()) nested.add(entry);
-            else field(extra, p, entry.getKey(), cut(asText(item), 600));
+            else {
+                String text = cut(asText(item), 600);
+                if (text.isBlank()) continue;
+                if (text.length() <= 38 && !text.contains("\n")) {
+                    shortInline.add("<font color='" + p.muted + "'><b>" + esc(entry.getKey()) + ":</b></font> " + esc(text));
+                } else {
+                    field(longRows, p, entry.getKey(), text);
+                }
+            }
         }
+        if (!shortInline.isEmpty()) {
+            extra.append("<div style='margin-top:0;'>").append(String.join(" &nbsp;&nbsp; ", shortInline)).append("</div>");
+        }
+        extra.append(longRows);
         card(out, p, title, "", p.blue, extra.toString());
         for (var entry : nested) {
             JsonElement child = entry.getValue();
@@ -594,28 +793,28 @@ final class ArchvowResultFormatter {
         // sizes from the IDE's font, in pt (ArchvowHtml): "12px" and h3/h4 drew text far larger than the IDE's
         return new StringBuilder(ArchvowHtml.body(p.foreground, null));
     }
-    /** Native Swing paints the rounded surface behind these transparent HTML tables. */
+    /** Native Swing paints the rounded surface behind these transparent HTML tables (0036: compact spacing). */
     private static void heading(StringBuilder out, Palette p, String title, String accent) {
         out.append("<table id='av-heading-").append(accentName(p, accent))
             .append("' width='100%' cellspacing='0' cellpadding='0' border='0'><tr>")
-            .append("<td width='7'>&nbsp;</td>")
-            .append("<td width='48' align='center'><font color='")
-            .append(accent).append("' size='+2'><b>&#9670;</b></font></td>")
-            .append("<td style='padding:9px 10px;'>")
+            .append("<td width='5'>&nbsp;</td>")
+            .append("<td width='22' align='center'><font color='")
+            .append(accent).append("'><b>&#9670;</b></font></td>")
+            .append("<td style='padding:4px 6px;'>")
             .append("<div>")  // 1.2.0: no "ARCHVOW · RESULT" over it - the tab already says Result
-            .append(ArchvowHtml.heading(esc(title), 1.1, "color:" + accent + "; margin:3px 0;"))
+            .append(ArchvowHtml.heading(esc(title), 1.0, "color:" + accent + "; margin:1px 0;"))
             .append("</div></td></tr></table>")
-            .append(spacer(14));
+            .append(spacer(6));
     }
     private static void section(StringBuilder out, Palette p, String label) {
-        out.append("<div style='margin-top:10px;'>")
-            .append(ArchvowHtml.heading(esc(label), 1.0, "color:" + p.foreground + "; margin:3px 0 7px 0;"))
+        out.append("<div style='margin-top:6px;'>")
+            .append(ArchvowHtml.heading(esc(label), 1.0, "color:" + p.foreground + "; margin:2px 0 4px 0;"))
             .append("</div>");
     }
     private static void summary(StringBuilder out, Palette p, List<String> chips) {
-        out.append("<table cellspacing='8' cellpadding='0' style='margin:6px 0 12px;'><tr>");
+        out.append("<table cellspacing='5' cellpadding='0' style='margin:3px 0 6px;'><tr>");
         for (String item : chips) {
-            out.append("<td id='av-chip' style='padding:8px 11px;'>")
+            out.append("<td id='av-chip' style='padding:4px 8px;'>")
                 .append(item).append("</td>");
         }
         out.append("</tr></table>");
@@ -624,19 +823,22 @@ final class ArchvowResultFormatter {
         return "<b><font color='" + color + "'>&#9679;&nbsp;" + esc(text) + "</font></b>";
     }
     private static void card(StringBuilder out, Palette p, String title, String body, String accent, String extraHtml) {
+        boolean hasTitle = title != null && !title.isBlank();
         out.append("<table id='av-card-").append(accentName(p, accent))
             .append("' width='100%' cellspacing='0' cellpadding='0' border='0'>")
-            .append("<tr><td width='7'>&nbsp;</td>")
-            .append("<td><table width='100%' cellspacing='0' cellpadding='16' border='0'><tr><td>")
-            .append("<font color='").append(accent).append("'><b>&#9679;</b></font>&nbsp;&nbsp;")
-            .append("<b><font color='").append(p.foreground).append("'>")
-            .append(esc(title)).append("</font></b>");
-        if (body != null && !body.isBlank()) out.append("<div style='margin-top:6px;'>")
+            .append("<tr><td width='5'>&nbsp;</td>")
+            .append("<td><table width='100%' cellspacing='0' cellpadding='6' border='0'><tr><td>");
+        if (hasTitle) {
+            out.append("<font color='").append(accent).append("'><b>&#9679;</b></font>&nbsp;")
+                .append("<b><font color='").append(p.foreground).append("'>")
+                .append(esc(title)).append("</font></b>");
+        }
+        if (body != null && !body.isBlank()) out.append("<div style='margin-top:").append(hasTitle ? "3px" : "0").append(";'>")
             .append(esc(cut(body, 4500))).append("</div>");
-        if (extraHtml != null && !extraHtml.isEmpty()) out.append("<div style='margin-top:7px;'>")
+        if (extraHtml != null && !extraHtml.isEmpty()) out.append("<div style='margin-top:").append(hasTitle || (body != null && !body.isBlank()) ? "3px" : "0").append(";'>")
             .append(extraHtml).append("</div>");
         out.append("</td></tr></table></td></tr></table>")
-            .append(spacer(14));
+            .append(spacer(6));
     }
     /** Fixed HTML table height is respected by Swing's renderer; CSS margins are not. */
     private static String spacer(int height) {

@@ -92,6 +92,10 @@ final class ArchvowEditorTab extends LightVirtualFile {
         withPanel(project, panel -> panel.showComponent(id));
     }
 
+    static void showComponent(Project project, String id, int view) {
+        withPanel(project, panel -> panel.showComponent(id, view));
+    }
+
     static void showCommand(Project project, String name, Map<String, String> initial) {
         withPanel(project, panel -> panel.showCommand(name, initial));
     }
@@ -104,6 +108,15 @@ final class ArchvowEditorTab extends LightVirtualFile {
     /** A feature's page in the editor tab (0.24.0, contract 2.0). */
     static void showFeature(Project project, String name) {
         withPanel(project, panel -> panel.showFeature(name));
+    }
+
+    static void showFeature(Project project, String name, String tab) {
+        withPanel(project, panel -> panel.showFeatureTab(name, tab));
+    }
+
+    /** 0055: Package page in the editor tab (free mode). */
+    static void showPackage(Project project, String tab) {
+        withPanel(project, panel -> panel.showPackage(tab));
     }
 
     static void showBriefs(Project project) {
@@ -128,6 +141,14 @@ final class ArchvowEditorTab extends LightVirtualFile {
         file.title = title;
         FileEditorManager manager = FileEditorManager.getInstance(project);
         if (manager instanceof FileEditorManagerEx ex && manager.isFileOpen(file)) ex.updateFilePresentation(file);
+    }
+
+    /** 0019: the tab closed (a form's Cancel, as VS Code's closeEditor). */
+    static void close(Project project) {
+        if (project == null || project.isDisposed()) return;
+        ArchvowEditorTab file;
+        synchronized (FILES) { file = FILES.get(project); }
+        if (file != null) FileEditorManager.getInstance(project).closeFile(file);
     }
 
     /** The Archvow tool window, shown and focused. */

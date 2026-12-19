@@ -108,6 +108,145 @@ export function foundCandidates(root: string, home: string, windows: boolean, ex
   return out;
 }
 
+const LEADING_PYTHON = /^(\s*)python3?(?=\s|$)([\s\S]*)$/;
+const BARE_PYTHON = /^(?:python3?|py)(?:\.exe)?$/i;
+const SHELL_META = /[|&;<>`$\n\r()]/;
+
+/** 0031: resolve the Python executable for Run the tests / Try it locally (exact same order as IntelliJ's
+ *  ArchvowTestRun.resolvePython): IDE interpreter -> project .venv/venv -> archvow.python -> sibling of archvow
+ *  executable -> PATH -> standard macOS/Linux Python 3 locations -> literal python3 (POSIX) / python (Windows). */
+export function resolveRunPython(
+  root: string,
+  settings: Pick<CliSettings, 'interpreter' | 'python' | 'executable'>,
+  envPath: string,
+  home: string,
+  windows: boolean,
+  exists: (p: string) => boolean,
+): string {
+  const ide = (settings.interpreter || '').trim();
+  if (ide && !BARE_PYTHON.test(ide)) return ide;
+  const sep = windows ? '\\' : '/';
+  const base = (root || '').replace(/[\\/]+$/, '');
+  if (base) {
+    const venvs: string[] = [];
+    if (windows) {
+      for (const name of ['.venv', 'venv']) venvs.push([base, name, 'Scripts', 'python.exe'].join(sep));
+    }
+    for (const name of ['.venv', 'venv']) {
+      venvs.push([base, name, 'bin', 'python'].join(sep));
+      if (!windows) venvs.push([base, name, 'bin', 'python3'].join(sep));
+    }
+    for (const v of venvs) if (exists(v)) return v;
+  }
+  const configured = (settings.python || '').trim().replace(/\s+-m\s+archvow.*$/, '').trim();
+  if (configured && !BARE_PYTHON.test(configured)) return configured;
+  const exe = (settings.executable || '').trim();
+  if (exe && (exe.includes('/') || exe.includes('\\'))) {
+    const cut = Math.max(exe.lastIndexOf('/'), exe.lastIndexOf('\\'));
+    const dir = cut > 0 ? exe.slice(0, cut) : '';
+    if (dir) {
+      for (const name of windows ? ['python.exe'] : ['python3', 'python']) {
+        const candidate = `${dir}${sep}${name}`;
+        if (exists(candidate)) return candidate;
+      }
+    }
+  }
+  const pathSep = windows ? ';' : ':';
+  if (envPath) {
+    const names = windows ? ['python.exe'] : ['python3', 'python'];
+    for (const raw of envPath.split(pathSep)) {
+      const dir = raw.trim().replace(/[\\/]+$/, '');
+      if (!dir) continue;
+      for (const name of names) {
+        const candidate = `${dir}${sep}${name}`;
+        if (exists(candidate)) return candidate;
+      }
+    }
+  }
+  if (!windows) {
+    const standard = [
+      home ? `${home.replace(/\/+$/, '')}/.pyenv/shims/python3` : '',
+      '/opt/homebrew/bin/python3',
+      '/usr/local/bin/python3',
+      '/Library/Frameworks/Python.framework/Versions/Current/bin/python3',
+      '/usr/bin/python3',
+    ];
+    for (const candidate of standard) if (candidate && exists(candidate)) return candidate;
+    return 'python3';
+  }
+  return 'python';
+}
+
+export function quoteExecutable(exe: string, windows: boolean): string {
+  if (windows) {
+    return /^[A-Za-z0-9_.:\\/+@-]+$/.test(exe) ? exe : `"${exe.replace(/"/g, '""')}"`;
+  }
+  return /^[A-Za-z0-9_./:+@-]+$/.test(exe) ? exe : `'${exe.replace(/'/g, "'\\''")}'`;
+}
+
+/** 0031: rewrite a leading `python` or `python3` token to `python`, quoted when needed; non-Python commands stay unchanged. */
+export function resolveShellCommand(command: string, python: string, windows: boolean): string {
+  if (!command) return '';
+  const m = LEADING_PYTHON.exec(command);
+  if (!m) return command;
+  const target = (python || '').trim() || (windows ? 'python' : 'python3');
+  return `${m[1]}${quoteExecutable(target, windows)}${m[2]}`;
+}
+
+function splitSimpleArgs(text: string): string[] | null {
+  const args: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | '' = '';
+  let inToken = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === quote) quote = '';
+      else current += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      inToken = true;
+    } else if (/\s/.test(ch)) {
+      if (inToken) { args.push(current); current = ''; inToken = false; }
+    } else {
+      current += ch;
+      inToken = true;
+    }
+  }
+  if (quote) return null;  // unbalanced quotes: let the shell handle it
+  if (inToken) args.push(current);
+  return args;
+}
+
+export type PreparedShell =
+  | { kind: 'argv'; executable: string; args: string[]; isWsl: boolean }
+  | { kind: 'shell'; line: string; isWsl: boolean };
+
+/** 0031: build a cross-platform VS Code ShellExecution payload (macOS, Linux, Windows PowerShell/cmd, and WSL).
+ *  Simple Python commands use `(executable, args)` so VS Code quotes natively for every shell (incl. PowerShell);
+ *  WSL interpreters run through `wsl.exe`; complex or non-Python shell commands keep full shell semantics. */
+export function prepareShellExecution(command: string, python: string, root: string, windows: boolean): PreparedShell {
+  const wsl = wslProgram(python, windows);
+  if (wsl) {
+    const resolved = resolveShellCommand(command, wsl.path, false);
+    const args: string[] = [];
+    if (wsl.distro) args.push('-d', wsl.distro);
+    const cd = linuxPath(root);
+    if (cd) args.push('--cd', cd);
+    args.push('--', '/bin/sh', '-c', resolved);
+    return { kind: 'argv', executable: 'wsl.exe', args, isWsl: true };
+  }
+  const m = LEADING_PYTHON.exec(command);
+  if (m && !SHELL_META.test(m[2])) {
+    const parsed = splitSimpleArgs(m[2]);
+    if (parsed !== null) {
+      const target = (python || '').trim() || (windows ? 'python' : 'python3');
+      return { kind: 'argv', executable: target, args: parsed, isWsl: false };
+    }
+  }
+  return { kind: 'shell', line: resolveShellCommand(command, python, windows), isWsl: false };
+}
+
 export interface CliResult {
   args: string[];
   exitCode: number;

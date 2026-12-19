@@ -1,5 +1,251 @@
 # Changelog
 
+## 1.7.5 - 2026-12-08
+
+Works with archvow >=3.7.5,<4. Built on archvow 3.7.5 (contract 3.4): Plan, the first step.
+
+- **Plan** (`archvow brief plan`): the first of the first steps, before the foundations. Its form has a name, a
+  description and **The brief**: ✦ Draft with AI proposes `# Name`, the description and one `##` section per feature
+  (text only, nothing written); you change it, then Write the brief (`--stdin`). Empty, archvow writes the title and
+  the description.
+- After Plan, **Draft from a brief…** opens the draft-spec skill on the new brief: one feature per section.
+- The contract, its examples and the compatibility cases are archvow 3.7.5's (six first steps).
+
+Follow-up (patch 0014, same version; archvow 3.7.5 with its patch 0006):
+
+- **Add feature's Brief offers each brief's sections too**: a feature can be drawn from its section of a plan
+  (`briefs/shop.md#catalogue`), and its files reach every component's task.
+- **After Plan, the next step archvow names**: Draft from a brief…, or - archvow starting no AI skill in the project -
+  **Add feature…** with the plan's first section filled in. IntelliJ shows it under the result, as VS Code does (no
+  more notification).
+- **First steps: "The card goes once all are done"** (it said "the five"; there are six).
+- **IntelliJ: By feature / By layer, Add feature, the search hint and the AI skills tab follow a language switch**
+  (they kept the language they were built in).
+- **No container field**: archvow 3.7.5 has one package per project (`component add --container` is gone); the
+  plugins no longer fill it.
+- **Approved Gemini CLI, Aider or Qwen Code get the setting that makes them read AGENTS.md** (archvow writes it; the
+  plugins list `qwen-code` with the other assistants).
+- Test fix (patch 0015): the guided forms check knows the Plan form's hidden options (draft, AI, prompt, stdin).
+- **The first-steps card never goes** (patch 0016, archvow 3.7.5 + 0007 `in_progress`): **First steps** for the
+  project's first feature (as before), then **Next · <feature>** for each later feature in progress - its components,
+  build and commit, with the same buttons (an earlier step only if it is open again) - and **All built** once every
+  feature is built and committed, with **Add feature** and **Plan**. With an archvow that does not say `in_progress`,
+  the card goes once all are done, as before.
+- **The brief starts as `# <Name>` and the description** (patch 0017) - what archvow writes if nothing is changed -
+  and follows the two fields until you type in it. **✦ sits in the box's corner**, the same as in an answer box:
+  ✦ the AI completes the box (archvow 3.7.5 + 0008: `brief plan --draft --stdin`, your beginning kept), ▾ another AI
+  or Copy the prompt instead (archvow's reason when it starts no AI here), ↻ another draft, × the box as it was.
+  IntelliJ reuses its answer widget (`ArchvowDraftBox`, now with host hooks; the answers unchanged).
+- **The form's Files list follows the page's language** (it could show French notes in an English form).
+- **Run the tests from the Overview** (patch 0018, archvow 3.7.5 + 0009 `workspace --json` tests and runs): under the
+  Build step (and on All built) one line says the last local run - `Tests · <when>: 41 passed, 1 failed`, what is
+  left without a passing test, whether the code changed since - with **Run the tests**: the template's command
+  (`python -m pytest --junitxml=test-results.xml`, CI's without coverage) in VS Code's terminal (a task) or IntelliJ's
+  Run window, the project's Python first on the PATH; the line says it runs, then the Overview reads the report. A
+  **Tests** card shows only when something needs you: the failures (Open the test), what each component's tests did
+  not prove, Run the tests again. **Try it locally** lists archvow's run lines: Copy always, Run when the command has
+  no `<placeholder>` to fill; an entry point not ready says what it needs. archvow runs nothing itself.
+
+Follow-up (patch 0019, same version; archvow 3.7.5 with its patch 0010) - a cleaner Overview, nothing dropped:
+
+- **The steps card says where you are**: **Start a feature**, then **Continue <feature>**, then **All built**. A
+  feature's own steps are found by name: a project with no foundation has five steps.
+- **The project's commands are in the card's ⋯**: Next (archvow next's whole answer), **Release check** (`check
+  --complete`), Doctor, Audit, Briefs, Budget / Next, Diff, AI review, Test archvow. The build step's **Check** runs
+  the normal `check` (what blocks the commit).
+- **No Architecture card**: its links (Ready to build, Open / Done / Project items, Components →) are one quiet line
+  under Checks, which starts with **✓ Nothing to fix** when check found nothing (then no Checks card).
+- **The footer**: the template chain (it opens Templates) and archvow's version, then the language · the role ·
+  **Settings…**. The role is a setting (VS Code `archvow.role`, IntelliJ Settings › Archvow › Role); the branch
+  warning stays as it was.
+- **▶ Try it locally…**: one button on the Overview; the form opens in the editor tab - the Entry point (one not
+  ready is listed, never chosen), the Command (the template's without its arguments, when they come last), free
+  Parameters (a file, a date, a database URL...), a free Environment (NAME=value lines, kept in the IDE's secret
+  storage, never on the command line); Run, Copy, Cancel; the last values kept per entry point.
+- **init's Foundations step**, right after Project: one checkbox per foundation with what it does, all ticked by
+  default; a built one stays (ticked, greyed); a note says what a left-out one means.
+- The contract, its examples and the shared references are archvow 3.7.5 + 0010's.
+- Fix (patch 0020): IntelliJ showed the Checks card with 0 errors · 0 warnings where VS Code says "✓ Nothing to fix"
+  (it took "no failure" for a failure); the rule is now one tested function, `ArchvowOverview.nothingToFix`.
+- Patch 0021: **All built** offers **Plan** first, then **Add feature** (the steps' order; a feature can still be
+  added straight away). IntelliJ: the card's ⋯ sits on the title's line at the right edge (it floated mid-card).
+- Patch 0022: **Try archvow on an example**: the result's **Open** opens the example's copy as a project, in a new
+  window (it showed the folder in the file manager). IntelliJ **Try it locally**: the Run window starts with the command
+  line (and the names of the environment variables, never their values), as VS Code's terminal does; the command runs
+  first, then its values are kept (the password safe off the UI thread), so keeping them can never stop the run.
+- The contract and its examples are archvow 3.7.5 + 0011's (Draft from a brief proposes what the brief answers).
+- Patch 0023 (IntelliJ): **Run the tests** and **Try it locally** start the IDE's way (`Application.invokeLater`): from
+  the Overview's buttons, recent IDEs did not open the Run tab, nothing showed and Run the tests waited for ever; a
+  failure to start is now said and the Overview stops waiting. The **▶ Try it locally…** button gets its own row under
+  its line (beside it, it showed as a grey bar).
+- Patch 0024 (both IDEs, archvow 3.7.5 + 0012): a `Missing:` draft in a decision or question answer box offers **Keep
+  it open** (the decision stays unanswered) and **Ask it** (`archvow question add`, for a person to keep and answer
+  later) instead of Save; editing the text out of `Missing:` brings Save back. Any refusal message from `decision make`
+  shows directly under Save. The contract and its examples are regenerated from archvow 3.7.5 + 0012.
+- Patch 0025 (both IDEs): when decisions or safety items are questioned, or the component has drifts, the progress bars
+  keep their counts (`3/3`, `1/1`) at full width in **amber** (never green) with `· N questioned` or `· drift`, the
+  header badge shows **Drift · N** instead of green `✓ resolved`, drifting `Decisions`/`Safety` tabs drop their `✓` and
+  replace green `all done` with a red link to `Drift`. IntelliJ's **Drift · N** tab button and drift dots now use error
+  red matching VS Code.
+- Patch 0026 (both IDEs): **Remove question** (`archvow question remove`) now shows on every added (non-template)
+  decision, while template decisions remain protected; on a `Missing:` draft, **Keep it open** is the primary button,
+  **Ask it** is secondary and is hidden on an already-open non-template question to prevent duplicates; on Safety,
+  **Flag conflict…** (formerly *Question it…*) explains its purpose in its label and tooltip and is hidden when the item
+  is already questioned.
+- Patch 0027 (both IDEs, archvow 3.7.5 + 0013): **questioned decisions** now show in place just like Safety (purple
+  `Questioned` chip on the card, purple `QUESTIONED` header, purple banner under the answer box with **Contradicts**,
+  **Edit**, and **Keep, because…** → `decision accept --because`); **✦ Draft with AI** is now offered on editable Safety
+  invariants (`archvow draft <c> I<n>`, hidden when read-only `from_decision`) and uses archvow 0013's drift-aware
+  prompts; the **Drift** tab adds a **How to fix** line per reason; and the end of a Specify walk shows an amber
+  **Resolve drift →** strip instead of `Ready to build` while drifts remain. Contract regenerated from archvow 3.7.5 + 0013.
+- Patch 0028 (both IDEs, archvow 3.7.5 + 0014): in VS Code, the **Questioned** (and Safety state) chip moves to the
+  start of line 2 (`.card-a`, coloured by tone) so it matches IntelliJ and is never clipped by single-line ellipsis on
+  long questions; after an inline edit resolves a drift, both IDEs reconcile resolved `ARCH064` findings in-memory from
+  the component's `show --json` (zero extra CLI calls, keeping big projects fast). Wheel updated to archvow 3.7.5 + 0014.
+- Patch 0029 (both IDEs, archvow 3.7.5 + 0015): on a `Missing:` draft, **Ask it** (which created duplicate open questions)
+  is replaced by **✦ Suggest a concrete answer** (`archvow draft --suggest`, text-only for the person to review, edit and
+  save as their own decision; hidden when AI drafts are off); components with items waiting review after a change
+  (`ARCH057`, `to_review`) now show a clear amber banner with **Confirm still holds…** (`archvow component accept`); and
+  **Build ▸** shows the real `blocked:` reason from `archvow next` instead of blindly saying `Specify first.`. Contract
+  regenerated from archvow 3.7.5 + 0015.
+- Patch 0030 (both IDEs): compact header and panel spacing with zero information or controls removed — IntelliJ's editor
+  tab trims the top bar (`28×28` logo, tighter padding), removes Swing `<p>` default gaps in component and feature HTML,
+  collapses `ArchvowWalkStrip` into a responsive 2-row strip matching VS Code (title + steps left, buttons right, wrapping
+  when narrow), compacts action/view tabs and removes double padding inside Safety & answer panels; VS Code removes the
+  redundant `.progress` padding stacked over its margin and tightens component header spacing.
+- Patch 0031 (both IDEs): **Run the tests** and **Try it locally** now work across macOS, Linux, Windows (PowerShell and
+  cmd) and WSL without requiring a `python` symlink — both plugins resolve the project's Python (IDE interpreter →
+  `.venv`/`venv` → `archvow.python` → sibling of `archvow` → `PATH` / standard Python 3 locations → `python3` on POSIX
+  or `python` on Windows) and rewrite a leading `python`/`python3` command token cleanly while leaving non-Python
+  commands untouched.
+- Patch 0032 (both IDEs, archvow 3.7.5 + 0016): entry-point discoverability across all templates — `Add a component` ›
+  `Type` marks each template's runnable entry-point type (`catalog.run_types`: `cli`, `app`, `api`, `entrypoint`, or a
+  custom template's own) with `Entry point · ` (`Point d'entrée · `), and the Overview shows a quiet hint with
+  **+ Add `<type>`** when a project has components but no entry point yet (becoming **▶ Try it locally…** once added).
+  Contract regenerated from archvow 3.7.5 + 0016.
+- Patch 0034 (both IDEs): actionable **Drift** tab across every drift kind — shows the rulebook **Rule** meaning and
+  specific **How to fix** from `rules.md`/`rules.fr.md` (all 123 codes), adds **`Add '<target>' to uses…`** on `ARCH006`
+  (prefilling `component edit` with existing `uses` + target), adds **`Edit spec…`** on `ARCH002`/`ARCH004`, routes
+  `PRIV001` to **`Classify columns…`** (`column set`) and `.vow` compliance drifts (`GDPR*`/`DORA*`/`USP*`/`GLBA*`) to
+  **`Go to Questions`** instead of opening raw `.vow` files, and gives tailored guidance for `ARCH033`/`ARCH034`/`ARCH017`.
+- Patch 0035 (both IDEs, archvow 3.7.5 + 0020): smarter **Try it locally** — automatically prepends `runs[].pythonpath`
+  (`src`, `scripts`, etc.) to `PYTHONPATH` across macOS, Linux, Windows and WSL (never overwriting user-typed
+  `PYTHONPATH`, fixing `ModuleNotFoundError`), pre-fills detected environment variables (`VAR=`) and parameter hints
+  (`params_hint` from foundations + static AST `argparse` flags), and keeps `Command` clean without `--help` blocking
+  real arguments. Contract regenerated from archvow 3.7.5 + 0020.
+- Patch 0036 (both IDEs): compact, colour-coded **Command result** cards (~50% shorter, emerald-green success /
+  crimson-red error / cool-blue running backgrounds in dark & light themes, clean `:` after detail keys), compact
+  warm-amber **Confirm** panels (keeping the macOS terminal preview untouched), non-blocking inline notice banner for
+  rule code explanations (removing the last `{ modal: true }` popup), and auto-stripping stale pre-0020 `<base> --help`
+  saved commands in **Try it locally**.
+- Patch 0037 (both IDEs): finishes the compact **Command result** layout from the mockup — merges the inner
+  `Completed · <cmd>` / `Command failed · <cmd>` status directly into the top header row (eliminating the duplicate
+  heading box), removes the redundant `● Details` line on generic JSON results, and replaces the boxed footer with a
+  flush hairline line.
+- Patch 0038 (both IDEs): adds a compact collapsible **`Command ▾` / `Command ▴`** (`Commande ▾` / `▴`) button to
+  inline confirmations (`decision make`, `decision accept`, `hazard add/dismiss/accept`, `invariant add/edit/remove`,
+  etc.) in both VS Code and IntelliJ — keeps confirmations compact by default and spreads down the theme-aware macOS
+  terminal CLI preview on click, while guided command-form confirmations keep the terminal directly open.
+- Patch 0039 (both IDEs):
+  - **Short `↻ Resume AI` prompt** (4-line clipboard note telling the AI in the same chat NOT to rely on stale chat
+    memory and to re-run `archvow prompt <id>` before continuing + `archvow check` + tests), available both in the
+    Build strip (next to `Full prompt`) and in the component's `✦ AI` / `✦ AI spec` menu.
+  - **Persistent, compact 1-row Build flow strip with `→` arrows**: stops `Esc` from dismissing a Build strip, keeps
+    it locked (no `×`) and auto-anchored on any specified, non-verified component, and compacts it to one row with `→`
+    arrows (`1 Code → 2 Check → 3 Next`).
+  - **Compact Features toolbar & distinct `ARCHITECTURE` header**: merges `[By feature | By layer]` and frameless
+    `All / Pending / Resolved` links onto one bar, removes the redundant `+ Add component` toolbar button, introduces a
+    distinct tinted `ARCHITECTURE` header bar hosting `+ Add feature`, and adds subtle horizontal separators between
+    sibling feature/layer groups.
+  - **Responsive IntelliJ Settings (`Tools › Archvow`)**: caps the `Python` dropdown preferred width and wraps the
+    settings panel in a width-tracking scroll pane so `Test`, `Browse…`, and `Look again` never clip in narrow windows.
+- Patch 0040 (both IDEs): highlights **`↻ Resume AI`** (instead of `Check`) as the single blue primary button in the
+  Build strip when drift or questioned items appear and right after answering/resolving them (dropping the premature
+  `1 Code ✓`), then shifts the blue highlight across `→` onto **`Check`** once **`↻ Resume AI`** or **`Full prompt`**
+  is clicked.
+- Patch 0041 (both IDEs):
+  - Keeps the Build strip visible while a component still has undone tasks (`Tasks done 2/3`) even if invariants already
+    marked `status == verified`, and keeps `Check` / `Build next ▸` waiting until task marks (`ARCH038`/`ARCH056`) pass.
+  - Flags unready dependencies inline on the existing `Uses:` line (0 extra height): amber `N open` / `not built` or red
+    `drift` beside any dependency that is not yet ready.
+  - Shows a blue **`1 task`** (`N tasks`) chip instead of a silent green `✓` in the Features tree when a component has
+    tasks left to build (returning to green `✓` once all tasks are done).
+- Patch 0042 (both IDEs):
+  - Removes the blue highlight from **`✦ AI ▾`** (`✦ AI spec ▾`) and matches its size to sibling action buttons (`+ Add ▾`,
+    `Edit spec`, `Move…`, `Open code`) so the active Build flow step is the single blue primary CTA on the component page.
+  - Matches the Build strip's blue active step button to the exact compact height of its sibling buttons (`Check`,
+    `Build next ▸`, `Full prompt`, `↻ Resume AI`).
+  - Converts the component section views (`Decisions`, `Questions`, `Safety`, `Drift`, `Assumptions`, `Rules`, `Examples`)
+    into clean **underline tabs** on a 1 px divider so they are visually distinct from the action buttons row above.
+- Patch 0043 (both IDEs):
+  - **VS Code**: fixes `links(view)` so `Uses:` and `Used by:` render string component lists properly (previously filtered
+    out by object-only `list()`), makes dependency status pills clickable (`data-a="pick"`), and cache-busts
+    `workspace.css`/`workspace.js` with `?v=<nonce>` so updated styles (such as underline tabs) load immediately.
+  - **IntelliJ**: renders `Uses:` dependency badges (`not built`, `N open`, `drift`) as high-contrast background-tinted
+    pills (dark & light themes) wrapped in `<a href='component:<id>'>` so clicking either the component name or the badge
+    navigates straight to that component.
+- Patch 0044 (both IDEs):
+  - **IntelliJ**: adds a 3 px outer inset (`archvow.primary.inset = 3`) to the Build strip's blue primary button so its
+    painted box visually matches JetBrains Darcula's `Check` and `Build next ▸` buttons pixel-for-pixel.
+  - **Both IDEs**: adds a multi-step **`← <previous>`** Back navigation stack in the editor tab's top-left bar whenever
+    following in-page links (`Uses:` component names and status pills, `Used by:`, `In the feature …`, Feature → Component,
+    Feature map, Search → Component); sidebar clicks start a fresh navigation and clear the stack.
+- Patch 0046 (both IDEs, archvow 3.7.5 + 0021):
+  - **Actionable `ARCH002` `Expose ▾` dropdown & `Also exposes` selector**: on undeclared public-symbol drift (`ARCH002`),
+    the Drift tab offers an **`Expose ▾`** dropdown listing every undeclared name in the component (plus `Expose all (N)…`
+    and `Manage or unexpose…`) opening `Edit spec…` with the interactive **`Also exposes`** selector (removable chips with
+    `×` / `Unexpose all`, Kind dropdown `class`/`def`/`const` + Name + optional signature/type, undeclared-name quick
+    picker, and live `Stays private` preview). Also shows `Also exposes:` in the component header with `Edit or unexpose…`.
+  - **Spec-first + `↻ Resume AI` wording & `View code`/`View test`**: updates Drift cards, failing example banners, and
+    action buttons across both IDEs to guide users to update specs and click **`↻ Resume AI`** (now running both
+    `archvow prompt` and `archvow check`) instead of hand-editing code, renaming `Open code` / `Open <file>` to **`View code`** / **`View test`**.
+  - **Per-section progress bars & clean 2-row Build strip**: scopes `· drift` to the section where drift actually lives
+    (leaving clean Decisions/Safety/Tasks bars green on code-only drifts) and omits the duplicate `Build <component>` title
+    when IntelliJ's Build strip wraps to 2 rows.
+- Patch 0047 (both IDEs, archvow 3.7.5 + 0021):
+  - **Direct `Manage…` button on `ARCH002` Drift**: replaces the `Expose ▾` dropdown with a single **`Manage…`**
+    (`Gérer…`) button that opens `Edit spec…` with all undeclared `ARCH002` names pre-selected in **`Also exposes`**
+    (matching sibling button height in IntelliJ).
+  - **Contract sync fix**: regenerated `contract/cli/` via `contract/tools/regenerate.py` so embedded `show` snapshots
+    (`examples/*.json`, `pasted-error.json`, `search/get_current_user.json`) and `errors/usage.json` match `archvow 3.7.5 + 0021`
+    with zero diff in CI's `contract` job.
+- Patch 0048 (both IDEs):
+  - **Renamed `Also exposes` → `Exposes`** (`Expose` in French) in `forms.json` and the component header.
+  - **Clean `Exposes` picker redesign**: grouped inside a compact card with removable chips + `Clear all`, an amber
+    `Undeclared in code` quick-add strip (direct one-click chips for 1–3 items, dropdown for 4+) above the add bar,
+    and a single-row Add bar with column headers (`Kind`, `Name`, adaptive `Signature (optional)` / `Type (optional)`)
+    plus inline placeholders, `Enter`-to-add support, and a plain 1-line hint replacing the raw CLI syntax dump.
+- Patch 0049 (both IDEs):
+  - **`Manage…` & `Edit` form prefill parity**: merges the component's existing baseline fields (`description`, `ticket`,
+    `uses`, …) when opening `component edit` with a targeted prefill (e.g. `Manage…` or `Add to uses…`) so the form
+    always displays current component values while still sending only changed fields to the CLI.
+  - **Amber `Pending save` state**: keeps the `Exposes` status notice in amber until `Save changes` is actually clicked
+    (never green for unsaved form state).
+  - **Renamed `Edit spec` → `Edit` and added `Remove…` after `Move…`**: completes the component lifecycle trio
+    (`Edit`, `Move…`, `Remove…`) on the component action bar in both IDEs (with subtle danger hover tint, opening the
+    safe `component remove` form that never deletes code).
+- Patch 0050 (both IDEs, archvow 3.7.5 + 0022):
+  - **Build strip reliability & cleaner 3-button layout**: exits the stale `✓ <label> is built` banner automatically
+    whenever new questions, drift, or undone tasks appear (highlighting `↻ Resume AI` on already-coded components);
+    resets the blue highlight after a failed `Check` (`Copy AI prompt` if still `planned`, `↻ Resume AI` if findings or
+    missing tests exist); drops the redundant `Full prompt` button from the Build strip so it always stays 3 clean steps.
+  - **`Found an issue?` inline question panel on `Try it locally`**: adds a quiet `Found an issue?` (`Un problème ?`)
+    button beside `▶ Run in terminal` opening a compact `Add a question to the spec` panel (auto-detects the component
+    if a Python traceback is pasted, saves via `archvow question add`, and collapses to a green confirmation card with
+    `Go to <component> to answer →`, `Add another question`, and `Done`).
+- Patch 0053 (both IDEs, archvow 3.7.5 + 0023):
+  - **Refactored Feature page & Feature-first workflow**: matches the Component page 1:1 with mode/status pills,
+    3-column progress meters, `[CONTEXT]` description, locked 1-row `Build <feature>` flow strip (`[Human gate] →
+    [AI] → [Check]`: `Specify` disabled at 0 components in `strict`; `Review & accept → Copy feature prompt / ↻ Resume
+    AI → Check` in `guided`/`free`), Component-style `✦ AI ▾` menu (including `Build feature (AI drafts components)` in
+    `guided`/`free` and `Check before coding` disabled until 2+ components), mode-aware `+ Add component` (action bar
+    only in `strict`, quiet `+ Component` link in `guided`/`free`), and underline tabs (`Components`, amber `To review`,
+    `Open`, `Map & Vow`).
+  - **OO class contracts (`protocol`, `--implements`, `--method`, `--extends`)**: adds `protocol` tree icon, hides
+    class-only fields on function components, prefills/clears OO fields on `component edit`, and displays compact
+    `Extends:` / `Implements:` / `Methods:` links in the Component header when set; updated contract for `ARCH065`,
+    `ARCH066`, and `STY005`.
+
 ## 1.7.4 - 2026-12-04
 
 Works with archvow >=3.7.4,<4. Built on archvow 3.7.4 (contract 3.4): faster on big projects.
@@ -8,6 +254,18 @@ Works with archvow >=3.7.4,<4. Built on archvow 3.7.4 (contract 3.4): faster on 
   when nothing changed (on 1000 components, `workspace --json` 3.0 s -> 1.5 s). Nothing changes in the plugin: it
   watches only the vows (`.archvow/**/*.vow`), so the cache's files never start a refresh - a test says it.
 - The contract, its examples and the compatibility cases are archvow 3.7.4's.
+- **Briefs to pick in more forms**: Add feature's Brief (its files), and brief accept / detach / attach (files and
+  headings; attach also a component or a feature) offer the briefs as "Drawn from a brief" does - typing stays allowed.
+- **Existing code to pick** (Add component, Adopt): the files archvow found without a component (ARCH001), and
+  Browse… to choose any file of the project (written from the project's root).
+- **Existing code says what archvow will do**: with nothing to adopt, one line instead of an empty list ("No code
+  without a component in src/<package>/: archvow adopts only code inside its package."); a file outside the package
+  is said to be refused, with why, before the form runs; Browse… opens in the package folder.
+- **Both IDEs show a component the same way**: IntelliJ counts a component's open items as VS Code does - decisions,
+  questions and tasks, never check findings (it said 3 where VS Code said 1); its head names the feature ("feature
+  ibpc · …" and "In the feature ibpc", a link) and has Move… next to Edit spec; its tree, by feature, shows each
+  component's layer (p2), each feature's number of components, open items and ⊕, and All / Pending / Resolved with
+  their counts. VS Code keeps the state and open-items badges next to the name, as IntelliJ.
 
 ## 1.7.3 - 2026-12-04
 

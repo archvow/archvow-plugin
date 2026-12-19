@@ -17,6 +17,7 @@
     "model": [["p", "M5 1.8 Q3.5 1.8 3.5 3.4 L3.5 5.4 Q3.5 7 2 7 Q3.5 7 3.5 8.6 L3.5 10.6 Q3.5 12.2 5 12.2"], ["p", "M9 1.8 Q10.5 1.8 10.5 3.4 L10.5 5.4 Q10.5 7 12 7 Q10.5 7 10.5 8.6 L10.5 10.6 Q10.5 12.2 9 12.2"]],
     "error": [["p", "M7 1.8 L12.6 11.9 L1.4 11.9 Z"], ["l", 7, 5.3, 7, 8.3], ["C", 7, 10.1, 0.75]],
     "logic": [["p", "M7 1.5 L12.5 7 L7 12.5 L1.5 7 Z"], ["l", 4.6, 7, 9.4, 7]],
+    "protocol": [["c", 4, 7, 2.3], ["l", 6.3, 7, 10, 7], ["p", "M10 4.5 L12.5 7 L10 9.5"]],
     "repository": [["e", 7, 3.4, 4.8, 1.7], ["l", 2.2, 3.4, 2.2, 10.6], ["l", 11.8, 3.4, 11.8, 10.6], ["p", "M2.2 7 Q2.2 8.7 7 8.7 Q11.8 8.7 11.8 7"], ["p", "M2.2 10.6 Q2.2 12.3 7 12.3 Q11.8 12.3 11.8 10.6"]],
     "client": [["c", 7, 7, 5.5], ["e", 7, 7, 2.3, 5.5], ["l", 1.5, 7, 12.5, 7]],
     "service": [["c", 7, 7, 3.4], ["c", 7, 7, 1.2], ["l", 7, 1.4, 7, 3.6], ["l", 7, 10.4, 7, 12.6], ["l", 1.4, 7, 3.6, 7], ["l", 10.4, 7, 12.6, 7], ["l", 3, 3, 4.6, 4.6], ["l", 9.4, 9.4, 11, 11], ["l", 3, 11, 4.6, 9.4], ["l", 9.4, 4.6, 11, 3]],
@@ -72,6 +73,6 @@
   },
   "groups": {"components": "architecture", "decisions": "decisions", "questions": "questions", "safety": "safety", "rules": "rules", "assumptions": "assumptions", "briefs": "briefs", "data": "data", "project": "project", "templates": "template",
     "other": "other"},
-  "verbs": {"add": "add", "new": "add", "edit": "edit", "set": "edit", "remove": "remove", "accept": "accept", "reject": "reject", "make": "make", "propose": "propose", "dismiss": "dismiss", "question": "questions", "rename": "edit", "move": "move"},
-  "commands": {"init": "start", "catalog": "list", "show": "show", "specify": "edit", "prompt": "propose", "next": "next", "check": "check", "review": "compare", "version": "health", "freeze": "lock", "renumber": "list", "audit": "search", "changes": "history", "diff": "compare", "doctor": "health", "completion": "terminal", "doc": "document", "try": "start", "draft": "propose", "skill": "propose", "feature": "feature", "brief show": "show", "brief attach": "add", "brief detach": "remove", "template": "template", "template new": "template", "template rule": "rules", "template question": "questions", "template agent": "agent", "template check": "check", "template update": "edit"}
+  "verbs": {"add": "add", "new": "add", "edit": "edit", "set": "edit", "remove": "remove", "accept": "accept", "reject": "reject", "make": "make", "propose": "propose", "dismiss": "dismiss", "question": "questions", "rename": "edit", "move": "move", "allow": "accept", "disallow": "remove"},
+  "commands": {"init": "start", "catalog": "list", "show": "show", "specify": "edit", "prompt": "propose", "next": "next", "check": "check", "review": "compare", "version": "health", "freeze": "lock", "renumber": "list", "audit": "search", "changes": "history", "diff": "compare", "doctor": "health", "completion": "terminal", "doc": "document", "try": "start", "draft": "propose", "skill": "propose", "feature": "feature", "brief show": "show", "brief attach": "add", "brief detach": "remove", "brief plan": "add", "template": "template", "template new": "template", "template rule": "rules", "template question": "questions", "template agent": "agent", "template check": "check", "template update": "edit"}
 }

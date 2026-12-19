@@ -20,7 +20,7 @@ public final class DraftBoxRegression {
     }
 
     /** A page whose archvow answers what each test sets. */
-    static final class Page implements ArchvowDraftBox.Host {
+    static class Page implements ArchvowDraftBox.Host {
         JsonObject drafts;
         String ref = "2";
         final List<List<String>> ran = new ArrayList<>();
@@ -164,7 +164,68 @@ public final class DraftBoxRegression {
             "short line: " + ArchvowRunLog.display(List.of("/usr/bin/python3.12", "-P", "-m", "archvow", "--root", "/Users/me/lab", "check", "--json")));
         check(ArchvowRunLog.display(List.of("decision", "make", "orders_reader", "2", "not null")).equals("decision make orders_reader 2 \"not null\""),
             "archvow's own arguments as typed");
+
+        // 1.7.5 + 0024: a `Missing:` draft signals missingActions host for Keep it open / Ask it instead of Save
+        check(ArchvowDraftBox.isMissingDraft("Missing: the formula"), "Missing: detected");
+        check(ArchvowDraftBox.isMissingDraft("  missing: unknown error"), "case-insensitive missing:");
+        check(!ArchvowDraftBox.isMissingDraft("area = pi * r**2"), "normal answer is not missing");
+        check("the formula".equals(ArchvowDraftBox.missingQuestion("Missing: the formula")), "missingQuestion extracts text");
+        boolean[] lastMissing = { false };
+        String[] lastQuestion = { "" };
+        Page missingPage = new Page() {
+            @Override public boolean missingActions() { return true; }
+            @Override public void onMissingChanged(boolean missing, String question) { lastMissing[0] = missing; lastQuestion[0] = question; }
+        };
+        missingPage.drafts = page.drafts;
+        missingPage.answer = "{\"component\": \"orders_schema\", \"question\": \"2\", \"tool\": \"claude-code\", \"title\": \"Claude Code\", "
+            + "\"draft\": \"Missing: the formula for the area\"}";
+        JTextArea mf = new JTextArea("");
+        ArchvowDraftBox missingBox = new ArchvowDraftBox(missingPage, mf, new JScrollPane(mf));
+        check(!missingBox.isMissing() && !lastMissing[0], "starts not missing");
+        missingBox.ask("claude-code");
+        check(missingBox.isMissing() && lastMissing[0] && "the formula for the area".equals(lastQuestion[0]),
+            "Missing: draft fires onMissingChanged: " + lastMissing[0] + " / " + lastQuestion[0]);
+        // editing to a real answer restores Save
+        mf.setText("area = pi * r**2");
+        check(!missingBox.isMissing() && !lastMissing[0] && lastQuestion[0].isEmpty(), "real answer clears missing");
+        // Keep it open (drop) restores empty box and clears missing
+        missingBox.ask("claude-code");
+        check(missingBox.isMissing() && lastMissing[0], "missing again");
+        missingBox.drop();
+        check("".equals(mf.getText()) && !missingBox.isMissing() && !lastMissing[0], "Keep it open clears Missing draft");
+        // 1.7.5 + 0029: Suggest a concrete answer calls draft --suggest; when AI drafts are off, canSuggest() is false
+        missingBox.ask("claude-code");
+        check(missingBox.isMissing() && missingBox.canSuggest(), "Missing: draft allows suggest when AI drafts are on");
+        String missingNote = findNote(missingBox);
+        check(missingNote.contains("suggest a concrete answer"), "missing note mentions suggest: " + missingNote);
+        missingPage.answer = "{\"component\": \"orders_schema\", \"question\": \"2\", \"tool\": \"claude-code\", \"title\": \"Claude Code\", "
+            + "\"draft\": \"area = pi * r**2\"}";
+        missingBox.suggest();
+        List<String> suggestCmd = missingPage.ran.get(missingPage.ran.size() - 1);
+        check(suggestCmd.equals(List.of("draft", "orders_schema", "2", "--with", "claude-code", "--json", "--suggest")),
+            "suggest passes --suggest: " + suggestCmd);
+        check(!missingBox.isMissing() && "area = pi * r**2".equals(mf.getText()), "concrete suggestion clears missing state");
+        // When AI drafts are off, canSuggest() is false
+        Page offPage = new Page() {
+            @Override public boolean missingActions() { return true; }
+        };
+        offPage.drafts = json("{\"on\": false, \"why_not\": null, \"tools\": [{\"name\": \"claude-code\", \"title\": \"Claude Code\", \"program\": \"claude\", \"installed\": true}]}");
+        JTextArea nf = new JTextArea("");
+        ArchvowDraftBox offBox = new ArchvowDraftBox(offPage, nf, new JScrollPane(nf));
+        check(!offBox.canSuggest(), "canSuggest is false when AI drafts are off");
+
         if (System.getenv("ARCHVOW_SHOTS") != null) shots(System.getenv("ARCHVOW_SHOTS"));
-        System.out.println("OK: Draft with AI box, walk ×, try --language, short Output lines");
+        System.out.println("OK: Draft with AI box, walk ×, try --language, short Output lines, Missing draft");
+    }
+
+    private static String findNote(java.awt.Container c) {
+        for (java.awt.Component child : c.getComponents()) {
+            if (child instanceof ArchvowWrapLabel l && l.isVisible()) return l.getText();
+            if (child instanceof java.awt.Container inner) {
+                String found = findNote(inner);
+                if (!found.isEmpty()) return found;
+            }
+        }
+        return "";
     }
 }

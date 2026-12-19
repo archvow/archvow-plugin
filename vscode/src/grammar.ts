@@ -148,8 +148,12 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
       }
       text = parsed;
     }
-    if (!text && name === 'feature edit' && param.name === 'owners') {
-      args.push(option(param), '');  // 1.7.0: no owners - the feature goes back to the architects
+    const clearableEdit = name === 'component edit'
+      && (param.name === 'expose' || param.name === 'implements' || param.name === 'method' || param.name === 'extends')
+      && Boolean((baseline[param.name] ?? '').trim());
+    if (!text && ((name === 'feature edit' && param.name === 'owners') || clearableEdit)) {
+      args.push(option(param), '');  // 1.7.0 / 0046 / 0053: clear owners, exposed items, or OO class contracts
+      if (clearableEdit) changed++;
       continue;
     }
     if (!text && param.required) {
@@ -241,15 +245,51 @@ export function prefill(command: string, requested: Record<string, string>, sele
     const specific = Object.keys(data).some((k) => k !== 'component');
     if (!specific) {
       const fields: [string, string][] = [['description', 'description'], ['ticket', 'spec'], ['signature', 'signature'],
-        ['uses', 'uses'], ['group', 'group'], ['source', 'from'], ['source', 'brief']];
+        ['uses', 'uses'], ['implements', 'implements'], ['extends', 'extends'], ['group', 'group'], ['source', 'from'], ['source', 'brief']];
       for (const [field, key] of fields) {
         if (field in data) continue;
         const known = printable(snapshot[key]) || (specEntry ? printable(specEntry[key]) : '');
         if (known) data[field] = known;
       }
+      if (!('expose' in data)) {
+        const exp = exposedFrom(snapshot, specEntry);
+        if (exp.length) data.expose = exp.join('\n');
+      }
+      if (!('method' in data)) {
+        const raw = Array.isArray(snapshot.methods) ? snapshot.methods
+          : (specEntry && Array.isArray(specEntry.methods) ? specEntry.methods : []);
+        const meths = raw.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim());
+        if (meths.length) data.method = meths.join('\n');
+      }
     }
   }
   return data;
+}
+
+/** 1.7.5 + 0046: existing `--expose` declarations from `show --json` (`exposes[]`) or spec entry (`symbols[]`). */
+export function exposedFrom(snapshot: Record<string, unknown> | undefined, specEntry?: Record<string, unknown>): string[] {
+  const raw = snapshot && Array.isArray(snapshot.exposes) ? snapshot.exposes : [];
+  const fromSnap = raw.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim());
+  if (fromSnap.length) return fromSnap;
+  const syms = specEntry && Array.isArray(specEntry.symbols) ? specEntry.symbols : [];
+  const out: string[] = [];
+  for (const s of syms) {
+    if (!s || typeof s !== 'object') continue;
+    const rec = s as Record<string, unknown>;
+    if (rec.exposed !== true) continue;
+    const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+    const kind = typeof rec.kind === 'string' ? rec.kind : 'function';
+    if (!name) continue;
+    if (kind === 'class') out.push(`class ${name}`);
+    else if (kind === 'constant') {
+      const ann = typeof rec.annotation === 'string' ? rec.annotation.trim() : '';
+      out.push(ann ? `const ${name}: ${ann}` : `const ${name}`);
+    } else {
+      const sig = typeof rec.signature === 'string' ? rec.signature.trim() : '';
+      out.push(`def ${name}${sig}`);
+    }
+  }
+  return out;
 }
 
 /**
@@ -276,6 +316,9 @@ export const inline = {
     ['decision', 'propose', required(component, 'component'), required(number, 'question number'), required(answer, 'proposal'), '--json'],
   accept: (component: string, number: string): string[] =>
     ['decision', 'accept', required(component, 'component'), required(number, 'question number'), '--json'],
+  /** 1.7.5 + 0024: record what a `Missing:` draft says is missing as an open question to answer later. */
+  questionAdd: (component: string, question: string): string[] =>
+    ['question', 'add', required(component, 'component'), required(question, 'question'), '--json'],
   hazard: (component: string, question: string, severity: string, description: string): string[] => {
     const base = ['hazard', 'add', required(component, 'component'), required(question, 'safety question'), required(severity, 'severity')];
     const text = (description ?? '').trim();

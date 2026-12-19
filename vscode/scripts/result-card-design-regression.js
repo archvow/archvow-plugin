@@ -87,4 +87,18 @@ for (const label of ['next', 'check', 'doctor', 'audit', 'init', 'component add'
   const cancelled = render(label, -1, '', '', true, false);
   assert.ok(cancelled.includes('Cancelled or timed out'), `${label}: cancelled state missing`);
 }
+// 0036: compact semantic result tints, amber confirm, inline notice banner, and zero modal:true popups
+assert.match(css, /\.card\.result\.result-ok/);
+assert.match(css, /\.card\.result\.result-err/);
+assert.match(css, /\.card\.result\.result-running/);
+assert.match(css, /\.confirm-summary/);
+assert.match(css, /\.notice-banner/);
+const wsSource = fs.readFileSync(path.join(root, 'vscode/src/workspace.ts'), 'utf8');
+assert.doesNotMatch(wsSource, /\{\s*modal:\s*true\s*\}/, '0036: no blocking modal:true popups left in workspace.ts');
+// 0037: merged result header, no noisy "Details" title on generic JSON, flush unboxed footnote
+assert.match(css, /\.card\.result\.has-merged-head \.archvow-result \.result-heading \{ display: none; \}/);
+assert.match(css, /\.card\.result-entry\.no-title/);
+const decOut = render('decision make', 0, JSON.stringify({ contract: '3.4', id: 'rounding', answer: 'Use Decimal' }), '', false, false);
+assert.match(decOut, /class="card result-entry tone-border-blue no-title"/, '0037: generic JSON omits noisy Details heading');
+assert.doesNotMatch(decOut, />Details</, '0037: no Details heading on generic JSON');
 console.log(`${cases.length} representative scenarios, ${covered} CLI commands in EN/FR, failure/cancel paths and responsive card CSS: OK`);

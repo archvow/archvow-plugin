@@ -275,7 +275,7 @@ initial_components:
     symbols:
       - {kind: function, name: get_spark_session, signature: "(app_name: str, master: str | None = None) -> SparkSession"}
     edge_cases:
-      - {id: spark_settings, question: "Réglages Spark de chaque session, clé=valeur séparés par des virgules - par ex. spark.sql.session.timeZone=UTC, spark.sql.shuffle.partitions=200 - ou aucun ?"}
+      - {id: spark_settings, question: "Quels réglages Spark chaque exécution doit-elle utiliser (un fuseau horaire, un nombre de partitions) ? Donne chacun sous la forme clé=valeur, séparés par des virgules - par ex. spark.sql.session.timeZone=UTC, spark.sql.shuffle.partitions=200 - ou aucun."}
   - id: config
     name: config
     type: foundation
@@ -286,7 +286,7 @@ initial_components:
     symbols:
       - {kind: class, name: JobConfig}
     edge_cases:
-      - {id: parameters, question: "Paramètres du job, nom: type = défaut séparés par des virgules (sans défaut = obligatoire) - par ex. input_path: str, run_date: date, output_format: str = \"parquet\" - ou aucun ?"}
+      - {id: parameters, question: "Que faut-il dire au job à chaque exécution (quel dossier lire, quel jour, quelles options) ? Donne chacun sous la forme nom: type = défaut, séparés par des virgules (sans défaut = à donner) - par ex. input_path: str, run_date: date, output_format: str = \"parquet\" - ou aucun."}
       - {id: invalid_value, question: "Que se passe-t-il quand une valeur manque ou est invalide (quelle exception, levée où) - par ex. ConfigError(\"run_date est obligatoire\") levée dans JobConfig, le point d'entrée sort avec le code 2 ?", suggested: "ConfigError qui nomme la valeur, levée à la création de JobConfig ; le point d'entrée sort avec le code 2"}
   - id: logging_setup
     name: logging_setup

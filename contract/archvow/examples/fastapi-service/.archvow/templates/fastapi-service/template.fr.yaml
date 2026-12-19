@@ -162,7 +162,7 @@ initial_components:
   - id: settings
     description: Les réglages du service, lus dans l'environnement (pydantic-settings), jamais dans le code.
     edge_cases:
-      - {id: settings, question: "Réglages, nom: type = défaut séparés par des virgules (sans défaut = obligatoire) - par ex. database_url: str, page_size: int = 50 - ou aucun ?"}
+      - {id: settings, question: "Qu'est-ce qui peut changer d'un environnement à l'autre (l'adresse d'une base, une taille de page) ? Donne chacun sous la forme nom: type = défaut, séparés par des virgules (sans défaut = à donner) - par ex. database_url: str, page_size: int = 50 - ou aucun."}
       - {id: secrets, question: "Quels réglages sont des secrets (jamais journalisés, jamais dans une réponse), et d'où viennent-ils - par ex. database_url, d'une variable d'environnement ?"}
   - id: logging_setup
     description: Configure la journalisation une fois, au démarrage de l'app - le seul endroit qui la configure (ARCH059 - aucun basicConfig, handler ni niveau du journal racine ailleurs) ; chaque module prend son propre journal avec logging.getLogger(__name__). Niveau tiré des réglages, une ligne par événement avec l'identifiant de la requête, jamais un secret, un jeton ni une donnée personnelle ; les tests remettent la journalisation comme avant après chaque test (une fixture commune de tests/conftest.py - les journaux suivants ne doivent pas écrire dans le flux fermé d'un test).

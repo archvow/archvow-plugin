@@ -54,6 +54,19 @@ public final class MotionRegression {
                 if (hoverDistance < 5 || selectedDistance <= hoverDistance)
                     throw new AssertionError("Selection should be visually stronger than hover: " + selectedDistance + " <= " + hoverDistance);
                 if (tabsHolder[0].getTabCount() != 3) throw new AssertionError("Unexpected tab count");
+                // 1.7.5 + 0025: Drift tab uses driftColor() (red) matching VS Code's .drift-tab; driftDot paints cleanly
+                ArchvowMotion.EditorTabButton driftTab = new ArchvowMotion.EditorTabButton("Drift · 4");
+                driftTab.putClientProperty("archvow.tab.drift", Boolean.TRUE);
+                ArchvowMotion.updateViewButton(driftTab);
+                if (!ArchvowMotion.driftColor().equals(driftTab.getForeground()))
+                    throw new AssertionError("Drift tab should use red driftColor(): " + driftTab.getForeground());
+                driftTab.setSize(120, 32);
+                java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(120, 32, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                driftTab.paint(img.createGraphics());
+                ArchvowMotion.EditorTabButton dotTab = new ArchvowMotion.EditorTabButton("Safety   ");
+                dotTab.putClientProperty("archvow.tab.driftDot", Boolean.TRUE);
+                dotTab.setSize(100, 32);
+                dotTab.paint(img.createGraphics());
             });
         }
         System.out.println("MotionRegression passed for light and dark themes");

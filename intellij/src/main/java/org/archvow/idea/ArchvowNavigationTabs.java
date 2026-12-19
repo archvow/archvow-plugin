@@ -95,6 +95,16 @@ final class ArchvowNavigationTabs extends JPanel {
         button.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
     }
 
+    /** Hides or shows one tab's button in the strip while keeping its card selectable programmatically. */
+    void setTabButtonVisible(int index, boolean visible) {
+        if (index < 0 || index >= buttons.size()) return;
+        buttons.get(index).setVisible(visible);
+        strip.revalidate();
+        stripHost.revalidate();
+        revalidate();
+        repaint();
+    }
+
     /** The editor tab hides the strip: the tool window chooses what it shows. */
     void setStripVisible(boolean visible) {
         stripHost.setVisible(visible);

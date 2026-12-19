@@ -1501,6 +1501,10 @@
     ],
     "p1_domain": [
      {
+      "type": "protocol",
+      "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services."
+     },
+     {
       "type": "schema",
       "description": "Explicit StructType contract for a dataset."
      },
@@ -1558,6 +1562,10 @@
      {
       "type": "logic",
       "description": "A pure business rule - a function of its inputs, no I/O."
+     },
+     {
+      "type": "protocol",
+      "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services."
      }
     ],
     "p2_io": [
@@ -1609,6 +1617,10 @@
      {
       "type": "logic",
       "description": "A pure business rule - a function of its inputs, no I/O."
+     },
+     {
+      "type": "protocol",
+      "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services."
      }
     ],
     "p2_io": [

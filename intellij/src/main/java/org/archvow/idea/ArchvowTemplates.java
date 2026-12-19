@@ -48,11 +48,16 @@ final class ArchvowTemplates {
      *  project's own additions with Add a question / Add a rule. */
     static String html(JsonArray templates, boolean fr) { return html(templates, fr, ""); }
 
-    /** 1.6.1: with the project's role - a developer has no Update, New template, Add a question, Add a rule. */
+    /** 1.6.1 + 0056: with the project's role - a developer sees read-only templates (no Update, New template, Check template, Add a question, Add a rule). */
     static String html(JsonArray templates, boolean fr, String role) {
-        StringBuilder html = new StringBuilder("<h2>Templates</h2><p>")
-            .append(ArchvowRole.offered(role, "template update") ? link("update", fr ? "Mettre à jour" : "Update") + " · " : "")
-            .append(ArchvowRole.offered(role, "template new") ? link("new", fr ? "Nouveau template" : "New template") : "").append("</p><p><i>")
+        List<String> topLinks = new ArrayList<>();
+        if (ArchvowRole.offered(role, "template update")) topLinks.add(link("update", fr ? "Mettre à jour" : "Update"));
+        if (ArchvowRole.offered(role, "template new")) topLinks.add(link("new", fr ? "Nouveau template" : "New template"));
+        if (ArchvowRole.offered(role, "template check")) topLinks.add(link("check", fr ? "Vérifier le template" : "Check template"));
+        String topBar = topLinks.isEmpty()
+            ? "<small style='color:#8c8c8c'>" + escape(fr ? "Lecture seule" : "Read-only") + "</small>"
+            : String.join(" · ", topLinks);
+        StringBuilder html = new StringBuilder("<h2>Templates</h2><p>").append(topBar).append("</p><p><i>")
             .append(escape(fr ? "Les templates du projet, bases d'abord : leurs copies dans .archvow/templates/ sont ce que lisent chaque clone et la CI."
                 : "The project's templates, bases first: their copies in .archvow/templates/ are what every clone and the CI read."))
             .append("</i></p>");
@@ -108,6 +113,7 @@ final class ArchvowTemplates {
         String command = switch (action) {
             case "update" -> "template update";
             case "new" -> "template new";
+            case "check" -> "template check";
             case "question" -> "template question";
             case "rule" -> "template rule";
             case "diff" -> "diff";

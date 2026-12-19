@@ -78,6 +78,15 @@ public final class TryItRegression {
             check(panel.contains("welcomeResultScroll.setMinimumSize("), "the result area has no minimum height");
             int run = panel.indexOf("private void runTry(");
             check(run > 0 && panel.indexOf("revealWelcomeResult();", run) > run, "Try it's result is not brought into view");
+            // 0051: ArchvowTryForm wraps in JScrollPane and gives issueQuestion a roomy 3-row scroll pane + primary Save button
+            String tryForm = Files.readString(sources.resolve("ArchvowTryForm.java"));
+            check(tryForm.contains("new JScrollPane(form,"), "0051 ArchvowTryForm should scroll vertically");
+            check(tryForm.contains("qScroll.setMinimumSize(new Dimension(180, 78))"), "0051 issueQuestion should have 78px min height");
+            check(tryForm.contains("saveQuestionBtn.putClientProperty(\"JButton.buttonType\", \"default\")"), "0051 Save question should be primary");
+            // 0052: navigating from check result cards pushes navHistory so ← Back returns to full check
+            int openTarget = panel.indexOf("private void openComponentTarget(");
+            check(openTarget > 0 && panel.indexOf("pushNavHistory(\"component\", id);", openTarget) > openTarget,
+                "0052 openComponentTarget should preserve Back navigation history");
         }
         System.out.println("OK: Try it's result area " + now + " px in a narrow, a short and a wide tool window (0.26.0: " + before + " px)");
     }

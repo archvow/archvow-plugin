@@ -18,6 +18,8 @@ public final class VowWatcherRegression {
         check(!ArchvowVowWatcher.concerns(null, "/work/orders/.archvow/project.vow"), "no base");
         for (String kept : new String[] {"report.json", "files.json", "prompts.json"})  // 1.7.4: archvow 3.7.4's cache
             check(!ArchvowVowWatcher.concerns(base, "/work/orders/.archvow/cache.local/" + kept), "the cache: " + kept);
-        System.out.println("OK: 8 vow watcher checks");
+        check(ArchvowVowWatcher.concerns(base, "/work/orders/.archvow/check.local"), "0057: check.local reloads workspace");
+        check(!ArchvowVowWatcher.concerns(base, "/work/orders/.archvow/agents.local"), "0057: agents.local ignored");
+        System.out.println("OK: 10 vow watcher checks");
     }
 }

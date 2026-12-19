@@ -73,6 +73,23 @@ function kindsOf(template: string, type: string, definition: Json | undefined, k
   return byTemplate && Array.isArray(byTemplate[type]) ? objects(byTemplate, type) : [];
 }
 
+/** 1.7.5 + 0032: the project template's addable entry-point types (`catalog.templates[].run_types`, archvow 0016). */
+export function entryPointTypes(spec: Json | null, catalog: Json | null): string[] {
+  const wanted = projectTemplates(spec);
+  const all = objects(catalog, 'templates');
+  const from = wanted.length ? all.filter((t) => wanted.includes(str(t, 'name'))) : [];
+  const out: string[] = [];
+  for (const template of from) {
+    const declared = (template.component_types ?? {}) as Record<string, Json>;
+    const runTypes = Array.isArray(template.run_types) ? template.run_types.map(String) : [];
+    for (const name of runTypes) {
+      const def = declared[name];
+      if (def && def.addable === true && !out.includes(name)) out.push(name);
+    }
+  }
+  return out;
+}
+
 /** The types a person can add in this project (its template's), each with its kinds. */
 function types(input: ChoiceInput): { type: Choice[]; kinds: Record<string, Choice[]> } {
   const wanted = projectTemplates(input.spec);
@@ -83,9 +100,12 @@ function types(input: ChoiceInput): { type: Choice[]; kinds: Record<string, Choi
   const kinds: Record<string, Choice[]> = {};
   for (const template of from) {
     const declared = (template.component_types ?? {}) as Record<string, Json>;
+    const runTypes = Array.isArray(template.run_types) ? template.run_types.map(String) : [];
     for (const [name, definition] of Object.entries(declared)) {
       if (!definition || definition.addable !== true || type.some((c) => c.value === name)) continue;
-      type.push(item(name, str(definition, 'description')));
+      const desc = str(definition, 'description');
+      const isEntry = runTypes.includes(name) && !/^(entry point|point d'entr)/i.test(desc);
+      type.push(item(name, (isEntry ? tr(input.fr, 'Entry point · ', "Point d'entrée · ") : '') + desc));
       const offered = kindsOf(str(template, 'name'), name, definition, input.kinds);
       kinds[name] = offered.map((k) => item(str(k, 'name'),
         (k.default === true ? tr(input.fr, '(default) ', '(par défaut) ') : '') + str(k, 'description')));
@@ -286,6 +306,12 @@ export function choiceBook(commands: Command[], input: ChoiceInput): Book {
         field = { kind: 'select', choices: objects(input.spec, 'project_rules').map((r) => item(str(r, 'id'), str(r, 'text'),
           name === 'rule edit' ? { text: str(r, 'text') } : undefined)),
           empty: tr(fr, 'No rule written for this project.', 'Aucune règle écrite pour ce projet.') };
+      } else if (name === 'dependency disallow' && p === 'name') {
+        const approved = Array.isArray(input.spec?.dependencies)
+          ? (input.spec!.dependencies as unknown[]).filter((d): d is string => typeof d === 'string' && d.trim() !== '')
+          : [];
+        field = { kind: 'select', choices: approved.map((d) => item(d, tr(fr, 'Approved in .archvow/project.vow', 'Approuvée dans .archvow/project.vow'))),
+          empty: tr(fr, 'No approved dependency in .archvow/project.vow.', 'Aucune dépendance approuvée dans .archvow/project.vow.') };
       } else if (name === 'dependency remove' && p === 'name') {
         field = { kind: 'select', choices: objects(input.spec, 'dependencies').map((d) => item(str(d, 'name'), str(d, 'supplier'))),
           empty: tr(fr, 'No dependency declared.', 'Aucune dépendance déclarée.') };

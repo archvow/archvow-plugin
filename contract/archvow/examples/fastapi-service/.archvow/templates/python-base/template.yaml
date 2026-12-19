@@ -5,7 +5,7 @@
 # Python), ci_java (CI needs Java), rules_label (how CI names its rules), ruff_select; install_command and
 # cov_option come from the engine.
 name: python-base
-version: 3.7.4                  # archvow's templates carry its version
+version: 3.7.5                  # archvow's templates carry its version
 archvow: ">=3.7,<4"
 languages: [en, fr]
 abstract: true
@@ -93,6 +93,11 @@ questions:
     # no default: every family but DORA (for banks and insurers)
     multiple: true
     choices_from: rule_families
+  - id: foundations
+    prompt: The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out
+    default: "all"
+    multiple: true
+    choices_from: foundations   # the template's starting components (initial_components); 3.7.5 + 0010
   - id: dependencies
     prompt: Approved third-party packages besides the template's own, comma-separated, as imported (e.g. yaml, requests)
     default: ""
@@ -278,6 +283,12 @@ next_steps: |
   {%- endif %}
 
 test_layout: mirror
+
+# How the tests run on a developer's machine (3.7.5 + 0009): the IDEs' Run the tests runs this command where the
+# developer works, then reads the JUnit report it writes (workspace --json "tests"). CI's pytest line, without coverage.
+test_run:
+  command: python -m pytest --junitxml=test-results.xml
+  report: test-results.xml
 
 # Every component file starts with this header in its module docstring, after a one-line
 # summary. The component's task (archvow prompt) shows it pre-filled; the implementer fills the <...> values (the AI

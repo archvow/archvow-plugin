@@ -251,7 +251,9 @@ final class ArchvowExamples {
             .append(french ? "+ seulement dans actual (le code l'a gardé) · − seulement dans expected (le code l'a écarté) · ~ même place, autre valeur"
                 : "+ only in actual (the code kept it) · − only in expected (the code dropped it) · ~ same place, another value").append("</div>");
         if (s.result().equals("failing")) out.append("<div style='margin-top:8px; color:#cf222e'><b>")
-            .append(french ? "Corrige le code, pas l'exemple." : "Fix the code, not the example.").append("</b></div><div>")
+            .append(french ? "Corrige le code, pas l'exemple." : "Fix the code, not the example.").append("</b> ")
+            .append(french ? "Clique sur ↻ Reprendre l'IA pour que l'IA corrige le code." : "Click ↻ Resume AI so the AI fixes the code.")
+            .append("</div><div>")
             .append(esc(french ? "L'IA a la même consigne. Si le métier dit que le résultat attendu est faux, une personne remplace les fichiers et les enregistre à nouveau :"
                 : "The AI is told the same. If the business team says the expected result is wrong, a person replaces the files and records them again:"))
             .append("</div>").append(ArchvowTerminal.html(command(view, e)));

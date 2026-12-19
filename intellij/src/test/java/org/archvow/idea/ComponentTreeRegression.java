@@ -77,7 +77,44 @@ public final class ComponentTreeRegression {
         check(tree.addLayerAt(new Point(layerRow.x + 5, layerMid)).isEmpty(), "the layer's name is not its ⊕");
         check(tree.addLayerAt(new Point(width - 16, mid)).isEmpty(), "a component has no ⊕");
         check(tree.addLayerAt(new Point(width - 16, tree.getRowBounds(6).y + 10)).isEmpty(), "the empty line has no ⊕");
-        System.out.println("OK: the component tree as VS Code's - name and muted type, bar, pill, ✓, ⊕");
+
+        // 1.7.4, by feature as VS Code's: a feature row has its ⊕ (add a component to it), its open items in a pill;
+        // a component its layer tag; and "In the feature <name>" opens the feature
+        DefaultMutableTreeNode byFeature = new DefaultMutableTreeNode(new ArchvowTreeIcons.Node("Architecture", "architecture", ""));
+        DefaultMutableTreeNode shared = new DefaultMutableTreeNode(new ArchvowTreeIcons.Node("shared", "feature", ""));
+        byFeature.add(shared);
+        shared.add(new DefaultMutableTreeNode(new Comp("config", "foundation")));
+        ArchvowComponentTree features = new ArchvowComponentTree(byFeature);
+        features.setRowHeight(26);
+        features.putClientProperty(ArchvowComponentTree.PENDING, Map.of("config", 2));
+        features.putClientProperty(ArchvowComponentTree.LAYER_TAGS, Map.of("config", "p0"));
+        features.putClientProperty(ArchvowComponentTree.FEATURE_SIZES, Map.of("shared", 1));
+        ArchvowMotion.installTree(features);
+        for (int i = 0; i < features.getRowCount(); i++) features.expandRow(i);
+        features.setSize(width, features.getRowCount() * 26);
+        features.doLayout();
+        Rectangle sharedRow = features.getRowBounds(1);
+        check(features.addFeatureAt(new Point(width - 16, sharedRow.y + 10)).equals("shared"), "⊕ of the feature shared");
+        check(features.addFeatureAt(new Point(sharedRow.x + 5, sharedRow.y + 10)).isEmpty(), "the feature's name is not its ⊕");
+        check(features.addLayerAt(new Point(width - 16, sharedRow.y + 10)).isEmpty(), "a feature is no layer");
+        BufferedImage painted = new BufferedImage(width, features.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D fg2 = painted.createGraphics();
+        features.paint(fg2);
+        fg2.dispose();
+        check(ArchvowLinks.feature(ArchvowLinks.FEATURE + "ibpc").equals("ibpc") && ArchvowLinks.feature("component:x").isEmpty(), "the feature link");
+        // 0041: a component with 0 pending decisions but remaining tasks to build paints a blue bar and blue "1 task" chip
+        features.putClientProperty(ArchvowComponentTree.PENDING, Map.of());
+        features.putClientProperty(ArchvowComponentTree.RESOLVED, Map.of("config", 3));
+        features.putClientProperty(ArchvowComponentTree.TO_BUILD, Map.of("config", 1));
+        BufferedImage taskImg = new BufferedImage(width, features.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D tg = taskImg.createGraphics();
+        tg.setColor(bg); tg.fillRect(0, 0, width, features.getHeight());
+        features.paint(tg);
+        tg.dispose();
+        Rectangle taskRow = features.getRowBounds(2);
+        check(near(new Color(taskImg.getRGB(taskRow.x - 6, taskRow.y + taskRow.height / 2)), ArchvowComponentTree.taskColor()), "0041: task bar is blue");
+        check(anyNear(taskImg, width - 80, width - 8, taskRow, ArchvowComponentTree.taskColor()), "0041: 1 task chip painted at right");
+        System.out.println("OK: the component tree as VS Code's - name and muted type, bar, pill, ✓, ⊕, feature rows");
     }
 
     private static Component cell(JTree tree, int row) {

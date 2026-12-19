@@ -104,6 +104,69 @@ public final class ResultFormatterRegression {
             total++;
         }
         if (total < 49) throw new AssertionError("Missing registered commands: " + total);
+        // 0037: extractHeading + stripHeading promote heading to card bar; generic JSON omits noisy "Details" title
+        String decHtml = ArchvowResultFormatter.render("decision make", 0,
+            "{\"contract\":\"3.4\",\"id\":\"rounding\",\"answer\":\"Use Decimal with 8 places.\"}",
+            false, "archvow decision make", false, true);
+        if (!"Completed · decision make".equals(ArchvowResultFormatter.extractHeading(decHtml)))
+            throw new AssertionError("0037 extractHeading failed: " + ArchvowResultFormatter.extractHeading(decHtml));
+        String stripped = ArchvowResultFormatter.stripHeading(decHtml);
+        if (stripped.contains("av-heading-") || stripped.contains("Details") || !stripped.contains("rounding"))
+            throw new AssertionError("0037 stripHeading / compact generic card failed: " + stripped);
+        // 0051: generalized actionable check-card solver across all 5 families + well-sized HTML + link decoders
+        String multiCheck = "{\"ok\":false,\"errors\":2,\"warnings\":2,\"components\":[{\"component\":\"ohlcv_cli\"},{\"component\":\"process_ohlcv\"}],\"violations\":["
+            + "{\"code\":\"ARCH033\",\"severity\":\"error\",\"title\":\"Implemented while a decision is still to make\","
+            + "\"message\":\"'ohlcv_cli' is implemented but 1 decision(s) are still to make\",\"file\":\".archvow/features/f/components/ohlcv_cli.vow\"},"
+            + "{\"code\":\"ARCH002\",\"severity\":\"error\",\"title\":\"Public name not declared\","
+            + "\"message\":\"'InvalidOhlcvInput' is not declared in component 'process_ohlcv'\",\"file\":\"src/acotr2/p1_domain/process_ohlcv.py\",\"line\":20},"
+            + "{\"code\":\"ARCH038\",\"severity\":\"warning\",\"title\":\"Decision has no marked test\","
+            + "\"message\":\"'process_ohlcv': decision 13 without a marked test\",\"file\":\"tests/p1_domain/test_process_ohlcv.py\",\"line\":1},"
+            + "{\"code\":\"ARCH012\",\"severity\":\"warning\",\"title\":\"Template outdated\","
+            + "\"message\":\"the vow says python-app@3.7.4, installed is python-app@3.7.5: archvow template update\",\"file\":\".archvow/project.vow\"}"
+            + "]}";
+        String solvedHtml = ArchvowResultFormatter.render("full check", 1, multiCheck, false, "archvow check --complete --json",
+            false, true, java.util.Set.of("ohlcv_cli", "process_ohlcv"));
+        if (!solvedHtml.contains("How to solve")
+            || !solvedHtml.contains("Open ohlcv_cli (Decisions)")
+            || !solvedHtml.contains("Open process_ohlcv (Drift)")
+            || !solvedHtml.contains("Open process_ohlcv →")
+            || !solvedHtml.contains("View test file")
+            || !solvedHtml.contains("Prepare: template update")
+            || !solvedHtml.contains("View rule"))
+            throw new AssertionError("0051 actionable check card missing expected guidance/actions: " + solvedHtml);
+        if (!ArchvowHtml.wellSized(solvedHtml))
+            throw new AssertionError("0051 check card HTML failed ArchvowHtml.wellSized");
+        ArchvowResultFormatter.CheckCompLink ccl = ArchvowResultFormatter.checkCompOf(ArchvowResultFormatter.CHECK_COMP + "ohlcv_cli|0");
+        if (ccl == null || !"ohlcv_cli".equals(ccl.component()) || ccl.view() != 0)
+            throw new AssertionError("0051 checkCompOf failed");
+        ArchvowResultFormatter.CheckFixLink cfl = ArchvowResultFormatter.checkFixOf(ArchvowResultFormatter.CHECK_FIX + "template+update|%7B%7D");
+        if (cfl == null || !"template update".equals(cfl.command()))
+            throw new AssertionError("0051 checkFixOf failed");
+        ArchvowResultFormatter.CheckFileLink cfile = ArchvowResultFormatter.checkFileOf(ArchvowResultFormatter.CHECK_FILE + "tests%2Ftest_a.py|12");
+        if (cfile == null || !"tests/test_a.py".equals(cfile.path()) || cfile.line() != 12)
+            throw new AssertionError("0051 checkFileOf failed");
+        if (!"ARCH038".equals(ArchvowResultFormatter.checkRuleOf(ArchvowResultFormatter.CHECK_RULE + "ARCH038")))
+            throw new AssertionError("0051 checkRuleOf failed");
+        // 0060: Developer role hides Prepare: init in full check while keeping Prepare: dependency allow,
+        // and successful `dependency allow` offers 1-click Disallow undo link.
+        String leakReport = "{\"ok\":false,\"errors\":1,\"warnings\":1,\"components\":[{\"component\":\"process_ohlcv\"}],\"violations\":["
+            + "{\"code\":\"ARCH012\",\"severity\":\"warning\",\"title\":\"Template out of date\","
+            + "\"message\":\"project says python-app@3.7.4, installed is python-app@3.7.5 — archvow init acotr --force\",\"file\":\".archvow/project.vow\"},"
+            + "{\"code\":\"ARCH023\",\"severity\":\"error\",\"title\":\"Unapproved dependency\","
+            + "\"message\":\"'pandas' is not an approved dependency. Run: archvow dependency allow pandas\",\"file\":\"src/acotr/p1_domain/process_ohlcv.py\",\"line\":16}]}";
+        String devCheckHtml = ArchvowResultFormatter.render("full check", 1, leakReport, false, "check --json", false, false,
+            java.util.Set.of("process_ohlcv"), "developer");
+        if (devCheckHtml.contains("Prepare: init"))
+            throw new AssertionError("0060 Developer full check must hide Prepare: init: " + devCheckHtml);
+        if (!devCheckHtml.contains("Architect command:") || !devCheckHtml.contains("Prepare: dependency allow"))
+            throw new AssertionError("0060 Developer full check must show architect note and dependency allow: " + devCheckHtml);
+        String depAllowHtml = ArchvowResultFormatter.render("dependency allow", 0, "Allowed dependency 'pandas'", false,
+            "dependency allow pandas", false, false);
+        if (!depAllowHtml.contains("Made a mistake? Disallow &#39;pandas&#39;…")
+            && !depAllowHtml.contains("Made a mistake? Disallow 'pandas'…"))
+            throw new AssertionError("0060 dependency allow result card missing 1-click undo link: " + depAllowHtml);
+        if (!"pandas".equals(ArchvowResultFormatter.depDisallowOf(ArchvowResultFormatter.DEP_DISALLOW + "pandas")))
+            throw new AssertionError("0060 depDisallowOf failed");
         System.out.println("OK: result cards for check, next and audit; raw output unchanged; "
             + total + " commands in EN/FR and light/dark");
     }

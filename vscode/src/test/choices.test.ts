@@ -6,7 +6,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { bestBase, Book, choiceBook, choicesNow, Field, missingRef, refKinds, refNames } from '../choices';
+import { bestBase, Book, choiceBook, choicesNow, entryPointTypes, Field, missingRef, refKinds, refNames } from '../choices';
 import { Command, findCommand, planForm, withPluginParameters } from '../grammar';
 import { Json } from '../workItems';
 
@@ -99,6 +99,18 @@ test('component add: only the types of the project\'s template; a reader or a wr
   assert.deepEqual(values(kind, { type: 'transformation' }), []);
   assert.match(kind.empty!, /This type has no kinds: leave it empty/);
   assert.ok(values(book('fastapi-service')['component add'].type, {}).includes('router'));
+  // 1.7.5 + 0032: entry-point types from catalog.run_types are prefixed with Entry point · / Point d'entrée ·
+  assert.deepEqual(entryPointTypes(read('cli', 'python-app', 'show.json'), read('cli', 'catalog.json')), ['cli']);
+  assert.deepEqual(entryPointTypes(read('cli', 'fastapi-service', 'show.json'), read('cli', 'catalog.json')), ['app']);
+  assert.deepEqual(entryPointTypes(read('cli', 'pyspark-pipeline', 'show.json'), read('cli', 'catalog.json')), ['entrypoint']);
+  const cliEn = choicesNow(book('python-app')['component add'].type, {}).find((c) => c.value === 'cli')!;
+  assert.match(cliEn.label, /^cli — Entry point · The command line/);
+  const cliFr = choicesNow(book('python-app', true)['component add'].type, {}).find((c) => c.value === 'cli')!;
+  assert.match(cliFr.label, /^cli — Point d'entrée · /);
+  const appEn = choicesNow(book('fastapi-service')['component add'].type, {}).find((c) => c.value === 'app')!;
+  assert.match(appEn.label, /^app — Entry point · The FastAPI app/);
+  const routerEn = choicesNow(book('fastapi-service')['component add'].type, {}).find((c) => c.value === 'router')!;
+  assert.doesNotMatch(routerEn.label, /Entry point/);
 });
 
 test('feature accept: only the features an AI agent added, with who added them; none waiting says so (contract 2.3)', () => {
@@ -199,6 +211,22 @@ test('Edit spec sends only what the person changed; nothing changed is said, not
   // from a diagnostic (no baseline): what it gives is sent as it is
   const fix = planForm(edit, { component: 'clean_orders', uses: 'config,orders_schema' }, false);
   assert.deepEqual(fix.kind === 'run' && fix.args, ['component', 'edit', 'clean_orders', '--uses', 'config,orders_schema', '--json']);
+});
+
+test('0060: dependency disallow offers approved dependencies from project.vow string array', () => {
+  const b = choiceBook(COMMANDS, {
+    spec: { dependencies: ['pandas', 'httpx'] } as any,
+    snapshots: {}, catalog: null, kinds: null, refs: [], base: '', fr: false,
+  });
+  const field = b['dependency disallow']?.name;
+  assert.ok(field && field.kind === 'select', 'dependency disallow name field is a select');
+  assert.deepEqual((field.choices ?? []).map((c) => c.value), ['pandas', 'httpx']);
+  const emptyBook = choiceBook(COMMANDS, {
+    spec: { dependencies: [] } as any,
+    snapshots: {}, catalog: null, kinds: null, refs: [], base: '', fr: false,
+  });
+  assert.equal(emptyBook['dependency disallow']?.name?.choices?.length, 0);
+  assert.match(emptyBook['dependency disallow']?.name?.empty ?? '', /No approved dependency/);
 });
 
 test('the IntelliJ plugin offers the same on every example, in English and in French (contract/choices/expected.json)', () => {

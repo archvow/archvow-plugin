@@ -38,7 +38,9 @@ final class ArchvowBriefs {
     private static final Pattern ADD_FOLDER = Pattern.compile("archvow init (\\S+) --force -a briefs=(\\S+)");
     private static final Pattern ACCEPT = Pattern.compile("archvow\\s+brief\\s+accept\\s+(\\S+)");
 
-    record Section(String slug, String title, int line) {}
+    record Section(String slug, String title, int line, int level) {
+        Section(String slug, String title, int line) { this(slug, title, line, 1); }
+    }
     record Brief(String file, List<Section> sections) {}
     record AddFolder(String pkg, String answer) {
         /** The init form's values: the package, --force, the answer (the form shows them, a person confirms). */
@@ -93,7 +95,7 @@ final class ArchvowBriefs {
             String unique = key;
             for (int k = 2; seen.contains(unique); k++) unique = key + "-" + k;
             seen.add(unique);
-            out.add(new Section(unique, m.group(2), i + 1));
+            out.add(new Section(unique, m.group(2), i + 1, m.group(1).length()));
         }
         return out;
     }
@@ -142,6 +144,61 @@ final class ArchvowBriefs {
         return out;
     }
 
+    /** 1.7.4: the other fields that name a brief - feature add --brief, brief accept / detach / attach - offer them too. */
+    static boolean isTarget(String command, String param) {
+        return "brief".equals(param) && List.of("feature add", "brief accept", "brief detach", "brief attach").contains(command);
+    }
+
+    /** What a brief field offers: a brief or one of its sections (1.7.5: a plan's feature for feature add); brief attach
+     *  also takes a component or a feature. */
+    static List<String> fieldChoices(String command, List<Brief> briefs, List<String> components, List<String> features) {
+        List<String> out = new ArrayList<>(choices(briefs));
+        if ("brief attach".equals(command)) { out.addAll(components); out.addAll(features); }
+        return out;
+    }
+
+    /** 0051: human-readable heading-level label for the brief dropdown (saved value stays the exact file#slug). */
+    static String choiceLabel(String value, List<Brief> briefs, String command, boolean fr) {
+        if (value == null || value.isBlank()) return "";
+        boolean isFeature = "feature add".equals(command);
+        boolean isComponent = "component add".equals(command) || "component edit".equals(command);
+        int hash = value.indexOf('#');
+        String file = hash < 0 ? value : value.substring(0, hash);
+        String slug = hash < 0 ? "" : value.substring(hash + 1);
+        for (Brief b : briefs) {
+            if (!b.file().equals(file)) continue;
+            if (slug.isEmpty()) {
+                return isFeature
+                    ? value + (fr ? "  — fichier entier (1 brief par fonctionnalité)" : "  — whole file (1 brief per feature)")
+                    : value + (fr ? "  — fichier entier" : "  — whole file");
+            }
+            for (Section s : b.sections()) {
+                if (!s.slug().equals(slug)) continue;
+                int lvl = Math.min(6, Math.max(1, s.level()));
+                String indent = "  ".repeat(lvl);
+                String hashes = "#".repeat(lvl);
+                String tag = isFeature && lvl == 2 ? (fr ? "  ★ fonctionnalité" : "  ★ feature")
+                    : isComponent && lvl >= 3 ? (fr ? "  ★ composant" : "  ★ component")
+                    : lvl == 1 ? (fr ? "  (doc entier)" : "  (whole doc)") : "";
+                return indent + hashes + " " + s.title() + tag;
+            }
+        }
+        return value;
+    }
+
+    /** 0051: concise 1-line scope tip under --brief (Feature) or --from (Component). */
+    static String fieldTip(String command, boolean fr) {
+        if ("feature add".equals(command)) {
+            return fr ? "Choisis le fichier entier (1 brief par fonctionnalité) ou une section ## (plan multi-fonctionnalités)."
+                : "Pick whole file (1 brief per feature) or a ## section (multi-feature plan).";
+        }
+        if ("component add".equals(command) || "component edit".equals(command)) {
+            return fr ? "Choisis la section ## ou ### la plus précise (l’IA lit les 2 000 premiers caractères)."
+                : "Pick narrowest ## or ### section (AI reads first 2,000 chars).";
+        }
+        return "";
+    }
+
     /** "specs/x.md#section" -> the 1-based line of that heading in {@code briefs} (1 without). */
     static int line(List<Brief> briefs, String ref) {
         String[] parts = ref.split("#", 2);
@@ -179,8 +236,9 @@ final class ArchvowBriefs {
         JsonArray files = source.has("attachments") && source.get("attachments").isJsonArray() ? source.getAsJsonArray("attachments") : null;
         String extra = attach == null ? "" : (files == null || files.isEmpty() ? "" : " &nbsp;" + attach.chips(files, ref, true))
             + attach.addLink("component:" + ref, file, section);
+        String ctxBadge = " <font color='#D19A26'><b>[" + (french ? "CONTEXTE" : "CONTEXT") + "]</b></font>";
         return "<p style='color:#6B7280'>" + (french ? "Tiré de" : "Drawn from") + ": <a href='" + BRIEF_LINK
-            + URLEncoder.encode(ref, StandardCharsets.UTF_8) + "'>" + escape(ref) + "</a>" + extra + "</p>"
+            + URLEncoder.encode(ref, StandardCharsets.UTF_8) + "'>" + escape(ref) + "</a>" + ctxBadge + extra + "</p>"
             + (attach == null ? "" : attach.area("component:" + ref, file, List.of(), section, true));
     }
 

@@ -683,6 +683,7 @@
       "sonar": "no",
       "auto_approve": "yes",
       "sandbox": "yes",
+      "foundations": "all",
       "briefs": "briefs",
       "max_components": "",
       "max_code_lines": "",
@@ -717,14 +718,14 @@
     ],
     "templates": {
       "pyspark-pipeline": {
-        "version": "3.7.4",
+        "version": "3.7.5",
         "source": "archvow",
-        "digest": "a5c723e6bd44"
+        "digest": "e6945d757ee1"
       },
       "python-base": {
-        "version": "3.7.4",
+        "version": "3.7.5",
         "source": "archvow",
-        "digest": "785fad402008"
+        "digest": "ed956dc5efcc"
       }
     },
     "features": [
@@ -1104,11 +1105,14 @@
       "description": "What every feature uses: settings, logging, the app or job that plugs the features in",
       "brief": null,
       "owners": [],
+      "mode": "strict",
+      "to_review": 0,
       "components": [
         {
           "id": "config",
           "type": "foundation",
           "layer": "p0_common",
+          "uses": [],
           "file": "src/my_pipeline/p0_common/config.py",
           "vow": ".archvow/features/shared/components/config.vow",
           "status": "planned"
@@ -1117,6 +1121,7 @@
           "id": "logging_setup",
           "type": "foundation",
           "layer": "p0_common",
+          "uses": [],
           "file": "src/my_pipeline/p0_common/logging_setup.py",
           "vow": ".archvow/features/shared/components/logging_setup.vow",
           "status": "planned"
@@ -1125,6 +1130,7 @@
           "id": "spark",
           "type": "foundation",
           "layer": "p0_common",
+          "uses": [],
           "file": "src/my_pipeline/p0_common/spark.py",
           "vow": ".archvow/features/shared/components/spark.vow",
           "status": "planned"
@@ -1133,6 +1139,9 @@
           "id": "my_pipeline_main",
           "type": "entrypoint",
           "layer": "p4_entrypoints",
+          "uses": [
+            "my_pipeline_job"
+          ],
           "file": "src/my_pipeline/p4_entrypoints/my_pipeline_main.py",
           "vow": ".archvow/features/shared/components/my_pipeline_main.vow",
           "status": "planned"
@@ -1153,11 +1162,14 @@
       "description": "The orders with their VAT, every night",
       "brief": null,
       "owners": [],
+      "mode": "strict",
+      "to_review": 0,
       "components": [
         {
           "id": "clean_orders",
           "type": "transformation",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/my_pipeline/p1_domain/clean_orders.py",
           "vow": ".archvow/features/vat_report/components/clean_orders.vow",
           "status": "planned"
@@ -1166,6 +1178,7 @@
           "id": "compute_vat",
           "type": "transformation",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/my_pipeline/p1_domain/compute_vat.py",
           "vow": ".archvow/features/vat_report/components/compute_vat.vow",
           "status": "planned"
@@ -1174,6 +1187,7 @@
           "id": "order_totals",
           "type": "transformation",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/my_pipeline/p1_domain/order_totals.py",
           "vow": ".archvow/features/vat_report/components/order_totals.vow",
           "status": "planned"
@@ -1182,6 +1196,7 @@
           "id": "orders_schema",
           "type": "schema",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/my_pipeline/p1_domain/orders_schema.py",
           "vow": ".archvow/features/vat_report/components/orders_schema.vow",
           "status": "planned"
@@ -1190,6 +1205,7 @@
           "id": "vat_schema",
           "type": "schema",
           "layer": "p1_domain",
+          "uses": [],
           "file": "src/my_pipeline/p1_domain/vat_schema.py",
           "vow": ".archvow/features/vat_report/components/vat_schema.vow",
           "status": "planned"
@@ -1198,6 +1214,9 @@
           "id": "orders_reader",
           "type": "reader",
           "layer": "p2_io",
+          "uses": [
+            "orders_schema"
+          ],
           "file": "src/my_pipeline/p2_io/orders_reader.py",
           "vow": ".archvow/features/vat_report/components/orders_reader.vow",
           "status": "planned"
@@ -1206,6 +1225,9 @@
           "id": "vat_writer",
           "type": "writer",
           "layer": "p2_io",
+          "uses": [
+            "vat_schema"
+          ],
           "file": "src/my_pipeline/p2_io/vat_writer.py",
           "vow": ".archvow/features/vat_report/components/vat_writer.vow",
           "status": "planned"
@@ -1214,6 +1236,12 @@
           "id": "my_pipeline_job",
           "type": "job",
           "layer": "p3_jobs",
+          "uses": [
+            "orders_reader",
+            "clean_orders",
+            "compute_vat",
+            "vat_writer"
+          ],
           "file": "src/my_pipeline/p3_jobs/my_pipeline_job.py",
           "vow": ".archvow/features/vat_report/components/my_pipeline_job.vow",
           "status": "planned"
@@ -1239,6 +1267,11 @@
       "description": "The job's own parameters (paths, run date, options), given by the entry point to the job.",
       "uses": [],
       "used_by": [],
+      "exposes": [],
+      "is_class": true,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1303,6 +1336,11 @@
       "description": "Configures logging once, for the entry point - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). Level from the config, one line per event on stderr - the cluster keeps it - with the run id and the run date, never a secret, a row or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py - later logs, Spark's too, must not write to a test's closed stream).",
       "uses": [],
       "used_by": [],
+      "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1351,6 +1389,11 @@
       "description": "Creates the SparkSession with the project's Spark settings (spark.* keys); with master local[*] it also sets spark.driver.bindAddress=127.0.0.1 and spark.driver.host=127.0.0.1, so Spark starts on a laptop (VPN, several networks).",
       "uses": [],
       "used_by": [],
+      "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1368,7 +1411,7 @@
           "number": 1,
           "question": "Spark settings every session sets, key=value separated by commas - e.g. spark.sql.session.timeZone=UTC, spark.sql.shuffle.partitions=200 - or none?",
           "answer": "spark.sql.session.timeZone=UTC, nothing else",
-          "template": true,
+          "template": false,
           "suggested": null,
           "by": "architect@example.com",
           "on": "2026-11-11",
@@ -1401,6 +1444,11 @@
       "used_by": [
         "my_pipeline_job"
       ],
+      "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -1924,6 +1972,11 @@
       "used_by": [
         "my_pipeline_job"
       ],
+      "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -2402,6 +2455,11 @@
       "description": "The day's total per customer: customer_id, total decimal(18,2) = sum(amount) + sum(vat)",
       "uses": [],
       "used_by": [],
+      "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "R2",
@@ -2692,6 +2750,11 @@
       "used_by": [
         "orders_reader"
       ],
+      "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -2831,6 +2894,11 @@
       "used_by": [
         "vat_writer"
       ],
+      "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -2977,6 +3045,11 @@
       "used_by": [
         "my_pipeline_job"
       ],
+      "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -3188,6 +3261,11 @@
       "used_by": [
         "my_pipeline_job"
       ],
+      "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -3463,6 +3541,11 @@
       "used_by": [
         "my_pipeline_main"
       ],
+      "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -3615,6 +3698,11 @@
         "my_pipeline_job"
       ],
       "used_by": [],
+      "exposes": [],
+      "is_class": false,
+      "implements": [],
+      "methods": [],
+      "extends": "",
       "evidence": [
         {
           "item": "decision 1",
@@ -3701,21 +3789,21 @@
       "type": "foundation",
       "readiness": "ready",
       "invariants": 0,
-      "tokens": 727
+      "tokens": 809
     },
     {
       "component": "logging_setup",
       "type": "foundation",
       "readiness": "ready",
       "invariants": 0,
-      "tokens": 783
+      "tokens": 868
     },
     {
       "component": "spark",
       "type": "foundation",
       "readiness": "ready",
       "invariants": 0,
-      "tokens": 706
+      "tokens": 788
     },
     {
       "component": "clean_orders",
@@ -3727,7 +3815,7 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 2137
+      "tokens": 2222
     },
     {
       "component": "compute_vat",
@@ -3739,7 +3827,7 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 1890
+      "tokens": 1975
     },
     {
       "component": "order_totals",
@@ -3752,28 +3840,28 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 1446
+      "tokens": 1531
     },
     {
       "component": "orders_schema",
       "type": "schema",
       "readiness": "ready",
       "invariants": 1,
-      "tokens": 1022
+      "tokens": 1107
     },
     {
       "component": "vat_schema",
       "type": "schema",
       "readiness": "ready",
       "invariants": 1,
-      "tokens": 1026
+      "tokens": 1110
     },
     {
       "component": "orders_reader",
       "type": "reader",
       "readiness": "waiting for orders_schema",
       "invariants": 2,
-      "tokens": 1174
+      "tokens": 1259
     },
     {
       "component": "vat_writer",
@@ -3785,23 +3873,47 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 1216
+      "tokens": 1300
     },
     {
       "component": "my_pipeline_job",
       "type": "job",
       "readiness": "waiting for orders_reader, clean_orders, compute_vat, vat_writer",
       "invariants": 1,
-      "tokens": 1258
+      "tokens": 1345
     },
     {
       "component": "my_pipeline_main",
       "type": "entrypoint",
       "readiness": "waiting for my_pipeline_job",
       "invariants": 0,
-      "tokens": 943
+      "tokens": 1030
     }
   ],
+  "budget": {
+    "max_files": 30,
+    "max_added_lines": 1000,
+    "max_deleted_lines": 300,
+    "full": false
+  },
+  "runs": [
+    {
+      "component": "my_pipeline_main",
+      "ready": false,
+      "line": "Not ready to run yet: my_pipeline_main needs config (planned), logging_setup (planned), spark (planned), orders_schema (planned), orders_reader (planned), clean_orders (planned), compute_vat (planned), vat_schema (planned), vat_writer (planned), my_pipeline_job (planned), my_pipeline_main (planned)"
+    }
+  ],
+  "tests": {
+    "command": "python -m pytest --junitxml=test-results.xml",
+    "report": "test-results.xml",
+    "ran": null
+  },
+  "last_check": {
+    "on": "<on>",
+    "by": "person",
+    "errors": 0,
+    "warnings": 5
+  },
   "check": {
     "ok": true,
     "errors": 0,
@@ -4380,7 +4492,7 @@
     "templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "default": false,
         "chain": [
           "python-base",
@@ -4489,6 +4601,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -4516,6 +4629,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -4612,6 +4726,35 @@
               "none"
             ],
             "required": false
+          },
+          {
+            "id": "foundations",
+            "prompt": "The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out",
+            "default": "all",
+            "multiple": true,
+            "choices_from": "foundations",
+            "required": false,
+            "choices": [
+              "spark",
+              "config",
+              "logging_setup",
+              "all",
+              "none"
+            ],
+            "foundations": [
+              {
+                "id": "spark",
+                "description": "Creates the SparkSession with the project's Spark settings (spark.* keys); with master local[*] it also sets spark.driver.bindAddress=127.0.0.1 and spark.driver.host=127.0.0.1, so Spark starts on a laptop (VPN, several networks)."
+              },
+              {
+                "id": "config",
+                "description": "The job's own parameters (paths, run date, options), given by the entry point to the job."
+              },
+              {
+                "id": "logging_setup",
+                "description": "Configures logging once, for the entry point - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). Level from the config, one line per event on stderr - the cluster keeps it - with the run id and the run date, never a secret, a row or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py - later logs, Spark's too, must not write to a test's closed stream)."
+              }
+            ]
           },
           {
             "id": "dependencies",
@@ -4953,12 +5096,15 @@
             "kinds": []
           }
         },
+        "run_types": [
+          "entrypoint"
+        ],
         "source": "archvow",
         "abstract": false
       },
       {
         "name": "fastapi-service",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "default": false,
         "chain": [
           "python-base",
@@ -5067,6 +5213,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -5094,6 +5241,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -5192,6 +5340,30 @@
             "required": false
           },
           {
+            "id": "foundations",
+            "prompt": "The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out",
+            "default": "all",
+            "multiple": true,
+            "choices_from": "foundations",
+            "required": false,
+            "choices": [
+              "settings",
+              "logging_setup",
+              "all",
+              "none"
+            ],
+            "foundations": [
+              {
+                "id": "settings",
+                "description": "The service's settings, read from the environment (pydantic-settings), never from code."
+              },
+              {
+                "id": "logging_setup",
+                "description": "Configures logging once, at the app's startup - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). Level from the settings, one line per event with the request id, never a secret, a token or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py - later logs must not write to a test's closed stream)."
+              }
+            ]
+          },
+          {
             "id": "dependencies",
             "prompt": "Approved third-party packages besides fastapi, pydantic, uvicorn, httpx, pytest and hypothesis, comma-separated, as imported (e.g. sqlalchemy, jwt)",
             "default": "",
@@ -5220,6 +5392,24 @@
             "default": "",
             "pattern": "^([1-9][0-9]*)?$",
             "pattern_hint": "a whole number, or empty for no limit",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
             "required": false,
             "multiple": false
           },
@@ -5405,6 +5595,23 @@
             "signature_overridable": true,
             "kinds": []
           },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
+            "kinds": []
+          },
           "dependency": {
             "layer": "p0_common",
             "description": "Something routes receive through Depends (the database session, the current user...).",
@@ -5510,12 +5717,15 @@
             "kinds": []
           }
         },
+        "run_types": [
+          "app"
+        ],
         "source": "<archvow>/templates/fastapi-service",
         "abstract": false
       },
       {
         "name": "langgraph-agent",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "default": false,
         "chain": [
           "python-base",
@@ -5624,6 +5834,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -5651,6 +5862,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -5750,6 +5962,50 @@
             "required": false
           },
           {
+            "id": "foundations",
+            "prompt": "The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out",
+            "default": "all",
+            "multiple": true,
+            "choices_from": "foundations",
+            "required": false,
+            "choices": [
+              "settings",
+              "models",
+              "logging_setup",
+              "access",
+              "documents",
+              "memory",
+              "all",
+              "none"
+            ],
+            "foundations": [
+              {
+                "id": "settings",
+                "description": "The assistant's settings, read from the environment (pydantic-settings), never from code - keys and passwords included."
+              },
+              {
+                "id": "models",
+                "description": "The only place that knows the models - one per role, created here and nowhere else (AGT001, AGT002); the agents ask models.chat(\"<role>\") and models.embeddings(). Timeouts, retries, fallbacks and cost limits live here; the tests get fake models from here (fake(messages), a model that answers these messages in turn), never a real one."
+              },
+              {
+                "id": "logging_setup",
+                "description": "Configures logging once, at startup - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). One line per event with the request id and the conversation (thread) id, never a secret, a prompt, an answer's text or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py)."
+              },
+              {
+                "id": "access",
+                "description": "The access scope - who asks: the user, their groups, the tenant. Built by the API from the signed-in user, given to the graph in its config and to the tools by the runtime; never filled by the model."
+              },
+              {
+                "id": "documents",
+                "description": "The shapes of the company's data. A Document is one piece of content from any source - a file, an e-mail, a database row, a dashboard's description, a page - with source_id, source_kind, text, url, modified_at and allowed (the groups that may read it). A Passage is a piece of a Document that is indexed and cited - source_id, chunk_id, text, url, allowed, score."
+              },
+              {
+                "id": "memory",
+                "description": "The conversations' memory - the checkpointer every graph is compiled with (AGT003), and the long-term memory if any. Where they are kept, for how long, and how one user's history is erased."
+              }
+            ]
+          },
+          {
             "id": "dependencies",
             "prompt": "Approved third-party packages besides langgraph, langchain_core, fastapi, pydantic, uvicorn, httpx, pytest and hypothesis, comma-separated, as imported - the model providers too (e.g. langchain_anthropic, langchain_ollama, langchain_postgres)",
             "default": "",
@@ -5778,6 +6034,24 @@
             "default": "",
             "pattern": "^([1-9][0-9]*)?$",
             "pattern_hint": "a whole number, or empty for no limit",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
             "required": false,
             "multiple": false
           },
@@ -5911,6 +6185,23 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "kinds": []
+          },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
             "kinds": []
           },
           "state": {
@@ -6177,12 +6468,15 @@
             "kinds": []
           }
         },
+        "run_types": [
+          "api"
+        ],
         "source": "<archvow>/templates/langgraph-agent",
         "abstract": false
       },
       {
         "name": "python-app",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "default": true,
         "chain": [
           "python-base",
@@ -6291,6 +6585,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -6318,6 +6613,7 @@
               "junie",
               "kiro",
               "opencode",
+              "qwen-code",
               "roo",
               "windsurf",
               "none"
@@ -6415,6 +6711,30 @@
             "required": false
           },
           {
+            "id": "foundations",
+            "prompt": "The template's foundations kept - what every feature uses (settings, logging...), comma-separated; all = every one (the default), none = no foundation. Only one with no code yet can be left out",
+            "default": "all",
+            "multiple": true,
+            "choices_from": "foundations",
+            "required": false,
+            "choices": [
+              "config",
+              "logging_setup",
+              "all",
+              "none"
+            ],
+            "foundations": [
+              {
+                "id": "config",
+                "description": "The program's settings, read from the environment and the command line, never from code."
+              },
+              {
+                "id": "logging_setup",
+                "description": "Configures logging once, for the entry points - the only place that configures it (ARCH059 - no basicConfig, handler or root level anywhere else); every module takes its own logger with logging.getLogger(__name__). Level from the config, one line per event with an id that follows one run, never a secret or personal data; the tests put the logging back as it was after each test (a shared fixture of tests/conftest.py - later logs must not write to a test's closed stream)."
+              }
+            ]
+          },
+          {
             "id": "dependencies",
             "prompt": "Approved third-party packages besides pytest and hypothesis, comma-separated, as imported (e.g. requests, yaml)",
             "default": "",
@@ -6443,6 +6763,24 @@
             "default": "",
             "pattern": "^([1-9][0-9]*)?$",
             "pattern_hint": "a whole number, or empty for no limit",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
             "required": false,
             "multiple": false
           },
@@ -6619,6 +6957,23 @@
             "signature_overridable": true,
             "kinds": []
           },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
+            "kinds": []
+          },
           "repository": {
             "layer": "p2_io",
             "description": "Stores and finds one kind of data (files, a database).",
@@ -6689,6 +7044,9 @@
             "kinds": []
           }
         },
+        "run_types": [
+          "cli"
+        ],
         "source": "<archvow>/templates/python-app",
         "abstract": false
       }
@@ -6696,7 +7054,7 @@
     "project_templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -6711,11 +7069,11 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "a5c723e6bd44"
+        "digest": "e6945d757ee1"
       },
       {
         "name": "python-base",
-        "version": "3.7.4",
+        "version": "3.7.5",
         "description": "Shared answers, guards and CI of the Python templates.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -6733,7 +7091,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "785fad402008"
+        "digest": "ed956dc5efcc"
       }
     ],
     "agents": [
@@ -6745,7 +7103,9 @@
         "skills": [
           ".agents/skills"
         ],
-        "files": [],
+        "files": [
+          ".aider.conf.yml"
+        ],
         "owns": [
           ".aider.conf.yml"
         ],
@@ -7027,7 +7387,9 @@
         "skills": [
           ".agents/skills"
         ],
-        "files": [],
+        "files": [
+          ".gemini/settings.json"
+        ],
         "owns": [
           "GEMINI.md",
           ".gemini"
@@ -7151,6 +7513,36 @@
         "draft": false,
         "skill": false,
         "seen": false,
+        "unseen": ""
+      },
+      {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "source": "archvow",
+        "standard": false,
+        "skills": [
+          ".agents/skills"
+        ],
+        "files": [
+          ".qwen/settings.json"
+        ],
+        "owns": [
+          "QWEN.md",
+          ".qwen"
+        ],
+        "detect": {
+          "processes": [
+            "qwen"
+          ],
+          "env": [],
+          "yolo": [],
+          "unseen": "",
+          "fix": ""
+        },
+        "review": false,
+        "draft": false,
+        "skill": false,
+        "seen": true,
         "unseen": ""
       },
       {
@@ -7300,7 +7692,7 @@
   "templates": [
     {
       "name": "pyspark-pipeline",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
       "archvow": ">=3.7,<4",
       "languages": [
@@ -7320,7 +7712,7 @@
     },
     {
       "name": "python-base",
-      "version": "3.7.4",
+      "version": "3.7.5",
       "description": "Shared answers, guards and CI of the Python templates.",
       "archvow": ">=3.7,<4",
       "languages": [
@@ -7343,6 +7735,13 @@
     }
   ],
   "first_steps": [
+    {
+      "step": "plan",
+      "title": "Plan the product",
+      "detail": "briefs/orders.md",
+      "command": "archvow brief plan <name> -d \"what to build\"",
+      "done": true
+    },
     {
       "step": "foundations",
       "title": "Answer the foundations",
@@ -7367,6 +7766,7 @@
       "detail": "7 of 8 specified · order_totals: 9 open",
       "command": "archvow specify order_totals",
       "done": false,
+      "feature": "vat_report",
       "also": {
         "label": "+ Component",
         "command": "archvow component add <type> <name> -d \"what it must do\" --feature vat_report"
@@ -7382,6 +7782,7 @@
         "done": 0,
         "total": 8
       },
+      "feature": "vat_report",
       "also": {
         "label": "Build the 7 specified",
         "command": "archvow prompt --feature vat_report"
@@ -7392,9 +7793,14 @@
       "title": "Commit",
       "detail": "The hooks run the same checks as CI; then open a merge request",
       "command": "git add -A && git commit",
-      "done": false
+      "done": false,
+      "feature": "vat_report"
     }
   ],
+  "in_progress": {
+    "feature": "vat_report",
+    "first": true
+  },
   "ai_runs": [],
   "ai_drafts": {
     "on": false,

@@ -10,6 +10,11 @@
     "mark_paid",
     "invoices_cli"
   ],
+  "exposes": [],
+  "is_class": true,
+  "implements": [],
+  "methods": [],
+  "extends": "",
   "evidence": [
     {
       "item": "decision 1",

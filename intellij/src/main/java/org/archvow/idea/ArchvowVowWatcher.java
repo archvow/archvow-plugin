@@ -44,12 +44,12 @@ final class ArchvowVowWatcher {
         });
     }
 
-    /** Whether a changed file is one of the project's vows ({@code .archvow/**}{@code /*.vow}). */
+    /** Whether a changed file is one of the project's vows ({@code .archvow/**}{@code /*.vow}) or {@code .archvow/check.local}. */
     static boolean concerns(String projectBase, String changedPath) {
         if (projectBase == null || changedPath == null) return false;
         String base = projectBase.replace('\\', '/');
         String path = changedPath.replace('\\', '/');
         if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
-        return path.startsWith(base + "/.archvow/") && path.endsWith(".vow");
+        return path.startsWith(base + "/.archvow/") && (path.endsWith(".vow") || path.equals(base + "/.archvow/check.local"));
     }
 }

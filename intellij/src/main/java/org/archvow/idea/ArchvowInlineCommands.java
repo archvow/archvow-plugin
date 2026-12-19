@@ -21,6 +21,12 @@ final class ArchvowInlineCommands {
             required(number, "question number"), "--json");
     }
 
+    /** 1.7.5 + 0024: record what a {@code Missing:} draft says is missing as an open question to answer later. */
+    static List<String> questionAdd(String component, String question) {
+        return List.of("question", "add", required(component, "component"),
+            required(question, "question"), "--json");
+    }
+
     static List<String> hazard(String component, String guideWord, String severity, String description) {
         List<String> base = List.of("hazard", "add", required(component, "component"),
             required(guideWord, "safety question"), required(severity, "severity"));

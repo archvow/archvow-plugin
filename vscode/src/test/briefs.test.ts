@@ -32,6 +32,7 @@ test('the headings as archvow writes them: lower case, no accents, words joined 
   const found = sections('# Plan\n## Données\ntext\n## Données\n## Données ##\n### Été\n#NoSpace\n####### seven\n');
   assert.deepEqual(found.map((s) => s.slug), ['plan', 'donnees', 'donnees-2', 'donnees-3', 'ete']);
   assert.deepEqual(found.map((s) => s.line), [1, 2, 4, 5, 6]);
+  assert.deepEqual(found.map((s) => s.level), [1, 2, 2, 2, 3]);
   assert.equal(sections('# 日本')[0].slug, 'section');
 });
 
@@ -75,7 +76,13 @@ test('"Drawn from", the refusal and ARCH039 as archvow 1.18 prints them (contrac
 test('the page: the --from picker, Drawn from, Add this folder, Review; no briefs folder duplication in Overview', () => {
   const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
   const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
-  assert.match(page, /p\.flags\.includes\('--from'\)\) \{\n\s+control = briefField\(/);
+  assert.match(page, /p\.flags\.includes\('--from'\) \|\| briefTarget\(name, p\.name\)\) \{\n\s+control = briefField\(/);
+  // 0051: spec role clarity, brief heading level tips, and working Try-issue Go-to-component navigation
+  assert.match(page, /function descriptionRole\(command, param\)/);
+  assert.match(page, /Pick whole file \(1 brief per feature\) or a ## section/);
+  assert.match(page, /tryIssueOpenComp:[\s\S]*?post\(\{ type: 'show', component: id, clarify: true, view: 0 \}\)/);
+  assert.match(page, /openCheckComponent:[\s\S]*?if \(!NAV\) ui\.backArmed = here\(\);/);
+  assert.match(host, /case 'show':\n\s+return this\.show\(String\(m\.component\), m\.clarify === true, typeof m\.view === 'number' \? m\.view : -1\);/);
   assert.match(page, /\$\{drawnFrom\(view\)\}\$\{links\(view\)\}/);
   assert.match(page, /\$\{r\.running \? '' : addFolderButton\(r\.raw\)\}/);
   assert.doesNotMatch(page, /\$\{branchWarning\}\$\{briefFolders\(\)\}/, 'Overview should not duplicate brief folders');

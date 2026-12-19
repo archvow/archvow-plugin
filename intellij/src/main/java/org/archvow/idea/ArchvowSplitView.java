@@ -57,7 +57,7 @@ final class ArchvowSplitView {
         box.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(ArchvowMotion.blend(UIManager.getColor("Panel.background"),
                 UIManager.getColor("Label.foreground"), .18), 1, true),
-            BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+            BorderFactory.createEmptyBorder(6, 9, 6, 9)));
         box.add(answer, BorderLayout.CENTER);
         if (pinned != null) {
             JPanel bottom = new JPanel(new BorderLayout());
@@ -66,7 +66,7 @@ final class ArchvowSplitView {
             bottom.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, ArchvowMotion.blend(UIManager.getColor("Panel.background"),
                     UIManager.getColor("Label.foreground"), .14)),
-                BorderFactory.createEmptyBorder(6, 0, 0, 0)));
+                BorderFactory.createEmptyBorder(4, 0, 0, 0)));
             bottom.add(pinned, BorderLayout.CENTER);
             box.add(bottom, BorderLayout.SOUTH);
         }
@@ -415,7 +415,10 @@ final class ArchvowSplitView {
                     else if (getModel().isPressed()) fill = fill.darker();
                     else if (getModel().isRollover()) fill = ArchvowMotion.blend(fill, Color.WHITE, .12);
                     g.setColor(fill);
-                    g.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 8, 8));
+                    // 0044: optional outer inset (3px in ArchvowWalkStrip) so primary fill visually matches Darcula JButton height
+                    int pad = getClientProperty("archvow.primary.inset") instanceof Integer i ? i : 0;
+                    float arc = pad > 0 ? 6f : 8f;
+                    g.fill(new RoundRectangle2D.Float(pad, pad, Math.max(0, getWidth() - pad * 2), Math.max(0, getHeight() - pad * 2), arc, arc));
                 } finally {
                     g.dispose();
                 }
@@ -445,7 +448,8 @@ final class ArchvowSplitView {
             }
 
             @Override protected void paintComponent(Graphics graphics) {
-                setForeground(isEnabled() ? linkColor() : UIManager.getColor("Label.disabledForeground"));
+                Color active = Boolean.TRUE.equals(getClientProperty("archvow.link.drift")) ? ArchvowMotion.driftColor() : linkColor();
+                setForeground(isEnabled() ? active : UIManager.getColor("Label.disabledForeground"));
                 super.paintComponent(graphics);
                 if (isEnabled() && getModel().isRollover()) {
                     FontMetrics m = graphics.getFontMetrics();

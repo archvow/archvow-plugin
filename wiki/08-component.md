@@ -78,7 +78,7 @@ carte choisie. IntelliJ : `fill()` et `renderedComponent` dans `renderComponent`
 |---|---|---|---|
 | Décisions | la réponse ou la proposition | Enregistrer la réponse, Proposer, Accepter la proposition, Utiliser la suggestion (seulement celles qui s'appliquent) | `decision make`, `decision propose`, `decision accept` |
 | Questions | la réponse | Enregistrer la réponse | `decision make <c> <clé>` |
-| Sécurité (1.7.1 : un formulaire) | le hazard au-dessus de son invariant, la gravité, Rédiger avec l'IA sur le champ du hazard ; prérempli avec le texte du modèle tant que la question est ouverte ; sous un champ, une question dessus (violet : ce qu'il contredit, pourquoi, qui) ou pourquoi il a été gardé | Enregistrer (quand quelque chose a changé), Non applicable… (demande la raison), Le mettre en question… (pourquoi il ne peut pas tenir, ce qu'il contredit), Supprimer… ; sur un élément mis en question : Modifier, Supprimer, Garder, car… ; la liste montre Ouvert, Non applicable, Non vérifié (gris avant le code, orange après), Vérifié, Mis en question | `hazard add` puis `invariant add` (`--from-decision N` quand la décision le couvre), `hazard edit`, `invariant edit`, `hazard dismiss`, `hazard remove` (aussi `S<n>` : annuler non applicable), `invariant remove`, `invariant/hazard question`, `invariant/hazard accept --because` |
+| Sécurité (1.7.1 : un formulaire) | le hazard au-dessus de son invariant, la gravité, Rédiger avec l'IA sur le champ du hazard et sur les invariants modifiables (masqué si `from_decision`) ; prérempli avec le texte du modèle tant que la question est ouverte ; sous un champ, une question dessus (violet : ce qu'il contredit, pourquoi, qui) ou pourquoi il a été gardé | Enregistrer (quand quelque chose a changé), Non applicable… (demande la raison), Signaler un conflit… (quand l'élément n'est pas déjà mis en question : pourquoi il ne peut pas tenir, ce qu'il contredit), Supprimer… ; sur un élément mis en question : Modifier, Supprimer, Garder, car… ; la liste montre Ouvert, Non applicable, Non vérifié (gris avant le code, orange après), Vérifié, Mis en question | `hazard add` puis `invariant add` (`--from-decision N` quand la décision le couvre), `hazard edit`, `invariant edit`, `hazard dismiss`, `hazard remove` (aussi `S<n>` : annuler non applicable), `invariant remove`, `invariant/hazard question`, `invariant/hazard accept --because` |
 | Dérive (1.7.1, après Sécurité, seulement quand le composant dérive) | les raisons (show --json `drift`) : un constat du code, une décision encore à prendre, un élément mis en question... ; Décisions et Sécurité portent un point quand une raison s'y trouve | Aller à <endroit>, Aller à <élément contredit>, Ouvrir <fichier> | - |
 | Hypothèses | - | Accepter, Rejeter (formulaires), + Hypothèse | `assumption accept`, `assumption reject`, `assumption add` |
 
@@ -132,6 +132,7 @@ Code », avec ↻ et × ; l'enregistrement ajoute alors `--drafted-with <assista
 (`ai_drafts.why_not` dans `workspace --json` : absent des `ai_runs` du projet, ou un bac à sable demandé) : l'icône
 grisée, son survol et un clic (1.4.0) disent pourquoi (`draftCorner()`,
 `draftedOf()` ; `ArchvowDraftBox`, `DraftBoxRegression`).
+Un brouillon `Missing:` dans la case d'une décision ou d'une question (1.7.5 + 0024) propose **Laisser ouverte** et **Poser la question** (`question add`) à la place d'Enregistrer, et tout refus de `decision make` s'affiche directement sous Enregistrer (`isMissingDraft()`, `ArchvowDraftBox.Host`).
 
 **La barre** entre la liste et la réponse (`split()`, `ArchvowSplitView.Bar`) : glissée, ou ← → quand elle a le
 focus ; double-clic pour moitié-moitié ; gardée pour toutes les vues ; sous 680 px les deux s'empilent et la barre
@@ -172,7 +173,7 @@ règle une **origine** : `ai` (`added_by`, ou une réponse proposée par l'IA), 
 Les vues les comptent (un point bleu sur la vue, « N de l'IA à relire » à côté du nom), **Tout / Ouverts / À
 relire** filtre les cartes (IntelliJ retrouve la ligne d'une carte filtrée par son numéro : `selectedRecord`).
 Dans les panneaux de réponse : **Pourquoi l'IA a demandé** ; une question de l'IA a **Garder, répondre plus
-tard** (`question accept`) et **Retirer la question**, Enregistrer la réponse la garde aussi ; un hazard de l'IA
+tard** (`question accept`) et **Retirer la question** (aussi affiché sur toute question ajoutée hors modèle), Enregistrer la réponse la garde aussi ; un hazard de l'IA
 **Garder** (`hazard accept`) ; une règle de l'IA **Garder** / **Retirer** (`rule accept`, `rule remove`).
 
 **Suggéré ensuite avec l'IA** (`suggestStrip()`, `refreshSuggestion`) : une suggestion, avec sa raison - ce que
