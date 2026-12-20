@@ -795,3 +795,36 @@ assert.match(saveEd.app.innerHTML, />Go to Decisions</, '0061: ARCH064 Drift has
 assert.match(saveEd.app.innerHTML, /data-command="component edit"[^>]*>Edit component…</, '0061: ARCH064 Drift offers Edit component…');
 assert.match(saveEd.app.innerHTML, /data-command="component add"[^>]*data-feature="orders"[^>]*>\+ Component…</, '0061: ARCH064 Drift offers + Component… prefilled with feature');
 console.log('0061: Option A smart Save buttons everywhere & ARCH064 Drift 3-path actions: OK');
+
+// 0062: Overview main-branch warning renders shared Terminal box with ticket-based git switch command + Try it locally parameters autofill
+const branchNav = make('nav');
+branchNav.message({ type: 'state', state: {
+  ...state,
+  branch: 'main',
+  refs: ['main', 'develop'],
+  spec: {
+    ...state.spec,
+    init_answers: { branch_naming: 'gitflow', ticket_pattern: '[A-Z][A-Z0-9]*-[0-9]+' },
+    containers: [{ id: 'core', components: [{ id: 'reader', type: 'reader', layer: 'io', feature: 'orders', spec: 'TI-001' }] }],
+  },
+} });
+assert.match(branchNav.app.innerHTML, /class="warning branch-warning"/, '0062: main-branch warning renders branch-warning box');
+assert.match(branchNav.app.innerHTML, /class="terminal-command"/, '0062: main-branch warning uses shared terminal-command motif');
+assert.match(branchNav.app.innerHTML, /Terminal — git/, '0062: terminal bar shows Terminal — git');
+assert.match(branchNav.app.innerHTML, /git switch -c feature\/TI-001-&lt;feature-name&gt; develop/, '0062: proposes ticket-based git switch command with develop base');
+assert.match(branchNav.app.innerHTML, /data-a="copyText" data-text="git switch -c feature\/TI-001-&lt;feature-name&gt; develop"/, '0062: terminal copy button copies the exact git command');
+// Try it locally: blank saved parameters and stale --help never shadow detected required arguments
+const tryEd = make('editor');
+tryEd.message({ type: 'state', state: {
+  ...state,
+  overview: { runs: [{ component: 'process_ohlcv_cli', ready: true, base: 'python -m acotr2.p4_entrypoints.process_ohlcv_cli',
+    arguments: '--date <date>', env: ['API_KEY'], pythonpath: 'src', paramsHint: 'Required: --date (_parse_date)' }] },
+} });
+tryEd.message({ type: 'tryForm', last: { process_ohlcv_cli: { command: 'python -m acotr2.p4_entrypoints.process_ohlcv_cli', parameters: '', env: '' } } });
+assert.match(tryEd.app.innerHTML, /data-field="parameters"[^>]*value="--date &lt;date&gt;"/, '0062: blank saved parameters falls back to detected required arguments');
+assert.match(tryEd.app.innerHTML, /API_KEY=/, '0062: blank saved env falls back to detected env vars');
+tryEd.message({ type: 'tryForm', last: { process_ohlcv_cli: { command: 'python -m acotr2.p4_entrypoints.process_ohlcv_cli', parameters: '--help', env: '' } } });
+assert.match(tryEd.app.innerHTML, /data-field="parameters"[^>]*value="--date &lt;date&gt;"/, '0062: stale --help saved parameters falls back to detected required arguments');
+tryEd.message({ type: 'tryForm', last: { process_ohlcv_cli: { command: 'python -m acotr2.p4_entrypoints.process_ohlcv_cli', parameters: '--date 2026-12-19', env: 'API_KEY=abc' } } });
+assert.match(tryEd.app.innerHTML, /data-field="parameters"[^>]*value="--date 2026-12-19"/, '0062: real saved parameters are preserved');
+console.log('0062: Overview Terminal branch banner & Try it locally parameters autofill: OK');

@@ -129,9 +129,10 @@
     const id = options.id ? ` id="${esc(options.id)}"` : '';
     const copyTitle = pending ? t('Copy preview text (not a runnable command)', 'Copier le texte de prévisualisation (commande non exécutable)')
       : t('Copy command', 'Copier la commande');
+    const label = options.label || t('Terminal — archvow', 'Terminal — archvow');
     const copyControl = copy ? `<button type="button" class="terminal-copy" data-a="copyText" data-text="${esc(shown)}" title="${esc(copyTitle)}" aria-label="${esc(copyTitle)}"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="10" rx="1"/><path d="M11 14H3a1 1 0 0 1-1-1V5"/></svg></button>` : '';
     return `<div class="terminal-command" role="group" aria-label="${esc(t('Command', 'Commande'))}">
-      <div class="terminal-bar"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="terminal-label">${esc(t('Terminal — archvow', 'Terminal — archvow'))}</span>${copyControl}</div>
+      <div class="terminal-bar"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="terminal-label">${esc(label)}</span>${copyControl}</div>
       <pre class="terminal-content"><span class="terminal-prompt" aria-hidden="true">$</span> <span${id} class="terminal-text${pending ? ' missing' : ''}">${esc(shown)}</span></pre>
     </div>`;
   }
@@ -207,6 +208,52 @@
   const derived = () => (S && ui.component ? S.derived[ui.component] : null);
   const chip = (text, cls) => `<span class="chip ${cls}">${esc(text)}</span>`;
   const needsFeatureBranch = (b) => ['main', 'master', 'develop', 'development'].includes((b || '').trim().toLowerCase());
+  const DEFAULT_TICKET_PATTERN = '[A-Z][A-Z0-9]*-[0-9]+';
+  function ticketExample(spec) {
+    const answers = spec && typeof spec.init_answers === 'object' ? spec.init_answers : null;
+    const pattern = str(answers, 'ticket_pattern').trim();
+    const matches = (candidate) => {
+      if (!pattern) return true;
+      try { return new RegExp(`^(?:${pattern})$`).test(candidate); } catch { return true; }
+    };
+    if (pattern && pattern !== DEFAULT_TICKET_PATTERN) {
+      const pref = /^\^?([A-Z][A-Z0-9_]*-)/.exec(pattern);
+      if (pref) {
+        for (const width of [3, 1, 2, 4, 5, 6]) {
+          const candidate = pref[1] + String(1).padStart(width, '0');
+          if (matches(candidate)) return candidate;
+        }
+      }
+    }
+    for (const cont of list(spec, 'containers')) {
+      for (const c of list(cont, 'components')) {
+        const tk = str(c, 'spec').trim();
+        const m = /^([A-Z][A-Z0-9_]*-)([0-9]+)$/.exec(tk);
+        if (!m) continue;
+        for (const width of [...new Set([3, m[2].length, 1, 2, 4, 5, 6])]) {
+          const candidate = m[1] + String(1).padStart(width, '0');
+          if (matches(candidate)) return candidate;
+        }
+        if (matches(tk)) return tk;
+      }
+    }
+    return 'US-001';
+  }
+  function featureBranchCommand(branch, spec, refs, fr) {
+    const placeholder = fr ? '<nom-fonctionnalite>' : '<feature-name>';
+    const answers = spec && typeof spec.init_answers === 'object' ? spec.init_answers : null;
+    const naming = (str(answers, 'branch_naming').trim().toLowerCase() || 'gitflow');
+    if (naming === 'none') return `git switch -c feature/${placeholder}`;
+    const ticket = ticketExample(spec);
+    const cur = (branch || '').trim().toLowerCase();
+    const known = Array.isArray(refs) ? refs : [];
+    let base = '';
+    if (cur !== 'develop' && cur !== 'development') {
+      if (known.includes('develop')) base = ' develop';
+      else if (known.includes('origin/develop')) base = ' origin/develop';
+    }
+    return `git switch -c feature/${ticket}-${placeholder}${base}`;
+  }
   const localizedState = (raw) => {
     if (!raw) return t('Not evaluated', 'Non évalué');
     const key = raw.trim().toLowerCase();
@@ -1349,9 +1396,10 @@
   }
 
   function overviewTab() {
-    const branchWarning = needsFeatureBranch(S.branch) ? `<div class="warning" title="${esc(t('Advice only. Archvow does not automatically change Git branches.',
-      'Conseil uniquement. Archvow ne change pas automatiquement de branche Git.'))}">${esc(t(`⚠ You are on ${S.branch}. For development, create a feature branch (e.g. feature/my-change) first.`,
-      `⚠ Branche ${S.branch} : crée une branche de fonctionnalité (ex. feature/ma-modification) avant de développer.`))}</div>` : '';
+    const branchCmd = needsFeatureBranch(S.branch) ? featureBranchCommand(S.branch, S.spec, S.refs, S.fr) : '';
+    const branchWarning = branchCmd ? `<div class="warning branch-warning" title="${esc(t('Advice only. Archvow does not automatically change Git branches.',
+      'Conseil uniquement. Archvow ne change pas automatiquement de branche Git.'))}"><p class="branch-warning-line">${esc(t(`⚠ You are on ${S.branch}. Create a feature branch before developing:`,
+      `⚠ Branche ${S.branch} : crée une branche de fonctionnalité avant de développer :`))}</p>${terminalCommand(branchCmd, { label: 'Terminal — git' })}</div>` : '';
     // 1.7.5 + 0019: the Overview never holds a form - cards, text, and buttons that open an editor tab or run a command;
     // what repeated something moved (move, never drop): Next / Check / More into the card's ⋯, Architecture's links
     // into one line under Checks, Templates and the version into the footer, Language and Role into the settings
@@ -1403,12 +1451,16 @@
     const run = ((S.overview && S.overview.runs) || []).find((r) => r.component === component) || {};
     const last = ui.tryLast[component] || {};
     const defaultEnv = Array.isArray(run.env) && run.env.length ? run.env.map((v) => `${v}=`).join('\n') : '';
-    let cmd = last.command !== undefined ? last.command : run.base || '';
+    let cmd = last.command && String(last.command).trim() ? String(last.command) : run.base || '';
     // 0036: migrate stale pre-0020 saved `<base> --help` so parameters aren't shadowed by --help
     if (run.base && !run.base.endsWith(' --help') && cmd.trim() === `${run.base} --help`) cmd = run.base;
-    ui.tryForm = { component, command: cmd,
-      parameters: last.parameters !== undefined ? last.parameters : run.arguments || '',
-      env: last.env !== undefined ? last.env : defaultEnv };
+    // 0062: blank saved parameters (or stale --help when real required args exist) never shadow detected required arguments
+    const rawParams = last.parameters !== undefined ? String(last.parameters) : '';
+    const runArgs = run.arguments || '';
+    const staleHelp = rawParams.trim() === '--help' && runArgs.trim() !== '' && runArgs.trim() !== '--help';
+    const params = !rawParams.trim() || staleHelp ? runArgs : rawParams;
+    const envVal = last.env && String(last.env).trim() ? String(last.env) : defaultEnv;
+    ui.tryForm = { component, command: cmd, parameters: params, env: envVal };
   }
 
   function tryLine() {

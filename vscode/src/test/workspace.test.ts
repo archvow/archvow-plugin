@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { esc, initReport, renderResult } from '../formatter';
 import { Command, featurePromptCommand, findCommand, inline, isMutating, needsFullCard, planForm, prefill, promptCommand, taskNumber } from '../grammar';
 import { componentTypes, derive, readiness, ruleExplanation } from '../projectState';
-import { architectureRows, buildWork, issueFix, Json, needsFeatureBranch, objects, otherCategory, str, viewForItem } from '../workItems';
+import { architectureRows, buildWork, featureBranchCommand, issueFix, Json, needsFeatureBranch, objects, otherCategory, str, ticketExample, viewForItem } from '../workItems';
 
 const CLI = path.resolve(__dirname, '..', '..', '..', 'contract', 'cli');
 const read = (...parts: string[]): Json => JSON.parse(fs.readFileSync(path.join(CLI, ...parts), 'utf8'));
@@ -237,4 +237,23 @@ test('1.7.5 + 0024: inline questionAdd builds archvow question add --json', () =
   assert.deepEqual(inline.questionAdd('process_circle', 'What is the formula for the area?'),
     ['question', 'add', 'process_circle', 'What is the formula for the area?', '--json']);
   assert.throws(() => inline.questionAdd('process_circle', '  '), /Missing question/);
+});
+
+test('1.7.5 + 0062: featureBranchCommand honors branch_naming, ticket_pattern, spec tickets, and develop base', () => {
+  const withTi = { init_answers: { branch_naming: 'gitflow', ticket_pattern: '[A-Z][A-Z0-9]*-[0-9]+' },
+    containers: [{ id: 'core', components: [{ id: 'cli', spec: 'TI-001' }] }] };
+  assert.equal(ticketExample(withTi), 'TI-001');
+  assert.equal(featureBranchCommand('main', withTi, ['main'], false), 'git switch -c feature/TI-001-<feature-name>');
+  assert.equal(featureBranchCommand('main', withTi, ['main', 'develop'], false), 'git switch -c feature/TI-001-<feature-name> develop');
+  assert.equal(featureBranchCommand('main', withTi, ['main', 'origin/develop'], false), 'git switch -c feature/TI-001-<feature-name> origin/develop');
+  assert.equal(featureBranchCommand('develop', withTi, ['main', 'develop'], false), 'git switch -c feature/TI-001-<feature-name>');
+  const withPattern = { init_answers: { branch_naming: 'gitflow', ticket_pattern: 'FATTRIB-[0-9]+' }, containers: [] };
+  assert.equal(ticketExample(withPattern), 'FATTRIB-001');
+  assert.equal(featureBranchCommand('main', withPattern, ['main'], false), 'git switch -c feature/FATTRIB-001-<feature-name>');
+  assert.equal(featureBranchCommand('main', { init_answers: { branch_naming: 'gitflow' }, containers: [] }, ['main'], false),
+    'git switch -c feature/US-001-<feature-name>');
+  assert.equal(featureBranchCommand('main', { init_answers: { branch_naming: 'none' }, containers: [] }, ['main', 'develop'], false),
+    'git switch -c feature/<feature-name>');
+  assert.equal(featureBranchCommand('main', { init_answers: { branch_naming: 'none' }, containers: [] }, ['main'], true),
+    'git switch -c feature/<nom-fonctionnalite>');
 });

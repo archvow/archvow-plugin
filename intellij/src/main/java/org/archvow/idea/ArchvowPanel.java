@@ -464,8 +464,10 @@ final class ArchvowPanel extends JPanel {
     private final JLabel projectInfoLabel = new JLabel();
     private final JLabel componentPendingExplanation = new JLabel();
     private final JLabel gitBranchLabel = new JLabel();
-    /** On main / master / develop: the advice to make a feature branch, on as many lines as it needs (0.11.4). */
+    /** On main / master / develop: the advice to make a feature branch, with a terminal-styled git switch command (0.11.4, 0062). */
+    private final JPanel featureBranchBox = new JPanel(new BorderLayout(0, 6));
     private final ArchvowWrapLabel featureBranchWarning = new ArchvowWrapLabel();
+    private final JTextArea featureBranchCommand = new JTextArea();
     /** The briefs folders (init answer `briefs`, archvow 1.17) where --from may draw from (0.12.0). */
     private final JLabel briefFolders = new JLabel();
     private ArchvowConfirmPanel commandConfirmation;
@@ -676,12 +678,12 @@ final class ArchvowPanel extends JPanel {
                 catch (Exception ex) { read = new String[] {"—", "", "", ""}; }
                 gitBranchLabel.setText("Git: " + read[0]);
                 gitBranchLabel.setToolTipText(root);
-                updateBranchWarning(read[0]);
                 gitCurrent = read[0];
                 gitRefs = ArchvowChoices.refNames(read[1]);
                 gitRefKinds = ArchvowChoices.refKinds(read[1]);
                 remoteHead = read[2];
                 firstCommit = read[3];
+                updateBranchWarning(gitCurrent);
                 followBestBase();
             }
         }.execute();
@@ -751,14 +753,18 @@ final class ArchvowPanel extends JPanel {
 
     private void updateBranchWarning(String current) {
         boolean shared = ArchvowBranchAdvice.needsFeatureBranch(current);
-        featureBranchWarning.setVisible(shared);
+        featureBranchBox.setVisible(shared);
         if (shared) {
+            boolean fr = ArchvowI18n.isFrench(project);
             featureBranchWarning.setText(ArchvowI18n.text(project,
-                "⚠ You are on " + current + ". For development, create a feature branch (e.g. feature/my-change) first.",
-                "⚠ Branche " + current + " : crée une branche de fonctionnalité (ex. feature/ma-modification) avant de développer."));
-            featureBranchWarning.setToolTipText(ArchvowI18n.text(project,
+                "⚠ You are on " + current + ". Create a feature branch before developing:",
+                "⚠ Branche " + current + " : crée une branche de fonctionnalité avant de développer :"));
+            featureBranchCommand.setText(ArchvowBranchAdvice.featureBranchCommand(current, manifest, gitRefs, fr));
+            String tip = ArchvowI18n.text(project,
                 "Advice only. Archvow does not automatically change Git branches.",
-                "Conseil uniquement. Archvow ne change pas automatiquement de branche Git."));
+                "Conseil uniquement. Archvow ne change pas automatiquement de branche Git.");
+            featureBranchBox.setToolTipText(tip);
+            featureBranchWarning.setToolTipText(tip);
         }
     }
 
@@ -1913,17 +1919,23 @@ final class ArchvowPanel extends JPanel {
         page.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
         JPanel top = new JPanel(new BorderLayout(0, 4));
         JPanel overviewHeading = new JPanel(new BorderLayout(0, 5));
-        featureBranchWarning.setOpaque(true);
-        featureBranchWarning.setBorder(BorderFactory.createEmptyBorder(9, 12, 9, 12));
-        featureBranchWarning.setBackground(darkTheme() ? new Color(81, 60, 25) : new Color(255, 245, 218));
+        featureBranchBox.setOpaque(true);
+        featureBranchBox.setBackground(darkTheme() ? new Color(81, 60, 25) : new Color(255, 245, 218));
+        featureBranchBox.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(darkTheme() ? new Color(115, 92, 42) : new Color(229, 201, 110), 1, true),
+            BorderFactory.createEmptyBorder(9, 12, 9, 12)));
+        featureBranchWarning.setOpaque(false);
         featureBranchWarning.setForeground(darkTheme() ? new Color(255, 205, 125) : new Color(137, 90, 22));
-        featureBranchWarning.setVisible(false);
+        featureBranchBox.removeAll();
+        featureBranchBox.add(featureBranchWarning, BorderLayout.NORTH);
+        featureBranchBox.add(ArchvowTerminal.wrap(featureBranchCommand, "Terminal — git"), BorderLayout.CENTER);
+        featureBranchBox.setVisible(false);
         JPanel warnings = new JPanel(new BorderLayout(0, 4));
         warnings.setOpaque(false);
         compatHeader.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 2));
         // small, as VS Code's (1.6.6)
         compatHeader.setFont(compatHeader.getFont().deriveFont(Math.max(10f, compatHeader.getFont().getSize2D() - 2f)));
-        warnings.add(featureBranchWarning, BorderLayout.SOUTH);  // 0019: the version is in the footer
+        warnings.add(featureBranchBox, BorderLayout.SOUTH);  // 0019 & 0062: the version is in the footer
         overviewHeading.add(warnings, BorderLayout.NORTH);
         firstStepsHolder.setOpaque(false);
         firstStepsHolder.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
@@ -7808,6 +7820,7 @@ final class ArchvowPanel extends JPanel {
 
     private void updateOverview() {
         if (manifest == null) return;
+        updateBranchWarning(gitCurrent);
         List<String> declared = ArchvowBriefs.folders(manifest);
         boolean frBriefs = ArchvowI18n.isFrench(project);
         int due = ArchvowBriefs.due(briefStatus);
@@ -8108,8 +8121,8 @@ final class ArchvowPanel extends JPanel {
                 return command == null && parameters == null && env == null ? null : new String[] {command, parameters, env};
             }
             @Override public void keep(String component, String command, String parameters, String env) {
-                kept.setValue("archvow.try.command." + component, command);
-                kept.setValue("archvow.try.parameters." + component, parameters);
+                kept.setValue("archvow.try.command." + component, command == null || command.isBlank() ? null : command);
+                kept.setValue("archvow.try.parameters." + component, parameters == null || parameters.isBlank() ? null : parameters);
                 String kept = env.isBlank() ? null : env;  // 0022: the password safe off the UI thread (it can be slow)
                 com.intellij.openapi.application.ApplicationManager.getApplication().executeOnPooledThread(() ->
                     com.intellij.ide.passwordSafe.PasswordSafe.getInstance().setPassword(tryEnv(component), kept));

@@ -94,6 +94,8 @@ fieldset.card legend { padding: 0 6px; font-weight: 600; }
 .badge.resolved { background: rgba(56, 138, 52, .18); color: var(--vscode-testing-iconPassed, #2ea043); }
 .badge.project { background: rgba(60, 130, 220, .12); color: var(--vscode-textLink-foreground); }
 .warning { padding: 8px 12px; border-radius: 3px; background: var(--vscode-inputValidation-warningBackground); border: 1px solid var(--vscode-inputValidation-warningBorder); margin: 6px 0; }
+.warning.branch-warning .branch-warning-line { margin: 0 0 6px; }
+.warning.branch-warning .terminal-command { margin: 0; }
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .base input { width: 9em; }
 .table { max-height: 460px; overflow: auto; }

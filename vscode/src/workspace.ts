@@ -2115,7 +2115,10 @@ export class ArchvowProject {
       env[name] = at < 0 ? '' : raw.slice(at + 1);
     }
     const key = `archvow.try:${this.root}`;
-    await this.context.workspaceState.update(key, { ...this.context.workspaceState.get<Record<string, Json>>(key, {}), [component]: { command, parameters } });
+    const saved: Json = {};
+    if (command.trim()) saved.command = command;
+    if (parameters.trim()) saved.parameters = parameters;
+    await this.context.workspaceState.update(key, { ...this.context.workspaceState.get<Record<string, Json>>(key, {}), [component]: saved });
     const last = await this.tryLast();
     const envs: Record<string, string> = {};
     for (const [c, v] of Object.entries(last)) if (str(v, 'env')) envs[c] = str(v, 'env');

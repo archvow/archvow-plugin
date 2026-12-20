@@ -12,6 +12,10 @@ final class ArchvowTerminal {
     private ArchvowTerminal() { }
 
     static JPanel wrap(JTextArea commandText) {
+        return wrap(commandText, "Terminal — archvow");
+    }
+
+    static JPanel wrap(JTextArea commandText, String label) {
         Color panel = color("Panel.background", Color.WHITE);
         Color ink = color("Label.foreground", Color.BLACK);
         Color muted = color("Label.disabledForeground", blend(panel, ink, .6));
@@ -42,7 +46,7 @@ final class ArchvowTerminal {
             };
             lights.add(dot);
         }
-        JLabel title = new JLabel("Terminal — archvow");
+        JLabel title = new JLabel(label == null || label.isBlank() ? "Terminal — archvow" : label);
         title.setForeground(muted);
         title.setFont(title.getFont().deriveFont(Math.max(10f, title.getFont().getSize2D() - 1f)));
         JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
