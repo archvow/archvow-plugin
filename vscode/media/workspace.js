@@ -304,6 +304,7 @@
         } else {
           pushBack({ component: m.component }, prevHere);
         }
+        if (prevHere && (prevHere.mode !== 'component' || prevHere.component !== m.component)) ui.walkDismissedFor = '';
         if (typeof m.view === 'number' && m.view >= 0) ui.view = m.view;
         else if (ui.view === 7) ui.view = 0;
         selectComponent(m.component, false);
@@ -2241,12 +2242,12 @@
       <div class="meter-head"><span>${esc(label)}</span><b>${done}/${total}${extra ? ` <span class="tone-warn">${esc(extra)}</span>` : ''}</b></div>
       <div class="progress-track"><div class="progress-fill ${warnTone ? 'warn' : ''} p${pctStep(done, total)}"></div></div>
     </div>`;
-    const revTotal = comps.length + reviewEntries.filter((x) => x.kind !== 'component').length;
+    const revTotal = comps.length ? Math.max(comps.length, toReviewCount) : 0;
     const revDone = Math.max(0, revTotal - toReviewCount);
     const driftSuffix = featDrifts.length ? t(`· ${featDrifts.length} drift`, `· ${featDrifts.length} dérive${featDrifts.length > 1 ? 's' : ''}`) : '';
     const metersHtml = `<div class="meters">${meterCell(t('Components specified', 'Composants spécifiés'), specified, comps.length, (comps.length > 0 && specified < comps.length) || featDrifts.length > 0, driftSuffix)}${meterCell(t('Components built', 'Composants construits'), built, comps.length, false)}${strict
       ? meterCell(t('Decisions made', 'Décisions prises'), decMade, decTotal, decTotal > 0 && decMade < decTotal)
-      : meterCell(t('AI items reviewed', 'Éléments IA relus'), revDone, comps.length ? revTotal : 0, toReviewCount > 0)}</div>`;
+      : meterCell(t('AI items reviewed', 'Éléments IA relus'), revDone, revTotal, toReviewCount > 0)}</div>`;
 
     // Locked 1-row Build <feature> strip with fixed 3 buttons + deterministic status pill (0057 & 0063)
     const ps = (W().prompt || {})[name] || { state: 'built', component: '', open: 0 };
@@ -2354,13 +2355,29 @@
           + renderReviewGroup(t(`Proposed answers · ${propRows.length}`, `Réponses proposées · ${propRows.length}`), t('Closes the question when accepted', 'Ferme la question quand elle est acceptée'), propRows, 'proposal')
         : `<p class="muted small">${esc(t('Open the components below to inspect and accept AI-added items.', "Ouvre les composants ci-dessous pour relire et accepter les éléments ajoutés par l'IA."))}</p>`}`;
     } else if (curTab === 'open') {
-      const items = S.work.pending.filter((w) => ids.has(w.component));
-      const driftRows = featDrifts.map((d) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(d.component)}" data-view="9">${esc(d.component)}</button> <span class="badge-drift">${esc(d.code ? t(`Drift · ${d.code}`, `Dérive · ${d.code}`) : t('Drift', 'Dérive'))}</span> <span class="muted">· ${esc(short(d.text, 120))}</span></span>${btn(t('Open Drift →', 'Ouvrir Dérive →'), 'pick', attrs({ id: d.component, view: '9' }), false, 'secondary small')}</li>`);
-      const pendingRows = items.map((w) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(w.component)}">${esc(w.component)}</button> <span class="muted">· ${esc(w.title)}</span></span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: w.component }), false, 'secondary small')}</li>`);
+      // 0066: exclude check diagnostics (source === 'check') and group 1 clean row per component (matching IntelliJ & Open · N badge)
+      const firstOpenByComp = {};
+      for (const w of S.work.pending) {
+        if (w.source === 'check' || !ids.has(w.component) || firstOpenByComp[w.component]) continue;
+        firstOpenByComp[w.component] = w.title;
+      }
+      const driftRows = featDrifts.map((d) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(d.component)}" data-view="9">${esc(d.component)}</button> <span class="badge-drift">${esc(d.code ? t(`Drift · ${d.code}`, `Dérive · ${d.code}`) : t('Drift', 'Dérive'))}</span> <span class="muted">· ${esc(short(stripCompPrefix(d.component, d.text), 120))}</span></span>${btn(t('Open Drift →', 'Ouvrir Dérive →'), 'pick', attrs({ id: d.component, view: '9' }), false, 'secondary small')}</li>`);
+      const openCompRows = [];
+      const openCompIds = new Set(featDrifts.map((d) => d.component));
+      for (const c of comps) {
+        const cid = str(c, 'id');
+        const cnt = pending[cid] || 0;
+        if (cnt <= 0 && !firstOpenByComp[cid]) continue;
+        openCompIds.add(cid);
+        const n = cnt || 1;
+        const sample = stripCompPrefix(cid, firstOpenByComp[cid] || '');
+        openCompRows.push(`<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(cid)}">${esc(cid)}</button> <span class="component-state warn">${esc(t(`${n} open`, `${n} ouvert${n > 1 ? 's' : ''}`))}</span>${sample ? ` <span class="muted">· ${esc(short(sample, 120))}</span>` : ''}</span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: cid }), false, 'secondary small')}</li>`);
+      }
+      const totalOpen = open + featDrifts.length;
       tabBody = !comps.length
         ? `<div class="feature-empty"><span class="muted">${esc(t('No components yet — open decisions and questions appear here once components exist.', 'Pas encore de composant — les décisions et questions ouvertes apparaîtront ici dès que des composants existeront.'))}</span></div>`
-        : (driftRows.length || pendingRows.length)
-          ? `<ul class="plain-list">${driftRows.join('')}${pendingRows.join('')}</ul>`
+        : (totalOpen > 0 || driftRows.length || openCompRows.length)
+          ? `${openWalkBar(totalOpen || (driftRows.length + openCompRows.length), openCompIds.size, 'feature', name)}<ul class="plain-list">${driftRows.join('')}${openCompRows.join('')}</ul>`
           : `<p class="muted small tone-good">✓ ${esc(t('Nothing open: every decision is made.', "Rien d'ouvert : chaque décision est prise."))}</p>`;
     } else {
       const chip = (n, cls) => `<button class="chip-feature ${cls}" data-a="pickFeature" data-id="${esc(n)}">${esc(n)}</button>`;
@@ -2533,9 +2550,9 @@ ${tabBar}
       <div class="meter-head"><span>${esc(label)}</span><b>${done}/${total}</b></div>
       <div class="progress-track"><div class="progress-fill ${warnTone ? 'warn' : ''} p${pctStep(done, total)}"></div></div>
     </div>`;
-    const revTotal = allFeatures.length + reviewComponents.length + reviewProposals.length;
+    const revTotal = allFeatures.length ? Math.max(allFeatures.length, toReviewCount) : 0;
     const revDone = Math.max(0, revTotal - toReviewCount);
-    const metersHtml = `<div class="meters">${meterCell(t('Features built', 'Fonctionnalités construites'), featBuilt, allFeatures.length, false)}${meterCell(t('Components built', 'Composants construits'), compBuilt, compTotal, false)}${meterCell(t('AI items reviewed (optional)', 'Éléments IA relus (optionnel)'), revDone, allFeatures.length ? revTotal : 0, toReviewCount > 0)}</div>`;
+    const metersHtml = `<div class="meters">${meterCell(t('Features built', 'Fonctionnalités construites'), featBuilt, allFeatures.length, false)}${meterCell(t('Components built', 'Composants construits'), compBuilt, compTotal, false)}${meterCell(t('AI items reviewed (optional)', 'Éléments IA relus (optionnel)'), revDone, revTotal, toReviewCount > 0)}</div>`;
 
     const pkgErrs = targetErrors(null);
     const pkgSt = resolveBuildStatus('package', {
@@ -2602,13 +2619,28 @@ ${tabBar}
       ${renderGroup(t(`Components added by AI · ${reviewComponents.length}`, `Composants ajoutés par l'IA · ${reviewComponents.length}`), t('Inside human-created features', 'Dans des fonctionnalités créées manuellement'), reviewComponents, 'component')}
       ${renderGroup(t(`Proposed answers · ${reviewProposals.length}`, `Réponses proposées · ${reviewProposals.length}`), t('Moves proposal from proposals.vow into the component vow', 'Déplace la proposition de proposals.vow vers le vow du composant'), reviewProposals, 'proposal')}`;
     } else if (curTab === 'open') {
-      const items = S.work.pending.filter((w) => allCompIds.has(w.component));
-      const driftRows = pkgDrifts.map((d) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(d.component)}" data-view="9">${esc(d.component)}</button> <span class="badge-drift">${esc(d.code ? t(`Drift · ${d.code}`, `Dérive · ${d.code}`) : t('Drift', 'Dérive'))}</span> <span class="muted">· ${esc(short(d.text, 120))}</span></span>${btn(t('Open Drift →', 'Ouvrir Dérive →'), 'pick', attrs({ id: d.component, view: '9' }), false, 'secondary small')}</li>`);
-      const pendingRows = items.map((w) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(w.component)}">${esc(w.component)}</button> <span class="muted">· ${esc(w.title)}</span></span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: w.component }), false, 'secondary small')}</li>`);
+      // 0066: exclude check diagnostics (source === 'check') and group 1 clean row per component (matching IntelliJ & Open · N badge)
+      const firstOpenByComp = {};
+      for (const w of S.work.pending) {
+        if (w.source === 'check' || !allCompIds.has(w.component) || firstOpenByComp[w.component]) continue;
+        firstOpenByComp[w.component] = w.title;
+      }
+      const driftRows = pkgDrifts.map((d) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(d.component)}" data-view="9">${esc(d.component)}</button> <span class="badge-drift">${esc(d.code ? t(`Drift · ${d.code}`, `Dérive · ${d.code}`) : t('Drift', 'Dérive'))}</span> <span class="muted">· ${esc(short(stripCompPrefix(d.component, d.text), 120))}</span></span>${btn(t('Open Drift →', 'Ouvrir Dérive →'), 'pick', attrs({ id: d.component, view: '9' }), false, 'secondary small')}</li>`);
+      const openCompRows = [];
+      const openCompIds = new Set(pkgDrifts.map((d) => d.component));
+      for (const cid of allCompIds) {
+        const cnt = pending[cid] || 0;
+        if (cnt <= 0 && !firstOpenByComp[cid]) continue;
+        openCompIds.add(cid);
+        const n = cnt || 1;
+        const sample = stripCompPrefix(cid, firstOpenByComp[cid] || '');
+        openCompRows.push(`<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(cid)}">${esc(cid)}</button> <span class="component-state warn">${esc(t(`${n} open`, `${n} ouvert${n > 1 ? 's' : ''}`))}</span>${sample ? ` <span class="muted">· ${esc(short(sample, 120))}</span>` : ''}</span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: cid }), false, 'secondary small')}</li>`);
+      }
+      const totalOpen = pkgOpenAndDrift;
       tabBody = !allFeatures.length
         ? `<div class="feature-empty"><span class="muted">${esc(t('No features yet — any unanswered decisions without a proposal appear here.', 'Pas encore de fonctionnalité — les décisions sans proposition apparaîtront ici.'))}</span></div>`
-        : (driftRows.length || pendingRows.length)
-          ? `<ul class="plain-list">${driftRows.join('')}${pendingRows.join('')}</ul>`
+        : (totalOpen > 0 || driftRows.length || openCompRows.length)
+          ? `${openWalkBar(totalOpen || (driftRows.length + openCompRows.length), openCompIds.size, 'package', pkg)}<ul class="plain-list">${driftRows.join('')}${openCompRows.join('')}</ul>`
           : `<p class="muted small tone-good">✓ ${esc(t('Nothing open: every decision across all features is answered or has an AI proposal.', "Rien d'ouvert : chaque décision de toutes les fonctionnalités est répondue ou proposée par l'IA."))}</p>`;
     } else {
       const chips = allFeatures.map((f) => `<button class="chip-feature" data-a="pickFeature" data-id="${esc(str(f, 'feature'))}">${esc(str(f, 'feature'))}</button>`).join('');
@@ -5617,7 +5649,7 @@ ${tabBar}
     if (reload) post({ type: 'selectComponent', component: id });
   }
 
-  /** Clarify: the first decision, then question, then safety question still open (IntelliJ guidedNext). */
+  /** Clarify: the first decision, then question, then safety question, then drift still open (IntelliJ guidedNext). */
   function chooseNext() {
     const view = snapshot();
     if (!view) return;
@@ -5628,26 +5660,111 @@ ${tabBar}
     if (question) { ui.view = 1; ui.sel.question = str(question, 'key') || str(question, 'number'); return; }
     const safety = list(view, 'safety').find((r) => str(r, 'status').toLowerCase() === 'open');
     if (safety) { ui.view = 2; ui.sel.safety = 'S' + str(safety, 'number'); return; }
+    if (list(view, 'drift').length > 0) { ui.view = 9; return; }
     onSpecified(ui.component);  // 1.1.0: the strip, not a message - and the next component
   }
 
-  // ---------------------------------------------------------------- the walks (1.1.0): Specify and Build
+  // ---------------------------------------------------------------- the walks (1.1.0 + 0064): Specify / Open walk and Build
 
-  const W = () => (S && S.walks) || { featureOf: {}, open: {}, prompt: {}, foundations: [], features: {}, order: {}, build: {}, planned: {}, budget: false, ready: [] };
-  const decisionsWord = (n) => t(`${n} decision${n === 1 ? '' : 's'}`, `${n} décision${n === 1 ? '' : 's'}`);
+  const W = () => (S && S.walks) || { featureOf: {}, open: {}, drift: {}, prompt: {}, foundations: [], features: {}, package: [], order: {}, build: {}, planned: {}, budget: false, ready: [] };
+  const decisionsWord = (n) => t(`${n} open item${n === 1 ? '' : 's'}`, `${n} élément${n === 1 ? '' : 's'} ouvert${n === 1 ? '' : 's'}`);
 
-  /** The scope's components with something open, in build order (as walks.ts specifyQueue). */
+  /** 0068: strip redundant leading "<component> · " prefix from open-item titles in Feature/Package > Open rows. */
+  function stripCompPrefix(cid, text) {
+    const s = String(text || '').trim();
+    if (!cid || !s.startsWith(cid)) return s;
+    const rest = s.slice(cid.length).trim();
+    return /^[·:-]/.test(rest) ? rest.slice(1).trim() : s;
+  }
+
+  /** 0064: compact Answer all (N) -> bar at the top of Feature > Open and Package > Open (reuses real Component page). */
+  function openWalkBar(count, compCount, scope, value) {
+    const summary = t(
+      `${count} open item${count === 1 ? '' : 's'} across ${compCount} component${compCount === 1 ? '' : 's'}`,
+      `${count} élément${count === 1 ? '' : 's'} ouvert${count === 1 ? '' : 's'} dans ${compCount} composant${compCount === 1 ? '' : 's'}`
+    );
+    const hint = t(
+      "Walk through each component's Decisions, Safety, Questions & Drift in one click — no back-and-forth.",
+      "Parcours les Décisions, Sécurité, Questions et Dérives de chaque composant en un clic — sans allers-retours."
+    );
+    return `<div class="open-walk-bar"><div class="owb-text"><b>${esc(summary)}</b><span class="muted small">${esc(hint)}</span></div>${btn(t(`Answer all (${count}) →`, `Tout répondre (${count}) →`), 'walk', attrs({ kind: 'specify', scope, value }))}</div>`;
+  }
+
+  /** 0067: all component ids for a walk scope in build order (falling back to feature order). */
+  function scopeIds(scope, value) {
+    const w = W();
+    const featIds = (fname) => {
+      const ord = (w.order || {})[fname];
+      if (Array.isArray(ord) && ord.length) return ord;
+      return list(S && S.features && S.features[fname], 'components').map((c) => str(c, 'id')).filter(Boolean);
+    };
+    if (scope === 'foundations') return featIds('shared');
+    if (scope === 'feature') return featIds(value);
+    if (scope === 'package') {
+      const seen = new Set();
+      const raw = [];
+      for (const fname of Object.keys((S && S.features) || {})) {
+        if (fname === 'shared') continue;
+        for (const id of featIds(fname)) if (!seen.has(id)) { seen.add(id); raw.push(id); }
+      }
+      const nextOrder = (Array.isArray(S && S.next) ? S.next : []).map((r) => str(r, 'component'));
+      const known = nextOrder.filter((id) => seen.has(id));
+      return [...known, ...raw.filter((id) => !known.includes(id))];
+    }
+    const feature = (w.featureOf || {})[value] || str(S && S.snapshots && S.snapshots[value], 'feature');
+    const rest = featIds(feature).filter((id) => id !== value);
+    return value ? [value, ...rest] : rest;
+  }
+
+  /** 0067: true when component `id` belongs to the given walk scope. */
+  function inWalkScope(scope, value, id) {
+    if (!id) return false;
+    return scopeIds(scope, value).includes(id);
+  }
+
+  /** 0067: circular next open component after `currentId` — advances forward first, then wraps around to check earlier components. */
+  function nextOpenAfter(queue, currentId, doneList) {
+    const done = new Set(doneList || []);
+    const idx = queue.findIndex((s) => s.component === currentId);
+    if (idx >= 0) {
+      for (let i = idx + 1; i < queue.length; i++) {
+        if (queue[i].component !== currentId && !done.has(queue[i].component)) return queue[i];
+      }
+      for (let i = 0; i < idx; i++) {
+        if (queue[i].component !== currentId && !done.has(queue[i].component)) return queue[i];
+      }
+      return null;
+    }
+    return queue.find((s) => s.component !== currentId && !done.has(s.component)) || null;
+  }
+
+  /** The scope's components with something open (including AI-proposed decisions & safety) or drifting, in build order. */
   function specifyQueue(scope, value) {
     const w = W();
+    const pbc = (S && S.work && S.work.pendingByComponent) || {};
+    const countOf = (id) => {
+      const checkOpen = (w.open || {})[id] || 0;
+      const workOpen = pbc[id] || 0;
+      const snap = S && S.snapshots && S.snapshots[id];
+      const snapOpen = snap
+        ? (list(snap, 'decisions').filter((r) => !str(r, 'answer')).length
+          + list(snap, 'questions').filter((r) => !str(r, 'answer')).length
+          + list(snap, 'safety').filter((r) => str(r, 'status').toLowerCase() === 'open').length)
+        : 0;
+      const d = (w.drift && id in w.drift) ? (w.drift[id] || 0) : list(snap, 'drift').length;
+      return Math.max(checkOpen, workOpen, snapOpen) + d;
+    };
+    const ids = scopeIds(scope, value);
+    if (ids.length) return ids.map((id) => ({ component: id, open: countOf(id) })).filter((s) => s.open > 0);
     if (scope === 'foundations') return w.foundations || [];
     if (scope === 'feature') return (w.features || {})[value] || [];
-    const feature = (w.featureOf || {})[value] || '';
-    const ids = [value, ...(((w.order || {})[feature]) || []).filter((id) => id !== value)];
-    return ids.filter((id) => ((w.open || {})[id] || 0) > 0).map((id) => ({ component: id, open: (w.open || {})[id] || 0 }));
+    if (scope === 'package') return w.package || [];
+    return [];
   }
 
   function scopeLabel(scope, value) {
     if (scope === 'foundations') return t('the foundations', 'les fondations');
+    if (scope === 'package') return value || (S && S.project && S.project.name) || t('the package', 'le package');
     if (scope === 'component') return (W().featureOf || {})[value] || value;
     return value;
   }
@@ -5656,6 +5773,11 @@ ${tabBar}
   function hasOpen(view) {
     return list(view, 'decisions').some((r) => !str(r, 'answer')) || list(view, 'questions').some((r) => !str(r, 'answer'))
       || list(view, 'safety').some((r) => str(r, 'status').toLowerCase() === 'open');
+  }
+
+  /** 0064: true while a component in a Specify/Open walk still has an open decision/question/safety OR drift. */
+  function hasWalkOpen(view) {
+    return hasOpen(view) || list(view, 'drift').length > 0;
   }
 
   function showWalkComponent(id) {
@@ -5669,6 +5791,7 @@ ${tabBar}
   /** A walk starts (the 'walk' message): Specify from the foundations, a feature or a component; Build a feature. */
   function startWalk(m) {
     if (m.kind === 'specify') {
+      ui.walkDismissedFor = '';
       const queue = specifyQueue(m.scope, m.value);
       const label = scopeLabel(m.scope, m.value);
       if (!queue.length) { post({ type: 'message', text: t(`Nothing open in ${label}: every decision is made.`, `Rien d'ouvert dans ${label} : tout est décidé.`) }); return; }
@@ -5715,20 +5838,21 @@ ${tabBar}
     const w = ui.walk;
     if (!w.done.includes(id)) w.done.push(id);
     w.current = id;
-    const rest = specifyQueue(w.scope, w.value).filter((s) => !w.done.includes(s.component));
-    w.total = Math.max(w.total, w.done.length + rest.length);
-    w.next = rest.length ? rest[0] : null;
-    w.view = rest.length ? 'specified' : 'specify-end';
+    const queue = specifyQueue(w.scope, w.value);
+    const remaining = queue.filter((s) => !w.done.includes(s.component));
+    w.total = Math.max(w.total, w.done.length + remaining.length);
+    w.next = nextOpenAfter(queue, id, w.done);
+    w.view = w.next ? 'specified' : 'specify-end';
   }
 
-  /** After a new state: the walk's component gets its first open item, or - nothing open any more - moves on. */
+  /** After a new state: the walk's component gets its first open item, or - nothing open or drifting any more - moves on. */
   function walkAfterState() {
     const w = ui.walk;
     if (!w || w.kind !== 'specify' || w.current !== ui.component) return;
     const view = snapshot();
     if (!view) return;
     if (w.choose) { w.choose = false; chooseNext(); return; }
-    if (!w.done.includes(w.current) && !hasOpen(view)) onSpecified(w.current);
+    if (!w.done.includes(w.current) && !hasWalkOpen(view)) onSpecified(w.current);
   }
 
   function buildComponent(id, copied) {
@@ -5834,6 +5958,24 @@ ${tabBar}
       w = null;
       ui.walk = null;
     }
+    // 0067: keep an active Specify/Answering walk attached when switching to another component in its scope,
+    // and auto-attach Answering walk on any planned open component when other open components exist in its scope.
+    if (w && w.kind === 'specify' && id && view && w.current !== id && inWalkScope(w.scope, w.value, id)) {
+      w.current = id;
+      w.view = hasWalkOpen(view) ? 'progress' : (w.done.includes(id) ? w.view : 'progress');
+    }
+    if (!w && ui.walkDismissedFor !== id && id && view && hasWalkOpen(view) && !compHasCode && !compWaiting) {
+      const feat = str(view, 'feature') || (W().featureOf || {})[id] || '';
+      const pkgName = (S && S.project && S.project.name) || '';
+      const tryPkg = projectMode() === 'free' && feat !== 'shared' && specifyQueue('package', pkgName).length > 1;
+      const scope = tryPkg ? 'package' : (feat === 'shared' ? 'foundations' : 'feature');
+      const val = tryPkg ? pkgName : (feat === 'shared' ? '' : feat);
+      const q = (scope === 'package' || scope === 'foundations' || val) ? specifyQueue(scope, val) : [];
+      if (q.length > 1) {
+        w = { kind: 'specify', scope, value: val, label: scopeLabel(scope, val), total: q.length, done: [], current: id, view: 'progress' };
+        ui.walk = w;
+      }
+    }
     if ((!w || (w.kind === 'build' && w.current !== id)) && id && view
         && ((!hasOpen(view) && !list(view, 'to_review').length) || compHasCode || compWaiting)
         && (str(view, 'status').toLowerCase() !== 'verified' || undoneTasks(view) > 0 || compWaiting || !!ui.copiedComponents[id])) {
@@ -5847,23 +5989,30 @@ ${tabBar}
     const bars = (done, total) => `<span class="walk-steps" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'done' : i === done ? 'now' : ''}"></i>`).join('')}</span>`;
     const strip = (tone, progress, title, detail, buttons, done = -1, lock = false, pillHtml = '') => {
       const cut = progress.lastIndexOf(' · ');
-      const line = progress ? (done >= 0 && cut > 0 ? `${esc(progress.slice(0, cut))} ${bars(done, w.total)} ${esc(progress.slice(cut + 3))}` : esc(progress)) : '';
       if (lock) {
         const inlineBars = done >= 0 ? `${bars(done, w.total)}<span class="walk-count">${done + 1}/${w.total}</span>` : '';
         return `<div class="walk-strip walk-build tone-${tone}" role="status"><div class="walk-line"><div class="walk-words walk-words-stacked"><div class="walk-title-row"><b>${esc(title)}</b>${pillHtml}${inlineBars}</div>${detail ? `<span class="walk-steps-text">${esc(detail)}</span>` : ''}</div><div class="row wrap walk-actions">${buttons.join('')}</div></div></div>`;
       }
-      return `<div class="walk-strip tone-${tone}" role="status"><button class="walk-leave" data-a="walkStop" title="${esc(leaveTip)}" aria-label="${esc(leaveTip)}">×</button>${line ? `<div class="walk-progress">${line}</div>` : ''}
-  <div class="walk-line"><div class="walk-words"><b>${esc(title)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}</div><div class="row wrap">${buttons.join('')}</div></div></div>`;
+      const progLeft = progress ? (cut > 0 ? progress.slice(0, cut) : progress) : '';
+      const progCount = cut > 0 ? progress.slice(cut + 3) : '';
+      const titleRow = progLeft && progLeft !== title
+        ? `<span class="walk-prog">${esc(progLeft)}</span><span class="muted">·</span><b>${esc(title)}</b>${done >= 0 && progCount ? `${bars(done, w.total)}<span class="walk-count">${esc(progCount)}</span>` : ''}`
+        : `<b>${esc(title)}</b>${done >= 0 && progCount ? `${bars(done, w.total)}<span class="walk-count">${esc(progCount)}</span>` : ''}`;
+      const leaveBtn = `<button class="secondary walk-leave" data-a="walkStop" title="${esc(leaveTip)}" aria-label="${esc(leaveTip)}">×</button>`;
+      return `<div class="walk-strip walk-compact tone-${tone}" role="status"><div class="walk-line"><div class="walk-words walk-words-stacked"><div class="walk-title-row">${titleRow}</div>${detail ? `<span class="walk-steps-text">${esc(detail)}</span>` : ''}</div><div class="row wrap walk-actions">${buttons.join('')}${leaveBtn}</div></div></div>`;
     };
     const of = (k) => ` · ${k} ${t('of', 'sur')} ${w.total}`;
     if (w.kind === 'specify') {
-      const progress = t('Specifying ', 'Spécifier ') + w.label;
-      if (w.view === 'specified' && w.next) return strip('done', progress + of(w.done.length), `✓ ${w.current} ${t('specified', 'spécifié')}`,
+      const progress = t('Answering ', 'Répondre · ') + w.label;
+      if (w.view === 'specified' && w.next) return strip('done', progress + of(w.done.length), `✓ ${w.current} ${t('clear', 'traité')}`,
         `${t('Next: ', 'Suivant : ')}${w.next.component} · ${decisionsWord(w.next.open)}`,
-        [btn(t('Specify next ▸', 'Spécifier le suivant ▸'), 'walkSpecifyNext', attrs({ id: w.next.component }))], w.done.length);
+        [btn(t(`Next open: ${w.next.component} ▸`, `Suivant : ${w.next.component} ▸`), 'walkSpecifyNext', attrs({ id: w.next.component }))], w.done.length);
       if (w.view === 'specify-end') {
         if (w.scope === 'foundations') return strip('done', '', t('✓ The foundations are specified', '✓ Les fondations sont spécifiées'), w.done.join(', '),
           [btn(t('Back to First steps', 'Retour aux premiers pas'), 'walkOverview', '', false, 'secondary')]);
+        if (w.scope === 'package') return strip('done', '', `✓ ${w.label}${t(': all open items cleared', ' : tous les éléments ouverts sont traités')}`,
+          t('Return to the package page to resume AI or run Check.', "Retourne sur la page du package pour reprendre l'IA ou lancer Vérifier."),
+          [btn(t(`Back to ${w.label} ✓`, `Retour à ${w.label} ✓`), 'walkBackPackage', '')]);
         const feature = w.scope === 'feature' ? w.value : (W().featureOf || {})[w.value] || w.value;
         const members = Object.keys(W().featureOf || {}).filter((cid) => (W().featureOf || {})[cid] === feature);
         const drifting = (members.length ? members : [ui.component]).filter((c) => c && list(S && S.snapshots && S.snapshots[c], 'drift').length > 0);
@@ -5873,13 +6022,27 @@ ${tabBar}
             t('Resolve questioned items before building.', 'Résous les éléments mis en question avant de construire.'),
             [btn(t('Resolve drift →', 'Résoudre les dérives →'), 'walkResolveDrift', attrs({ component: drifting[0] }))]);
         }
+        if (projectMode() !== 'strict') {
+          return strip('done', '', `✓ ${feature}${t(': all open items cleared', ' : tous les éléments ouverts sont traités')}`,
+            t('Return to the feature page to resume AI or run Check.', "Retourne sur la page de la fonctionnalité pour reprendre l'IA ou lancer Vérifier."),
+            [btn(t(`Back to ${feature} ✓`, `Retour à ${feature} ✓`), 'walkBackFeature', attrs({ id: feature }))]);
+        }
         const planned = (W().planned || {})[feature] || [];
         return strip('info', '', `✓ ${feature}${t(': every decision is made', ' : chaque décision est prise')}`,
           planned.length ? t('Ready to build: ', 'Prêts à construire : ') + planned.join(', ') : '',
-          [btn(t('Build ▸', 'Construire ▸'), 'walkBuild', attrs({ id: feature }))]);
+          [btn(t('Build ▸', 'Construire ▸'), 'walkBuild', attrs({ id: feature })), btn(t(`Back to ${feature}`, `Retour à ${feature}`), 'walkBackFeature', attrs({ id: feature }), false, 'secondary')]);
       }
-      return strip('info', progress + of(w.done.length + 1), w.current,
-        t('What is still open is selected below; Save moves on to the next one.', 'Ce qui reste ouvert est sélectionné ci-dessous ; Enregistrer passe au suivant.'), [], w.done.length);
+      const queue = specifyQueue(w.scope, w.value);
+      const remaining = queue.filter((s) => !w.done.includes(s.component));
+      w.total = Math.max(w.total, w.done.length + remaining.length);
+      const pos = remaining.findIndex((s) => s.component === w.current);
+      const stepNum = pos >= 0 ? Math.min(w.total, w.done.length + pos + 1) : Math.min(w.total, w.done.length + 1);
+      const nextStep = nextOpenAfter(queue, w.current, w.done);
+      const skipBtn = nextStep
+        ? [btn(t(`Next open: ${nextStep.component} ▸`, `Suivant : ${nextStep.component} ▸`), 'walkSpecifyNext', attrs({ id: nextStep.component }), false, 'secondary')]
+        : [];
+      return strip('info', progress + of(stepNum), w.current,
+        t('What is still open is selected below; Save moves on to the next one.', 'Ce qui reste ouvert est sélectionné ci-dessous ; Enregistrer passe au suivant.'), skipBtn, Math.max(0, stepNum - 1));
     }
     if (w.view === 'budget') return strip('warn', '', t('Change budget reached', 'Budget de changement atteint'),
       t('Commit and open the merge request; the rest goes in the next one.', 'Committe et ouvre la merge request ; le reste va dans la suivante.'), [], -1, true);
@@ -6230,7 +6393,7 @@ ${tabBar}
     // 1.1.0: the walks
     walk: (e) => post({ type: 'walk', kind: e.dataset.kind, scope: e.dataset.scope || '', value: e.dataset.value || '' }),
     walkSpecifyNext: (e) => continueSpecify(e.dataset.id),
-    walkStop: () => { ui.walk = null; },
+    walkStop: () => { ui.walkDismissedFor = (ui.walk && ui.walk.current) || ui.component || ''; ui.walk = null; },
     draftRun: (e) => askDraft(e.dataset.key, (draftTool() || {}).name),
     draftImprove: (e) => {
       const key = e.dataset.key;
@@ -6309,6 +6472,13 @@ ${tabBar}
     menuPropose: (e) => post({ type: 'openCommand', command: 'decision propose', values: { component: ui.component, question: e.dataset.number }, selected: ui.component }),
     menuTask: (e) => { if (ui.component) post({ type: 'taskPrompt', component: ui.component, task: e.dataset.id }); },
     walkOverview: () => { ui.walk = null; post({ type: 'show' }); },
+    walkBackFeature: (e) => {
+      const id = e.dataset.id || '';
+      ui.walk = null;
+      if (id) { ui.feature = id; ui.featureTab = 'components'; post({ type: 'showFeature', feature: id }); }
+      else post({ type: 'show' });
+    },
+    walkBackPackage: () => { ui.walk = null; ui.packageTab = 'features'; post({ type: 'showPackage', tab: 'features' }); },
     revealFile: (e) => post({ type: 'revealFile', file: e.dataset.file }),
     quickList: (e) => {
       // the sidebar shows the components with such work; the editor tab opens the first of them

@@ -265,3 +265,49 @@ test('0054: To review Accept component vs Accept answer clarity, universal ← B
   assert.match(css, /\.tabs\.views \{ flex-wrap: wrap; \}/);
   assert.match(css, /\.feature-review-row\.proposal\b/);
 });
+
+test('0064: Answer all (N) -> guided walk includes drift + package scope and reuses Component page', () => {
+  const w: Json = {
+    project: { name: 'acotr3', mode: 'free' },
+    features: {
+      shared: { feature: 'shared', components: [{ id: 'config' }] },
+      process_ohlcv: { feature: 'process_ohlcv', components: [{ id: 'ohlcv_data_model' }, { id: 'technical_indicators' }, { id: 'ohlcv_error' }] },
+      export_csv: { feature: 'export_csv', components: [{ id: 'csv_writer' }] },
+    },
+    next: [
+      { component: 'config', readiness: 'ready' },
+      { component: 'ohlcv_data_model', readiness: 'ready' },
+      { component: 'technical_indicators', readiness: 'blocked: 2 decisions' },
+      { component: 'ohlcv_error', readiness: 'ready' },
+      { component: 'csv_writer', readiness: 'blocked: 1 decision' },
+    ],
+    check: {
+      components: [
+        { component: 'config', status: 'planned', open_questions: 1 },
+        { component: 'ohlcv_data_model', status: 'planned', open_questions: 0 },
+        { component: 'technical_indicators', status: 'planned', open_questions: 2 },
+        { component: 'ohlcv_error', status: 'verified', open_questions: 0 },
+        { component: 'csv_writer', status: 'planned', open_questions: 1 },
+      ],
+    },
+    components: {
+      ohlcv_data_model: { component: 'ohlcv_data_model', drift: [{ code: 'ARCH064', text: 'decision 1 questioned' }] },
+      technical_indicators: { component: 'technical_indicators', drift: [] },
+      ohlcv_error: { component: 'ohlcv_error', drift: [] },
+      csv_writer: { component: 'csv_writer', drift: [] },
+    },
+  };
+  assert.deepEqual(specifyQueue(w, { kind: 'feature', name: 'process_ohlcv' }), [
+    { component: 'ohlcv_data_model', open: 1 },
+    { component: 'technical_indicators', open: 2 },
+  ]);
+  assert.deepEqual(specifyQueue(w, { kind: 'package' }), [
+    { component: 'ohlcv_data_model', open: 1 },
+    { component: 'technical_indicators', open: 2 },
+    { component: 'csv_writer', open: 1 },
+  ]);
+  const st = walkState(w);
+  assert.deepEqual(st.drift, { ohlcv_data_model: 1 });
+  assert.deepEqual(st.package.map((s) => s.component), ['ohlcv_data_model', 'technical_indicators', 'csv_writer']);
+  assert.equal(promptState(w, 'process_ohlcv').open, 2, 'promptState.open still counts open_questions only');
+});

@@ -893,3 +893,201 @@ assert.match(rollupEd.app.innerHTML, />Open · 1</, '0063: Package Open tab coun
 rollupEd.click('packageTab', { tab: 'open' });
 assert.match(rollupEd.app.innerHTML, /Open Drift →/, '0063: Package Open tab lists drift with Open Drift → link');
 console.log('0063: Feature & Package high-level drift/questioned rollup & guided ✦ draft (--hint): OK');
+
+// 0064: Option 2 guided Answer all (N) -> walk from Feature > Open and Package > Open (reuses Component page, drift-aware, Back to feature/package)
+const walkEd = make('editor');
+const walkStateBase = {
+  ...rollupState,
+  project: { ...state.project, name: 'acotr3' },
+  features: {
+    process_ohlcv: {
+      feature: 'process_ohlcv', mode: 'guided', description: 'OHLCV feature', owners: [], to_review: 0,
+      components: [
+        { id: 'ohlcv_data_model', type: 'model', layer: 'p1_domain', status: 'planned' },
+        { id: 'technical_indicators', type: 'logic', layer: 'p1_domain', status: 'planned' },
+      ],
+    },
+  },
+  spec: { ...state.spec, mode: 'guided', system: { name: 'acotr3', description: 'OHLCV' } },
+  snapshots: {
+    ohlcv_data_model: {
+      component: 'ohlcv_data_model', type: 'model', layer: 'p1_domain', status: 'planned',
+      decisions: [{ number: 1, question: 'Warm-up?', answer: 'Blank' }],
+      questions: [], safety: [],
+      drift: [{ code: 'ARCH064', place: 'decisions', item: 'ohlcv_data_model decision 1', text: 'decision 1 questioned' }],
+    },
+    technical_indicators: {
+      component: 'technical_indicators', type: 'logic', layer: 'p1_domain', status: 'planned',
+      decisions: [{ number: 1, question: 'RSI formula?', answer: '' }],
+      questions: [], safety: [], drift: [],
+    },
+  },
+  work: {
+    pending: [{ component: 'technical_indicators', title: 'RSI formula?' }],
+    resolved: [], otherPending: [], otherResolved: [],
+    pendingByComponent: { technical_indicators: 1 }, resolvedByComponent: {},
+  },
+  walks: {
+    featureOf: { ohlcv_data_model: 'process_ohlcv', technical_indicators: 'process_ohlcv' },
+    open: { ohlcv_data_model: 0, technical_indicators: 1 },
+    drift: { ohlcv_data_model: 1 },
+    prompt: {},
+    foundations: [],
+    features: { process_ohlcv: [{ component: 'ohlcv_data_model', open: 1 }, { component: 'technical_indicators', open: 1 }] },
+    package: [{ component: 'ohlcv_data_model', open: 1 }, { component: 'technical_indicators', open: 1 }],
+    order: { process_ohlcv: ['ohlcv_data_model', 'technical_indicators'] },
+    build: {}, planned: { process_ohlcv: ['ohlcv_data_model', 'technical_indicators'] }, budget: false, ready: [],
+  },
+};
+walkEd.message({ type: 'state', state: walkStateBase });
+walkEd.message({ type: 'feature', feature: 'process_ohlcv' });
+walkEd.click('featureTab', { tab: 'open' });
+assert.match(walkEd.app.innerHTML, /class="open-walk-bar"/, '0064: Feature Open tab shows open-walk-bar');
+assert.match(walkEd.app.innerHTML, /Answer all \(2\) →/, '0064: Feature Open tab shows Answer all (2) -> CTA');
+assert.match(walkEd.app.innerHTML, /data-scope="feature" data-value="process_ohlcv"/, '0064: Feature CTA starts feature walk');
+// Start the feature walk: lands on ohlcv_data_model Drift tab (view 9) and shows Next open skip button
+walkEd.message({ type: 'walk', kind: 'specify', scope: 'feature', value: 'process_ohlcv' });
+assert.match(walkEd.app.innerHTML, /ohlcv_data_model/, '0064: walk starts on first drifting component');
+assert.match(walkEd.app.innerHTML, /tab current[^>]*>Drift/, '0064: drift-only component auto-lands on Drift tab');
+assert.match(walkEd.app.innerHTML, /Next open: technical_indicators ▸/, '0064: walk strip shows Next open: technical_indicators');
+assert.match(walkEd.app.innerHTML, /class="row wrap walk-actions">[^<]*<button[^>]*>Next open: technical_indicators ▸<\/button><button class="secondary walk-leave"[^>]*>×<\/button>/, '0065: close × sits inline beside Next open as a bordered secondary button');
+// Clear ohlcv_data_model drift -> green strip lights up Next open: technical_indicators
+walkEd.message({ type: 'state', state: {
+  ...walkStateBase,
+  snapshots: { ...walkStateBase.snapshots, ohlcv_data_model: { ...walkStateBase.snapshots.ohlcv_data_model, drift: [] } },
+  walks: { ...walkStateBase.walks, drift: {}, features: { process_ohlcv: [{ component: 'technical_indicators', open: 1 }] }, package: [{ component: 'technical_indicators', open: 1 }] },
+} });
+assert.match(walkEd.app.innerHTML, /✓ ohlcv_data_model clear/, '0064: clearing drift triggers ✓ clear strip');
+assert.match(walkEd.app.innerHTML, /data-a="walkSpecifyNext" data-id="technical_indicators"[^>]*>Next open: technical_indicators ▸/, '0064: primary button advances to technical_indicators');
+// Advance to technical_indicators -> lands on Decisions tab, then clear it -> Back to process_ohlcv ✓
+walkEd.click('walkSpecifyNext', { id: 'technical_indicators' });
+assert.match(walkEd.app.innerHTML, /RSI formula\?/, '0064: advancing opens technical_indicators real Decisions form');
+walkEd.message({ type: 'state', state: {
+  ...walkStateBase,
+  snapshots: {
+    ohlcv_data_model: { ...walkStateBase.snapshots.ohlcv_data_model, drift: [] },
+    technical_indicators: { ...walkStateBase.snapshots.technical_indicators, decisions: [{ number: 1, question: 'RSI formula?', answer: 'Wilder 14' }] },
+  },
+  work: { pending: [], resolved: [], otherPending: [], otherResolved: [], pendingByComponent: {}, resolvedByComponent: {} },
+  walks: { ...walkStateBase.walks, open: { ohlcv_data_model: 0, technical_indicators: 0 }, drift: {}, features: { process_ohlcv: [] }, package: [] },
+} });
+assert.match(walkEd.app.innerHTML, /Back to process_ohlcv ✓/, '0064: guided mode walk finishes with Back to process_ohlcv ✓');
+// Free-mode Package > Open tab also shows Answer all (2) -> with scope="package" and finishes with Back to acotr3 ✓
+walkEd.message({ type: 'state', state: { ...walkStateBase, spec: { ...walkStateBase.spec, mode: 'free' } } });
+walkEd.message({ type: 'package' });
+walkEd.click('packageTab', { tab: 'open' });
+assert.match(walkEd.app.innerHTML, /Answer all \(2\) →/, '0064: Package Open tab shows Answer all (2) -> CTA');
+assert.match(walkEd.app.innerHTML, /data-scope="package" data-value="acotr3"/, '0064: Package CTA starts package walk');
+walkEd.message({ type: 'walk', kind: 'specify', scope: 'package', value: 'acotr3' });
+walkEd.message({ type: 'state', state: {
+  ...walkStateBase,
+  spec: { ...walkStateBase.spec, mode: 'free' },
+  snapshots: {
+    ohlcv_data_model: { ...walkStateBase.snapshots.ohlcv_data_model, drift: [] },
+    technical_indicators: { ...walkStateBase.snapshots.technical_indicators, decisions: [{ number: 1, question: 'RSI formula?', answer: 'Wilder 14' }] },
+  },
+  work: { pending: [], resolved: [], otherPending: [], otherResolved: [], pendingByComponent: {}, resolvedByComponent: {} },
+  walks: { ...walkStateBase.walks, open: { ohlcv_data_model: 0, technical_indicators: 0 }, drift: {}, features: { process_ohlcv: [] }, package: [] },
+} });
+assert.match(walkEd.app.innerHTML, /Back to acotr3 ✓/, '0064: package walk finishes with Back to acotr3 ✓');
+console.log('0064: Option 2 guided Answer all (N) -> walk across Feature & Package Open items and Drift: OK');
+
+// 0066: VS Code <-> IntelliJ Feature/Package Open tab & meters parity (no check diagnostic inflation, 1 row/comp, matching AI items reviewed)
+const parityEd = make('editor');
+parityEd.message({ type: 'state', state: {
+  ...walkStateBase,
+  spec: { ...state.spec, mode: 'free', system: { name: 'acotr4', description: 'OHLCV' } },
+  features: {
+    process_ohlcv: {
+      feature: 'process_ohlcv', mode: 'free', description: 'OHLCV', owners: [], to_review: 2,
+      components: [
+        { id: 'ohlcv_data_model', type: 'model', layer: 'p1_domain', status: 'planned', origin: 'ai' },
+        { id: 'technical_indicators', type: 'logic', layer: 'p1_domain', status: 'planned', origin: 'ai' },
+      ],
+    },
+  },
+  snapshots: {
+    ohlcv_data_model: { component: 'ohlcv_data_model', origin: 'ai', decisions: [{ number: 1, question: 'Warm-up?', answer: '', proposed: 'Blank' }], drift: [] },
+    technical_indicators: { component: 'technical_indicators', origin: 'ai', decisions: [{ number: 1, question: 'RSI formula?', answer: '' }], drift: [] },
+  },
+  work: {
+    pending: [
+      { component: 'ohlcv_data_model', title: 'ARCH035 · safety question S1 not answered', source: 'check' },
+      { component: 'ohlcv_data_model', title: 'D1 Warm-up values?' },
+      { component: 'technical_indicators', title: 'ARCH035 · safety question S1 not answered', source: 'check' },
+      { component: 'technical_indicators', title: 'technical_indicators · D1 RSI formula?' },
+      { component: 'technical_indicators', title: 'S1 Wrong input?' },
+    ],
+    resolved: [], otherPending: [], otherResolved: [],
+    pendingByComponent: { ohlcv_data_model: 1, technical_indicators: 2 }, resolvedByComponent: {},
+  },
+} });
+parityEd.message({ type: 'feature', feature: 'process_ohlcv' });
+assert.match(parityEd.app.innerHTML, />AI items reviewed<\/span><b>0\/3<\/b>/, '0066: AI items reviewed matches IntelliJ (0/3 when 3 AI items await review)');
+parityEd.click('featureTab', { tab: 'open' });
+assert.match(parityEd.app.innerHTML, />Open · 3</, '0066: Feature Open tab shows 3');
+assert.match(parityEd.app.innerHTML, /3 open items across 2 components/, '0066: banner matches Open · 3 (excludes check diagnostics)');
+assert.match(parityEd.app.innerHTML, /Answer all \(3\) →/, '0066: CTA matches Open · 3');
+assert.doesNotMatch(parityEd.app.innerHTML, /ARCH035/, '0066: check diagnostics never duplicate inside Open tab');
+assert.match(parityEd.app.innerHTML, /technical_indicators<\/button> <span class="component-state warn">2 open<\/span> <span class="muted">· D1 RSI formula\?<\/span>/, '0066: Open tab groups 1 row per component with N open badge');
+const cssText = fs.readFileSync(path.resolve(__dirname, '../media/workspace.css'), 'utf8');
+assert.match(cssText, /\.meters \{ display: grid; grid-template-columns: repeat\(3,/, '0066: workspace.css styles 3-column horizontal .meters grid');
+console.log('0066: VS Code <-> IntelliJ Feature/Package Open tab & 3-column meters parity: OK');
+
+// 0067: Next open appears on ANY open component (incl. AI-proposed/safety with open_questions=0), advances forward, and wraps around at end
+const loopEd = make('editor');
+loopEd.message({ type: 'state', state: {
+  ...walkStateBase,
+  spec: { ...state.spec, mode: 'guided', system: { name: 'acotr4', description: 'OHLCV' } },
+  features: {
+    process_ohlcv: {
+      feature: 'process_ohlcv', mode: 'guided', description: 'OHLCV', owners: [], to_review: 0,
+      components: [
+        { id: 'c_first', type: 'logic', layer: 'p1_domain', status: 'planned' },
+        { id: 'c_mid', type: 'error', layer: 'p1_domain', status: 'planned' },
+        { id: 'c_last', type: 'cli', layer: 'p4_entrypoints', status: 'planned' },
+      ],
+    },
+  },
+  snapshots: {
+    c_first: { component: 'c_first', feature: 'process_ohlcv', status: 'planned', decisions: [{ number: 1, question: 'Q1?', answer: '' }], questions: [], safety: [], drift: [] },
+    c_mid: { component: 'c_mid', feature: 'process_ohlcv', status: 'planned', decisions: [{ number: 1, question: 'Q2?', answer: '', proposed: 'Exit 1' }], questions: [], safety: [{ number: 1, status: 'open', question: 'S1?' }], drift: [] },
+    c_last: { component: 'c_last', feature: 'process_ohlcv', status: 'planned', decisions: [{ number: 1, question: 'Q3?', answer: '' }], questions: [], safety: [], drift: [] },
+  },
+  work: {
+    pending: [
+      { component: 'c_first', title: 'Q1?' },
+      { component: 'c_mid', title: 'Q2?' },
+      { component: 'c_last', title: 'Q3?' },
+    ],
+    resolved: [], otherPending: [], otherResolved: [],
+    pendingByComponent: { c_first: 1, c_mid: 2, c_last: 1 }, resolvedByComponent: {},
+  },
+  walks: {
+    featureOf: { c_first: 'process_ohlcv', c_mid: 'process_ohlcv', c_last: 'process_ohlcv' },
+    open: { c_first: 1, c_mid: 0, c_last: 1 },
+    drift: {}, prompt: {}, foundations: [],
+    features: { process_ohlcv: [{ component: 'c_first', open: 1 }, { component: 'c_last', open: 1 }] },
+    package: [],
+    order: { process_ohlcv: ['c_first', 'c_mid', 'c_last'] },
+    build: {}, planned: { process_ohlcv: ['c_first', 'c_mid', 'c_last'] }, budget: false, ready: [],
+  },
+} });
+// Directly selecting c_mid (even though check open_questions=0 and Answer all wasn't clicked) auto-shows Answering strip with Next open: c_last
+loopEd.message({ type: 'select', component: 'c_mid' });
+assert.match(loopEd.app.innerHTML, /2 of 3/, '0067: c_mid included in queue (2 of 3) despite open_questions=0');
+assert.match(loopEd.app.innerHTML, /Next open: c_last ▸/, '0067: c_mid shows Next open: c_last (advances forward, never bounces back)');
+// Clicking Next open moves to c_last (3 of 3) and wraps around to c_first!
+loopEd.click('walkSpecifyNext', { id: 'c_last' });
+assert.match(loopEd.app.innerHTML, /3 of 3/, '0067: c_last is 3 of 3');
+assert.match(loopEd.app.innerHTML, /Next open: c_first ▸/, '0067: at end (c_last), Next open loops back to c_first');
+// Clicking Next open loops to c_first (1 of 3) and offers c_mid next
+loopEd.click('walkSpecifyNext', { id: 'c_first' });
+assert.match(loopEd.app.innerHTML, /1 of 3/, '0067: looped back to c_first (1 of 3)');
+assert.match(loopEd.app.innerHTML, /Next open: c_mid ▸/, '0067: c_first advances to c_mid');
+// Clicking × dismisses the Answering strip on the current component, without blocking other open components
+loopEd.click('walkStop');
+assert.doesNotMatch(loopEd.app.innerHTML, /Next open:/, '0067: clicking × dismisses Answering strip');
+loopEd.message({ type: 'select', component: 'c_mid' });
+assert.match(loopEd.app.innerHTML, /Next open: c_last ▸/, '0069: selecting another open component still shows Next open after × on c_first');
+console.log('0067 & 0069: Next open on any open component (incl. free mode & after × on another component) with circular wrap-around: OK');

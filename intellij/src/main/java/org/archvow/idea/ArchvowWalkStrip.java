@@ -62,19 +62,11 @@ final class ArchvowWalkStrip extends JPanel {
         topLine.add(steps);
         topLine.add(count);
         leave.setName("archvow.walk.leave");
-        leave.setFont(leave.getFont().deriveFont(14f));
-        leave.setBorderPainted(false);
-        leave.setContentAreaFilled(false);
-        leave.setFocusPainted(false);
-        leave.setMargin(new Insets(0, 4, 0, 4));
+        leave.setFont(leave.getFont().deriveFont(Font.PLAIN, 13f));
+        leave.setMargin(new Insets(2, 7, 2, 7));
         leave.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         leave.addActionListener(e -> onLeave.run());
-        leave.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mouseEntered(java.awt.event.MouseEvent e) { leave.setContentAreaFilled(true); }
-            @Override public void mouseExited(java.awt.event.MouseEvent e) { leave.setContentAreaFilled(false); }
-        });
         topRow.add(topLine, BorderLayout.CENTER);
-        topRow.add(leave, BorderLayout.EAST);
         add(topRow, BorderLayout.NORTH);
         add(body, BorderLayout.CENTER);
         applyRowLayout(false, false);
@@ -104,6 +96,18 @@ final class ArchvowWalkStrip extends JPanel {
         topLine.removeAll();
         if (oneRow && !stack) {
             topRow.setVisible(false);
+            leave.setVisible(leaveVisible);
+            boolean showProg = progress.isVisible() && progress.getText() != null && !progress.getText().isBlank()
+                && !progress.getText().equals(title.getText());
+            if (showProg) {
+                wordsInline.add(progress);
+                JLabel dot = new JLabel("·");
+                dot.setFont(progress.getFont());
+                dot.setForeground(progress.getForeground());
+                wordsInline.add(Box.createHorizontalStrut(5));
+                wordsInline.add(dot);
+                wordsInline.add(Box.createHorizontalStrut(5));
+            }
             wordsInline.add(title);
             if (statusPill.isVisible()) {
                 wordsInline.add(Box.createHorizontalStrut(6));
@@ -119,7 +123,7 @@ final class ArchvowWalkStrip extends JPanel {
             }
             wordsStacked.add(wordsInline, BorderLayout.NORTH);
             if (inlineDetail.isVisible()) wordsStacked.add(inlineDetail, BorderLayout.CENTER);
-            buttons.setLayout(new FlowLayout(FlowLayout.RIGHT, 3, 0));
+            buttons.setLayout(new FlowLayout(FlowLayout.RIGHT, 4, 2));
             JPanel wordsHolder = new JPanel(new GridBagLayout());
             wordsHolder.setOpaque(false);
             GridBagConstraints gc = new GridBagConstraints();
@@ -133,7 +137,7 @@ final class ArchvowWalkStrip extends JPanel {
             body.add(wordsHolder, BorderLayout.CENTER);
             body.add(btnHolder, BorderLayout.EAST);
         } else {
-            topRow.setVisible(progress.isVisible() || leaveVisible);
+            topRow.setVisible(progress.isVisible());
             leave.setVisible(leaveVisible);
             // 0046 & 0058: when row 1 already displays the exact same title ("Build <comp>"), omit the duplicate on row 2
             // and place statusPill right beside it on topLine so it never disappears in stacked or wrapped mode.
@@ -168,7 +172,7 @@ final class ArchvowWalkStrip extends JPanel {
                     wordsStacked.add(wordsInline, BorderLayout.NORTH);
                 }
                 if (inlineDetail.isVisible()) wordsStacked.add(inlineDetail, BorderLayout.CENTER);
-                buttons.setLayout(new FlowLayout(FlowLayout.RIGHT, 3, 0));
+                buttons.setLayout(new FlowLayout(FlowLayout.RIGHT, 4, 2));
                 JPanel wordsHolder = new JPanel(new GridBagLayout());
                 wordsHolder.setOpaque(false);
                 GridBagConstraints gc = new GridBagConstraints();
@@ -210,15 +214,17 @@ final class ArchvowWalkStrip extends JPanel {
         int width = rawW - getInsets().left - getInsets().right;
         String text = detail.getText() == null ? "" : detail.getText();
         boolean longDetail = text.contains("\n") || text.length() > 80;
+        int progW = (progress.isVisible() && progress.getText() != null && !progress.getText().equals(title.getText()))
+            ? progress.getPreferredSize().width + 16 : 0;
         int pillW = statusPill.isVisible() ? 6 + statusPill.getPreferredSize().width : 0;
         int stepsW = (steps.isVisible() ? 6 + steps.getPreferredSize().width : 0)
             + (count.isVisible() ? 4 + count.getPreferredSize().width : 0);
-        int titleRowW = title.getPreferredSize().width + pillW + stepsW;
+        int titleRowW = progW + title.getPreferredSize().width + pillW + stepsW;
         int detailRowW = inlineDetail.isVisible() ? inlineDetail.getPreferredSize().width : 0;
         int leftW = Math.max(titleRowW, detailRowW);
         int buttonsW = 0;
-        for (Component c : buttons.getComponents()) buttonsW += c.getPreferredSize().width + 4;
-        boolean canOneRow = !leaveVisible && !longDetail && width > 0 && width >= leftW + buttonsW + 28;
+        for (Component c : buttons.getComponents()) if (c.isVisible()) buttonsW += c.getPreferredSize().width + 5;
+        boolean canOneRow = !longDetail && width > 0 && width >= leftW + buttonsW + 28;
         boolean needStack = longDetail || (width > 0 && width < leftW + buttonsW + 28);
         if (needStack != stacked || canOneRow != compactOneRow) applyRowLayout(needStack, canOneRow);
     }
@@ -257,11 +263,13 @@ final class ArchvowWalkStrip extends JPanel {
         inlineDetail.setVisible(!cleanDetail.isBlank());
         Color[] c = colors(tone);
         buttons.removeAll();
-        // 0042: measure one compact secondary button so the blue active step button matches sibling height exactly
+        // 0042 & 0065: measure all strip buttons first and use the maximum natural height so no button's bottom
+        // border is ever clipped (e.g. Unicode ▸ glyph or Islands/Light LAF button shadow) while keeping equal height.
         JButton sample = new JButton("Check");
         sample.setMargin(new Insets(2, 8, 2, 8));
         sample.setFont(sample.getFont().deriveFont(11.5f));
         int btnHeight = sample.getPreferredSize().height;
+        List<JButton> created = new java.util.ArrayList<>();
         for (Action a : actions) {
             if (a.arrowBefore()) {
                 JLabel arrow = new JLabel("→");
@@ -277,14 +285,29 @@ final class ArchvowWalkStrip extends JPanel {
             } else {
                 b.setMargin(new Insets(2, 8, 2, 8));
             }
+            btnHeight = Math.max(btnHeight, b.getPreferredSize().height);
+            b.setEnabled(a.enabled());
+            b.addActionListener(e -> a.run().run());
+            created.add(b);
+            buttons.add(b);
+        }
+        leave.setPreferredSize(null);
+        leave.setMinimumSize(null);
+        leave.setMaximumSize(null);
+        Dimension leavePref = leave.getPreferredSize();
+        btnHeight = Math.max(btnHeight, leavePref.height);
+        for (JButton b : created) {
             Dimension pref = b.getPreferredSize();
             b.setPreferredSize(new Dimension(pref.width, btnHeight));
             b.setMinimumSize(new Dimension(pref.width, btnHeight));
             b.setMaximumSize(new Dimension(pref.width, btnHeight));
-            b.setEnabled(a.enabled());
-            b.addActionListener(e -> a.run().run());
-            buttons.add(b);
         }
+        int leaveW = Math.max(btnHeight, leavePref.width);
+        leave.setPreferredSize(new Dimension(leaveW, btnHeight));
+        leave.setMinimumSize(new Dimension(leaveW, btnHeight));
+        leave.setMaximumSize(new Dimension(leaveW, btnHeight));
+        leave.setVisible(leaveVisible);
+        buttons.add(leave);
         title.setForeground(c[2]);
         progress.setForeground(c[3]);
         count.setForeground(c[3]);
@@ -342,7 +365,7 @@ final class ArchvowWalkStrip extends JPanel {
     int stepsTotal() { return steps.total; }
     JButton leaveButton() { return leave; }
     List<String> buttonLabels() {
-        return java.util.Arrays.stream(buttons.getComponents()).filter(JButton.class::isInstance)
+        return java.util.Arrays.stream(buttons.getComponents()).filter(b -> b instanceof JButton && b != leave)
             .map(b -> ((JButton) b).getText()).toList();
     }
     JButton button(String label) {

@@ -177,6 +177,7 @@ final class ArchvowFeatureView extends JPanel {
                     if (sep > 0) actions.openCommand("decision accept", Map.of("component", value.substring(0, sep), "number", value.substring(sep + 1)));
                 }
                 case "budget" -> actions.openBudget();
+                case "walk-open" -> actions.specify(value.isBlank() ? feature : value);
                 default -> { }
             }
         });
@@ -639,6 +640,89 @@ final class ArchvowFeatureView extends JPanel {
             + "</tr></table></td>";
     }
 
+    /** 0068: strip a redundant leading "<component> · " prefix from sample open item or drift titles. */
+    static String stripComponentPrefix(String cid, String text) {
+        if (text == null || text.isBlank() || cid == null || cid.isBlank()) return text == null ? "" : text;
+        String s = text.trim();
+        if (s.startsWith(cid)) {
+            String rest = s.substring(cid.length()).trim();
+            if (rest.startsWith("·") || rest.startsWith(":") || rest.startsWith("-")) return rest.substring(1).trim();
+        }
+        return s;
+    }
+
+    /** 0068: shared full-width HTML table for Feature > Open and Package > Open (matches Components table, Light & Dark). */
+    static String openRowsTableHtml(List<ArchvowBuildStatus.DriftItem> drifts, Map<String, String> items,
+                                    Map<String, Integer> pending, boolean fr) {
+        boolean dark = ArchvowMotion.dark();
+        String sep = dark ? "#3a3d45" : "#d8dce3";
+        String muted = dark ? "#9aa0a6" : "#57606a";
+        String cellBorder = "border-bottom:1px solid " + sep;
+        StringBuilder out = new StringBuilder();
+        out.append("<table width='100%' cellspacing='0' cellpadding='5'>")
+            .append("<tr style='color:").append(muted).append("'>")
+            .append("<th align='left' style='").append(cellBorder).append("'>").append(esc(fr ? "Composant" : "Component")).append("</th>")
+            .append("<th align='left' style='").append(cellBorder).append("'>").append(esc(fr ? "Ouvert" : "Open")).append("</th>")
+            .append("<th align='left' style='").append(cellBorder).append("'>").append(esc(fr ? "Premier élément" : "First item")).append("</th>")
+            .append("<th align='right' style='").append(cellBorder).append("'></th></tr>");
+        if (drifts != null) {
+            for (ArchvowBuildStatus.DriftItem d : drifts) {
+                String txt = stripComponentPrefix(d.component(), d.text());
+                if (txt.length() > 110) txt = txt.substring(0, 109) + "…";
+                String badge = d.code().isBlank() ? (fr ? "Dérive" : "Drift") : (fr ? "Dérive · " : "Drift · ") + d.code();
+                out.append("<tr>")
+                    .append("<td valign='top' style='white-space:nowrap; ").append(cellBorder).append("'>")
+                    .append(link("drift", d.component(), d.component())).append("</td>")
+                    .append("<td valign='top' style='white-space:nowrap; color:#d29922; ").append(cellBorder).append("'>")
+                    .append("[").append(esc(badge)).append("]</td>")
+                    .append("<td valign='top' style='color:").append(muted).append("; ").append(cellBorder).append("'>")
+                    .append(esc(txt)).append("</td>")
+                    .append("<td valign='top' align='right' style='white-space:nowrap; ").append(cellBorder).append("'>")
+                    .append(link("drift", d.component(), fr ? "Ouvrir Dérive →" : "Open Drift →")).append("</td></tr>");
+            }
+        }
+        if (items != null) {
+            for (Map.Entry<String, String> e : items.entrySet()) {
+                String cid = e.getKey();
+                int p = Math.max(1, pending == null ? 1 : pending.getOrDefault(cid, 1));
+                String sample = stripComponentPrefix(cid, e.getValue());
+                if (sample.length() > 110) sample = sample.substring(0, 109) + "…";
+                out.append("<tr>")
+                    .append("<td valign='top' style='white-space:nowrap; ").append(cellBorder).append("'>")
+                    .append(link("component", cid, cid)).append("</td>")
+                    .append("<td valign='top' style='white-space:nowrap; color:#d29922; ").append(cellBorder).append("'>")
+                    .append(p).append(fr ? (p > 1 ? " ouverts" : " ouvert") : " open").append("</td>")
+                    .append("<td valign='top' style='color:").append(muted).append("; ").append(cellBorder).append("'>")
+                    .append(esc(sample)).append("</td>")
+                    .append("<td valign='top' align='right' style='white-space:nowrap; ").append(cellBorder).append("'>")
+                    .append(link("component", cid, fr ? "Répondre →" : "Answer →")).append("</td></tr>");
+            }
+        }
+        return out.append("</table>").toString();
+    }
+
+    /** 0064: compact Answer all (N) -> guided walk banner at top of Feature > Open and Package > Open. */
+    static String openWalkBannerHtml(int totalOpen, int compCount, String target, boolean fr) {
+        String summary = fr
+            ? totalOpen + " élément" + (totalOpen > 1 ? "s" : "") + " ouvert" + (totalOpen > 1 ? "s" : "")
+                + " dans " + compCount + " composant" + (compCount > 1 ? "s" : "")
+            : totalOpen + " open item" + (totalOpen == 1 ? "" : "s")
+                + " across " + compCount + " component" + (compCount == 1 ? "" : "s");
+        String hint = fr
+            ? "Parcours les Décisions, Sécurité, Questions et Dérives de chaque composant en un clic — sans allers-retours."
+            : "Walk through each component's Decisions, Safety, Questions & Drift in one click — no back-and-forth.";
+        String cta = fr ? "Tout répondre (" + totalOpen + ") →" : "Answer all (" + totalOpen + ") →";
+        boolean dark = ArchvowMotion.dark();
+        String bg = dark ? "#1c2536" : "#eef4ff";
+        String bd = dark ? "#3574f0" : "#a8c7fa";
+        String muted = dark ? "#9aa0a6" : "#57606a";
+        return "<table width='100%' cellspacing='0' cellpadding='8' style='margin:0 0 8px 0; border:1px solid " + bd + "; background:" + bg + "'><tr>"
+            + "<td><b>" + esc(summary) + "</b><br><span style='color:" + muted + "; " + ArchvowHtml.size(.9) + "'>" + esc(hint) + "</span></td>"
+            + "<td align='right' valign='middle' style='white-space:nowrap'>"
+            + "<a href='walk-open:" + esc(target) + "' style='background:#3574f0; color:#ffffff; padding:5px 11px; text-decoration:none; font-weight:bold'>&nbsp;" + esc(cta) + "&nbsp;</a>"
+            + "</td></tr></table>";
+    }
+
     /** 0055: inline 0-height MR budget link (ARCH022) — shown ONLY on the active mode's working page (Package/Feature/Component). */
     static String mrBudgetInlineHtml(JsonObject budget, String mode, String expectedMode, boolean fr) {
         if (budget == null || !expectedMode.equals(mode)) return "";
@@ -705,7 +789,7 @@ final class ArchvowFeatureView extends JPanel {
         if (attach != null && !brief.isEmpty()) out.append(attach.area("feature:" + name, brief, sections, null, false));
         if (attach != null && brief.isEmpty()) out.append(attach.area("feature:" + name, name, List.of(), "", false, true));
 
-        int revTot = comps.isEmpty() ? 0 : Math.max(comps.size(), reviewSize);
+        int revTot = comps.isEmpty() ? 0 : Math.max(comps.size(), toReviewCount);
         int revDone = Math.max(0, revTot - toReviewCount);
         String driftSuffix = driftCount > 0 ? (fr ? "· " + driftCount + " dérive" + (driftCount > 1 ? "s" : "") : "· " + driftCount + " drift") : "";
         out.append("<table width='100%' cellspacing='0' cellpadding='0' style='margin-top:6px'><tr>")
@@ -747,7 +831,7 @@ final class ArchvowFeatureView extends JPanel {
         return out.toString();
     }
 
-    private static String tabBodyHtml(String tab, JsonObject view, JsonObject spec, List<JsonObject> comps,
+    static String tabBodyHtml(String tab, JsonObject view, JsonObject spec, List<JsonObject> comps,
                                       Map<String, Integer> pending, Map<String, String> openItems,
                                       List<ArchvowBuildStatus.DriftItem> featDrifts, Map<String, Integer> driftByComp,
                                       List<ReviewItem> reviewItems, boolean strict, boolean fr) {
@@ -796,28 +880,21 @@ final class ArchvowFeatureView extends JPanel {
                     Map<String, String> items = new LinkedHashMap<>();
                     for (JsonObject c : comps) {
                         String id = ArchvowGrammar.str(c, "id");
-                        if (openItems.containsKey(id)) items.put(id, openItems.get(id));
+                        int p = pending == null ? 0 : pending.getOrDefault(id, 0);
+                        if (p > 0 || openItems.containsKey(id)) items.put(id, openItems.getOrDefault(id, ""));
                     }
                     List<ArchvowBuildStatus.DriftItem> ds = featDrifts == null ? List.of() : featDrifts;
                     if (items.isEmpty() && ds.isEmpty()) {
                         out.append("<p style='color:#3fb950'>✓ ").append(esc(fr ? "Rien d'ouvert : chaque décision est prise."
                             : "Nothing open: every decision is made.")).append("</p>");
                     } else {
-                        out.append("<ul>");
-                        for (ArchvowBuildStatus.DriftItem d : ds) {
-                            String txt = d.text().length() > 120 ? d.text().substring(0, 119) + "…" : d.text();
-                            String badge = d.code().isBlank() ? (fr ? "Dérive" : "Drift") : (fr ? "Dérive · " : "Drift · ") + d.code();
-                            out.append("<li>").append(link("drift", d.component(), d.component()))
-                                .append(" <span style='color:#d29922'>[").append(esc(badge)).append("]</span>")
-                                .append(" <span style='color:#8c8c8c'>· ").append(esc(txt)).append("</span>")
-                                .append(" &nbsp; ").append(link("drift", d.component(), fr ? "Ouvrir Dérive →" : "Open Drift →"))
-                                .append("</li>");
-                        }
-                        for (Map.Entry<String, String> e : items.entrySet()) {
-                            out.append("<li>").append(link("component", e.getKey(), e.getKey()))
-                                .append(" <span style='color:#8c8c8c'>· ").append(esc(e.getValue())).append("</span></li>");
-                        }
-                        out.append("</ul>");
+                        Set<String> openComps = new LinkedHashSet<>();
+                        for (ArchvowBuildStatus.DriftItem d : ds) openComps.add(d.component());
+                        openComps.addAll(items.keySet());
+                        int totalOpen = ds.size();
+                        for (String cid : items.keySet()) totalOpen += Math.max(1, pending == null ? 1 : pending.getOrDefault(cid, 1));
+                        out.append(openWalkBannerHtml(totalOpen, openComps.size(), name, fr));
+                        out.append(openRowsTableHtml(ds, items, pending, fr));
                     }
                 }
             }

@@ -134,6 +134,8 @@ final class ArchvowPanel extends JPanel {
     private final ArchvowWalkStrip walkStrip = new ArchvowWalkStrip();
     /** 1.1.0: the walk under way - Specify or Build - or null. */
     private Walk walk;
+    /** 0067 & 0069: component id where the user clicked × to dismiss the Answering strip (never blocks other components). */
+    private String walkDismissedFor = "";
     /** 0039 & 0040: tracks copied prompts, unresolved drift/questioned history, and components needing Resume AI. */
     private final java.util.Set<String> copiedComponents = new java.util.HashSet<>();
     private final java.util.Set<String> resumeNeededComponents = new java.util.HashSet<>();
@@ -1027,6 +1029,7 @@ final class ArchvowPanel extends JPanel {
                 @Override public void showFeature(String name) { ArchvowPanel.this.navigateToFeature(name); }
                 @Override public void showComponent(String id) { ArchvowPanel.this.navigateToComponent(id); }
                 @Override public void showComponentDrift(String id) { ArchvowPanel.this.showComponent(id, 9); }
+                @Override public void specifyPackage(String pkg) { startSpecify("package", pkg); }
                 @Override public void openFile(String relative) { openViolationFile(relative, 0); }
                 @Override public void openCommand(String command, Map<String, String> values) { ArchvowPanel.this.openCommand(command, values); }
                 @Override public void copyPackagePrompt() { ArchvowPanel.this.copyPackagePrompt(false); }
@@ -1158,6 +1161,7 @@ final class ArchvowPanel extends JPanel {
     /** 0044: follow an in-page link to a component (Uses:, Used by:, Feature -> Component), keeping ← Back history. */
     void navigateToComponent(String id) {
         if (id == null || id.isBlank()) return;
+        walkDismissedFor = "";
         pushNavHistory("component", id);
         showComponent(id, false);
     }
@@ -1285,13 +1289,20 @@ final class ArchvowPanel extends JPanel {
         afterSelectionChange();
     }
 
-    private void renderPackage() {
-        if (packageView == null) return;
+    /** 0066: first real open item title per component (skip check diagnostics like ARCH035 so Feature/Package Open matches VS Code). */
+    private Map<String, String> collectComponentOpenSamples() {
         Map<String, String> openItems = new LinkedHashMap<>();
         for (int i = 0; i < pendingModel.size(); i++) {
             QuickItem item = pendingModel.get(i);
-            if (!item.componentId.isBlank()) openItems.putIfAbsent(item.componentId, item.title);
+            if (!item.componentId.isBlank() && item.kind != QuickKind.ERROR && item.kind != QuickKind.WARNING)
+                openItems.putIfAbsent(item.componentId, item.title);
         }
+        return openItems;
+    }
+
+    private void renderPackage() {
+        if (packageView == null) return;
+        Map<String, String> openItems = collectComponentOpenSamples();
         List<String> briefPaths = new ArrayList<>();
         String base = project.getBasePath();
         if (base != null && manifest != null) {
@@ -1345,11 +1356,7 @@ final class ArchvowPanel extends JPanel {
 
     private void renderFeature() {
         if (featureView == null) return;
-        Map<String, String> openItems = new LinkedHashMap<>();
-        for (int i = 0; i < pendingModel.size(); i++) {
-            QuickItem item = pendingModel.get(i);
-            if (!item.componentId.isBlank()) openItems.putIfAbsent(item.componentId, item.title);
-        }
+        Map<String, String> openItems = collectComponentOpenSamples();
         featureView.show(projectFeatures.get(shownFeature), manifest, pendingByComponent, openItems,
             workspaceJson == null ? null : ArchvowWalks.promptState(workspaceJson, shownFeature),
             workspaceJson, ArchvowI18n.isFrench(project));
@@ -7180,6 +7187,10 @@ final class ArchvowPanel extends JPanel {
                 return;
             }
         }
+        if (!ArchvowGrammar.objects(data, "drift").isEmpty()) {
+            selectComponentView(9);
+            return;
+        }
         onSpecified(ArchvowGrammar.str(data, "component"));  // 1.1.0: the strip, not a modal - and the next one
     }
 
@@ -7187,6 +7198,13 @@ final class ArchvowPanel extends JPanel {
 
     private String scopeLabel(String scopeKind, String value) {
         if ("foundations".equals(scopeKind)) return ArchvowI18n.text(project, "the foundations", "les fondations");
+        if ("package".equals(scopeKind)) {
+            if (value != null && !value.isBlank()) return value;
+            JsonObject proj = workspaceJson != null && workspaceJson.get("project") instanceof JsonObject o ? o : null;
+            JsonObject sys = proj != null && proj.get("system") instanceof JsonObject o ? o : null;
+            String pkg = sys == null ? "" : ArchvowGrammar.str(sys, "name");
+            return pkg.isBlank() ? ArchvowI18n.text(project, "the package", "le package") : pkg;
+        }
         if ("component".equals(scopeKind)) {
             String feature = ArchvowWalks.featureOf(workspaceJson, value);
             return feature.isEmpty() ? value : feature;
@@ -7195,7 +7213,7 @@ final class ArchvowPanel extends JPanel {
     }
 
     private static String decisions(int n, boolean fr) {
-        return n + (fr ? (n == 1 ? " décision" : " décisions") : (n == 1 ? " decision" : " decisions"));
+        return n + (fr ? (n == 1 ? " élément ouvert" : " éléments ouverts") : (n == 1 ? " open item" : " open items"));
     }
 
     /** The editor tab's panel does the walk: from the tool window, it goes there first. */
@@ -7212,11 +7230,73 @@ final class ArchvowPanel extends JPanel {
         return true;
     }
 
-    /** Specify from the foundations, a feature or a component: what is open, component after component. */
+    /** 0067: all component ids in a walk scope, in build order. */
+    private List<String> walkScopeIds(String scopeKind, String value) {
+        if ("foundations".equals(scopeKind)) return ArchvowWalks.inBuildOrder(workspaceJson, ArchvowWalks.membersOf(workspaceJson, "shared"));
+        if ("feature".equals(scopeKind)) return ArchvowWalks.inBuildOrder(workspaceJson, ArchvowWalks.membersOf(workspaceJson, value));
+        if ("package".equals(scopeKind)) return ArchvowWalks.inBuildOrder(workspaceJson, ArchvowWalks.packageMembers(workspaceJson));
+        List<String> ids = new ArrayList<>();
+        if (value != null && !value.isBlank()) ids.add(value);
+        for (String cid : ArchvowWalks.inBuildOrder(workspaceJson, ArchvowWalks.membersOf(workspaceJson, ArchvowWalks.featureOf(workspaceJson, value)))) {
+            if (!cid.equals(value)) ids.add(cid);
+        }
+        return ids;
+    }
+
+    /** 0067: live open+drift walk queue including AI-proposed decisions and safety questions (matching Open · N). */
+    private List<ArchvowWalks.Step> openWalkQueue(String scopeKind, String value) {
+        Map<String, Integer> checkOpen = ArchvowWalks.openOf(workspaceJson);
+        Map<String, Integer> drift = ArchvowWalks.driftOf(workspaceJson);
+        List<ArchvowWalks.Step> out = new ArrayList<>();
+        for (String cid : walkScopeIds(scopeKind, value)) {
+            int cOpen = checkOpen.getOrDefault(cid, 0);
+            int pOpen = pendingByComponent.getOrDefault(cid, 0);
+            JsonObject snap = componentSnapshots.get(cid);
+            int sOpen = 0;
+            if (snap != null) {
+                for (JsonObject r : ArchvowGrammar.objects(snap, "decisions")) if (ArchvowGrammar.str(r, "answer").isBlank()) sOpen++;
+                for (JsonObject r : ArchvowGrammar.objects(snap, "questions")) if (ArchvowGrammar.str(r, "answer").isBlank()) sOpen++;
+                for (JsonObject r : ArchvowGrammar.objects(snap, "safety")) if ("open".equalsIgnoreCase(ArchvowGrammar.str(r, "status"))) sOpen++;
+            }
+            int d = drift.getOrDefault(cid, snap == null ? 0 : ArchvowGrammar.objects(snap, "drift").size());
+            int total = Math.max(cOpen, Math.max(pOpen, sOpen)) + d;
+            if (total > 0) out.add(new ArchvowWalks.Step(cid, total));
+        }
+        return out;
+    }
+
+    /** 0067: render the in-progress Answering strip with circular Next open: <comp> ▸ and live position counter. */
+    private void renderSpecifyProgress(Walk w) {
+        boolean fr = ArchvowI18n.isFrench(project);
+        List<ArchvowWalks.Step> queue = openWalkQueue(w.scopeKind, w.scopeValue);
+        List<ArchvowWalks.Step> remaining = new ArrayList<>();
+        for (ArchvowWalks.Step s : queue) if (!w.done.contains(s.component())) remaining.add(s);
+        w.total = Math.max(w.total, w.done.size() + remaining.size());
+        int pos = -1;
+        for (int i = 0; i < remaining.size(); i++) if (remaining.get(i).component().equals(w.current)) { pos = i; break; }
+        int stepNum = pos >= 0 ? Math.min(w.total, w.done.size() + pos + 1) : Math.min(w.total, w.done.size() + 1);
+        ArchvowWalks.Step nextStep = ArchvowWalks.nextOpenAfter(queue, w.current, w.done);
+        List<ArchvowWalkStrip.Action> acts = new ArrayList<>();
+        if (nextStep != null) {
+            String nextComp = nextStep.component();
+            acts.add(new ArchvowWalkStrip.Action(
+                fr ? "Suivant : " + nextComp + " ▸" : "Next open: " + nextComp + " ▸",
+                false, () -> continueSpecify(nextComp)));
+        }
+        walkStrip.show(ArchvowWalkStrip.Tone.INFO,
+            (fr ? "Répondre · " : "Answering ") + w.label + " · " + stepNum + (fr ? " sur " : " of ") + w.total,
+            Math.max(0, stepNum - 1), w.total, w.current,
+            fr ? "Ce qui reste ouvert est sélectionné ci-dessous ; Enregistrer passe au suivant."
+                : "What is still open is selected below; Save moves on to the next one.",
+            acts);
+    }
+
+    /** Specify from the foundations, a feature, the package or a component: what is open, component after component. */
     void startSpecify(String scopeKind, String value) {
         if (onWalker(at -> at.startSpecify(scopeKind, value))) return;
+        walkDismissedFor = "";
         boolean fr = ArchvowI18n.isFrench(project);
-        List<ArchvowWalks.Step> queue = ArchvowWalks.specifyQueue(workspaceJson, scopeKind, value);
+        List<ArchvowWalks.Step> queue = openWalkQueue(scopeKind, value);
         String label = scopeLabel(scopeKind, value);
         if (queue.isEmpty()) {
             message(fr ? "Rien d'ouvert dans " + label + " : tout est décidé." : "Nothing open in " + label + ": every decision is made.");
@@ -7228,45 +7308,51 @@ final class ArchvowPanel extends JPanel {
 
     private void continueSpecify(String id) {
         if (walk == null) return;
-        boolean fr = ArchvowI18n.isFrench(project);
         walk.current = id;
         Walk w = walk;
-        w.render = () -> walkStrip.show(ArchvowWalkStrip.Tone.INFO,
-            (fr ? "Spécifier " : "Specifying ") + w.label + " · " + (w.done.size() + 1) + (fr ? " sur " : " of ") + w.total,
-            w.done.size(), w.total, id, fr ? "Ce qui reste ouvert est sélectionné ci-dessous ; Enregistrer passe au suivant."
-                : "What is still open is selected below; Save moves on to the next one.",
-            List.of());
+        w.render = () -> renderSpecifyProgress(w);
         showComponent(id);
         guidedNext();
         refreshWalkStrip();
     }
 
-    /** A component has nothing open any more: say so, and offer the next one of the walk (or the end of it). */
+    /** A component has nothing open or drifting any more: say so, and offer the next one of the walk (or the end of it). */
     private void onSpecified(String id) {
         if (id == null || id.isBlank()) return;
         boolean fr = ArchvowI18n.isFrench(project);
         if (walk == null || !"specify".equals(walk.kind)) {  // Specify on one component: the rest of its feature
-            List<ArchvowWalks.Step> rest = ArchvowWalks.specifyQueue(workspaceJson, "component", id);
+            List<ArchvowWalks.Step> rest = openWalkQueue("component", id);
             walk = new Walk("specify", "component", id, scopeLabel("component", id), Math.max(1, rest.size()));
         }
         Walk w = walk;
         w.done.add(id);
         w.current = id;
+        List<ArchvowWalks.Step> queue = openWalkQueue(w.scopeKind, w.scopeValue);
         List<ArchvowWalks.Step> rest = new ArrayList<>();
-        for (ArchvowWalks.Step step : ArchvowWalks.specifyQueue(workspaceJson, w.scopeKind, w.scopeValue))
+        for (ArchvowWalks.Step step : queue)
             if (!w.done.contains(step.component())) rest.add(step);
         w.total = Math.max(w.total, w.done.size() + rest.size());
-        String progress = (fr ? "Spécifier " : "Specifying ") + w.label + " · " + w.done.size() + (fr ? " sur " : " of ") + w.total;
-        if (!rest.isEmpty()) {
-            ArchvowWalks.Step next = rest.get(0);
+        ArchvowWalks.Step next = ArchvowWalks.nextOpenAfter(queue, id, w.done);
+        String progress = (fr ? "Répondre · " : "Answering ") + w.label + " · " + w.done.size() + (fr ? " sur " : " of ") + w.total;
+        if (next != null) {
             w.render = () -> walkStrip.show(ArchvowWalkStrip.Tone.DONE, progress, w.done.size(), w.total,
-                "✓ " + id + (fr ? " spécifié" : " specified"),
+                "✓ " + id + (fr ? " traité" : " clear"),
                 (fr ? "Suivant : " : "Next: ") + next.component() + " · " + decisions(next.open(), fr),
-                List.of(new ArchvowWalkStrip.Action(fr ? "Spécifier le suivant ▸" : "Specify next ▸", true, () -> continueSpecify(next.component()))));
+                List.of(new ArchvowWalkStrip.Action(
+                    fr ? "Suivant : " + next.component() + " ▸" : "Next open: " + next.component() + " ▸",
+                    true, () -> continueSpecify(next.component()))));
         } else if ("foundations".equals(w.scopeKind)) {
             w.render = () -> walkStrip.show(ArchvowWalkStrip.Tone.DONE, "",
                 fr ? "✓ Les fondations sont spécifiées" : "✓ The foundations are specified", String.join(", ", w.done),
                 List.of(new ArchvowWalkStrip.Action(fr ? "Retour aux premiers pas" : "Back to First steps", false, () -> { stopWalk(); showOverviewTab(); })));
+        } else if ("package".equals(w.scopeKind)) {
+            String pkgLabel = w.label;
+            w.render = () -> walkStrip.show(ArchvowWalkStrip.Tone.DONE, "",
+                "✓ " + pkgLabel + (fr ? " : tous les éléments ouverts sont traités" : ": all open items cleared"),
+                fr ? "Retourne sur la page du package pour reprendre l'IA ou lancer Vérifier."
+                    : "Return to the package page to resume AI or run Check.",
+                List.of(new ArchvowWalkStrip.Action(fr ? "Retour à " + pkgLabel + " ✓" : "Back to " + pkgLabel + " ✓",
+                    true, () -> { stopWalk(); showPackage("features"); })));
         } else {
             String feature = "feature".equals(w.scopeKind) ? w.scopeValue : ArchvowWalks.featureOf(workspaceJson, w.scopeValue);
             List<String> members = ArchvowWalks.membersOf(workspaceJson, feature);
@@ -7291,6 +7377,13 @@ final class ArchvowPanel extends JPanel {
                         showComponent(target);
                         selectComponentView(9);
                     })));
+            } else if (!"strict".equals(currentProjectMode())) {
+                w.render = () -> walkStrip.show(ArchvowWalkStrip.Tone.DONE, "",
+                    "✓ " + feature + (fr ? " : tous les éléments ouverts sont traités" : ": all open items cleared"),
+                    fr ? "Retourne sur la page de la fonctionnalité pour reprendre l'IA ou lancer Vérifier."
+                        : "Return to the feature page to resume AI or run Check.",
+                    List.of(new ArchvowWalkStrip.Action(fr ? "Retour à " + feature + " ✓" : "Back to " + feature + " ✓",
+                        true, () -> { stopWalk(); showFeature(feature); })));
             } else {
                 List<String> planned = new ArrayList<>();
                 for (String member : members)
@@ -7298,7 +7391,9 @@ final class ArchvowPanel extends JPanel {
                 w.render = () -> walkStrip.show(ArchvowWalkStrip.Tone.INFO, "",
                     "✓ " + feature + (fr ? " : chaque décision est prise" : ": every decision is made"),
                     planned.isEmpty() ? "" : (fr ? "Prêts à construire : " : "Ready to build: ") + String.join(", ", planned),
-                    List.of(new ArchvowWalkStrip.Action(fr ? "Construire ▸" : "Build ▸", true, () -> startBuild(feature))));
+                    List.of(
+                        new ArchvowWalkStrip.Action(fr ? "Construire ▸" : "Build ▸", true, () -> startBuild(feature)),
+                        new ArchvowWalkStrip.Action(fr ? "Retour à " + feature : "Back to " + feature, false, () -> { stopWalk(); showFeature(feature); })));
             }
         }
         refreshWalkStrip();
@@ -7552,6 +7647,7 @@ final class ArchvowPanel extends JPanel {
     }
 
     private void stopWalk() {
+        walkDismissedFor = walk != null ? walk.current : (selectedComponent != null ? selectedComponent.id : "");
         walk = null;
         walkStrip.close();
     }
@@ -7595,6 +7691,31 @@ final class ArchvowPanel extends JPanel {
                 && "strict".equals(currentProjectMode()) && hasOpen(selectedView) && !compHasCode && !compWaiting) {
             walk = null;
         }
+        // 0067: keep an active Specify/Answering walk attached when switching to another component in its scope,
+        // and auto-attach Answering walk on any planned open component when other open components exist in its scope.
+        if (walk != null && "specify".equals(walk.kind) && !walk.current.equals(id)
+                && selectedView != null && id.equals(ArchvowGrammar.str(selectedView, "component"))
+                && walkScopeIds(walk.scopeKind, walk.scopeValue).contains(id)) {
+            walk.current = id;
+            Walk w = walk;
+            if (hasWalkOpen(selectedView)) w.render = () -> renderSpecifyProgress(w);
+        }
+        if (walk == null && !id.equals(walkDismissedFor) && selectedView != null && id.equals(ArchvowGrammar.str(selectedView, "component"))
+                && hasWalkOpen(selectedView) && !compHasCode && !compWaiting) {
+            String feat = ArchvowGrammar.str(selectedView, "feature");
+            if (feat.isBlank()) feat = ArchvowWalks.featureOf(workspaceJson, id);
+            boolean tryPkg = "free".equals(currentProjectMode()) && !"shared".equals(feat)
+                && openWalkQueue("package", "").size() > 1;
+            String scope = tryPkg ? "package" : ("shared".equals(feat) ? "foundations" : "feature");
+            String val = tryPkg ? "" : ("shared".equals(feat) ? "" : feat);
+            List<ArchvowWalks.Step> q = ("package".equals(scope) || "foundations".equals(scope) || !val.isBlank()) ? openWalkQueue(scope, val) : List.of();
+            if (q.size() > 1) {
+                Walk w = new Walk("specify", scope, val, scopeLabel(scope, val), q.size());
+                w.current = id;
+                w.render = () -> renderSpecifyProgress(w);
+                walk = w;
+            }
+        }
         if ((walk == null || ("build".equals(walk.kind) && !id.equals(walk.current)))
                 && selectedView != null && id.equals(ArchvowGrammar.str(selectedView, "component"))
                 && ((!hasOpen(selectedView) && ArchvowGrammar.objects(selectedView, "to_review").isEmpty()) || compHasCode || compWaiting)
@@ -7609,7 +7730,7 @@ final class ArchvowPanel extends JPanel {
         if (walk == null || !walk.current.equals(id)) { walkStrip.close(); return; }
         // Specify: the last answer of this component was just saved - say so and offer the next one
         if ("specify".equals(walk.kind) && !walk.done.contains(walk.current) && selectedView != null
-                && walk.current.equals(ArchvowGrammar.str(selectedView, "component")) && !hasOpen(selectedView)) {
+                && walk.current.equals(ArchvowGrammar.str(selectedView, "component")) && !hasWalkOpen(selectedView)) {
             onSpecified(walk.current);
             return;
         }
@@ -7627,6 +7748,11 @@ final class ArchvowPanel extends JPanel {
         for (JsonObject row : ArchvowGrammar.objects(data, "questions")) if (ArchvowGrammar.str(row, "answer").isBlank()) return true;
         for (JsonObject row : ArchvowGrammar.objects(data, "safety")) if ("open".equalsIgnoreCase(ArchvowGrammar.str(row, "status"))) return true;
         return false;
+    }
+
+    /** 0064: true while a component in a Specify/Open walk still has an open decision/question/safety OR drift. */
+    static boolean hasWalkOpen(JsonObject data) {
+        return hasOpen(data) || !ArchvowGrammar.objects(data, "drift").isEmpty();
     }
 
     /** 0041: number of tasks still to build on this component (0 when no tasks or all done). */

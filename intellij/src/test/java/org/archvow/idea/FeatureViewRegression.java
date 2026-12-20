@@ -187,6 +187,31 @@ public final class FeatureViewRegression {
         check(drifts.size() == 1 && "ARCH064".equals(drifts.get(0).code()), "0063: targetDrifts collects ARCH064 from component snapshot");
         var verdict = ArchvowBuildStatus.resolve(wsDrift, null, false, false, false, 0, java.util.List.of(), drifts, true, false, false, "1 Code → 2 Check", "", false);
         check("drift".equals(verdict.kind()) && "▲ Drift (1)".equals(verdict.pillLabel()), "0063: BuildStatus shows ▲ Drift (1) on warning-level drift: " + verdict);
-        System.out.println("OK: a feature's page - head, map, components by layer, what is open, an AI agent's to accept, Check before coding, who approves it, Owners…, To review clarity, universal ← Back, 0055 Package view + MR budget, and 0063 Drift rollup (EN and FR)");
+        // 0064: Answer all (N) -> banner on Feature > Open & Package > Open (EN + FR)
+        String bannerEn = ArchvowFeatureView.openWalkBannerHtml(4, 3, "process_ohlcv", false);
+        check(bannerEn.contains("4 open items across 3 components") && bannerEn.contains("walk-open:process_ohlcv")
+            && bannerEn.contains("Answer all (4) →"), "0064: EN openWalkBannerHtml: " + bannerEn);
+        String bannerFr = ArchvowFeatureView.openWalkBannerHtml(2, 2, "acotr3", true);
+        check(bannerFr.contains("2 éléments ouverts dans 2 composants") && bannerFr.contains("walk-open:acotr3")
+            && bannerFr.contains("Tout répondre (2) →"), "0064: FR openWalkBannerHtml: " + bannerFr);
+        String featOpenHtml = ArchvowFeatureView.tabBodyHtml("open",
+            wsDrift.getAsJsonObject("features").getAsJsonObject("process_ohlcv"),
+            new JsonObject(),
+            ArchvowFeatureView.components(wsDrift.getAsJsonObject("features").getAsJsonObject("process_ohlcv")),
+            Map.of(), Map.of(), drifts, Map.of("ohlcv_data_model", 1), java.util.List.of(), false, false);
+        check(featOpenHtml.contains("Answer all (1) →") && featOpenHtml.contains("walk-open:process_ohlcv"),
+            "0064: Feature Open tab renders Answer all banner when drifting: " + featOpenHtml);
+        // 0066 & 0068: Feature Open tab renders clean full-width table with per-component count, stripped prefix & Answer ->
+        String featOpenCountHtml = ArchvowFeatureView.tabBodyHtml("open",
+            wsDrift.getAsJsonObject("features").getAsJsonObject("process_ohlcv"),
+            new JsonObject(),
+            ArchvowFeatureView.components(wsDrift.getAsJsonObject("features").getAsJsonObject("process_ohlcv")),
+            Map.of("ohlcv_data_model", 4), Map.of("ohlcv_data_model", "ohlcv_data_model · D1 Warm-up?"),
+            java.util.List.of(), Map.of(), java.util.List.of(), false, false);
+        check(featOpenCountHtml.contains("4 open items across 1 component") && featOpenCountHtml.contains("<table width='100%'")
+            && featOpenCountHtml.contains(">4 open<") && featOpenCountHtml.contains(">D1 Warm-up?<")
+            && !featOpenCountHtml.contains("ohlcv_data_model · D1 Warm-up?") && featOpenCountHtml.contains("Answer →"),
+            "0068: Feature Open tab renders clean table without duplicate component prefix: " + featOpenCountHtml);
+        System.out.println("OK: a feature's page - head, map, components by layer, what is open, an AI agent's to accept, Check before coding, who approves it, Owners…, To review clarity, universal ← Back, 0055 Package view + MR budget, 0063 Drift rollup, 0064 Answer all guided walk, 0066 Open/meters parity, and 0068 Open table layout (EN and FR)");
     }
 }

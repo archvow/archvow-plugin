@@ -30,6 +30,8 @@ final class ArchvowPackageView extends JPanel {
         void openBudget();
         /** 0063: jump directly to a component's Drift tab (view 9). */
         default void showComponentDrift(String component) { showComponent(component); }
+        /** 0064: start the guided Open/Drift walk across the whole package. */
+        default void specifyPackage(String pkg) { }
     }
 
     private static final Set<String> BUILT_STATES = Set.of("tested", "verified");
@@ -125,6 +127,7 @@ final class ArchvowPackageView extends JPanel {
                 case "drift" -> actions.showComponentDrift(value);
                 case "file" -> actions.openFile(value);
                 case "budget" -> actions.openBudget();
+                case "walk-open" -> actions.specifyPackage(value);
                 case "add-feature" -> actions.openCommand("feature add", Map.of());
                 case "accept-feature" -> actions.openCommand("feature accept", Map.of("feature", value));
                 case "accept-component" -> actions.openCommand("component accept", Map.of("component", value));
@@ -328,7 +331,7 @@ final class ArchvowPackageView extends JPanel {
         String budgetHtml = ArchvowFeatureView.mrBudgetInlineHtml(budget, mode, "free", fr);
         if (!budgetHtml.isEmpty()) meta.add(budgetHtml);
         head.append("<p style='color:#8c8c8c; margin:2px 0 0 0'>").append(String.join(" · ", meta)).append("</p>");
-        int revTot = features.isEmpty() ? 0 : Math.max(features.size(), featRows.size() + compRows.size() + propRows.size());
+        int revTot = features.isEmpty() ? 0 : Math.max(features.size(), toReview);
         int revDone = Math.max(0, revTot - toReview);
         head.append("<table width='100%' cellspacing='0' cellpadding='0' style='margin-top:6px'><tr>")
             .append(meterCell(fr ? "Fonctionnalités construites" : "Features built", featBuilt, features.size(), false))
@@ -394,25 +397,18 @@ final class ArchvowPackageView extends JPanel {
             if (!propRows.isEmpty()) body.append(reviewSection(fr ? "Réponses proposées · " + propRows.size() : "Proposed answers · " + propRows.size(),
                 fr ? "Ferme la question quand elle est acceptée" : "Moves proposal from proposals.vow into the component vow", propRows, fr));
         } else if ("open".equals(activeTab)) {
-            List<String> lines = new ArrayList<>();
-            for (ArchvowBuildStatus.DriftItem d : pkgDrifts) {
-                String txt = d.text().length() > 120 ? d.text().substring(0, 119) + "…" : d.text();
-                String badge = d.code().isBlank() ? (fr ? "Dérive" : "Drift") : (fr ? "Dérive · " : "Drift · ") + d.code();
-                lines.add("<p style='margin:4px 0'><a href='drift:" + esc(d.component()) + "' style='color:#e9c46a; text-decoration:none'><b>" + esc(d.component()) + "</b></a>"
-                    + " <span style='color:#d29922'>[" + esc(badge) + "]</span>"
-                    + " · <span style='color:#8c8c8c'>" + esc(txt) + "</span>"
-                    + " &nbsp; <a href='drift:" + esc(d.component()) + "' style='color:#58a6ff; text-decoration:none'>" + esc(fr ? "Ouvrir Dérive →" : "Open Drift →") + "</a></p>");
-            }
+            Map<String, String> openByComp = new LinkedHashMap<>();
             for (String cid : compIds) {
-                int p = lastPending.getOrDefault(cid, 0);
-                if (p > 0) {
-                    String sample = lastOpenItems.getOrDefault(cid, "");
-                    lines.add("<p style='margin:4px 0'><a href='component:" + esc(cid) + "' style='color:#e9c46a; text-decoration:none'><b>" + esc(cid) + "</b></a>"
-                        + " · " + p + (fr ? " ouvert" + (p > 1 ? "s" : "") : " open") + (sample.isBlank() ? "" : " · <span style='color:#8c8c8c'>" + esc(sample) + "</span>") + "</p>");
-                }
+                if (lastPending.getOrDefault(cid, 0) > 0) openByComp.put(cid, lastOpenItems.getOrDefault(cid, ""));
             }
-            if (lines.isEmpty()) body.append("<p style='color:#3fb950'>✓ ").append(esc(fr ? "Rien d'ouvert : chaque décision est répondue ou proposée par l'IA." : "Nothing open: every decision across all features is answered or has an AI proposal.")).append("</p>");
-            else lines.forEach(body::append);
+            Set<String> openComps = new LinkedHashSet<>();
+            for (ArchvowBuildStatus.DriftItem d : pkgDrifts) openComps.add(d.component());
+            openComps.addAll(openByComp.keySet());
+            if (pkgDrifts.isEmpty() && openByComp.isEmpty()) body.append("<p style='color:#3fb950'>✓ ").append(esc(fr ? "Rien d'ouvert : chaque décision est répondue ou proposée par l'IA." : "Nothing open: every decision across all features is answered or has an AI proposal.")).append("</p>");
+            else {
+                body.append(ArchvowFeatureView.openWalkBannerHtml(openAndDrift, openComps.size(), pkg, fr));
+                body.append(ArchvowFeatureView.openRowsTableHtml(pkgDrifts, openByComp, lastPending, fr));
+            }
         } else {
             body.append("<p><b>").append(esc(fr ? "Briefs produit" : "Product briefs")).append("</b></p>");
             if (lastBriefs.isEmpty()) body.append("<p style='color:#8c8c8c'>").append(esc(fr ? "Pas encore de brief." : "No brief yet.")).append("</p>");

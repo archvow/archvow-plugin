@@ -40,6 +40,30 @@ final class ArchvowWalks {
         return out;
     }
 
+    /** 0064: number of open drift entries on each component snapshot (0 when none). */
+    static Map<String, Integer> driftOf(JsonObject w) {
+        Map<String, Integer> out = new HashMap<>();
+        if (w == null || !w.has("components") || !w.get("components").isJsonObject()) return out;
+        JsonObject comps = w.getAsJsonObject("components");
+        for (String id : comps.keySet()) {
+            if (!(comps.get(id) instanceof JsonObject snap)) continue;
+            int n = ArchvowGrammar.objects(snap, "drift").size();
+            if (n > 0) out.put(id, n);
+        }
+        return out;
+    }
+
+    /** 0064: all unique component ids across all non-shared features (free-mode package scope). */
+    static List<String> packageMembers(JsonObject w) {
+        List<String> out = new ArrayList<>();
+        if (w == null || !w.has("features") || !w.get("features").isJsonObject()) return out;
+        for (String name : w.getAsJsonObject("features").keySet()) {
+            if (SHARED.equals(name)) continue;
+            for (String id : membersOf(w, name)) if (!out.contains(id)) out.add(id);
+        }
+        return out;
+    }
+
     /** The ids of a feature's components, in the feature's order. */
     static List<String> membersOf(JsonObject w, String feature) {
         List<String> out = new ArrayList<>();
@@ -62,7 +86,7 @@ final class ArchvowWalks {
     }
 
     /** {@code ids} in archvow's build order (the next rows), the others after them in their own order. */
-    private static List<String> inBuildOrder(JsonObject w, List<String> ids) {
+    static List<String> inBuildOrder(JsonObject w, List<String> ids) {
         List<String> out = new ArrayList<>();
         for (JsonObject r : rows(w)) {
             String id = ArchvowGrammar.str(r, "component");
@@ -72,18 +96,47 @@ final class ArchvowWalks {
         return out;
     }
 
-    /** Specify from the foundations ({@code kind} "foundations"), a feature ("feature") or a component ("component"). */
+    /** 0067: circular next open component after {@code currentId} — advances forward first, then loops to earlier open components. */
+    static Step nextOpenAfter(List<Step> queue, String currentId, java.util.Set<String> done) {
+        if (queue == null || queue.isEmpty()) return null;
+        int idx = -1;
+        for (int i = 0; i < queue.size(); i++) {
+            if (queue.get(i).component().equals(currentId)) { idx = i; break; }
+        }
+        if (idx >= 0) {
+            for (int i = idx + 1; i < queue.size(); i++) {
+                Step s = queue.get(i);
+                if (!s.component().equals(currentId) && (done == null || !done.contains(s.component()))) return s;
+            }
+            for (int i = 0; i < idx; i++) {
+                Step s = queue.get(i);
+                if (!s.component().equals(currentId) && (done == null || !done.contains(s.component()))) return s;
+            }
+            return null;
+        }
+        for (Step s : queue) {
+            if (!s.component().equals(currentId) && (done == null || !done.contains(s.component()))) return s;
+        }
+        return null;
+    }
+
+    /** Specify / Open walk from foundations ("foundations"), a feature ("feature"), the package ("package"), or a component ("component"). */
     static List<Step> specifyQueue(JsonObject w, String kind, String value) {
         Map<String, Integer> open = openOf(w);
+        Map<String, Integer> drift = driftOf(w);
         List<String> ids;
         if ("foundations".equals(kind)) ids = inBuildOrder(w, membersOf(w, SHARED));
         else if ("feature".equals(kind)) ids = inBuildOrder(w, membersOf(w, value));
+        else if ("package".equals(kind)) ids = inBuildOrder(w, packageMembers(w));
         else {
             ids = new ArrayList<>(List.of(value));
             for (String id : inBuildOrder(w, membersOf(w, featureOf(w, value)))) if (!id.equals(value)) ids.add(id);
         }
         List<Step> out = new ArrayList<>();
-        for (String id : ids) if (open.getOrDefault(id, 0) > 0) out.add(new Step(id, open.get(id)));
+        for (String id : ids) {
+            int total = open.getOrDefault(id, 0) + drift.getOrDefault(id, 0);
+            if (total > 0) out.add(new Step(id, total));
+        }
         return out;
     }
 

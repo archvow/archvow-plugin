@@ -1175,11 +1175,11 @@ button.file-open:hover code { text-decoration: underline; }
 
 /* 1.1.0 & 0039: the strip of a walk (Specify, Build) at the top of a component's page */
 .walk-strip { border-radius: 8px; padding: 7px 12px; margin: 6px 0; border: 1px solid; position: relative; }
-.walk-strip.walk-build { padding: 5px 10px; }
-.walk-strip .walk-leave { position: absolute; top: 6px; right: 8px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px;
-  background: transparent; color: var(--vscode-descriptionForeground); font-size: 16px; line-height: 24px; cursor: pointer; }
-.walk-strip .walk-leave:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127, 127, 127, .2)); color: var(--vscode-foreground); }
+.walk-strip.walk-build, .walk-strip.walk-compact { padding: 5px 10px; }
+.walk-strip .walk-leave { min-width: 28px; padding: 3px 8px; line-height: 1.35; font-size: 13px; font-weight: 600;
+  border: 1px solid var(--vscode-panel-border, rgba(127, 127, 127, .35)); border-radius: 3px; cursor: pointer; }
 .walk-strip .walk-leave:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+.walk-strip .walk-prog { font-weight: 600; opacity: .9; }
 .walk-strip .walk-steps { display: inline-flex; gap: 3px; vertical-align: middle; margin: 0 4px; }
 .walk-strip .walk-steps i { width: 22px; height: 5px; border-radius: 3px; background: rgba(127, 127, 127, .45); }
 .walk-strip .walk-steps i.done { background: #5fb865; }
@@ -1450,3 +1450,21 @@ button.remove-quiet:hover { color: var(--vscode-errorForeground, #f48771);
   font-size: 11px; color: var(--vscode-descriptionForeground);
   background: rgba(127, 127, 127, .14); border: 1px solid var(--vscode-panel-border);
 }
+
+/* 0064: Answer all (N) -> guided walk banner at top of Feature > Open and Package > Open */
+.open-walk-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 9px 12px; margin-bottom: 10px; border-radius: 6px;
+  background: color-mix(in srgb, var(--vscode-textLink-foreground, #3574f0) 10%, var(--vscode-editor-background));
+  border: 1px solid color-mix(in srgb, var(--vscode-textLink-foreground, #3574f0) 35%, var(--vscode-panel-border));
+}
+.owb-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+
+/* 0066: 3-column horizontal progress meters on Feature & Package pages (matching IntelliJ) */
+.meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0 6px; }
+.meter { min-width: 0; }
+.meter-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--vscode-descriptionForeground); margin-bottom: 3px; }
+.meter-head b { color: var(--vscode-foreground); white-space: nowrap; }
+.meter .progress-fill { background: var(--vscode-charts-green, #388a34); }
+.meter .progress-fill.warn { background: var(--vscode-charts-orange, #d18616); }
+@media (max-width: 560px) { .meters { grid-template-columns: 1fr; gap: 6px; } }

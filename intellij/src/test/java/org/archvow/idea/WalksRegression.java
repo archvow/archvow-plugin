@@ -352,6 +352,73 @@ public final class WalksRegression {
             check("guided".equals(view.mode()) && !view.addButtonShown(), "guided mode hides + Add component on action bar");
             check(ArchvowFeatureView.resumePrompt("orders", false).contains("archvow prompt --feature orders"), "feature resume note EN");
             check(ArchvowFeatureView.resumePrompt("orders", true).contains("archvow prompt --feature orders"), "feature resume note FR");
+            // 0064: Option 2 guided Answer all (N) -> walk includes drift + package scope and hasWalkOpen
+            JsonObject wsWalk = JsonParser.parseString("{"
+                + "\"project\":{\"name\":\"acotr3\",\"mode\":\"free\"},"
+                + "\"features\":{\"shared\":{\"components\":[{\"id\":\"config\"}]},"
+                + "\"process_ohlcv\":{\"components\":[{\"id\":\"ohlcv_data_model\"},{\"id\":\"technical_indicators\"}]},"
+                + "\"export_csv\":{\"components\":[{\"id\":\"csv_writer\"}]}},"
+                + "\"next\":[{\"component\":\"config\",\"readiness\":\"ready\"},{\"component\":\"ohlcv_data_model\",\"readiness\":\"ready\"},"
+                + "{\"component\":\"technical_indicators\",\"readiness\":\"blocked: 2 decisions\"},{\"component\":\"csv_writer\",\"readiness\":\"blocked: 1 decision\"}],"
+                + "\"check\":{\"components\":[{\"component\":\"config\",\"open_questions\":1},"
+                + "{\"component\":\"ohlcv_data_model\",\"open_questions\":0},"
+                + "{\"component\":\"technical_indicators\",\"open_questions\":2},"
+                + "{\"component\":\"csv_writer\",\"open_questions\":1}]},"
+                + "\"components\":{\"ohlcv_data_model\":{\"drift\":[{\"code\":\"ARCH064\",\"text\":\"questioned\"}]}}"
+                + "}").getAsJsonObject();
+            var featQ = ArchvowWalks.specifyQueue(wsWalk, "feature", "process_ohlcv");
+            check(featQ.size() == 2 && "ohlcv_data_model".equals(featQ.get(0).component()) && featQ.get(0).open() == 1
+                && "technical_indicators".equals(featQ.get(1).component()) && featQ.get(1).open() == 2,
+                "0064: feature specifyQueue includes drift-only components: " + featQ);
+            var pkgQ = ArchvowWalks.specifyQueue(wsWalk, "package", "acotr3");
+            check(pkgQ.size() == 3 && "csv_writer".equals(pkgQ.get(2).component()),
+                "0064: package specifyQueue spans all non-shared features in build order: " + pkgQ);
+            check(ArchvowWalks.promptState(wsWalk, "process_ohlcv").open() == 2,
+                "0064: promptState.open still counts open_questions only");
+            check(ArchvowPanel.hasWalkOpen(JsonParser.parseString("{\"decisions\":[{\"answer\":\"ok\"}],\"drift\":[{\"code\":\"ARCH064\"}]}").getAsJsonObject()),
+                "0064: hasWalkOpen is true while drift remains");
+            check(!ArchvowPanel.hasWalkOpen(JsonParser.parseString("{\"decisions\":[{\"answer\":\"ok\"}],\"drift\":[]}").getAsJsonObject()),
+                "0064: hasWalkOpen is false when decisions answered and drift empty");
+            // 0065: Answering walk strip places bordered × inline beside Next open, stays compact 1-row, and never clips button height
+            strip.setLeaveVisible(true);
+            strip.show(ArchvowWalkStrip.Tone.INFO, "Answering process_ohlcv · 1 of 4", 0, 4, "calculate_indicators",
+                "What is still open is selected below; Save moves on to the next one.",
+                List.of(new ArchvowWalkStrip.Action("Next open: ohlcv_csv_repository_repository ▸", false, () -> { })));
+            strip.setSize(960, 120);
+            strip.doLayout();
+            JButton nextBtn = strip.button("Next open: ohlcv_csv_repository_repository ▸");
+            check(nextBtn != null && strip.leaveButton().isVisible()
+                && strip.leaveButton().isBorderPainted() && strip.leaveButton().isContentAreaFilled()
+                && nextBtn.getParent() == strip.leaveButton().getParent()
+                && nextBtn.getPreferredSize().height == strip.leaveButton().getPreferredSize().height
+                && strip.getPreferredSize().height <= 64,
+                "0065: compact 1-row Answering strip puts bordered × inline beside Next open with matching height: h="
+                + strip.getPreferredSize().height + " btn=" + (nextBtn == null ? 0 : nextBtn.getPreferredSize().height)
+                + " leave=" + strip.leaveButton().getPreferredSize().height);
+            // 0067: circular nextOpenAfter advances forward across components and wraps around to earlier open components
+            List<ArchvowWalks.Step> ring = List.of(
+                new ArchvowWalks.Step("c_first", 1),
+                new ArchvowWalks.Step("c_mid", 2),
+                new ArchvowWalks.Step("c_last", 1));
+            check("c_mid".equals(ArchvowWalks.nextOpenAfter(ring, "c_first", java.util.Set.of()).component()),
+                "0067: first -> mid");
+            check("c_last".equals(ArchvowWalks.nextOpenAfter(ring, "c_mid", java.util.Set.of()).component()),
+                "0067: mid -> last (advances forward, never bounces back to first)");
+            check("c_first".equals(ArchvowWalks.nextOpenAfter(ring, "c_last", java.util.Set.of()).component()),
+                "0067: last -> first (loops back to earlier open component)");
+            check("c_mid".equals(ArchvowWalks.nextOpenAfter(ring, "c_last", java.util.Set.of("c_first")).component()),
+                "0067: wrap skips already-done components");
+            check(ArchvowWalks.nextOpenAfter(ring, "c_last", java.util.Set.of("c_first", "c_mid")) == null,
+                "0067: returns null when no other open component remains");
+            // 0069: IntelliJ auto-attach handles free-mode package scope (even with empty val) and scopes × dismiss per component
+            try {
+                String panelSrc = Files.readString(Path.of("src/main/java/org/archvow/idea/ArchvowPanel.java"));
+                check(panelSrc.contains("\"package\".equals(scope) || \"foundations\".equals(scope)")
+                    && panelSrc.contains("walkDismissedFor"),
+                    "0069: IntelliJ auto-attach handles package scope in free mode and scopes × dismiss per component");
+            } catch (java.io.IOException ioe) {
+                throw new RuntimeException(ioe);
+            }
         });
         System.out.println("WalksRegression: " + count + " cases as VS Code's, the strip and the feature page OK");
     }
