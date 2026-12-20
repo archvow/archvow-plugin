@@ -1305,7 +1305,8 @@ export class ArchvowProject {
   private async draft(m: Json): Promise<void> {
     const fr = this.state.fr;
     const key = String(m.key ?? '');
-    const args = ['draft', String(m.component ?? ''), String(m.ref ?? ''), ...(m.prompt === true ? ['--prompt'] : ['--with', String(m.tool ?? '')]), ...(m.suggest === true ? ['--suggest'] : []), '--json'];
+    const hint = typeof m.hint === 'string' ? m.hint.trim() : '';
+    const args = ['draft', String(m.component ?? ''), String(m.ref ?? ''), ...(m.prompt === true ? ['--prompt'] : ['--with', String(m.tool ?? '')]), ...(m.suggest === true ? ['--suggest'] : []), ...(hint ? ['--hint', hint] : []), '--json'];
     const result = await this.cli.run(args, undefined, true);
     let answer: Json | null = null;
     try { answer = JSON.parse(result.stdout) as Json; } catch { answer = null; }

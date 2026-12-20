@@ -3915,6 +3915,21 @@
           "help": "ask the AI to propose a sensible concrete default answer to review when the brief is silent",
           "hidden": false,
           "metavar": "suggest"
+        },
+        {
+          "name": "hint",
+          "flags": [
+            "--hint"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "developer's rough answer or guidance for the AI to develop and refine",
+          "hidden": false,
+          "metavar": "TEXT"
         }
       ]
     },

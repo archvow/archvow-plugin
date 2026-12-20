@@ -174,6 +174,19 @@ public final class FeatureViewRegression {
         String initSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/org/archvow/idea/ArchvowInitQuestions.java"));
         check(initSrc.contains("mr_max_files") && initSrc.contains("mr_max_added_lines"),
             "0055: mr_max_files and mr_max_added_lines grouped under Limits & integration");
-        System.out.println("OK: a feature's page - head, map, components by layer, what is open, an AI agent's to accept, Check before coding, who approves it, Owners…, To review clarity, universal ← Back, and 0055 Package view + MR budget (EN and FR)");
+        // 0063: High-level Feature & Package drift rollup (warning-level ARCH064 surfaces as ▲ Drift (1) and in Open tab)
+        JsonObject wsDrift = JsonParser.parseString(
+            "{\"project\":{\"system\":{\"name\":\"acotr3\",\"description\":\"OHLCV\"},\"mode\":\"free\"},"
+            + "\"check\":{\"violations\":[{\"code\":\"ARCH064\",\"severity\":\"warning\",\"message\":\"ohlcv_data_model decision 1 is questioned\"}],\"errors\":0,\"warnings\":1},"
+            + "\"features\":{\"process_ohlcv\":{\"feature\":\"process_ohlcv\",\"mode\":\"free\",\"components\":["
+            + "{\"id\":\"ohlcv_data_model\",\"type\":\"model\",\"layer\":\"p1_domain\",\"file\":\"src/acotr3/p1_domain/ohlcv_data_model.py\",\"status\":\"planned\"}]}},"
+            + "\"components\":{\"ohlcv_data_model\":{\"decisions\":[{\"number\":1,\"question\":\"Warm-up?\",\"answer\":\"Blank\"}],"
+            + "\"drift\":[{\"code\":\"ARCH064\",\"place\":\"decisions\",\"item\":\"ohlcv_data_model decision 1\",\"text\":\"ohlcv_data_model decision 1 is questioned\"}]}}}"
+        ).getAsJsonObject();
+        var drifts = ArchvowBuildStatus.targetDrifts(wsDrift, java.util.Set.of("ohlcv_data_model"));
+        check(drifts.size() == 1 && "ARCH064".equals(drifts.get(0).code()), "0063: targetDrifts collects ARCH064 from component snapshot");
+        var verdict = ArchvowBuildStatus.resolve(wsDrift, null, false, false, false, 0, java.util.List.of(), drifts, true, false, false, "1 Code → 2 Check", "", false);
+        check("drift".equals(verdict.kind()) && "▲ Drift (1)".equals(verdict.pillLabel()), "0063: BuildStatus shows ▲ Drift (1) on warning-level drift: " + verdict);
+        System.out.println("OK: a feature's page - head, map, components by layer, what is open, an AI agent's to accept, Check before coding, who approves it, Owners…, To review clarity, universal ← Back, 0055 Package view + MR budget, and 0063 Drift rollup (EN and FR)");
     }
 }

@@ -195,7 +195,8 @@ drafting.click('draftMenu', { key: 'd:schema:1' });
 assert.match(drafting.app.innerHTML, /data-a="draftWith"[^>]*data-tool="codex" disabled/, 'a tool not installed is greyed');
 assert.match(drafting.app.innerHTML, /data-tool="codex" disabled title="Drafts use the codex command, which is not on this computer/, 'its hover says why');
 assert.match(drafting.app.innerHTML, /<span class="src">no codex command<\/span>/, 'it names the missing command');
-assert.match(drafting.app.innerHTML, /Copy the prompt instead/);
+assert.match(drafting.app.innerHTML, /data-a="draftImprove"[^>]*disabled/, '0063: installed AI tool shows Improve / develop my text (disabled when box is empty)');
+assert.doesNotMatch(drafting.app.innerHTML, /Copy the prompt instead/, '0063: Copy the prompt instead hidden when an AI CLI is installed');
 drafting.click('draftRun', { key: 'd:schema:1' });
 assert.equal(JSON.stringify(drafting.posted.at(-1)), JSON.stringify({ type: 'draft', key: 'd:schema:1', component: 'schema', ref: '1', tool: 'claude-code' }));
 assert.match(drafting.app.innerHTML, /draft-spin/, 'drafting: the icon spins');
@@ -207,6 +208,29 @@ drafting.click('decide', { action: 'decision make' });
 const saved = drafting.posted.at(-1);
 assert.equal(saved.type, 'inline');
 assert.equal(JSON.stringify(saved.drafted), JSON.stringify({ tool: 'claude-code', title: 'Claude Code', unchanged: true }), 'saved as the person\'s, from a draft');
+// 0063: typing text in the box enables Improve / develop my text and sends --hint; default ✦ click stays fresh (no hint)
+drafting.click('draftDrop', { key: 'd:schema:1' });
+drafting.input('draft', 'use wilder rsi 14, warm-up blank', { key: 'd:schema:1', initial: '' });
+drafting.click('draftMenu', { key: 'd:schema:1' });
+assert.match(drafting.app.innerHTML, /data-a="draftImprove"[^>]*>.*Improve \/ develop my text/, '0063: Improve / develop my text enabled once box has text');
+assert.doesNotMatch(drafting.app.innerHTML, /data-a="draftImprove"[^>]*disabled/, '0063: Improve item is active when box has text');
+drafting.click('draftImprove', { key: 'd:schema:1', value: 'use wilder rsi 14, warm-up blank' });
+assert.equal(JSON.stringify(drafting.posted.at(-1)), JSON.stringify({
+  type: 'draft', key: 'd:schema:1', component: 'schema', ref: '1', tool: 'claude-code', hint: 'use wilder rsi 14, warm-up blank',
+}), '0063: Improve sends current box text as hint');
+drafting.click('draftStop', { key: 'd:schema:1' });
+drafting.click('draftRun', { key: 'd:schema:1' });
+assert.equal(JSON.stringify(drafting.posted.at(-1)), JSON.stringify({
+  type: 'draft', key: 'd:schema:1', component: 'schema', ref: '1', tool: 'claude-code',
+}), '0063: default ✦ click ignores box text (no hint)');
+drafting.click('draftStop', { key: 'd:schema:1' });
+// 0063: Copy the prompt instead appears ONLY when drafts are enabled and NO AI CLI is installed
+drafting.message({ type: 'state', state: { ...state, aiDrafts: { on: true, why_not: null, tools: [{ name: 'codex', title: 'OpenAI Codex', program: 'codex', installed: false }] } } });
+drafting.message({ type: 'select', component: 'schema' });
+drafting.click('draftMenu', { key: 'd:schema:1' });
+assert.match(drafting.app.innerHTML, /data-a="draftPrompt"/, '0063: fallback Copy the prompt instead appears when no AI CLI is installed');
+assert.doesNotMatch(drafting.app.innerHTML, /data-a="draftImprove"/, '0063: Improve hidden when no AI CLI is installed');
+drafting.click('draftMenu', { key: 'd:schema:1' });  // close menu before next state test
 const sandboxed = 'this project runs AI agents only in a sandbox (sandbox yes), and archvow is not in one here - copy the instructions to the agent you run there';
 drafting.message({ type: 'state', state: { ...state, aiDrafts: { ...aiDrafts, on: true, why_not: sandboxed } } });
 drafting.message({ type: 'select', component: 'schema' });
@@ -215,7 +239,7 @@ assert.match(drafting.app.innerHTML, /draft-split off/, 'off here: the icon grey
 assert.doesNotMatch(drafting.app.innerHTML, /data-a="draftRun"/, 'off here: no draft is asked for');
 drafting.click('draftMenu', { key: 'd:schema:1' });
 assert.match(drafting.app.innerHTML, /class="draft-why">this project runs AI agents only in a sandbox/, '1.4.0: a click says why, in words');
-assert.match(drafting.app.innerHTML, /data-a="draftPrompt"/, 'and offers the prompt instead');
+assert.doesNotMatch(drafting.app.innerHTML, /data-a="draftPrompt"|data-a="draftImprove"/, '0063: when drafts are off here, hides both Improve and Copy the prompt instead');
 drafting.message({ type: 'state', state: { ...state, aiDrafts: { ...aiDrafts, on: false, why_not: null } } });
 drafting.message({ type: 'select', component: 'schema' });
 assert.match(drafting.app.innerHTML, /archvow does not start AI drafts in this project \(ai_runs in project.vow\)/, 'not in ai_runs: said');
@@ -828,3 +852,44 @@ assert.match(tryEd.app.innerHTML, /data-field="parameters"[^>]*value="--date &lt
 tryEd.message({ type: 'tryForm', last: { process_ohlcv_cli: { command: 'python -m acotr2.p4_entrypoints.process_ohlcv_cli', parameters: '--date 2026-12-19', env: 'API_KEY=abc' } } });
 assert.match(tryEd.app.innerHTML, /data-field="parameters"[^>]*value="--date 2026-12-19"/, '0062: real saved parameters are preserved');
 console.log('0062: Overview Terminal branch banner & Try it locally parameters autofill: OK');
+
+// 0063: Feature & Package high-level rollup of warning-level ARCH064 drifts (never hidden behind Open ✓ / Ready)
+const rollupEd = make('editor');
+const rollupState = {
+  ...state,
+  spec: { ...state.spec, mode: 'free', system: { name: 'acotr3', description: 'OHLCV' } },
+  features: {
+    process_ohlcv: {
+      feature: 'process_ohlcv', mode: 'free', description: 'OHLCV feature', owners: [], to_review: 0,
+      components: [
+        { id: 'ohlcv_data_model', type: 'model', layer: 'p1_domain', file: 'src/acotr3/p1_domain/ohlcv_data_model.py', status: 'planned' },
+        { id: 'ohlcv_error', type: 'error', layer: 'p1_domain', file: 'src/acotr3/p1_domain/ohlcv_error.py', status: 'verified' },
+      ],
+    },
+  },
+  snapshots: {
+    ohlcv_data_model: {
+      component: 'ohlcv_data_model', type: 'model', layer: 'p1_domain', status: 'planned',
+      decisions: [{ number: 1, question: 'Warm-up?', answer: 'Blank' }],
+      drift: [{ code: 'ARCH064', place: 'decisions', item: 'ohlcv_data_model decision 1', text: 'ohlcv_data_model decision 1 is questioned: conflicts with CSV rule' }],
+    },
+    ohlcv_error: { component: 'ohlcv_error', type: 'error', layer: 'p1_domain', status: 'verified', decisions: [], drift: [] },
+  },
+  check: { violations: [{ code: 'ARCH064', severity: 'warning', message: 'ohlcv_data_model decision 1 is questioned' }], errors: 0, warnings: 1 },
+  work: { pending: [], resolved: [], otherPending: [], otherResolved: [], pendingByComponent: {}, resolvedByComponent: {} },
+};
+rollupEd.message({ type: 'state', state: rollupState });
+rollupEd.message({ type: 'feature', feature: 'process_ohlcv' });
+assert.match(rollupEd.app.innerHTML, /Drift · 1/, '0063: Feature page shows Drift · 1 badge on header and component row');
+assert.match(rollupEd.app.innerHTML, /▲ Drift \(1\)/, '0063: Feature Build strip shows ▲ Drift (1) instead of Ready');
+assert.match(rollupEd.app.innerHTML, />Open · 1</, '0063: Feature Open tab counts warning-level ARCH064 drift (never Open ✓)');
+assert.doesNotMatch(rollupEd.app.innerHTML, />Open ✓</, '0063: Feature Open ✓ never shown while drifting');
+rollupEd.click('featureTab', { tab: 'open' });
+assert.match(rollupEd.app.innerHTML, /Open Drift →/, '0063: Feature Open tab lists drift with Open Drift → link');
+rollupEd.message({ type: 'package' });
+assert.match(rollupEd.app.innerHTML, /Drift · 1/, '0063: Package page shows Drift · 1 badge on header and feature row');
+assert.match(rollupEd.app.innerHTML, /▲ Drift \(1\)/, '0063: Package Build strip shows ▲ Drift (1) instead of Ready');
+assert.match(rollupEd.app.innerHTML, />Open · 1</, '0063: Package Open tab counts ARCH064 drift');
+rollupEd.click('packageTab', { tab: 'open' });
+assert.match(rollupEd.app.innerHTML, /Open Drift →/, '0063: Package Open tab lists drift with Open Drift → link');
+console.log('0063: Feature & Package high-level drift/questioned rollup & guided ✦ draft (--hint): OK');

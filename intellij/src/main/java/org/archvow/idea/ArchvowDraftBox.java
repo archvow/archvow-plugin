@@ -44,6 +44,17 @@ final class ArchvowDraftBox extends JPanel {
             out.add("--suggest");
             return List.copyOf(out);
         }
+        /** 1.7.5 + 0063: with non-blank {@code hint}, passes {@code --hint <text>} to develop/refine the developer's text. */
+        default List<String> draftArguments(String component, String ref, String tool, boolean suggest, String hint) {
+            List<String> base = draftArguments(component, ref, tool, suggest);
+            if (hint == null || hint.isBlank()) return base;
+            List<String> out = new ArrayList<>(base);
+            out.add("--hint");
+            out.add(hint.trim());
+            return List.copyOf(out);
+        }
+        /** 1.7.5 + 0063: whether this host supports {@code --hint} (answers: true; Plan brief box: false). */
+        default boolean supportsHint() { return true; }
         /** The archvow call that prints the prompt (Copy the prompt instead): its JSON's prompt, or its text. */
         default List<String> promptArguments(String component, String ref) {
             return List.of("draft", component, ref, "--prompt", "--json");
@@ -258,25 +269,34 @@ final class ArchvowDraftBox extends JPanel {
     Draft draft() { return draft; }
     boolean drafting() { return drafting; }
 
-    void ask(String toolName) { ask(toolName, false); }
+    void ask(String toolName) { ask(toolName, false, null); }
 
     /** 1.7.5 + 0029: re-draft with {@code --suggest} so the AI proposes a concrete default answer to review. */
     void suggest() {
         String toolName = draft != null ? draft.tool() : ArchvowGrammar.str(tool(), "name");
-        if (toolName != null && !toolName.isBlank()) ask(toolName, true);
+        if (toolName != null && !toolName.isBlank()) ask(toolName, true, null);
     }
 
-    void ask(String toolName, boolean suggest) {
+    /** 1.7.5 + 0063: improve/develop the text currently in the box via {@code --hint} with the active AI tool. */
+    void improve() {
+        String text = field.getText() == null ? "" : field.getText().trim();
+        String toolName = draft != null ? draft.tool() : ArchvowGrammar.str(tool(), "name");
+        if (!text.isEmpty() && toolName != null && !toolName.isBlank()) ask(toolName, false, text);
+    }
+
+    void ask(String toolName, boolean suggest) { ask(toolName, suggest, null); }
+
+    void ask(String toolName, boolean suggest, String hint) {
         String component = host.component();
         String ref = host.ref();
         if (component == null || ref == null || toolName == null || toolName.isBlank() || !host.waiting().isBlank()) return;
-        String start = draft != null ? draft.before() : field.getText();  // again: from the same beginning
+        String start = hint != null && !hint.isBlank() ? field.getText() : (draft != null ? draft.before() : field.getText());
         int token = ++asked;
         drafting = true;
         problem.setVisible(false);
         spin.start();
         refresh();
-        host.run(host.draftArguments(component, ref, toolName, suggest), host.input(start), result -> {
+        host.run(host.draftArguments(component, ref, toolName, suggest, hint), host.input(start), result -> {
             if (token != asked || !drafting) return;  // stopped, or asked again meanwhile
             stopDrafting();
             JsonObject answer = ArchvowGrammar.parseObject(result.stdout);
@@ -389,7 +409,8 @@ final class ArchvowDraftBox extends JPanel {
         repaint();
     }
 
-    /** ▾: the project's AI assistants (those not installed greyed), then Copy the prompt instead. */
+    /** ▾: the project's AI assistants; when an AI CLI is installed offers Improve/develop my text (--hint) and hides
+     *  Copy the prompt instead (kept only as a fallback when no AI CLI is installed, or for non-hint hosts like Plan). */
     JPopupMenu menu() {
         JPopupMenu menu = new JPopupMenu();
         menu.setName("archvow.draft.popup");
@@ -399,10 +420,12 @@ final class ArchvowDraftBox extends JPanel {
             why.setName("archvow.draft.why");
             why.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
             menu.add(why);
-            menu.addSeparator();
-            JMenuItem prompt = new JMenuItem(t("Copy the prompt instead", "Copier le prompt à la place"));
-            prompt.addActionListener(e -> copyPrompt());
-            menu.add(prompt);
+            if (!host.supportsHint()) {
+                menu.addSeparator();
+                JMenuItem prompt = new JMenuItem(t("Copy the prompt instead", "Copier le prompt à la place"));
+                prompt.addActionListener(e -> copyPrompt());
+                menu.add(prompt);
+            }
             return menu;
         }
         JLabel head = new JLabel(t("THIS PROJECT'S AI ASSISTANTS", "LES ASSISTANTS IA DE CE PROJET"));
@@ -423,10 +446,25 @@ final class ArchvowDraftBox extends JPanel {
             item.addActionListener(e -> { keep(name); ask(name); });
             menu.add(item);
         }
-        menu.addSeparator();
-        JMenuItem prompt = new JMenuItem("     " + t("Copy the prompt instead", "Copier le prompt à la place"));
-        prompt.addActionListener(e -> copyPrompt());
-        menu.add(prompt);
+        if (host.supportsHint() && current != null) {
+            menu.addSeparator();
+            boolean hasText = field.getText() != null && !field.getText().trim().isEmpty();
+            JMenuItem improve = new JMenuItem("✦  " + t("Improve / develop my text", "Améliorer / développer mon texte"));
+            improve.setName("archvow.draft.improve");
+            improve.setEnabled(hasText);
+            String toolTitle = ArchvowGrammar.str(current, "title");
+            improve.setToolTipText(hasText
+                ? t("Develop and refine the text in this box with " + toolTitle + " (archvow draft --hint)",
+                    "Développer et affiner le texte de cette case avec " + toolTitle + " (archvow draft --hint)")
+                : t("Type a rough note or answer in the box first", "Saisis d'abord une note ou une ébauche dans la case"));
+            improve.addActionListener(e -> improve());
+            menu.add(improve);
+        } else {
+            menu.addSeparator();
+            JMenuItem prompt = new JMenuItem("     " + t("Copy the prompt instead", "Copier le prompt à la place"));
+            prompt.addActionListener(e -> copyPrompt());
+            menu.add(prompt);
+        }
         return menu;
     }
 

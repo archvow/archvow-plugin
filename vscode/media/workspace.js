@@ -1966,6 +1966,28 @@
     });
   }
 
+  /** 1.7.5 + 0063: collect component-level drift items (both code errors and warning-level ARCH064 questioned items)
+   *  from snapshots so Feature & Package pages roll them up reliably. */
+  function targetDrifts(compIds) {
+    const out = [];
+    const snaps = (S && S.snapshots) || {};
+    const keys = compIds ? [...compIds] : Object.keys(snaps);
+    for (const cid of keys) {
+      const snap = snaps[cid];
+      if (!snap) continue;
+      for (const dr of list(snap, 'drift')) {
+        out.push({
+          component: cid,
+          code: str(dr, 'code'),
+          text: str(dr, 'text') || str(dr, 'message'),
+          place: str(dr, 'place'),
+          item: str(dr, 'item'),
+        });
+      }
+    }
+    return out;
+  }
+
   function resolveBuildStatus(key, opts) {
     const lc = lastCheckInfo();
     const lcOn = (lc && str(lc, 'on')) || '';
@@ -2023,6 +2045,20 @@
       return {
         kind: 'checks', tone: 'bad',
         pill: buildStatusPill('bad', t(`✖ Checks failing (${errs.length})`, `✖ Contrôles en échec (${errs.length})`), errTip),
+        detail: flowLine,
+        waiting: false,
+      };
+    }
+    const drifts = opts.drifts || [];
+    if (drifts.length > 0) {
+      const top = drifts[0];
+      const dMsg = str(top, 'text');
+      const shortMsg = dMsg.length > 100 ? dMsg.slice(0, 99) + '…' : dMsg;
+      const more = drifts.length > 1 ? t(` (+${drifts.length - 1} more)`, ` (+${drifts.length - 1} autre${drifts.length > 2 ? 's' : ''})`) : '';
+      const driftTip = `${str(top, 'component')}${str(top, 'code') ? ' · ' + str(top, 'code') : ''}: ${shortMsg}${more}`;
+      return {
+        kind: 'drift', tone: 'warn',
+        pill: buildStatusPill('warn', t(`▲ Drift (${drifts.length})`, `▲ Dérive (${drifts.length})`), driftTip),
         detail: flowLine,
         waiting: false,
       };
@@ -2110,6 +2146,10 @@
     const pending = S.work.pendingByComponent || {};
     const ids = new Set(comps.map((c) => str(c, 'id')));
     const open = comps.reduce((n, c) => n + (pending[str(c, 'id')] || 0), 0);
+    const featDrifts = targetDrifts(ids);
+    const driftByComp = {};
+    for (const d of featDrifts) driftByComp[d.component] = (driftByComp[d.component] || 0) + 1;
+    const openAndDrift = open + featDrifts.length;
     const specified = comps.filter((c) => (pending[str(c, 'id')] || 0) === 0).length;
     const builtStates = new Set(['implemented', 'tested', 'verified']);
     const startedStates = new Set(['started', 'drift', 'implemented', 'tested', 'verified']);
@@ -2181,7 +2221,8 @@
           : verified === comps.length
             ? `<span class="component-state verified">${esc(t(`${verified}/${comps.length} built`, `${verified}/${comps.length} construits`))}</span>`
             : `<span class="component-state">${esc(t(`${built}/${comps.length} built`, `${built}/${comps.length} construits`))}</span>`;
-    const modePill = `<span class="spec-role ${strict ? 'role-spec' : 'role-ctx'}" title="${esc(t(`Project governance mode: ${mode}`, `Mode de gouvernance du projet : ${mode}`))}">${esc(mode)}</span>`;
+    const modePill = `<span class="spec-role ${strict ? 'role-spec' : 'role-ctx'}" title="${esc(t(`Project governance mode: ${mode}`, `Mode de gouvernance du projet : ${mode}`))}">${esc(mode)}</span>`
+      + (featDrifts.length ? ` <span class="badge-drift">${esc(t(`Drift · ${featDrifts.length}`, `Dérive · ${featDrifts.length}`))}</span>` : '');
 
     // Meta line (keeping brief chips + Add file… intact)
     const meta = [`${comps.length} ${t(comps.length === 1 ? 'component' : 'components', comps.length === 1 ? 'composant' : 'composants')}`,
@@ -2196,32 +2237,33 @@
 
     // 3-column progress bar (reusing .meters / .meter from Component page)
     const pctStep = (done, total) => (!total ? 0 : done >= total ? 100 : Math.min(90, Math.max(done ? 10 : 0, Math.round((10 * done) / total) * 10)));
-    const meterCell = (label, done, total, warnTone) => `<div class="meter">
-      <div class="meter-head"><span>${esc(label)}</span><b>${done}/${total}</b></div>
+    const meterCell = (label, done, total, warnTone, extra = '') => `<div class="meter">
+      <div class="meter-head"><span>${esc(label)}</span><b>${done}/${total}${extra ? ` <span class="tone-warn">${esc(extra)}</span>` : ''}</b></div>
       <div class="progress-track"><div class="progress-fill ${warnTone ? 'warn' : ''} p${pctStep(done, total)}"></div></div>
     </div>`;
     const revTotal = comps.length + reviewEntries.filter((x) => x.kind !== 'component').length;
     const revDone = Math.max(0, revTotal - toReviewCount);
-    const metersHtml = `<div class="meters">${meterCell(t('Components specified', 'Composants spécifiés'), specified, comps.length, comps.length > 0 && specified < comps.length)}${meterCell(t('Components built', 'Composants construits'), built, comps.length, false)}${strict
+    const driftSuffix = featDrifts.length ? t(`· ${featDrifts.length} drift`, `· ${featDrifts.length} dérive${featDrifts.length > 1 ? 's' : ''}`) : '';
+    const metersHtml = `<div class="meters">${meterCell(t('Components specified', 'Composants spécifiés'), specified, comps.length, (comps.length > 0 && specified < comps.length) || featDrifts.length > 0, driftSuffix)}${meterCell(t('Components built', 'Composants construits'), built, comps.length, false)}${strict
       ? meterCell(t('Decisions made', 'Décisions prises'), decMade, decTotal, decTotal > 0 && decMade < decTotal)
       : meterCell(t('AI items reviewed', 'Éléments IA relus'), revDone, comps.length ? revTotal : 0, toReviewCount > 0)}</div>`;
 
-    // Locked 1-row Build <feature> strip with fixed 3 buttons + deterministic status pill (0057)
+    // Locked 1-row Build <feature> strip with fixed 3 buttons + deterministic status pill (0057 & 0063)
     const ps = (W().prompt || {})[name] || { state: 'built', component: '', open: 0 };
     const featureStarted = !!ui.copiedFeatures[name] || !!ui.resumeNeededFeatures[name] || !!ui.waiting[`feature:${name}`] || toReviewCount > 0 || hasCoded;
-    const allBuilt = comps.length > 0 && verified === comps.length && open === 0 && toReviewCount === 0;
+    const allBuilt = comps.length > 0 && verified === comps.length && open === 0 && toReviewCount === 0 && featDrifts.length === 0;
     const featErrs = targetErrors(ids);
     const featReadyFlow = strict
       ? `${open > 0 ? t(`1 Specify (${open} open)`, `1 Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('1 Specify', '1 Spécifier')} → ${t('2 Code', '2 Coder')} → ${t('3 Check', '3 Vérifier')}`
       : `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')}`;
     const featSt = resolveBuildStatus(`feature:${name}`, {
       strict, allDone: allBuilt, budgetFull: !!(S && S.budget && S.budget.full) && !allBuilt,
-      toReviewCount, errors: featErrs,
+      toReviewCount, errors: featErrs, drifts: featDrifts,
       started: featureStarted, hasCoded, resumeNeeded: !!ui.resumeNeededFeatures[name],
       readyDetail: featReadyFlow,
       doneDetail: t('0 errors · commit: the hooks run the same checks as CI, then open a merge request.', '0 erreur · commit : les hooks lancent les mêmes contrôles que la CI, puis ouvre une merge request.'),
     });
-    const featToneCls = featSt.kind === 'done' ? ' done' : featSt.kind === 'review' ? ' review' : featSt.kind === 'budget' ? ' warn' : featSt.kind === 'checks' ? ' bad' : '';
+    const featToneCls = featSt.kind === 'done' ? ' done' : featSt.kind === 'review' ? ' review' : (featSt.kind === 'budget' || featSt.kind === 'drift') ? ' warn' : featSt.kind === 'checks' ? ' bad' : '';
     let buildStripHtml = '';
     if (strict) {
       const canSpecify = comps.length > 0 && open > 0;
@@ -2263,7 +2305,7 @@
     const validTabs = showReviewTab ? ['components', 'review', 'open', 'map'] : ['components', 'open', 'map'];
     const curTab = validTabs.includes(ui.featureTab) ? ui.featureTab : 'components';
     const tabBtn = (id, label, warn) => `<button class="tab ${curTab === id ? 'current' : ''} ${warn ? 'has-pending' : ''}" data-a="featureTab" data-tab="${id}">${esc(label)}</button>`;
-    const tabBar = `<nav class="tabs views">${tabBtn('components', comps.length ? t(`Components · ${comps.length}`, `Composants · ${comps.length}`) : t('Components', 'Composants'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', open > 0 ? t(`Open · ${open}`, `Ouvert · ${open}`) : comps.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), open > 0)}${tabBtn('map', t('Map & Vow', 'Carte et Vow'), false)}${!strict && curTab === 'components' && comps.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Component', '+ Composant'), 'addToFeature', attrs({ id: name }), false, 'link small')}` : ''}</nav>`;
+    const tabBar = `<nav class="tabs views">${tabBtn('components', comps.length ? t(`Components · ${comps.length}`, `Composants · ${comps.length}`) : t('Components', 'Composants'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', openAndDrift > 0 ? t(`Open · ${openAndDrift}`, `Ouvert · ${openAndDrift}`) : comps.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), openAndDrift > 0)}${tabBtn('map', t('Map & Vow', 'Carte et Vow'), false)}${!strict && curTab === 'components' && comps.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Component', '+ Composant'), 'addToFeature', attrs({ id: name }), false, 'link small')}` : ''}</nav>`;
 
     // Tab bodies
     let tabBody = '';
@@ -2280,6 +2322,7 @@
   ${layers.map((layer) => `<div class="ft-layer mono" role="row">${esc(layer)}</div>${byLayer.get(layer).map((c) => {
         const id = str(c, 'id');
         const p = pending[id] || 0;
+        const dc = driftByComp[id] || 0;
         const state = str(c, 'status') || 'planned';
         const cUses = names(c, 'uses');
         const cAi = str(c, 'origin') === 'ai';
@@ -2287,9 +2330,10 @@
         const badge = cAi ? ` <span class="chip blue">${esc(t('origin ai', 'origin ia'))}</span>` : '';
         const propNote = cProps ? ` <span class="muted small">· ${esc(t(`${cProps} proposed`, `${cProps} proposée${cProps > 1 ? 's' : ''}`))}</span>` : '';
         const usesNote = cUses.length ? `<div class="muted small">${esc(t('uses', 'utilise'))} ${esc(cUses.join(', '))}</div>` : '';
+        const driftChip = dc ? ` <span class="badge-drift">${esc(t(`Drift · ${dc}`, `Dérive · ${dc}`))}</span>` : '';
         return `<div class="ft-row" role="row"><div><button class="link" data-a="pick" data-id="${esc(id)}">${esc(id)}</button>${badge}${propNote}${usesNote}</div><span class="muted">${esc(str(c, 'type'))}</span>
   <button class="link mono small ellipsis" data-a="openFile" data-file="${esc(str(c, 'file'))}" data-line="0" title="${esc(str(c, 'file'))}">${esc(str(c, 'file').split('/').slice(-2).join('/'))}</button>
-  <span class="row tight"><span class="component-state ${esc(p ? 'warn' : stateTone(state))}">${esc(p ? t(`${p} open`, `${p} ouvert${p > 1 ? 's' : ''}`) : localizedState(state))}</span>${cAi ? btn(t('Accept component', 'Accepter le composant'), 'openCommand', attrs({ command: 'component accept', component: id }), false, 'secondary small') : ''}</span></div>`;
+  <span class="row tight"><span class="component-state ${esc(p ? 'warn' : stateTone(state))}">${esc(p ? t(`${p} open`, `${p} ouvert${p > 1 ? 's' : ''}`) : localizedState(state))}</span>${driftChip}${cAi ? btn(t('Accept component', 'Accepter le composant'), 'openCommand', attrs({ command: 'component accept', component: id }), false, 'secondary small') : ''}</span></div>`;
       }).join('')}`).join('')}</div>`
         : `<div class="feature-empty"><div><b>${esc(t('No components yet', 'Pas encore de composant'))}</b> — ${esc(strict
           ? t('add your first component to define its type, layer, and spec before coding.', 'ajoute ton premier composant pour définir son type, sa couche et sa spec avant de coder.')
@@ -2311,10 +2355,12 @@
         : `<p class="muted small">${esc(t('Open the components below to inspect and accept AI-added items.', "Ouvre les composants ci-dessous pour relire et accepter les éléments ajoutés par l'IA."))}</p>`}`;
     } else if (curTab === 'open') {
       const items = S.work.pending.filter((w) => ids.has(w.component));
+      const driftRows = featDrifts.map((d) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(d.component)}" data-view="9">${esc(d.component)}</button> <span class="badge-drift">${esc(d.code ? t(`Drift · ${d.code}`, `Dérive · ${d.code}`) : t('Drift', 'Dérive'))}</span> <span class="muted">· ${esc(short(d.text, 120))}</span></span>${btn(t('Open Drift →', 'Ouvrir Dérive →'), 'pick', attrs({ id: d.component, view: '9' }), false, 'secondary small')}</li>`);
+      const pendingRows = items.map((w) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(w.component)}">${esc(w.component)}</button> <span class="muted">· ${esc(w.title)}</span></span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: w.component }), false, 'secondary small')}</li>`);
       tabBody = !comps.length
         ? `<div class="feature-empty"><span class="muted">${esc(t('No components yet — open decisions and questions appear here once components exist.', 'Pas encore de composant — les décisions et questions ouvertes apparaîtront ici dès que des composants existeront.'))}</span></div>`
-        : items.length
-          ? `<ul class="plain-list">${items.map((w) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(w.component)}">${esc(w.component)}</button> <span class="muted">· ${esc(w.title)}</span></span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: w.component }), false, 'secondary small')}</li>`).join('')}</ul>`
+        : (driftRows.length || pendingRows.length)
+          ? `<ul class="plain-list">${driftRows.join('')}${pendingRows.join('')}</ul>`
           : `<p class="muted small tone-good">✓ ${esc(t('Nothing open: every decision is made.', "Rien d'ouvert : chaque décision est prise."))}</p>`;
     } else {
       const chip = (n, cls) => `<button class="chip-feature ${cls}" data-a="pickFeature" data-id="${esc(n)}">${esc(n)}</button>`;
@@ -2452,10 +2498,14 @@ ${tabBar}
       }
     }
 
+    const pkgDrifts = targetDrifts(allCompIds.size ? allCompIds : null);
+    const pkgDriftByComp = {};
+    for (const d of pkgDrifts) pkgDriftByComp[d.component] = (pkgDriftByComp[d.component] || 0) + 1;
+    const pkgOpenAndDrift = openTotal + pkgDrifts.length;
     const toReviewCount = reviewFeatures.length + reviewComponents.length + reviewProposals.length;
     const hasCoded = compBuilt > 0;
     const started = ui.packageCopied || allFeatures.length > 0 || hasCoded;
-    const allBuilt = compTotal > 0 && compBuilt === compTotal && openTotal === 0;
+    const allBuilt = compTotal > 0 && compBuilt === compTotal && openTotal === 0 && pkgDrifts.length === 0;
 
     const statusPill = !allFeatures.length
       ? `<span class="component-state planned">${esc(t('0 features', '0 fonctionnalité'))}</span>`
@@ -2466,9 +2516,10 @@ ${tabBar}
           : allBuilt
             ? `<span class="component-state verified">${esc(t('verified ✓', 'vérifié ✓'))}</span>`
             : `<span class="component-state">${esc(t(`${compBuilt}/${compTotal} built`, `${compBuilt}/${compTotal} construits`))}</span>`;
-    const modePill = `<span class="mode-pill mode-${esc(mode)}">${esc(mode)}</span>`;
+    const modePill = `<span class="mode-pill mode-${esc(mode)}">${esc(mode)}</span>`
+      + (pkgDrifts.length ? ` <span class="badge-drift">${esc(t(`Drift · ${pkgDrifts.length}`, `Dérive · ${pkgDrifts.length}`))}</span>` : '');
 
-    const briefFiles = (S.briefs || []).map((bf) => str(bf, 'path')).filter(Boolean);
+    const briefFiles = (Array.isArray(S.briefs) ? S.briefs : list(S.briefs, 'files')).map((bf) => str(bf, 'path') || str(bf, 'file')).filter(Boolean);
     const pkgBudget = mrBudgetInline('free');
     const meta = [
       `${allFeatures.length} ${t(allFeatures.length === 1 ? 'feature' : 'features', allFeatures.length === 1 ? 'fonctionnalité' : 'fonctionnalités')}`,
@@ -2490,14 +2541,14 @@ ${tabBar}
     const pkgSt = resolveBuildStatus('package', {
       strict: false, allDone: allBuilt && pkgErrs.length === 0,
       budgetFull: budgetFull && compBuilt < compTotal,
-      toReviewCount, errors: pkgErrs,
+      toReviewCount, errors: pkgErrs, drifts: pkgDrifts,
       started: started || !!ui.waiting.package, hasCoded, resumeNeeded: false,
       readyDetail: `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')}`,
       doneDetail: toReviewCount > 0
         ? t(`Ready to commit (0 errors). ${toReviewCount} AI items remain optional for async review (ARCH043).`, `Prêt à committer (0 erreur). ${toReviewCount} éléments IA restent optionnels pour revue asynchrone (ARCH043).`)
         : t('Commit: the hooks run the same checks as CI; then open a merge request.', 'Commit : les hooks lancent les mêmes contrôles que la CI ; ouvre ensuite une merge request.'),
     });
-    const pkgToneCls = pkgSt.kind === 'done' ? ' done' : pkgSt.kind === 'review' ? ' review' : pkgSt.kind === 'budget' ? ' budget' : pkgSt.kind === 'checks' ? ' bad' : '';
+    const pkgToneCls = pkgSt.kind === 'done' ? ' done' : pkgSt.kind === 'review' ? ' review' : pkgSt.kind === 'budget' ? ' budget' : pkgSt.kind === 'drift' ? ' warn' : pkgSt.kind === 'checks' ? ' bad' : '';
     const pkgCheckPrimary = pkgSt.waiting || pkgSt.kind === 'budget';
     const pkgAiPrimary = !pkgCheckPrimary && !allBuilt;
     const pkgAiBtn = (started || !!ui.waiting.package)
@@ -2519,7 +2570,7 @@ ${tabBar}
     const validTabs = showReviewTab ? ['features', 'review', 'open', 'map'] : ['features', 'open', 'map'];
     const curTab = validTabs.includes(ui.packageTab) ? ui.packageTab : 'features';
     const tabBtn = (id, label, warn) => `<button class="tab ${curTab === id ? 'current' : ''} ${warn ? 'has-pending' : ''}" data-a="packageTab" data-tab="${id}">${esc(label)}</button>`;
-    const tabBar = `<nav class="tabs views">${tabBtn('features', allFeatures.length ? t(`Features · ${allFeatures.length}`, `Fonctionnalités · ${allFeatures.length}`) : t('Features', 'Fonctionnalités'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', openTotal > 0 ? t(`Open · ${openTotal}`, `Ouvert · ${openTotal}`) : allFeatures.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), openTotal > 0)}${tabBtn('map', t('Briefs & Map', 'Briefs et Carte'), false)}${curTab === 'features' && allFeatures.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Feature', '+ Fonctionnalité'), 'addFeature', '', false, 'link small')}` : ''}</nav>`;
+    const tabBar = `<nav class="tabs views">${tabBtn('features', allFeatures.length ? t(`Features · ${allFeatures.length}`, `Fonctionnalités · ${allFeatures.length}`) : t('Features', 'Fonctionnalités'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', pkgOpenAndDrift > 0 ? t(`Open · ${pkgOpenAndDrift}`, `Ouvert · ${pkgOpenAndDrift}`) : allFeatures.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), pkgOpenAndDrift > 0)}${tabBtn('map', t('Briefs & Map', 'Briefs et Carte'), false)}${curTab === 'features' && allFeatures.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Feature', '+ Fonctionnalité'), 'addFeature', '', false, 'link small')}` : ''}</nav>`;
 
     let tabBody = '';
     if (curTab === 'features') {
@@ -2530,14 +2581,16 @@ ${tabBar}
           const comps = list(f, 'components');
           const fBuilt = comps.filter((c) => ['tested', 'verified'].includes(str(c, 'status'))).length;
           const fOpen = comps.reduce((sum, c) => sum + (pending[str(c, 'id')] || 0), 0);
+          const fDrift = comps.reduce((sum, c) => sum + (pkgDriftByComp[str(c, 'id')] || 0), 0);
           const isAi = str(f, 'origin') === 'ai';
           const fProps = comps.reduce((sum, c) => sum + (Number(c.proposals) || 0), 0);
           const stateText = fOpen > 0 ? t(`${fOpen} open`, `${fOpen} ouvert${fOpen > 1 ? 's' : ''}`) : (comps.length && fBuilt === comps.length ? t('verified', 'vérifié') : t('planned', 'planifié'));
           const stateCls = fOpen > 0 ? 'warn' : (comps.length && fBuilt === comps.length ? 'verified' : 'planned');
+          const fDriftChip = fDrift ? ` <span class="badge-drift">${esc(t(`Drift · ${fDrift}`, `Dérive · ${fDrift}`))}</span>` : '';
           return `<div class="ft-row" role="row"><div><button class="link" data-a="pickFeature" data-id="${esc(fname)}">${esc(fname)}</button>${isAi ? ` <span class="chip blue">${esc(t('origin ai', 'origin ia'))}</span>` : ''}${fProps ? ` <span class="muted small">· ${esc(t(`${fProps} proposed`, `${fProps} proposée${fProps > 1 ? 's' : ''}`))}</span>` : ''}${str(f, 'description') ? `<div class="muted small">${esc(str(f, 'description'))}</div>` : ''}</div>
             <span class="mono small">${fBuilt}/${comps.length} ${esc(t('built', 'construits'))}</span>
             ${str(f, 'brief') ? `<button class="link mono small ellipsis" data-a="openFile" data-file="${esc(str(f, 'brief'))}" data-line="0">${esc(str(f, 'brief'))}</button>` : '<span class="muted small">-</span>'}
-            <span class="row tight"><span class="component-state ${stateCls}">${esc(stateText)}</span>${isAi ? btn(t('Accept feature', 'Accepter'), 'openCommand', attrs({ command: 'feature accept', feature: fname }), false, 'secondary small') : ''}</span></div>`;
+            <span class="row tight"><span class="component-state ${stateCls}">${esc(stateText)}</span>${fDriftChip}${isAi ? btn(t('Accept feature', 'Accepter'), 'openCommand', attrs({ command: 'feature accept', feature: fname }), false, 'secondary small') : ''}</span></div>`;
         }).join('')}</div>`
         : `<div class="feature-empty"><div><b>${esc(t('No features yet', 'Pas encore de fonctionnalité'))}</b> — ${esc(t('click Copy package prompt above so the AI specs the full package (0 budget cost) and builds within the MR budget.', "clique sur Copier le prompt package ci-dessus pour que l'IA spécifie tout le package (0 coût budget) et construise dans la limite du budget MR."))}</div>${btn(t('+ Add feature manually', '+ Ajouter manuellement'), 'addFeature', '', false, 'link small')}</div>`;
     } else if (curTab === 'review') {
@@ -2550,10 +2603,12 @@ ${tabBar}
       ${renderGroup(t(`Proposed answers · ${reviewProposals.length}`, `Réponses proposées · ${reviewProposals.length}`), t('Moves proposal from proposals.vow into the component vow', 'Déplace la proposition de proposals.vow vers le vow du composant'), reviewProposals, 'proposal')}`;
     } else if (curTab === 'open') {
       const items = S.work.pending.filter((w) => allCompIds.has(w.component));
+      const driftRows = pkgDrifts.map((d) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(d.component)}" data-view="9">${esc(d.component)}</button> <span class="badge-drift">${esc(d.code ? t(`Drift · ${d.code}`, `Dérive · ${d.code}`) : t('Drift', 'Dérive'))}</span> <span class="muted">· ${esc(short(d.text, 120))}</span></span>${btn(t('Open Drift →', 'Ouvrir Dérive →'), 'pick', attrs({ id: d.component, view: '9' }), false, 'secondary small')}</li>`);
+      const pendingRows = items.map((w) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(w.component)}">${esc(w.component)}</button> <span class="muted">· ${esc(w.title)}</span></span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: w.component }), false, 'secondary small')}</li>`);
       tabBody = !allFeatures.length
         ? `<div class="feature-empty"><span class="muted">${esc(t('No features yet — any unanswered decisions without a proposal appear here.', 'Pas encore de fonctionnalité — les décisions sans proposition apparaîtront ici.'))}</span></div>`
-        : items.length
-          ? `<ul class="plain-list">${items.map((w) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(w.component)}">${esc(w.component)}</button> <span class="muted">· ${esc(w.title)}</span></span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: w.component }), false, 'secondary small')}</li>`).join('')}</ul>`
+        : (driftRows.length || pendingRows.length)
+          ? `<ul class="plain-list">${driftRows.join('')}${pendingRows.join('')}</ul>`
           : `<p class="muted small tone-good">✓ ${esc(t('Nothing open: every decision across all features is answered or has an AI proposal.', "Rien d'ouvert : chaque décision de toutes les fonctionnalités est répondue ou proposée par l'IA."))}</p>`;
     } else {
       const chips = allFeatures.map((f) => `<button class="chip-feature" data-a="pickFeature" data-id="${esc(str(f, 'feature'))}">${esc(str(f, 'feature'))}</button>`).join('');
@@ -3449,13 +3504,14 @@ ${tabBar}
     const d = ui.aiDraft[key];
     return d ? { tool: d.tool, title: d.title, unchanged: String(text).trim() === String(d.text).trim() } : null;
   }
-  function askDraft(key, tool, suggest = false) {
+  function askDraft(key, tool, suggest = false, hint = '') {
     const at = draftRef(key);
     ui.aiMenuKey = '';
     delete ui.aiError[key];
     if (!at || !tool) return;
     ui.aiDrafting[key] = tool;
-    post({ type: 'draft', key, component: at.component, ref: at.ref, tool, ...(suggest ? { suggest: true } : {}) });
+    const h = String(hint || '').trim();
+    post({ type: 'draft', key, component: at.component, ref: at.ref, tool, ...(suggest ? { suggest: true } : {}), ...(h ? { hint: h } : {}) });
   }
   function keepAiTool() {
     keep({ aiTool: ui.aiTool });
@@ -3468,7 +3524,7 @@ ${tabBar}
       `Les brouillons passent par la commande ${program}, absente de cet ordinateur (l'extension de l'éditeur ne suffit pas). Installe-la, connecte-toi une fois, puis rouvre le projet.`);
   }
 
-  function draftCorner(key, disabled) {
+  function draftCorner(key, disabled, currentValue = '') {
     const at = draftRef(key);
     if (!at || !S.aiDrafts) return '';
     const on = S.aiDrafts.on !== false;
@@ -3481,18 +3537,25 @@ ${tabBar}
       return `<div class="draft-ai"><button class="draft-icon" data-a="draftAgain" data-key="${esc(key)}" title="${esc(t('Another draft', 'Un autre brouillon'))}">${AGAIN}</button>`
         + `<button class="draft-icon" data-a="draftDrop" data-key="${esc(key)}" title="${esc(t('Drop the draft: the box as it was', 'Abandonner le brouillon : la case comme avant'))}">×</button></div>`;
     }
-    // 1.4.0: archvow's reason (not in ai_runs, or a sandbox needed): ✦ and ▾ open it in words, with Copy the prompt
+    // 1.4.0 & 0063: archvow's reason when drafts are off; when enabled with an installed AI tool, offer Improve/develop my text (--hint) and hide Copy the prompt instead (shown only when no AI CLI is installed).
     const why = on ? String(S.aiDrafts.why_not || '') : String(S.aiDrafts.why_not || t('archvow does not start AI drafts in this project (ai_runs in project.vow).', 'archvow ne lance pas de brouillons IA dans ce projet (ai_runs dans project.vow).'));
     const tip = why ? why
-      : tool ? t(`Draft an answer with ${tool.title} - you read it and save it. ▾ another AI`, `Rédiger un brouillon avec ${tool.title} - tu le relis et l'enregistres. ▾ une autre IA`)
+      : tool ? t(`Draft an answer with ${tool.title} - you read it and save it. ▾ another AI or improve your text`, `Rédiger un brouillon avec ${tool.title} - tu le relis et l'enregistres. ▾ une autre IA ou améliorer ton texte`)
         : t(`None of this project's AI assistants is on this machine (${draftTools().map((x) => x.program).join(', ') || '-'}). ▾ Copy the prompt instead.`,
           `Aucun assistant IA de ce projet n'est sur cette machine (${draftTools().map((x) => x.program).join(', ') || '-'}). ▾ Copier le prompt à la place.`);
+    const hasText = String(currentValue || '').trim().length > 0;
+    const improveTitle = hasText
+      ? t(`Develop and refine the text in this box with ${tool ? tool.title : 'AI'} (archvow draft --hint)`, `Développer et affiner le texte de cette case avec ${tool ? tool.title : "l'IA"} (archvow draft --hint)`)
+      : t('Type a rough note or answer in the box first', "Saisis d'abord une note ou une ébauche dans la case");
     const items = why ? `<div class="draft-why">${esc(why)}</div>`
       : `<div class="draft-menu-head">${esc(t("This project's AI assistants", 'Les assistants IA de ce projet'))}</div>`
         + draftTools().map((x) => `<button role="menuitem" class="${tool && x.name === tool.name ? 'current' : ''}" data-a="draftWith" data-key="${esc(key)}" data-tool="${esc(x.name)}" ${x.installed ? '' : `disabled title="${esc(draftMissing(x.program))}"`}>`
-          + `<span class="check">${tool && x.name === tool.name ? '✓' : ''}</span>${esc(x.title)}<span class="src">${esc(x.installed ? x.program : t(`no ${x.program} command`, `pas de commande ${x.program}`))}</span></button>`).join('') + '<hr>';
-    const menu = ui.aiMenuKey === key ? `<div class="draft-menu" role="menu">${items}`
-      + `<button role="menuitem" data-a="draftPrompt" data-key="${esc(key)}"><span class="check"></span>${esc(t('Copy the prompt instead', 'Copier le prompt à la place'))}</button></div>` : '';
+          + `<span class="check">${tool && x.name === tool.name ? '✓' : ''}</span>${esc(x.title)}<span class="src">${esc(x.installed ? x.program : t(`no ${x.program} command`, `pas de commande ${x.program}`))}</span></button>`).join('')
+        + '<hr>'
+        + (tool
+          ? `<button role="menuitem" data-a="draftImprove" data-key="${esc(key)}" data-value="${esc(currentValue)}" ${hasText ? '' : 'disabled'} title="${esc(improveTitle)}"><span class="check">✦</span>${esc(t('Improve / develop my text', 'Améliorer / développer mon texte'))}</button>`
+          : `<button role="menuitem" data-a="draftPrompt" data-key="${esc(key)}"><span class="check"></span>${esc(t('Copy the prompt instead', 'Copier le prompt à la place'))}</button>`);
+    const menu = ui.aiMenuKey === key ? `<div class="draft-menu" role="menu">${items}</div>` : '';
     const off = !!why || disabled;
     return `<div class="draft-ai"><span class="draft-split${off ? ' off' : ''}" data-tip="${esc(tip)}">`
       + `<button class="draft-icon" data-a="${why && !disabled ? 'draftMenu' : 'draftRun'}" data-key="${esc(key)}" aria-label="${esc(tip)}" ${disabled || (!why && !tool) ? 'disabled' : ''}>${SPARK}</button>`
@@ -3528,7 +3591,7 @@ ${tabBar}
     const actionsRow = missing
       ? `<span class="row wrap"></span><span class="row">${suggestBtn}${keepBtn}</span>`
       : `<span class="row wrap">${secondary}</span><span class="row">${btn(t('Undo', 'Annuler'), 'cancelDraft', attrs({ key, target }) + ` title="${esc(undoTip(edited))}"`, disabled || !edited, 'link undo')}${save}</span>`;
-    return `${tag ? `<div class="ai-draft-line">${tag}</div>` : ''}<div class="answer-box${ai ? ' has-draft' : ''}${ui.aiDrafting[key] ? ' drafting' : ''}${boxCls ? ' ' + boxCls : ''}"><textarea class="answer-field" rows="5" data-input="draft" data-key="${esc(key)}" data-keep="${esc(key)}" data-initial="${esc(initial)}" data-missing="${missing ? '1' : '0'}" placeholder="${esc(placeholder)}" ${disabled ? 'disabled' : ''}>${esc(value)}</textarea>${draftCorner(key, disabled)}</div>${problem}${note}${below}
+    return `${tag ? `<div class="ai-draft-line">${tag}</div>` : ''}<div class="answer-box${ai ? ' has-draft' : ''}${ui.aiDrafting[key] ? ' drafting' : ''}${boxCls ? ' ' + boxCls : ''}"><textarea class="answer-field" rows="5" data-input="draft" data-key="${esc(key)}" data-keep="${esc(key)}" data-initial="${esc(initial)}" data-missing="${missing ? '1' : '0'}" placeholder="${esc(placeholder)}" ${disabled ? 'disabled' : ''}>${esc(value)}</textarea>${draftCorner(key, disabled, value)}</div>${problem}${note}${below}
   <div class="answer-actions">${actionsRow}</div>${refusal}`;
   }
 
@@ -3869,7 +3932,7 @@ ${tabBar}
     const problem = ui.aiError[key] ? `<p class="tone-bad small">${esc(ui.aiError[key])}</p>` : '';
     const note = ai ? `<p class="ai-draft-note small">${esc(t('Read it and change what is wrong: when you save, it is your answer.', "Relis-le et corrige ce qui ne va pas : quand tu enregistres, c'est ta réponse."))}</p>` : '';
     return `<div class="safety-field ${cls}"><div class="row answer-label"><span>${esc(label)}${tag}</span>${right}</div>`
-      + `<div class="answer-box${ai ? ' has-draft' : ''}${ui.aiDrafting[key] ? ' drafting' : ''}">${field}${draftCorner(key, false)}</div>${problem}${note}${below}</div>`;
+      + `<div class="answer-box${ai ? ' has-draft' : ''}${ui.aiDrafting[key] ? ' drafting' : ''}">${field}${draftCorner(key, false, draft(key, initial))}</div>${problem}${note}${below}</div>`;
   }
 
   function safetyView(view, d) {
@@ -6169,6 +6232,11 @@ ${tabBar}
     walkSpecifyNext: (e) => continueSpecify(e.dataset.id),
     walkStop: () => { ui.walk = null; },
     draftRun: (e) => askDraft(e.dataset.key, (draftTool() || {}).name),
+    draftImprove: (e) => {
+      const key = e.dataset.key;
+      const text = (key in ui.drafts ? String(ui.drafts[key] ?? '') : String(e.dataset.value ?? '')).trim();
+      if (text) askDraft(key, (draftTool() || {}).name, false, text);
+    },
     draftAgain: (e) => askDraft(e.dataset.key, (ui.aiDraft[e.dataset.key] || draftTool() || {}).tool || (draftTool() || {}).name),
     draftWith: (e) => { ui.aiTool = e.dataset.tool; keepAiTool(); askDraft(e.dataset.key, e.dataset.tool); },
     draftMenu: (e) => { ui.aiMenuKey = ui.aiMenuKey === e.dataset.key ? '' : e.dataset.key; },
@@ -6260,7 +6328,7 @@ ${tabBar}
     },
     // the sidebar marks its choice at once; in-page links in the editor tab arm Back history (0044)
     openComponentRow: (e) => { if (NAV) ui.component = e.dataset.id; else ui.backArmed = here(); post({ type: 'show', component: e.dataset.id }); },
-    pick: (e) => { if (NAV) ui.component = e.dataset.id; else ui.backArmed = here(); post({ type: 'show', component: e.dataset.id }); },
+    pick: (e) => { if (NAV) ui.component = e.dataset.id; else ui.backArmed = here(); const v = e.dataset.view !== undefined ? Number(e.dataset.view) : -1; post({ type: 'show', component: e.dataset.id, ...(Number.isInteger(v) && v >= 0 ? { view: v } : {}) }); },
     filter: (e) => { ui.filterMenu = false; ui.filter = e.dataset.filter; ui.tab = 'components'; },
     addComponent: () => post({ type: 'openCommand', command: 'component add', values: {}, selected: '' }),
     groupBy: (e) => { ui.group = e.dataset.id === 'layer' ? 'layer' : 'feature'; },
@@ -6754,7 +6822,7 @@ ${tabBar}
       ui.planMenu = false;
       if (!target) { render(); return; }
     }
-    if (ui.aiMenuKey && !(target && ['draftMenu', 'draftWith', 'draftPrompt'].includes(target.dataset.a))) {
+    if (ui.aiMenuKey && !(target && ['draftMenu', 'draftWith', 'draftImprove', 'draftPrompt'].includes(target.dataset.a))) {
       ui.aiMenuKey = '';
       if (!target) { render(); return; }
     }

@@ -28,6 +28,8 @@ final class ArchvowPackageView extends JPanel {
         void openDoc();
         void reviewChanges();
         void openBudget();
+        /** 0063: jump directly to a component's Drift tab (view 9). */
+        default void showComponentDrift(String component) { showComponent(component); }
     }
 
     private static final Set<String> BUILT_STATES = Set.of("tested", "verified");
@@ -120,6 +122,7 @@ final class ArchvowPackageView extends JPanel {
             switch (kind) {
                 case "feature" -> actions.showFeature(value);
                 case "component" -> actions.showComponent(value);
+                case "drift" -> actions.showComponentDrift(value);
                 case "file" -> actions.openFile(value);
                 case "budget" -> actions.openBudget();
                 case "add-feature" -> actions.openCommand("feature add", Map.of());
@@ -250,9 +253,13 @@ final class ArchvowPackageView extends JPanel {
             }
         }
 
+        List<ArchvowBuildStatus.DriftItem> pkgDrifts = ArchvowBuildStatus.targetDrifts(lastWorkspace, compIds.isEmpty() ? null : compIds);
+        Map<String, Integer> driftByComp = new LinkedHashMap<>();
+        for (ArchvowBuildStatus.DriftItem d : pkgDrifts) driftByComp.merge(d.component(), 1, Integer::sum);
+        int openAndDrift = openTotal + pkgDrifts.size();
         int toReview = featRows.size() + compRows.size() + propRows.size();
         boolean started = copiedOnce || !features.isEmpty() || compBuilt > 0;
-        boolean allBuilt = compTotal > 0 && compBuilt == compTotal && openTotal == 0;
+        boolean allBuilt = compTotal > 0 && compBuilt == compTotal && openTotal == 0 && pkgDrifts.isEmpty();
 
         aiMenuButton.setText(fr ? "✦ IA ▾" : "✦ AI ▾");
         briefButton.setText("+ Brief");
@@ -270,7 +277,7 @@ final class ArchvowPackageView extends JPanel {
         ArchvowBuildStatus.Verdict v = ArchvowBuildStatus.resolve(
             lastWorkspace, waiting, false, allBuilt && pkgErrs.isEmpty(), budgetFull && compBuilt < compTotal,
             toReview,
-            pkgErrs, started || waiting != null, compBuilt > 0, false, readyDetail, doneDetail, fr);
+            pkgErrs, pkgDrifts, started || waiting != null, compBuilt > 0, false, readyDetail, doneDetail, fr);
         if (waiting != null && !v.waiting()) waiting = null;
         boolean checkPrimary = v.waiting() || "budget".equals(v.kind());
         boolean aiPrimary = !checkPrimary && !allBuilt;
@@ -292,7 +299,7 @@ final class ArchvowPackageView extends JPanel {
         tabButtons.removeAll();
         addTabButton("features", features.isEmpty() ? (fr ? "Fonctionnalités" : "Features") : (fr ? "Fonctionnalités · " : "Features · ") + features.size(), false);
         if (showReview) addTabButton("review", (fr ? "À relire · " : "To review · ") + toReview, true);
-        addTabButton("open", openTotal > 0 ? (fr ? "Ouvert · " : "Open · ") + openTotal : (features.isEmpty() ? (fr ? "Ouvert" : "Open") : (fr ? "Ouvert ✓" : "Open ✓")), openTotal > 0);
+        addTabButton("open", openAndDrift > 0 ? (fr ? "Ouvert · " : "Open · ") + openAndDrift : (features.isEmpty() ? (fr ? "Ouvert" : "Open") : (fr ? "Ouvert ✓" : "Open ✓")), openAndDrift > 0);
         addTabButton("map", fr ? "Briefs et Carte" : "Briefs & Map", false);
         tabBar.remove(quietAddFeature);
         if ("features".equals(activeTab) && !features.isEmpty()) {
@@ -310,7 +317,8 @@ final class ArchvowPackageView extends JPanel {
                 : allBuilt
                     ? " <span style='color:#3fb950; " + ArchvowHtml.size(.78) + "'>[" + esc(fr ? "construit" : "built") + "]</span>"
                     : " <span style='color:#58a6ff; " + ArchvowHtml.size(.78) + "'>[" + compBuilt + "/" + compTotal + (fr ? " construits" : " built") + "]</span>";
-        String modeBadge = " <span style='color:#3fb950; " + ArchvowHtml.size(.76) + "'>[" + esc(mode) + "]</span>";
+        String modeBadge = " <span style='color:#3fb950; " + ArchvowHtml.size(.76) + "'>[" + esc(mode) + "]</span>"
+            + (pkgDrifts.isEmpty() ? "" : " <span style='color:#e5a54b; " + ArchvowHtml.size(.76) + "'>[" + esc(fr ? "Dérive · " + pkgDrifts.size() : "Drift · " + pkgDrifts.size()) + "]</span>");
         StringBuilder head = new StringBuilder(ArchvowHtml.body(null, null));
         head.append(ArchvowHtml.heading(esc(pkg) + statusBadge + modeBadge, 1.5, "margin-top:0"));
         List<String> meta = new ArrayList<>();
@@ -349,10 +357,12 @@ final class ArchvowPackageView extends JPanel {
                 for (JsonObject f : features) {
                     String fname = ArchvowGrammar.str(f, "feature");
                     List<JsonObject> comps = ArchvowFeatureView.components(f);
-                    int fb = 0, fo = 0;
+                    int fb = 0, fo = 0, fd = 0;
                     for (JsonObject c : comps) {
+                        String cid = ArchvowGrammar.str(c, "id");
                         if (BUILT_STATES.contains(ArchvowGrammar.str(c, "status").toLowerCase(Locale.ROOT))) fb++;
-                        fo += lastPending.getOrDefault(ArchvowGrammar.str(c, "id"), 0);
+                        fo += lastPending.getOrDefault(cid, 0);
+                        fd += driftByComp.getOrDefault(cid, 0);
                     }
                     boolean ai = "ai".equals(ArchvowGrammar.str(f, "origin"));
                     String brief = ArchvowGrammar.str(f, "brief");
@@ -364,6 +374,7 @@ final class ArchvowPackageView extends JPanel {
                     body.append("</td><td valign='top'>").append(fb).append("/").append(comps.size()).append(fr ? " construits" : " built").append("</td>")
                         .append("<td valign='top'>").append(brief.isBlank() ? "<span style='color:#8c8c8c'>-</span>" : "<a href='file:" + esc(brief) + "' style='color:#e9c46a; text-decoration:none'>" + esc(brief) + "</a>").append("</td>")
                         .append("<td valign='top'>").append(esc(st));
+                    if (fd > 0) body.append(" <span style='color:#d29922'>[").append(esc(fr ? "Dérive · " + fd : "Drift · " + fd)).append("]</span>");
                     if (ai) body.append(" &nbsp;<a href='accept-feature:").append(esc(fname)).append("' style='color:#3fb950; text-decoration:none'><b>").append(esc(fr ? "Accepter" : "Accept feature")).append("</b></a>");
                     body.append("</td></tr>");
                 }
@@ -384,6 +395,14 @@ final class ArchvowPackageView extends JPanel {
                 fr ? "Ferme la question quand elle est acceptée" : "Moves proposal from proposals.vow into the component vow", propRows, fr));
         } else if ("open".equals(activeTab)) {
             List<String> lines = new ArrayList<>();
+            for (ArchvowBuildStatus.DriftItem d : pkgDrifts) {
+                String txt = d.text().length() > 120 ? d.text().substring(0, 119) + "…" : d.text();
+                String badge = d.code().isBlank() ? (fr ? "Dérive" : "Drift") : (fr ? "Dérive · " : "Drift · ") + d.code();
+                lines.add("<p style='margin:4px 0'><a href='drift:" + esc(d.component()) + "' style='color:#e9c46a; text-decoration:none'><b>" + esc(d.component()) + "</b></a>"
+                    + " <span style='color:#d29922'>[" + esc(badge) + "]</span>"
+                    + " · <span style='color:#8c8c8c'>" + esc(txt) + "</span>"
+                    + " &nbsp; <a href='drift:" + esc(d.component()) + "' style='color:#58a6ff; text-decoration:none'>" + esc(fr ? "Ouvrir Dérive →" : "Open Drift →") + "</a></p>");
+            }
             for (String cid : compIds) {
                 int p = lastPending.getOrDefault(cid, 0);
                 if (p > 0) {

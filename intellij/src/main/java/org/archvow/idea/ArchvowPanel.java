@@ -996,6 +996,7 @@ final class ArchvowPanel extends JPanel {
             detailHomeCards.add(searchView, "search");
             featureView = new ArchvowFeatureView(new ArchvowFeatureView.Actions() {
                 @Override public void showComponent(String id) { ArchvowPanel.this.navigateToComponent(id); }
+                @Override public void showComponentDrift(String id) { ArchvowPanel.this.showComponent(id, 9); }
                 @Override public void showFeature(String name) { ArchvowPanel.this.navigateToFeature(name); }
                 @Override public void openFile(String relative) { openViolationFile(relative, 0); }
                 @Override public void openCommand(String command, Map<String, String> values) { ArchvowPanel.this.openCommand(command, values); }
@@ -1025,6 +1026,7 @@ final class ArchvowPanel extends JPanel {
             packageView = new ArchvowPackageView(new ArchvowPackageView.Actions() {
                 @Override public void showFeature(String name) { ArchvowPanel.this.navigateToFeature(name); }
                 @Override public void showComponent(String id) { ArchvowPanel.this.navigateToComponent(id); }
+                @Override public void showComponentDrift(String id) { ArchvowPanel.this.showComponent(id, 9); }
                 @Override public void openFile(String relative) { openViolationFile(relative, 0); }
                 @Override public void openCommand(String command, Map<String, String> values) { ArchvowPanel.this.openCommand(command, values); }
                 @Override public void copyPackagePrompt() { ArchvowPanel.this.copyPackagePrompt(false); }
@@ -5224,6 +5226,7 @@ final class ArchvowPanel extends JPanel {
             }
             @Override public void copy(String text, String said) { answers.copy(text, said); }
             @Override public boolean french() { return answers.french(); }
+            @Override public boolean supportsHint() { return false; }
             @Override public List<String> draftArguments(String component, String ref, String tool) {
                 return List.of("brief", "plan", value("name").trim(), "-d", value("description").trim(), "--draft", "--with", tool, "--stdin", "--json");
             }

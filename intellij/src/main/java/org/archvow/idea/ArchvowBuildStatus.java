@@ -108,8 +108,36 @@ final class ArchvowBuildStatus {
         return out;
     }
 
+    record DriftItem(String component, String code, String text, String place, String item) { }
+
+    /** 1.7.5 + 0063: collect component-level drift items (code errors + warning-level ARCH064 questioned items)
+     *  from workspace.components so Feature & Package pages roll them up reliably. */
+    static List<DriftItem> targetDrifts(JsonObject workspace, Set<String> compIds) {
+        List<DriftItem> out = new ArrayList<>();
+        if (workspace == null || !(workspace.get("components") instanceof JsonObject comps)) return out;
+        Iterable<String> keys = compIds != null ? compIds : comps.keySet();
+        for (String cid : keys) {
+            if (!(comps.get(cid) instanceof JsonObject snap)) continue;
+            for (JsonObject dr : ArchvowGrammar.objects(snap, "drift")) {
+                String text = ArchvowGrammar.str(dr, "text");
+                if (text.isBlank()) text = ArchvowGrammar.str(dr, "message");
+                out.add(new DriftItem(cid, ArchvowGrammar.str(dr, "code"), text,
+                    ArchvowGrammar.str(dr, "place"), ArchvowGrammar.str(dr, "item")));
+            }
+        }
+        return out;
+    }
+
     static Verdict resolve(JsonObject workspace, Waiting waiting, boolean strict, boolean allDone, boolean budgetFull,
                            int toReviewCount, List<JsonObject> errors,
+                           boolean started, boolean hasCoded, boolean resumeNeeded,
+                           String readyDetail, String doneDetail, boolean fr) {
+        return resolve(workspace, waiting, strict, allDone, budgetFull, toReviewCount, errors, List.of(),
+            started, hasCoded, resumeNeeded, readyDetail, doneDetail, fr);
+    }
+
+    static Verdict resolve(JsonObject workspace, Waiting waiting, boolean strict, boolean allDone, boolean budgetFull,
+                           int toReviewCount, List<JsonObject> errors, List<DriftItem> drifts,
                            boolean started, boolean hasCoded, boolean resumeNeeded,
                            String readyDetail, String doneDetail, boolean fr) {
         String lcOn = lastCheckOn(workspace);
@@ -168,6 +196,19 @@ final class ArchvowBuildStatus {
             return new Verdict("checks", ArchvowWalkStrip.Tone.BAD,
                 fr ? "✖ Contrôles en échec (" + errs.size() + ")" : "✖ Checks failing (" + errs.size() + ")",
                 ArchvowWalkStrip.Tone.BAD, tip, flowLine, false);
+        }
+        List<DriftItem> ds = drifts == null ? List.of() : drifts;
+        if (!ds.isEmpty()) {
+            DriftItem top = ds.get(0);
+            String msg = top.text() == null ? "" : top.text();
+            if (msg.length() > 100) msg = msg.substring(0, 99) + "…";
+            String more = ds.size() > 1
+                ? (fr ? " (+" + (ds.size() - 1) + " autre" + (ds.size() > 2 ? "s" : "") + ")" : " (+" + (ds.size() - 1) + " more)")
+                : "";
+            String tip = top.component() + (top.code().isBlank() ? "" : " · " + top.code()) + ": " + msg + more;
+            return new Verdict("drift", ArchvowWalkStrip.Tone.WARN,
+                fr ? "▲ Dérive (" + ds.size() + ")" : "▲ Drift (" + ds.size() + ")",
+                ArchvowWalkStrip.Tone.WARN, tip, flowLine, false);
         }
         String readyTip = resumeNeeded
             ? (fr ? "Spec mise à jour — clique sur ↻ Reprendre l'IA pour que l'IA continue avec la spec à jour."
