@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "config",
   "type": "foundation",
   "layer": "p0_common",
@@ -14,15 +14,15 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": []
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": []
     }
   ],
@@ -32,7 +32,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Settings, name: type = default separated by commas - e.g. data_dir: str (required), log_level: str = \"INFO\" - or none?",
       "answer": "data_dir: str (required), log_level: str = \"INFO\"",
       "template": true,
@@ -42,7 +42,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Which settings are secrets (never logged, never printed), and where do they come from - e.g. smtp_password, from an environment variable - or none?",
       "answer": "None",
       "template": true,

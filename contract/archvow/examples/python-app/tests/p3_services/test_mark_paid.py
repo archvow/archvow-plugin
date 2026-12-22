@@ -17,7 +17,7 @@ def _saved(tmp_path: Path, status: str) -> None:
     InvoicesRepository(tmp_path).save(Invoice("F-1", "Ada", Decimal("12.50"), status))
 
 
-@pytest.mark.decision(1)
+@pytest.mark.decision("D1")
 def test_a_sent_invoice_becomes_paid_and_a_draft_is_refused(tmp_path: Path) -> None:
     _saved(tmp_path, "sent")
     assert mark_paid(tmp_path, "F-1").status == "paid"
@@ -27,14 +27,14 @@ def test_a_sent_invoice_becomes_paid_and_a_draft_is_refused(tmp_path: Path) -> N
         mark_paid(tmp_path, "F-1")
 
 
-@pytest.mark.decision(2)
+@pytest.mark.decision("D2")
 def test_an_unknown_invoice_is_not_found(tmp_path: Path) -> None:
     with pytest.raises(InvoiceNotFoundError):
         mark_paid(tmp_path, "F-404")
 
 
-@pytest.mark.decision(3)
-@pytest.mark.decision(4)
+@pytest.mark.decision("D3")
+@pytest.mark.decision("D4")
 @pytest.mark.invariant("mark_paid.INV1")
 def test_paying_twice_is_paying_once(tmp_path: Path) -> None:
     _saved(tmp_path, "sent")

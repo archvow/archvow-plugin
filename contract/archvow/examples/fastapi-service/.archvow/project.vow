@@ -1,4 +1,4 @@
-vow 1 project
+vow 2 project
 # archvow vow of the project - what every component must follow: mode, checks, approved AI tools and
 # packages, rules R1, R2... (`archvow show` reads one component; `archvow doc` writes the whole project).
 # Never edit by hand: archvow init <package> --force -a <answer>=..., archvow rule add, archvow dependency
@@ -43,10 +43,10 @@ mode strict
 families [all]
 templates
   fastapi-service
-    version 3.7.5
+    version 3.7.6
     source archvow
-    digest b8ac9dda9036
+    digest 55c39385598c
   python-base
-    version 3.7.5
+    version 3.7.6
     source archvow
-    digest ed956dc5efcc
+    digest 22c7627c81de

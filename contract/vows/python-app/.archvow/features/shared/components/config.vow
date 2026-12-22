@@ -1,4 +1,4 @@
-vow 1 component config
+vow 2 component config
 # archvow vow of config - what it must be and do; archvow check holds the code to it.
 # Read: archvow show config. Change: archvow specify config. Never edit by hand.
 name config
@@ -17,14 +17,14 @@ symbol load_config
   signature "(environ: Mapping[str, str] | None = None) -> Config"
 
 # --- decisions
-decision 1
+decision D1
   id settings
   question "Settings, name: type = default separated by commas - e.g. data_dir: str (required), log_level: str = \"INFO\" - or none?"
   answer "data_dir: str (required), log_level: str = \"INFO\""
   by noreply@anthropic.com
   on 2026-10-21T16:20:48.666456+00:00
 
-decision 2
+decision D2
   id secrets
   question "Which settings are secrets (never logged, never printed), and where do they come from - e.g. smtp_password, from an environment variable - or none?"
   answer "None"

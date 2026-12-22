@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Adapt spec task IDs such as T2 to `archvow prompt --task 2` (the CLI requires an int). */
+/** Adapt spec task IDs such as T2 or 2 to `archvow prompt --task T2` (vow 2 requires T<n>). */
 final class ArchvowTaskPrompt {
     private static final Pattern NUMBER = Pattern.compile("(?i)^T?([0-9]+)$");
     private ArchvowTaskPrompt() {}
@@ -15,7 +15,7 @@ final class ArchvowTaskPrompt {
         if (!m.matches()) return "";
         try {
             int number = Integer.parseInt(m.group(1));
-            return number > 0 ? Integer.toString(number) : "";
+            return number > 0 ? "T" + number : "";
         }
         catch (NumberFormatException e) { return ""; }
     }

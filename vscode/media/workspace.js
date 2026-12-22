@@ -739,7 +739,7 @@
 
   function page() {
     if (!S) return `<div class="loading">${esc('Loading archvow…')}</div>`;
-    const welcome = !ui.forceWorkspace && (S.readiness !== 'READY' || (!S.spec && S.welcomeError));
+    const welcome = !ui.forceWorkspace && (S.readiness !== 'READY' || !!S.upgrade || (!S.spec && S.welcomeError));
     if (NAV) return header() + (welcome ? welcomeView() : tabs());
     if (welcome && ui.mode !== 'command') return header() + welcomeView();
     return header() + `<main>${editorBody()}</main>`;
@@ -984,7 +984,7 @@
     const out = [];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      const dm = /^(\d+|[PO]\d+)\.\s+(.*)$/.exec(line);
+      const dm = /^(D\d+|\d+|[POC]\d+)\.\s+(.*)$/.exec(line);
       if (dm && decDrafts[dm[1]]) {
         matchedDec.add(dm[1]);
         out.push(line);
@@ -1115,16 +1115,16 @@
         out.push(`<ol>${items.join('')}</ol>`);
         continue;
       }
-      if (/^\s*[-*]\s+/.test(line) || /^\s*[POS]\d+\.\s+/.test(line)) {
+      if (/^\s*[-*]\s+/.test(line) || /^\s*[DPOCS]\d+\.\s+/.test(line)) {
         const items = [];
-        while (i < lines.length && (/^\s*[-*]\s+/.test(lines[i]) || /^\s*[POS]\d+\.\s+/.test(lines[i]))) {
+        while (i < lines.length && (/^\s*[-*]\s+/.test(lines[i]) || /^\s*[DPOCS]\d+\.\s+/.test(lines[i]))) {
           const rawItem = lines[i].replace(/^\s*[-*]\s+/, '').trim();
           let itemLive = false;
           const main = promptInlineHtml(rawItem);
           if (main.isLive) itemLive = true;
           const subs = [];
           i++;
-          while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*[-*]\s+/.test(lines[i]) && !/^\s*[POS]\d+\.\s+/.test(lines[i])) {
+          while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*[-*]\s+/.test(lines[i]) && !/^\s*[DPOCS]\d+\.\s+/.test(lines[i])) {
             const sub = promptInlineHtml(lines[i].trim());
             if (sub.isLive) itemLive = true;
             subs.push(`<span class="md-ans">${sub.html}</span>`);
@@ -1137,7 +1137,7 @@
       }
       const pLines = [];
       let pLive = false;
-      while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s+|```|---+$|>\s?|\d+\.\s+|\s*[-*]\s+|\s*[POS]\d+\.\s+)/.test(lines[i])) {
+      while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s+|```|---+$|>\s?|\d+\.\s+|\s*[-*]\s+|\s*[DPOCS]\d+\.\s+)/.test(lines[i])) {
         const p = promptInlineHtml(lines[i]);
         if (p.isLive) pLive = true;
         pLines.push(p.html);
@@ -1282,6 +1282,27 @@
   }
 
   function welcomeView() {
+    if (S.upgrade) {
+      const up = S.upgrade;
+      const dryCmd = up.dryRunCommand || 'archvow upgrade --dry-run';
+      const runCmd = up.command || 'archvow upgrade';
+      const heading = t(`Project upgrade needed (vow ${up.vowFormat} → vow ${up.expectedVowFormat})`,
+        `Mise à niveau du projet requise (vow ${up.vowFormat} → vow ${up.expectedVowFormat})`);
+      const detail = up.message || t(
+        `This project uses .vow format version ${up.vowFormat}, while the installed archvow uses format version ${up.expectedVowFormat}. Preview the changes first, then upgrade on a branch and review with git diff.`,
+        `Ce projet utilise le format .vow version ${up.vowFormat}, tandis que l'archvow installé utilise la version ${up.expectedVowFormat}. Prévisualise d'abord les changements, puis mets à niveau sur une branche et relis avec git diff.`
+      );
+      return `<section class="welcome"><h2>${esc(t('Archvow · Upgrade required', 'Archvow · Mise à niveau requise'))}</h2>
+  <section class="card"><h3>${esc(heading)}</h3><p>${esc(detail)}</p><p class="mono small muted">${esc(S.project.root)}</p>
+  ${runsLine()}
+  <pre class="mono small">${esc(dryCmd + '\n' + runCmd)}</pre>
+  <div class="row wrap">${btn(t('Preview upgrade (--dry-run)', 'Prévisualiser (--dry-run)'), 'upgradeDryRun', '', false, 'secondary')}
+  ${btn(t('Upgrade project', 'Mettre à niveau le projet'), 'upgradeRun', '', false)}
+  ${btn(t('Copy command', 'Copier la commande'), 'copyText', attrs({ text: dryCmd + ' && ' + runCmd }), false, 'secondary')}
+  ${btn(t('Retry', 'Réessayer'), 'refresh', '', false, 'secondary')}</div>
+  ${confirmation('welcome')}</section>
+  ${resultCard('welcome')}</section>`;
+    }
     const texts = {
       NO_PROJECT: [t('No project', 'Aucun projet'), t('Open a folder to use Archvow.', 'Ouvre un dossier pour utiliser Archvow.')],
       ROOT_MISSING: [t('Project directory unavailable', 'Dossier projet inaccessible'), t('The project directory is not accessible.', 'Le dossier du projet est introuvable ou inaccessible.')],
@@ -4267,9 +4288,12 @@ ${tabBar}
     return `<div class="smart-line">${cells.map(([label, html, cls]) => `<div class="smart-cell${cls ? ' ' + cls : ''}" data-label="${esc(label)}">${html}</div>`).join('')}</div>`;
   }
 
+  const decId = (v) => { const s = String(v ?? '').trim(); return !s ? '' : /^D\d+$/i.test(s) ? s.toUpperCase() : /^\d+$/.test(s) ? 'D' + s : s; };
+  const asmId = (v) => { const s = String(v ?? '').trim(); return !s ? '' : /^A\d+$/i.test(s) ? s.toUpperCase() : /^\d+$/.test(s) ? 'A' + s : s; };
+
   function decisionsView(view) {
     const rows = list(view, 'decisions');
-    const label = (r) => 'D' + str(r, 'number');
+    const label = (r) => decId(str(r, 'number'));
     const isOpen = (r) => !str(r, 'answer');
     const row = current('decision', rows, label, isOpen);
     const ai = aiOf();
@@ -4812,8 +4836,14 @@ ${tabBar}
 
   /** The question an ARCH064 reason is about, from the component's items. */
   function driftAsked(view, item) {
-    const decision = /^(\S+) decision (\d+)$/.exec(item);
-    if (decision) return (list(view, 'decisions').find((x) => str(x, 'number') === decision[2]) || {}).questioned || null;
+    const decision = /^(\S+)(?: decision |\.)D?(\d+)$/i.exec(item);
+    if (decision) {
+      const n = decision[2];
+      return (list(view, 'decisions').find((x) => {
+        const dn = str(x, 'number');
+        return dn === n || dn.toUpperCase() === 'D' + n;
+      }) || {}).questioned || null;
+    }
     for (const q of list(view, 'safety')) {
       for (const h of list(q, 'hazards')) {
         if (str(h, 'id') === item) return h.questioned || null;
@@ -4866,7 +4896,7 @@ ${tabBar}
 
   function assumptionsView(view) {
     const rows = list(view, 'assumptions');
-    const label = (r) => 'A' + str(r, 'number');
+    const label = (r) => asmId(str(r, 'number'));
     const state = (r) => str(r, 'status').toLowerCase();
     const closed = (r) => state(r) === 'accepted' || state(r) === 'rejected';
     const row = current('assumption', rows, label, (r) => !closed(r));
@@ -6114,7 +6144,7 @@ ${tabBar}
     if (!view) return;
     ui.mode = 'component';
     const decision = list(view, 'decisions').find((r) => !str(r, 'answer'));
-    if (decision) { ui.view = 0; ui.sel.decision = 'D' + str(decision, 'number'); return; }
+    if (decision) { ui.view = 0; ui.sel.decision = decId(str(decision, 'number')); return; }
     const question = list(view, 'questions').find((r) => !str(r, 'answer'));
     if (question) { ui.view = 1; ui.sel.question = str(question, 'key') || str(question, 'number'); return; }
     const safety = list(view, 'safety').find((r) => str(r, 'status').toLowerCase() === 'open');
@@ -6548,7 +6578,7 @@ ${tabBar}
     if (item.preset.view in byView) return byView[item.preset.view];
     switch (item.command) {
       case 'decision accept': case 'decision propose': return 0;
-      case 'decision make': return /^[0-9]+$/.test(item.preset.question || '') ? 0 : 1;
+      case 'decision make': return /^D?[0-9]+$/i.test(item.preset.question || '') ? 0 : 1;
       case 'hazard add': case 'hazard dismiss': case 'invariant add': return 2;
       case 'assumption accept': case 'assumption reject': return 3;
       case 'column set': case 'prompt': return 5;
@@ -6560,9 +6590,9 @@ ${tabBar}
     const p = item.preset;
     const number = p.number || p.question || '';
     if (p.guide_word) ui.sel.safety = p.guide_word.startsWith('S') ? p.guide_word : 'S' + p.guide_word;
-    else if (/^[0-9]+$/.test(number)) {
-      if (p.view === 'assumption' || item.command.startsWith('assumption')) ui.sel.assumption = 'A' + number;
-      else ui.sel.decision = 'D' + number;
+    else if (/^[DA]?\d+$/i.test(number)) {
+      if (p.view === 'assumption' || item.command.startsWith('assumption') || /^A\d+$/i.test(number)) ui.sel.assumption = asmId(number);
+      else ui.sel.decision = decId(number);
     } else if (number) ui.sel.question = number;
   }
 
@@ -6676,8 +6706,8 @@ ${tabBar}
   function selectedRow(kind) {
     const view = snapshot();
     if (!view) return null;
-    const lists = { decision: ['decisions', (r) => 'D' + str(r, 'number')], question: ['questions', (r) => str(r, 'key') || str(r, 'number')],
-      safety: ['safety', (r) => 'S' + str(r, 'number')], assumption: ['assumptions', (r) => 'A' + str(r, 'number')] };
+    const lists = { decision: ['decisions', (r) => decId(str(r, 'number'))], question: ['questions', (r) => str(r, 'key') || str(r, 'number')],
+      safety: ['safety', (r) => 'S' + str(r, 'number')], assumption: ['assumptions', (r) => asmId(str(r, 'number'))] };
     const [key, label] = lists[kind];
     return list(view, key).find((r) => label(r) === ui.sel[kind]) || null;
   }
@@ -7310,10 +7340,10 @@ ${tabBar}
     },
     focusField: (e) => { setTimeout(() => { const el = document.querySelector(`textarea[data-key="${CSS.escape(e.dataset.key)}"]`); if (el) el.focus(); }, 0); },
     driftGo: (e) => {
-      // a place (decisions, safety...) or an item: "decision 2", "invariant <c>.INV3", "<c> decision 2", "<c>.INV2"
+      // a place (decisions, safety...) or an item: "decision D2", "invariant <c>.INV3", "<c>.D2", "<c>.INV2"
       const view = snapshot();
       const item = String(e.dataset.item || '');
-      const decision = /(?:^|\s)decision (\d+)$/.exec(item);
+      const decision = /(?:^|\s)decision D?(\d+)$/i.exec(item) || /\.D(\d+)$/i.exec(item);
       const id = item.replace(/^(hazard|invariant|rule) /, '');
       if (decision) { ui.view = 0; ui.sel.decision = 'D' + decision[1]; return; }
       if (/^R\d+$/.test(id)) { ui.view = 4; return; }
@@ -7326,6 +7356,8 @@ ${tabBar}
       else if (place === 'assumptions') ui.view = 3;
       else if (place === 'tests' || place === 'code') post({ type: 'openCode', component: ui.component });
     },
+    upgradeDryRun: () => post({ type: 'upgradeDryRun' }),
+    upgradeRun: () => post({ type: 'upgradeRun' }),
     hazardChange: (e) => {
       const row = selectedRow('safety');
       if (!row) return;

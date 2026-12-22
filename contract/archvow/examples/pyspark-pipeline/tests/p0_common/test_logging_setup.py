@@ -7,7 +7,7 @@ import pytest
 from my_pipeline.p0_common.logging_setup import setup_logging
 
 
-@pytest.mark.decision(1)
+@pytest.mark.decision("D1")
 def test_one_line_per_event_on_stderr(capsys: pytest.CaptureFixture[str]) -> None:
     setup_logging("debug")
     logging.getLogger("my_pipeline.demo").debug("hello")

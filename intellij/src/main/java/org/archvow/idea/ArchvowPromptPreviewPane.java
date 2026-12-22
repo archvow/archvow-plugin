@@ -36,7 +36,7 @@ final class ArchvowPromptPreviewPane extends JPanel {
         default void onCancelFullPrompt() { }
     }
 
-    private static final Pattern DECISION_LINE = Pattern.compile("^(\\d+|[PO]\\d+)\\.\\s+(.*)$");
+    private static final Pattern DECISION_LINE = Pattern.compile("^(D\\d+|\\d+|[POC]\\d+)\\.\\s+(.*)$");
     private static final Pattern SAFETY_LINE = Pattern.compile("^(\\s*)S(\\d+)\\.\\s+(.*)$");
     private static final Pattern HAZARD_RECORDED_LINE = Pattern.compile("^(\\s*[-*]\\s+\\*\\*H(\\d+)\\*\\*\\s*(?:\\([^)]+\\))?\\s*)(.*)$");
     private static final Pattern INVARIANT_RECORDED_LINE = Pattern.compile("^(\\s*[-*]\\s+(?:prevented by|empêché par)\\s+\\*\\*INV(\\d+)\\*\\*:\\s*)(.*)$", Pattern.CASE_INSENSITIVE);
@@ -44,7 +44,7 @@ final class ArchvowPromptPreviewPane extends JPanel {
     private static final Pattern HEADING_LINE = Pattern.compile("^(#{1,3})\\s+(.*)$");
     private static final Pattern ORDERED_LINE = Pattern.compile("^(\\d+)\\.\\s+(.*)$");
     private static final Pattern BULLET_LINE = Pattern.compile("^\\s*[-*]\\s+(.*)$");
-    private static final Pattern EXTRA_ITEM_LINE = Pattern.compile("^\\s*([POS]\\d+\\.\\s+.*)$");
+    private static final Pattern EXTRA_ITEM_LINE = Pattern.compile("^\\s*([DPOCS]\\d+\\.\\s+.*)$");
     private static final Pattern INLINE_CODE = Pattern.compile("`([^`\\n]+)`");
     private static final Pattern BOLD = Pattern.compile("\\*\\*([^*]+)\\*\\*");
     private static final Pattern ITALIC = Pattern.compile("(^|[^*])\\*([^*\\n]+)\\*");

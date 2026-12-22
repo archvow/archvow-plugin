@@ -1,4 +1,4 @@
-vow 1 component mark_paid
+vow 2 component mark_paid
 # archvow vow of mark_paid - what it must be and do; archvow check holds the code to it.
 # Read: archvow show mark_paid. Change: archvow specify mark_paid. Never edit by hand.
 name mark_paid
@@ -15,28 +15,28 @@ symbol mark_paid
   signature "(data_dir: Path, number: str) -> Invoice"
 
 # --- decisions
-decision 1
+decision D1
   id steps
   question "What does it do, step by step (read, check, change, save, call) - e.g. read the invoice, check it is a draft, send it, mark it sent?"
   answer "Read the invoice; refuse a draft (ValueError); set status paid; save; return it"
   by noreply@anthropic.com
   on 2026-10-21T16:20:52.845862+00:00
 
-decision 2
+decision D2
   id not_found
   question "Something it needs does not exist: which domain error - e.g. InvoiceNotFound?"
   answer "InvoiceNotFoundError"
   by noreply@anthropic.com
   on 2026-10-21T16:20:53.155922+00:00
 
-decision 3
+decision D3
   id twice
   question "Run twice with the same input (a retry, a re-run) - e.g. \"send invoice F-42\" twice: same result and no duplicate effect, or a domain error?"
   answer "The same result: an invoice already paid stays paid, saved again unchanged"
   by noreply@anthropic.com
   on 2026-10-21T16:20:53.455983+00:00
 
-decision 4
+decision D4
   id all_or_nothing
   question "What must be all or nothing, and what happens if a step fails in the middle - e.g. the e-mail is sent but marking it sent fails?"
   answer "Only one change, one save: nothing to undo"

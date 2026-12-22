@@ -1112,9 +1112,9 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "the question's number, as archvow show prints it",
+          "help": "the decision id, as archvow show prints it (D1, D2...)",
           "hidden": false,
-          "metavar": "number"
+          "metavar": "id"
         }
       ]
     },
@@ -1148,9 +1148,9 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "the question's number, as archvow show prints it",
+          "help": "the decision id, as archvow show prints it (D1, D2...)",
           "hidden": false,
-          "metavar": "number"
+          "metavar": "id"
         },
         {
           "name": "yes",
@@ -1174,7 +1174,7 @@
         "decision",
         "make"
       ],
-      "description": "Answer questions by number (archvow show lists them).",
+      "description": "Answer decisions by id (archvow show lists them).",
       "json": true,
       "parameters": [
         {
@@ -1186,7 +1186,7 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "component id, as `archvow next` or `archvow show` shows it (with --type: the question's number)",
+          "help": "component id, as `archvow next` or `archvow show` shows it (with --type: the decision id D<n>)",
           "hidden": false,
           "metavar": "component"
         },
@@ -1199,9 +1199,9 @@
           "multiToken": false,
           "optionalValue": true,
           "choices": [],
-          "help": "the question's number in archvow show: 1, 3,4, P1 or O2 (with --type: the answer)",
+          "help": "the decision id in archvow show: D1, D3,D4, P1 or O2 (with --type: the answer)",
           "hidden": false,
-          "metavar": "number"
+          "metavar": "id"
         },
         {
           "name": "answer",
@@ -1283,7 +1283,7 @@
         "decision",
         "propose"
       ],
-      "description": "The AI's answer to an open question, for a person to review (mode guided or free).",
+      "description": "The AI's answer to an open decision, for a person to review (mode guided or free).",
       "json": true,
       "parameters": [
         {
@@ -1308,9 +1308,9 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "the question's number in archvow show",
+          "help": "the decision id in archvow show (D1, D2...)",
           "hidden": false,
-          "metavar": "number"
+          "metavar": "id"
         },
         {
           "name": "answer",
@@ -1344,7 +1344,7 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "the component (then <number>)",
+          "help": "the component (then D<n>), or the id <component>.D1",
           "hidden": false,
           "metavar": "WHAT"
         },
@@ -1357,9 +1357,9 @@
           "multiToken": false,
           "optionalValue": true,
           "choices": [],
-          "help": "with a component: its decision <number>",
+          "help": "with a component: its decision D<n>",
           "hidden": false,
-          "metavar": "<number>"
+          "metavar": "D<n>"
         },
         {
           "name": "why",
@@ -1385,7 +1385,7 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "what it contradicts: a decision's number (3), a rule (R1), a hazard (H1) or an invariant (INV3) of the same component, or another's (<component>.INV3)",
+          "help": "what it contradicts: a decision id (D3), a rule (R1), a hazard (H1) or an invariant (INV3) of the same component, or another's (<component>.INV3)",
           "hidden": false,
           "metavar": "ITEM"
         }
@@ -1421,9 +1421,9 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "the question's number in archvow show",
+          "help": "the decision id in archvow show (D1, D2...)",
           "hidden": false,
-          "metavar": "number"
+          "metavar": "id"
         },
         {
           "name": "because",
@@ -1727,7 +1727,7 @@
         "assumption",
         "accept"
       ],
-      "description": "Accept assumption number N (a person, never the AI).",
+      "description": "Accept assumption A<n> (a person, never the AI).",
       "json": true,
       "parameters": [
         {
@@ -1752,9 +1752,9 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "assumption number, as archvow show shows it",
+          "help": "assumption id, as archvow show shows it (A1, A2...)",
           "hidden": false,
-          "metavar": "number"
+          "metavar": "id"
         }
       ]
     },
@@ -1763,7 +1763,7 @@
         "assumption",
         "reject"
       ],
-      "description": "Reject assumption number N (a person, never the AI).",
+      "description": "Reject assumption A<n> (a person, never the AI).",
       "json": true,
       "parameters": [
         {
@@ -1788,9 +1788,9 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "assumption number, as archvow show shows it",
+          "help": "assumption id, as archvow show shows it (A1, A2...)",
           "hidden": false,
-          "metavar": "number"
+          "metavar": "id"
         }
       ]
     },
@@ -2315,7 +2315,7 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "what it contradicts: a decision's number (3), a rule (R1), a hazard (H1) or an invariant (INV3) of the same component, or another's (<component>.INV3)",
+          "help": "what it contradicts: a decision id (D3), a rule (R1), a hazard (H1) or an invariant (INV3) of the same component, or another's (<component>.INV3)",
           "hidden": false,
           "metavar": "ITEM"
         }
@@ -2468,9 +2468,9 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "decision N of the component protects the hazard: the invariant says what it answers (and follows it), and its test marked decision(N) proves it",
+          "help": "decision D<n> of the component protects the hazard: the invariant says what it answers (and follows it), and its test marked decision(\"D<n>\") proves it",
           "hidden": false,
-          "metavar": "N"
+          "metavar": "D<n>"
         },
         {
           "name": "prevents",
@@ -2685,7 +2685,7 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "what it contradicts: a decision's number (3), a rule (R1), a hazard (H1) or an invariant (INV3) of the same component, or another's (<component>.INV3)",
+          "help": "what it contradicts: a decision id (D3), a rule (R1), a hazard (H1) or an invariant (INV3) of the same component, or another's (<component>.INV3)",
           "hidden": false,
           "metavar": "ITEM"
         }
@@ -3037,7 +3037,7 @@
         "example",
         "add"
       ],
-      "description": "Record an example whose files are in tests/examples/<component>/<example>/ (input/ and expected/); run again after its files change.",
+      "description": "Record an example whose files are in tests/examples/<component>/EX<n>/ (input/ and expected/); run again after its files change.",
       "json": true,
       "parameters": [
         {
@@ -3062,9 +3062,24 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "its folder name: letters, digits, - and _, often the ticket first",
+          "help": "example id: EX1, EX2... (folder: tests/examples/<component>/EX1/)",
           "hidden": false,
-          "metavar": "example"
+          "metavar": "id"
+        },
+        {
+          "name": "title",
+          "flags": [
+            "--title"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "optional short description of what the example tests",
+          "hidden": false,
+          "metavar": "TEXT"
         },
         {
           "name": "ticket",
@@ -3129,9 +3144,9 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "the example, as archvow show <component> lists it",
+          "help": "the example id (EX1, EX2...), as archvow show <component> lists it",
           "hidden": false,
-          "metavar": "example"
+          "metavar": "id"
         },
         {
           "name": "yes",
@@ -3203,6 +3218,21 @@
           "metavar": "FEATURE"
         },
         {
+          "name": "all",
+          "flags": [
+            "--all"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "the full stitched prompt for reading: all tasks of a component, or every component of a feature or package in build order (single pass)",
+          "hidden": false,
+          "metavar": "all"
+        },
+        {
           "name": "task",
           "flags": [
             "--task"
@@ -3213,9 +3243,9 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "a spec cut into tasks (archvow show lists them): task N instead of the next open one",
+          "help": "a spec cut into tasks (archvow show lists them): task T<n> instead of the next open one",
           "hidden": false,
-          "metavar": "N"
+          "metavar": "T<n>"
         },
         {
           "name": "clarify",
@@ -3785,6 +3815,30 @@
     },
     {
       "path": [
+        "upgrade"
+      ],
+      "description": "Upgrade a project's .vow files, example folders, and pytest marks to the current vow format (a person, never the AI).",
+      "json": true,
+      "parameters": [
+        {
+          "name": "dry_run",
+          "flags": [
+            "--dry-run"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "print what would change without modifying any file or folder",
+          "hidden": false,
+          "metavar": "dry_run"
+        }
+      ]
+    },
+    {
+      "path": [
         "try"
       ],
       "description": "See archvow catch a mistake on a finished example, in a scratch folder.",
@@ -3867,7 +3921,7 @@
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "the question's number in archvow show: 2, P1, or a safety question S1 (or its invariant I1)",
+          "help": "the question id in archvow show: D2, P1, or a safety question S1 (or its invariant I1)",
           "hidden": false,
           "metavar": "question"
         },

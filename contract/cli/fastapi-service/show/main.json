@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "main",
   "type": "app",
   "layer": "p4_api",
@@ -17,33 +17,33 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": [
         "tests/p4_api/test_main.py::test_routes_under_v1"
       ]
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": [
         "tests/p4_api/test_main.py::test_routes_under_v1"
       ]
     },
     {
-      "item": "decision 3",
+      "item": "decision D3",
       "kind": "decision",
-      "key": "3",
+      "key": "D3",
       "tests": [
         "tests/p4_api/test_main.py::test_routes_under_v1"
       ]
     },
     {
-      "item": "decision 4",
+      "item": "decision D4",
       "kind": "decision",
-      "key": "4",
+      "key": "D4",
       "tests": [
         "tests/p4_api/test_main.py::test_routes_under_v1"
       ]
@@ -63,7 +63,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Which routers, under which prefix (e.g. /v1)?",
       "answer": "orders_router under /v1",
       "template": true,
@@ -73,7 +73,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Which domain errors map to which HTTP status (not found -> 404, conflict -> 409...)?",
       "answer": "OrderNotFoundError -> 404, as decided by the error",
       "template": false,
@@ -83,7 +83,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "What happens at startup and shutdown (lifespan: connections, warm-up), and what if startup fails?",
       "answer": "Nothing to start or stop yet",
       "template": false,
@@ -93,7 +93,7 @@
       "proposed": null
     },
     {
-      "number": 4,
+      "number": "D4",
       "question": "CORS: which origins may call it from a browser - or none?",
       "answer": "No CORS: not called from browsers",
       "template": false,

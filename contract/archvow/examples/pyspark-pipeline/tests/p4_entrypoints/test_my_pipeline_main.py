@@ -20,7 +20,7 @@ def session(monkeypatch: pytest.MonkeyPatch) -> _Session:
     return started
 
 
-@pytest.mark.decision(1)
+@pytest.mark.decision("D1")
 @pytest.mark.parametrize(
     "argv", [["--input-path", "in"], ["--input-path", " ", "--output-path", "out"]]
 )
@@ -34,7 +34,7 @@ def test_invalid_arguments_exit_2_with_a_usage_message(
     )
 
 
-@pytest.mark.decision(2)
+@pytest.mark.decision("D2")
 def test_exit_codes_0_success_1_job_failure(
     session: _Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:

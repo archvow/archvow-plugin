@@ -42,13 +42,13 @@ public final class ExamplesAndSearchRegression {
         check(new ArrayList<>(ArchvowExamples.groups(clean).keySet()).equals(List.of("clean_orders.INV1", "")), "groups " + ArchvowExamples.groups(clean).keySet());
         ArchvowItemCards.Card card = ArchvowExamples.card(clean, ArchvowExamples.ordered(clean).get(0), false);
         check(card.number().equals("○") && card.open() && card.by().startsWith("clean_orders.INV1 - every order_id of an input row"), "card " + card);
-        check(ArchvowExamples.testFile(failing, "US-001-pay-a-sent-invoice").equals("tests/p4_entrypoints/test_invoices_cli.py"), "test file");
+        check(ArchvowExamples.testFile(failing, "EX1").equals("tests/p4_entrypoints/test_invoices_cli.py"), "test file");
         // the detail: the files side by side, the differences marked, what to do
         String detail = ArchvowExamples.detailHtml(failing, ArchvowGrammar.objects(failing, "examples").get(0), false);
         check(detail.contains("<b>−</b></td><td bgcolor='#f3e3bf'>F-7 Ada 9.90 paid</td>"), "missing line: " + detail);
         check(detail.contains("<b>+</b></td><td bgcolor='#f8d7d5'>F-7 Ada 9.90 sent</td>"), "extra line");
-        check(detail.contains("Fix the code, not the example.") && detail.contains("archvow example add invoices_cli US-001-pay-a-sent-invoice"), "fix");
-        check(detail.contains("href='brief:briefs/invoices.md#paying-a-sent-invoice'") && detail.contains("href='open:tests/examples/invoices_cli/US-001-pay-a-sent-invoice/actual/stdout.txt'"), "links");
+        check(detail.contains("Fix the code, not the example.") && detail.contains("archvow example add invoices_cli EX1"), "fix");
+        check(detail.contains("href='brief:briefs/invoices.md#paying-a-sent-invoice'") && detail.contains("href='open:tests/examples/invoices_cli/EX1/actual/stdout.txt'"), "links");
         check(ArchvowHtml.wellSized(detail), "text sizes");
         JsonObject table = JsonParser.parseString("{\"name\":\"orders.csv\",\"kind\":\"table\",\"state\":\"differs\",\"differences\":1,"
             + "\"header\":{\"expected\":[\"order_id\",\"amount\"],\"actual\":[\"order_id\",\"amount\"]},"

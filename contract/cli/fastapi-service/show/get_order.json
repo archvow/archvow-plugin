@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "get_order",
   "type": "service",
   "layer": "p3_services",
@@ -30,41 +30,41 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": [
         "tests/p3_services/test_get_order.py::test_own_order_and_others"
       ]
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": [
         "tests/p3_services/test_get_order.py::test_own_order_and_others"
       ]
     },
     {
-      "item": "decision 3",
+      "item": "decision D3",
       "kind": "decision",
-      "key": "3",
+      "key": "D3",
       "tests": [
         "tests/p3_services/test_get_order.py::test_own_order_and_others"
       ]
     },
     {
-      "item": "decision 4",
+      "item": "decision D4",
       "kind": "decision",
-      "key": "4",
+      "key": "D4",
       "tests": [
         "tests/p3_services/test_get_order.py::test_only_the_owner_gets_the_order"
       ]
     },
     {
-      "item": "decision 5",
+      "item": "decision D5",
       "kind": "decision",
-      "key": "5",
+      "key": "D5",
       "tests": [
         "tests/p3_services/test_get_order.py::test_own_order_and_others"
       ]
@@ -82,7 +82,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "What does it do, step by step (read, check, change, save, call)?",
       "answer": "Find the order; check it belongs to the customer; return it",
       "template": false,
@@ -92,7 +92,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Something it needs does not exist: which domain error?",
       "answer": "OrderNotFoundError - also when it belongs to someone else, so ids reveal nothing",
       "template": false,
@@ -102,7 +102,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "Called twice with the same input (a client retry): same result and no duplicate effect (idempotent), or a duplicate error?",
       "answer": "Same result: it only reads",
       "template": false,
@@ -112,7 +112,7 @@
       "proposed": null
     },
     {
-      "number": 4,
+      "number": "D4",
       "question": "Who may perform it, and is that checked here or in the router?",
       "answer": "The owner only; checked here",
       "template": false,
@@ -122,7 +122,7 @@
       "proposed": null
     },
     {
-      "number": 5,
+      "number": "D5",
       "question": "What must be all or nothing (one transaction), and what happens if a call to another service fails in the middle?",
       "answer": "Nothing to undo: it only reads",
       "template": false,
@@ -204,9 +204,9 @@
           "prevented_by": [
             {
               "id": "get_order.INV1",
-              "statement": "The owner only; checked here (decision 4)",
+              "statement": "The owner only; checked here (decision D4)",
               "verify": "property_test",
-              "from_decision": 4,
+              "from_decision": "D4",
               "tested": true
             }
           ]

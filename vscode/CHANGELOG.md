@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.6 - 2026-12-22
+
+Works with archvow >=3.7.6,<4. Built on archvow 3.7.6 (contract 3.5): harmonised spec IDs (`D1`, `A1`, `EX1`, `T1`), `.vow` format `vow 2`, and `needs_upgrade` support.
+
+- **Harmonised spec IDs**: decisions (`D1`, `D2`, …), assumptions (`A1`, `A2`, …), examples (`EX1`, `EX2`, …), and tasks (`T1`, `T2`, …) across cards, forms, inline CLI commands, live prompt preview overlays, and `.vow` syntax support (`vow 2`).
+- **Project upgrade banner (`needs_upgrade`)**: opening a `vow 1` project surfaces a clear upgrade banner with `archvow upgrade --dry-run` and `archvow upgrade` instead of failing to parse `vow 1` vows.
+
 ## 1.7.5 - 2026-12-08
 
 Works with archvow >=3.7.5,<4. Built on archvow 3.7.5 (contract 3.4): Plan, the first step.

@@ -23,7 +23,7 @@ import { addableByLayer, filePlan, undoRows } from './filePlan';
 import { componentVow, docPage, PROJECT_VOW } from './layout';
 import { isFrench, tr } from './i18n';
 import { installCommand, installPython, installSource, InstallOffer, InstallReason, offer } from './install';
-import { componentView, knownVersion, parseVersion, problemsOf, readWorkspace } from './model';
+import { componentView, knownVersion, parseVersion, problemsOf, readWorkspace, UpgradeInfo } from './model';
 import { ArchvowRange, compatibility, Compatibility, headerLine, parseRange, projectPin } from './compat';
 import { mergePythonPath, overview, Overview, reconcileQuestioned } from './overview';
 import { RunLog } from './runlog';
@@ -59,6 +59,8 @@ export interface State {
   install: InstallOffer;
   /** Which archvow runs and where it was found (0.26.1): the welcome page says it. */
   runs: { program: string; source: string; version: string };
+  /** 1.7.6: project requires `archvow upgrade` (e.g. vow 1 -> vow 2). */
+  upgrade?: UpgradeInfo | null;
   /** The installed archvow against the range the plugin works with (1.0.0): the header line, and what to do when it
    *  does not fit (install, upgrade the project, update the plugin). */
   compat: { state: Compatibility['state']; text: string; header: string };
@@ -348,8 +350,19 @@ export class ArchvowProject {
       this.publish();
       return;
     }
+    if (answer !== null && answer !== 'unchanged' && answer.needsUpgrade) {
+      this.answered = null;
+      s.upgrade = answer.needsUpgrade;
+      s.welcomeError = '';
+      s.spec = null;
+      s.loading = '';
+      this.recompute();
+      this.publish();
+      return;
+    }
     if (result.exitCode !== 0 || answer === null || answer === 'unchanged') {
       this.answered = null;
+      s.upgrade = null;
       s.welcomeError = failure(result)
         || tr(fr, 'archvow could not read the specification.', "archvow n'a pas pu lire la spécification.");
       s.spec = null;
@@ -359,6 +372,7 @@ export class ArchvowProject {
       this.publish();
       return;
     }
+    s.upgrade = null;
     this.answered = { digest: answer.digest, by };
     s.welcomeError = '';
     const spec = answer.spec;
@@ -1112,6 +1126,13 @@ export class ArchvowProject {
         this.state.role = this.role();
         this.publish();
         return;
+      case 'upgradeDryRun':
+        return this.execute('upgrade --dry-run', ['upgrade', '--dry-run'], 'welcome', undefined, false);
+      case 'upgradeRun':
+        this.confirm('upgrade', ['upgrade'], 'welcome',
+          tr(fr, 'Upgrade this project\'s .archvow/ files, example folders, and pytest marks to the current vow format? Review with git diff after.',
+            'Mettre à niveau les fichiers .archvow/, dossiers d\'exemples et marques pytest de ce projet vers le format vow actuel ? Relis avec git diff ensuite.'));
+        return;
       case 'openSettings':  // 1.6.1: the Overview's Open settings - archvow's settings, as IntelliJ; Configure Python stays the chooser
         await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:archvow.archvow');
         return;
@@ -1719,7 +1740,8 @@ export class ArchvowProject {
           if (action !== 'decision accept' && !answer) throw new Error(tr(fr, 'Enter an answer first.', "Saisis d'abord une réponse."));
           args = action === 'decision accept' ? inline.accept(component, number)
             : action === 'decision propose' ? inline.propose(component, number, answer) : inline.decide(component, number, answer);
-          summary = `D${number} — ${m.question ?? ''}\n\n` + (action === 'decision accept' ? tr(fr, 'Proposal: ', 'Proposition : ') + (m.proposed ?? '')
+          const dLabel = /^D\d+$/i.test(number) ? number.toUpperCase() : `D${number}`;
+          summary = `${dLabel} — ${m.question ?? ''}\n\n` + (action === 'decision accept' ? tr(fr, 'Proposal: ', 'Proposition : ') + (m.proposed ?? '')
             : tr(fr, 'Answer: ', 'Réponse : ') + answer) + '\n\n' + tr(fr, 'This changes the archvow specification. Confirm?',
             'Cette action modifie la spécification archvow. Confirmer ?');
           break;

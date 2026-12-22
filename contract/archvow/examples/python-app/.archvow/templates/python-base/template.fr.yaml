@@ -48,6 +48,10 @@ component_types:
       - {id: computes, question: "Que calcule ou décide-t-elle exactement (la formule, la règle) - par ex. total = somme(prix * quantité) - remise ?"}
       - {id: invalid_range, question: "Entrée invalide ou hors limites : quelle erreur métier, ou quel résultat - par ex. quantité <= 0 -> QuantiteInvalide ?"}
       - {id: rounding, question: "Arrondi et précision (argent : Decimal, combien de décimales, quel arrondi) - par ex. Decimal, 2 décimales, ROUND_HALF_EVEN - ou aucun ?", choices: ["Decimal, 2 décimales, ROUND_HALF_EVEN", "Pas d'arrondi : ni argent ni décimales ici"]}
+  protocol:
+    description: Une interface métier (typing.Protocol) - contrat de méthodes implémenté par des repositories, clients ou services.
+    edge_cases:
+      - {id: contract, question: "Quelles méthodes publiques ce protocole exige-t-il, avec leurs entrées, types de retour et erreurs - par ex. get(self, number: str) -> Invoice | None, save(self, invoice: Invoice) -> None ?"}
 
 safety_suggestions:
   missing:

@@ -212,7 +212,7 @@ pas codés, `archvow next` se termine par *Not ready to run yet* et ce qui manqu
 
 ```bash
 archvow show sales_reader
-archvow decision make sales_reader 3 "Tous les fichiers sous le chemin donné, pas de partitions"
+archvow decision make sales_reader D3 "Tous les fichiers sous le chemin donné, pas de partitions"
 archvow rule add sales_reader "Étant donné un fichier avec une ligne mal formée, quand il est lu, alors le job échoue"
 ```
 
@@ -304,7 +304,7 @@ SPARK_MASTER="local[*]" ./entrypoint.sh {{ package }} <ses arguments>   # cette 
 | retirer un hazard, un invariant ou une règle | `archvow hazard remove sales_reader.H1`, `archvow invariant remove sales_reader.INV1`, `archvow rule remove R1` (chacune dit ce qui part, demande d'abord) |
 | voir un hazard, un invariant ou une règle | `archvow show sales_reader.INV1` |
 | ajouter une règle pour tous les composants d'un type | `archvow rule add --type reader "Étant donné une entrée vide, quand il s'exécute, alors il échoue"` |
-| dire ce que calcule une transformation | répondre à ses questions 1 à 4 : `archvow decision make clean_sales 1 "Les lignes avec un id et un montant >= 0"` |
+| dire ce que calcule une transformation | répondre à ses questions 1 à 4 : `archvow decision make clean_sales D1 "Les lignes avec un id et un montant >= 0"` |
 | joindre deux jeux de données | `archvow component add transformation add_reference -d "..." --signature "(df: DataFrame, reference: DataFrame) -> DataFrame"` |
 | poser une question, en tant que développeur | `archvow question add clean_sales "Le montant peut-il être négatif pour un remboursement ?"` |
 | laisser l'IA trouver ce qui n'est pas clair | `archvow prompt clean_sales --clarify` (dans le chat : `/archvow-clarify clean_sales`) |
@@ -315,7 +315,7 @@ SPARK_MASTER="local[*]" ./entrypoint.sh {{ package }} <ses arguments>   # cette 
 | trouver un nom partout (une fonction, une colonne, un ticket, un exemple) | `archvow show <nom>` : la spec, le code, les tests, les briefs, les problèmes qui le nomment |
 | répondre à ce qui est ouvert, une question à la fois | `archvow specify sales_reader` (dans un terminal) |
 | laisser l'IA proposer les risques d'un composant | dans le chat : `/archvow-analyze sales_reader` |
-| construire un gros composant une tâche à la fois | `archvow show clean_sales` liste ses tâches T1, T2... ; `archvow prompt clean_sales` donne la suivante ; marquer chaque test : `@pytest.mark.decision(3)` |
+| construire un gros composant une tâche à la fois | `archvow show clean_sales` liste ses tâches T1, T2... ; `archvow prompt clean_sales` donne la suivante ; marquer chaque test : `@pytest.mark.decision("D3")` |
 | tirer la spec d'un brief ({% for f in briefs %}`{{ f }}/`{{ ', ' if not loop.last }}{% endfor %}, Markdown ; un autre dossier : `archvow init {{ package }} --force -a briefs=...`) | dans le chat : `/archvow-draft-spec briefs/ventes.md` ; après un changement du brief (ARCH039) : `archvow brief accept briefs/ventes.md#nettoyage` |
 {% if privacy -%}
 | classer des colonnes (données personnelles) | `archvow column set sales_schema email,phone personal` |

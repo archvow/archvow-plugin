@@ -365,8 +365,8 @@ final class ArchvowChoices {
                     field.notes = new LinkedHashMap<>();
                     for (String id : ids) {
                         int next = decisions.apply(id).size() + 1;
-                        field.notes.put(id, tr(fr, "No number to give: archvow numbers it - it becomes question " + next + " of " + id + ".",
-                            "Pas de numéro à donner : archvow la numérote - elle devient la question " + next + " de " + id + "."));
+                        field.notes.put(id, tr(fr, "No number to give: archvow numbers it - it becomes decision D" + next + " of " + id + ".",
+                            "Pas de numéro à donner : archvow la numérote - elle devient la décision D" + next + " de " + id + "."));
                     }
                 } else if (("assumption accept".equals(name) || "assumption reject".equals(name)) && "number".equals(p)) {
                     field = perComponent(byComponent.apply(id -> {

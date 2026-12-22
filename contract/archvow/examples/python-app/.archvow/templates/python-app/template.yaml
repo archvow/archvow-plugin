@@ -1,5 +1,5 @@
 name: python-app
-version: 3.7.5                  # archvow's templates carry its version
+version: 3.7.6                  # archvow's templates carry its version
 archvow: ">=3.7,<4"
 languages: [en, fr]
 default: true                   # the template `archvow init` uses without -t
@@ -117,15 +117,15 @@ help_examples:
   component remove: |
     archvow component remove send_invoice   # with its decisions, hazards and invariants; then delete its files
   decision make: |
-    archvow decision make invoice_model 1 "number, customer and amount required; note optional, default empty"
-    archvow decision make send_invoice 3,4 "Only drafts; sending twice is refused with AlreadySent"
-    archvow decision make send_invoice 2         # no answer: the suggested one ("show" prints it)
+    archvow decision make invoice_model D1 "number, customer and amount required; note optional, default empty"
+    archvow decision make send_invoice D3,D4 "Only drafts; sending twice is refused with AlreadySent"
+    archvow decision make send_invoice D2         # no answer: the suggested one ("show" prints it)
   decision add: |
     archvow decision add send_invoice "May an invoice of zero be sent?" "No, it is refused"
   question add: |
     archvow question add send_invoice "Is the customer copied on the e-mail?"
   question remove: |
-    archvow question remove send_invoice 7      # a question a person added (the template's questions stay)
+    archvow question remove send_invoice D7      # a question a person added (the template's questions stay)
   rule add: |
     archvow rule add send_invoice "Given a paid invoice, when it is sent, then it is refused"
     archvow rule add send_invoice "When the mail server does not answer, send_invoice keeps the invoice unsent"

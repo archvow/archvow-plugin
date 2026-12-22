@@ -15,7 +15,7 @@ EXAMPLE = Path(__file__).parents[1] / "examples/orders_router"
 
 
 @pytest.mark.integration
-@pytest.mark.decision(2, 4, 5)
+@pytest.mark.decision("D2", "D4", "D5")
 def test_create_then_read() -> None:
     created = client.post(
         "/v1/orders", json={"amount": "10.00"}, headers={"X-Customer": "gina"}
@@ -28,7 +28,7 @@ def test_create_then_read() -> None:
 
 
 @pytest.mark.integration
-@pytest.mark.decision(3)
+@pytest.mark.decision("D3")
 def test_errors() -> None:
     assert client.post("/v1/orders", json={"amount": "10"}).status_code == 401
     assert (
@@ -50,7 +50,7 @@ _names = st.from_regex(r"[a-z]{1,8}", fullmatch=True)
 @pytest.mark.invariant("orders_router.INV1")
 @settings(max_examples=25, deadline=None)
 @given(owner=_names, other=_names)
-@pytest.mark.decision(1, "P1", "P2")
+@pytest.mark.decision("D1", "P1", "P2")
 def test_a_customer_only_reads_their_own_orders(owner: str, other: str) -> None:
     created = client.post(
         "/v1/orders", json={"amount": "1.00"}, headers={"X-Customer": owner}
@@ -60,9 +60,9 @@ def test_a_customer_only_reads_their_own_orders(owner: str, other: str) -> None:
 
 
 @pytest.mark.integration
-@pytest.mark.example("US-001-another-customers-order")
+@pytest.mark.example("EX1")
 def test_example_another_customers_order() -> None:
-    case = EXAMPLE / "US-001-another-customers-order"
+    case = EXAMPLE / "EX1"
     given = json.loads((case / "input/request.json").read_text(encoding="utf-8"))
     created = client.post(
         "/v1/orders",

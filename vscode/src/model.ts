@@ -110,7 +110,7 @@ export interface ComponentView {
 }
 
 export interface Decision {
-  number: number;
+  number: string | number;
   question: string;
   answer: string | null;
   suggested: string | null;
@@ -142,7 +142,7 @@ export interface SafetyQuestion {
 }
 
 export interface Assumption {
-  number: number;
+  number: string | number;
   text: string;
   /** proposed (by the AI), accepted, rejected. */
   status?: string;
@@ -265,10 +265,21 @@ export function componentView(view: Record<string, unknown> | null, id: string):
   return view !== null && id !== '' && view.component === id ? view : null;
 }
 
+/** 1.7.6 (archvow 3.7.6, contract 3.5): returned when `.archvow/` uses an older vow format (e.g. vow 1 -> vow 2). */
+export interface UpgradeInfo {
+  vowFormat: number;
+  expectedVowFormat: number;
+  command: string;
+  dryRunCommand: string;
+  message: string;
+}
+
 /** `archvow workspace --json` (archvow 1.25, contract 1.1): what the extension shows of a project, read in one process. */
 export interface WorkspaceAnswer {
   /** Give it back with --since: archvow answers `unchanged` while no file of the project changed. */
   digest: string;
+  /** 1.7.6: set when `.archvow/` requires `archvow upgrade` before loading the workspace. */
+  needsUpgrade?: UpgradeInfo | null;
   /** The spec, as `show --json`. */
   spec: Record<string, unknown>;
   /** Each component's view, as `show <id> --json`. */
@@ -313,10 +324,29 @@ export interface WorkspaceAnswer {
  * out, as with `show <id>`. The IntelliJ plugin reads it the same way (WorkspaceAnswer.java).
  */
 export function readWorkspace(answer: Record<string, unknown> | null): WorkspaceAnswer | 'unchanged' | null {
-  if (answer === null || typeof answer.digest !== 'string') return null;
-  if (answer.unchanged === true) return 'unchanged';
+  if (answer === null) return null;
   const record = (v: unknown): Record<string, unknown> | null =>
     v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
+  if (answer.needs_upgrade === true) {
+    const up = record(answer.upgrade) ?? {};
+    const vowFormat = typeof answer.vow_format === 'number' ? answer.vow_format : 1;
+    const expectedVowFormat = typeof answer.expected_vow_format === 'number' ? answer.expected_vow_format : 2;
+    return {
+      digest: '',
+      needsUpgrade: {
+        vowFormat,
+        expectedVowFormat,
+        command: typeof up.command === 'string' && up.command ? up.command : 'archvow upgrade',
+        dryRunCommand: typeof up.dry_run_command === 'string' && up.dry_run_command ? up.dry_run_command : 'archvow upgrade --dry-run',
+        message: typeof up.message === 'string' ? up.message : '',
+      },
+      spec: {}, snapshots: {}, next: [], budget: null, lastCheck: null, check: { violations: [] },
+      briefStatus: null, catalog: null, features: {}, templates: [], firstSteps: [], inProgress: undefined,
+      tests: null, runs: [], aiDrafts: null, aiSkills: null, reviewers: [],
+    };
+  }
+  if (typeof answer.digest !== 'string') return null;
+  if (answer.unchanged === true) return 'unchanged';
   const spec = record(answer.project);
   const check = record(answer.check);
   const views = record(answer.components);

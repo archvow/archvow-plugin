@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "clean_orders",
   "type": "transformation",
   "layer": "p1_domain",
@@ -16,57 +16,57 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": []
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": []
     },
     {
-      "item": "decision 3",
+      "item": "decision D3",
       "kind": "decision",
-      "key": "3",
+      "key": "D3",
       "tests": []
     },
     {
-      "item": "decision 4",
+      "item": "decision D4",
       "kind": "decision",
-      "key": "4",
+      "key": "D4",
       "tests": []
     },
     {
-      "item": "decision 5",
+      "item": "decision D5",
       "kind": "decision",
-      "key": "5",
+      "key": "D5",
       "tests": []
     },
     {
-      "item": "decision 6",
+      "item": "decision D6",
       "kind": "decision",
-      "key": "6",
+      "key": "D6",
       "tests": []
     },
     {
-      "item": "decision 7",
+      "item": "decision D7",
       "kind": "decision",
-      "key": "7",
+      "key": "D7",
       "tests": []
     },
     {
-      "item": "decision 8",
+      "item": "decision D8",
       "kind": "decision",
-      "key": "8",
+      "key": "D8",
       "tests": []
     },
     {
-      "item": "decision 9",
+      "item": "decision D9",
       "kind": "decision",
-      "key": "9",
+      "key": "D9",
       "tests": []
     },
     {
@@ -94,21 +94,22 @@
       "tests": []
     },
     {
-      "item": "example US-002-negative-amount",
+      "item": "example EX1",
       "kind": "example",
-      "key": "US-002-NEGATIVE-AMOUNT",
+      "key": "EX1",
       "tests": []
     },
     {
-      "item": "example US-002-zero-amount-kept",
+      "item": "example EX2",
       "kind": "example",
-      "key": "US-002-ZERO-AMOUNT-KEPT",
+      "key": "EX2",
       "tests": []
     }
   ],
   "examples": [
     {
-      "name": "US-002-negative-amount",
+      "name": "EX1",
+      "title": "US-002-negative-amount",
       "ticket": "US-002",
       "source": {
         "file": "briefs/orders.md",
@@ -116,7 +117,7 @@
         "hash": "6b25cb7402c7"
       },
       "level": "unit",
-      "folder": "tests/examples/clean_orders/US-002-negative-amount",
+      "folder": "tests/examples/clean_orders/EX1",
       "tested": false,
       "unchanged": true,
       "result": "no_test",
@@ -135,7 +136,8 @@
       "on": "2026-11-11"
     },
     {
-      "name": "US-002-zero-amount-kept",
+      "name": "EX2",
+      "title": "US-002-zero-amount-kept",
       "ticket": "US-002",
       "rule": "clean_orders.INV1",
       "source": {
@@ -144,7 +146,7 @@
         "hash": "6b25cb7402c7"
       },
       "level": "unit",
-      "folder": "tests/examples/clean_orders/US-002-zero-amount-kept",
+      "folder": "tests/examples/clean_orders/EX2",
       "tested": false,
       "unchanged": true,
       "result": "no_test",
@@ -170,7 +172,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Which rows does it keep (filter conditions) - e.g. amount > 0 and status = 'PAID' - or all of them?",
       "answer": "Rows where order_id is not null and amount >= 0",
       "template": true,
@@ -180,7 +182,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Which output columns does it produce, and how is each one computed (type, nullable) - e.g. amount_eur double not null = amount * rate?",
       "answer": "The schema columns, unchanged",
       "template": true,
@@ -190,7 +192,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "Does it group rows? By which keys, with which aggregates - e.g. by customer_id, sum(amount) as total - or no grouping?",
       "answer": "No grouping",
       "template": true,
@@ -204,7 +206,7 @@
       "proposed": null
     },
     {
-      "number": 4,
+      "number": "D4",
       "question": "Does it join another dataset? Which one, on which keys, which join type, what if a key has no match - e.g. customers on customer_id, left join, no match keeps the row with empty customer columns - or no join? (a join needs a second input: archvow component edit <component> --signature \"(left: DataFrame, right: DataFrame) -> DataFrame\")",
       "answer": "No join",
       "template": true,
@@ -218,7 +220,7 @@
       "proposed": null
     },
     {
-      "number": 5,
+      "number": "D5",
       "question": "Empty input (e.g. no orders on a holiday): return an empty DataFrame with the output schema, or fail?",
       "answer": "Return an empty DataFrame with the output schema",
       "template": true,
@@ -228,7 +230,7 @@
       "proposed": null
     },
     {
-      "number": 6,
+      "number": "D6",
       "question": "Empty (null) values in the columns that identify a row (e.g. id is null): drop the row, keep it, or stop the job?",
       "answer": "Drop rows with a null order_id",
       "template": true,
@@ -238,7 +240,7 @@
       "proposed": null
     },
     {
-      "number": 7,
+      "number": "D7",
       "question": "Duplicate keys in the input (e.g. two rows with id 42): keep first, keep last, aggregate, or fail?",
       "answer": "Keep one row per order_id",
       "template": true,
@@ -248,7 +250,7 @@
       "proposed": null
     },
     {
-      "number": 8,
+      "number": "D8",
       "question": "Negative or out-of-range values (e.g. amount = -5): keep them, replace them by the nearest limit, drop the row, or stop the job?",
       "answer": "Drop rows where amount is negative",
       "template": true,
@@ -264,7 +266,7 @@
       "proposed": null
     },
     {
-      "number": 9,
+      "number": "D9",
       "question": "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?",
       "answer": "Drop them: output only the schema columns",
       "template": true,
@@ -323,9 +325,9 @@
           "prevented_by": [
             {
               "id": "clean_orders.INV2",
-              "statement": "Keep one row per order_id (decision 7)",
+              "statement": "Keep one row per order_id (decision D7)",
               "verify": "example_test",
-              "from_decision": 7,
+              "from_decision": "D7",
               "tested": false
             }
           ]
@@ -372,9 +374,9 @@
           "prevented_by": [
             {
               "id": "clean_orders.INV3",
-              "statement": "Drop rows where amount is negative (decision 8)",
+              "statement": "Drop rows where amount is negative (decision D8)",
               "verify": "example_test",
-              "from_decision": 8,
+              "from_decision": "D8",
               "tested": false
             }
           ]
@@ -402,34 +404,34 @@
       "items": [
         {
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "text": "Which rows does it keep (filter conditions) - e.g. amount > 0 and status = 'PAID' - or all of them?",
           "answer": "Rows where order_id is not null and amount >= 0",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "text": "Which output columns does it produce, and how is each one computed (type, nullable) - e.g. amount_eur double not null = amount * rate?",
           "answer": "The schema columns, unchanged",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "text": "Does it group rows? By which keys, with which aggregates - e.g. by customer_id, sum(amount) as total - or no grouping?",
           "answer": "No grouping",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "text": "Does it join another dataset? Which one, on which keys, which join type, what if a key has no match - e.g. customers on customer_id, left join, no match keeps the row with empty customer columns - or no join? (a join needs a second input: archvow component edit <component> --signature \"(left: DataFrame, right: DataFrame) -> DataFrame\")",
           "answer": "No join",
           "done": false
         }
       ],
-      "summary": "the file and its public API, decisions 1-4"
+      "summary": "the file and its public API, decisions D1-D4"
     },
     {
       "task": "T2",
@@ -438,35 +440,35 @@
       "items": [
         {
           "kind": "decision",
-          "key": "5",
+          "key": "D5",
           "text": "Empty input (e.g. no orders on a holiday): return an empty DataFrame with the output schema, or fail?",
           "answer": "Return an empty DataFrame with the output schema",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "6",
+          "key": "D6",
           "text": "Empty (null) values in the columns that identify a row (e.g. id is null): drop the row, keep it, or stop the job?",
           "answer": "Drop rows with a null order_id",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "7",
+          "key": "D7",
           "text": "Duplicate keys in the input (e.g. two rows with id 42): keep first, keep last, aggregate, or fail?",
           "answer": "Keep one row per order_id",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "8",
+          "key": "D8",
           "text": "Negative or out-of-range values (e.g. amount = -5): keep them, replace them by the nearest limit, drop the row, or stop the job?",
           "answer": "Drop rows where amount is negative",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "9",
+          "key": "D9",
           "text": "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?",
           "answer": "Drop them: output only the schema columns",
           "done": false
@@ -479,7 +481,7 @@
           "done": false
         }
       ],
-      "summary": "decisions 5-9, rule R2"
+      "summary": "decisions D5-D9, rule R2"
     },
     {
       "task": "T3",
@@ -488,14 +490,14 @@
       "items": [
         {
           "kind": "example",
-          "key": "US-002-negative-amount",
+          "key": "EX1",
           "text": "US-002",
           "answer": null,
           "done": false
         },
         {
           "kind": "example",
-          "key": "US-002-zero-amount-kept",
+          "key": "EX2",
           "text": "US-002",
           "answer": null,
           "done": false
@@ -510,19 +512,19 @@
         {
           "kind": "invariant",
           "key": "clean_orders.INV2",
-          "text": "Keep one row per order_id (decision 7)",
+          "text": "Keep one row per order_id (decision D7)",
           "answer": null,
           "done": false
         },
         {
           "kind": "invariant",
           "key": "clean_orders.INV3",
-          "text": "Drop rows where amount is negative (decision 8)",
+          "text": "Drop rows where amount is negative (decision D8)",
           "answer": null,
           "done": false
         }
       ],
-      "summary": "examples US-002-negative-amount, US-002-zero-amount-kept, clean_orders.INV1, clean_orders.INV2, clean_orders.INV3"
+      "summary": "examples EX1, EX2, clean_orders.INV1, clean_orders.INV2, clean_orders.INV3"
     }
   ],
   "to_review": []

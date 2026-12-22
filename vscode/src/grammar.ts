@@ -366,12 +366,12 @@ export const inline = {
 
 // ------------------------------------------------------------------ task prompts
 
-/** T2 or 2 -> "2" (archvow prompt --task takes a number); '' when it is not one. */
+/** T2 or 2 -> "T2" (archvow 3.7.6 prompt --task takes T1, T2...); '' when it is not one. */
 export function taskNumber(identifier: string): string {
   const m = /^T?([0-9]+)$/i.exec((identifier ?? '').trim());
   if (!m) return '';
   const n = parseInt(m[1], 10);
-  return n > 0 ? String(n) : '';
+  return n > 0 ? 'T' + String(n) : '';
 }
 
 /** `prompt <component> [--task n]`; throws on a task id that is not a number. */

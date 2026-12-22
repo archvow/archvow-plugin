@@ -261,6 +261,9 @@ final class ArchvowPanel extends JPanel {
     private JButton welcomeInit;
     /** Install archvow, guided (0.12.0): shown when archvow does not start or does not speak the plugin's contract. */
     private JButton welcomeInstall;
+    private JButton welcomeUpgradeDryRun;
+    private JButton welcomeUpgradeRun;
+    private WorkspaceAnswer pendingUpgrade;
     // 1.4.5: the reason, then the pip command in the shared terminal - a JTextArea, so the command can be selected
     private final JPanel welcomeInstallCommand = new JPanel();
     private final ArchvowWrapLabel welcomeInstallText = new ArchvowWrapLabel();
@@ -1680,6 +1683,13 @@ final class ArchvowPanel extends JPanel {
             this::askInstall);
         welcomeInstall.setVisible(false);
         actions.add(welcomeInstall, 0);
+        welcomeUpgradeDryRun = button(ArchvowI18n.text(project, "Preview upgrade (--dry-run)", "Prévisualiser (--dry-run)"), this::runUpgradeDryRun);
+        welcomeUpgradeDryRun.setVisible(false);
+        welcomeUpgradeRun = ArchvowSplitView.primary(ArchvowI18n.text(project, "Upgrade project", "Mettre à niveau le projet"));
+        welcomeUpgradeRun.addActionListener(e -> askUpgradeProject());
+        welcomeUpgradeRun.setVisible(false);
+        actions.add(welcomeUpgradeRun, 0);
+        actions.add(welcomeUpgradeDryRun, 0);
         welcomeInstallCommand.setLayout(new BoxLayout(welcomeInstallCommand, BoxLayout.Y_AXIS));
         welcomeInstallCommand.setOpaque(false);
         welcomeInstallText.setOpaque(false);
@@ -1800,6 +1810,42 @@ final class ArchvowPanel extends JPanel {
         });
     }
 
+    private void runUpgradeDryRun() {
+        List<String> args = List.of("upgrade", "--dry-run");
+        welcomeResultScroll.setVisible(true);
+        welcomeResult.setText(htmlMessage("<b>⏳ " + escape(ArchvowI18n.text(project, "Running", "Exécution"))
+            + "</b> · " + escape("archvow upgrade --dry-run")));
+        revalidate();
+        revealWelcomeResult();
+        cli.executeAction("upgrade --dry-run", args, null, result -> {
+            storeCommandResult(welcomeResult, "upgrade --dry-run", result);
+            revealWelcomeResult();
+        });
+    }
+
+    private void askUpgradeProject() {
+        List<String> args = List.of("upgrade");
+        String summary = ArchvowI18n.text(project,
+            "Upgrade this project's .archvow/ files, example folders, and pytest marks to the current vow format? Review with git diff after.",
+            "Mettre à niveau les fichiers .archvow/, dossiers d'exemples et marques pytest de ce projet vers le format vow actuel ? Relis avec git diff ensuite.");
+        welcomeConfirmation.showConfirmation(summary, ArchvowConfirmPanel.preview(args), false, () -> {
+            welcomeConfirmation.hideConfirmation();
+            welcomeResultScroll.setVisible(true);
+            welcomeResult.setText(htmlMessage("<b>⏳ " + escape(ArchvowI18n.text(project, "Running", "Exécution"))
+                + "</b> · " + escape("archvow upgrade")));
+            revalidate();
+            revealWelcomeResult();
+            cli.executeAction("upgrade", args, null, result -> {
+                storeCommandResult(welcomeResult, "upgrade", result);
+                revealWelcomeResult();
+                if (result.ok()) {
+                    pendingUpgrade = null;
+                    reload();
+                }
+            });
+        });
+    }
+
     private void showWelcome(ArchvowProjectReadiness.Status status, String customError) {
         projectStatus = status;
         String title;
@@ -1835,7 +1881,15 @@ final class ArchvowPanel extends JPanel {
                     "Le projet est initialisé, mais Archvow n'a pas pu le charger.");
             }
         }
-        if (!"ok".equals(compat.state()) && status.ready()) {
+        if (pendingUpgrade != null) {
+            title = ArchvowI18n.text(project,
+                "Project upgrade needed (vow " + pendingUpgrade.vowFormat + " → vow " + pendingUpgrade.expectedVowFormat + ")",
+                "Mise à niveau du projet requise (vow " + pendingUpgrade.vowFormat + " → vow " + pendingUpgrade.expectedVowFormat + ")");
+            String msg = pendingUpgrade.upgrade == null ? "" : ArchvowGrammar.str(pendingUpgrade.upgrade, "message");
+            detail = !msg.isBlank() ? msg : ArchvowI18n.text(project,
+                "This project uses .vow format version " + pendingUpgrade.vowFormat + ", while the installed archvow uses format version " + pendingUpgrade.expectedVowFormat + ". Run archvow upgrade --dry-run to preview, then archvow upgrade.",
+                "Ce projet utilise le format .vow version " + pendingUpgrade.vowFormat + ", tandis que l'archvow installé utilise la version " + pendingUpgrade.expectedVowFormat + ". Lance archvow upgrade --dry-run pour prévisualiser, puis archvow upgrade.");
+        } else if (!"ok".equals(compat.state()) && status.ready()) {
             title = ArchvowI18n.text(project, "Another archvow version", "Une autre version d'archvow");
             detail = compat.text();
         }
@@ -1852,8 +1906,11 @@ final class ArchvowPanel extends JPanel {
             + (ArchvowRole.offered(project, "init") ? "" : "<p>" + escape(ArchvowI18n.text(project, "An architect sets archvow up in this project (your role: Developer).",
                 "Un architecte installe archvow dans ce projet (ton rôle : Développeur).")) + "</p>") + "</body></html>");
         welcomeText.setCaretPosition(0);
+        boolean upgrading = pendingUpgrade != null;
         welcomeInit.setEnabled(status.canInitialize());
-        welcomeInit.setVisible(ArchvowRole.offered(project, "init"));  // 1.6.0: an architect sets archvow up
+        welcomeInit.setVisible(!upgrading && ArchvowRole.offered(project, "init"));  // 1.6.0: an architect sets archvow up
+        if (welcomeUpgradeDryRun != null) welcomeUpgradeDryRun.setVisible(upgrading);
+        if (welcomeUpgradeRun != null) welcomeUpgradeRun.setVisible(upgrading);
         boolean fresh = status.state() == ArchvowProjectReadiness.State.NOT_INITIALIZED;
         for (JComponent part : List.<JComponent>of(welcomeTry, welcomeAdopt, welcomeFoot)) part.setVisible(fresh);
         welcomeAdopt.setVisible(fresh && ArchvowRole.offered(project, "init"));
@@ -5835,6 +5892,16 @@ final class ArchvowPanel extends JPanel {
                 ArchvowRunLog.refreshEnded(project);
                 return;
             }
+            if (read.ok() && answer != null && answer.needsUpgrade) {
+                pendingUpgrade = answer;
+                answeredDigest = null;
+                refreshing = false;
+                ArchvowRunLog.refreshEnded(project);
+                showWelcome(status, "");
+                pushToDetail();
+                return;
+            }
+            pendingUpgrade = null;
             if (!read.ok() || answer == null || answer.unchanged) {
                 answeredDigest = null;
                 refreshing = false;
@@ -6481,6 +6548,13 @@ final class ArchvowPanel extends JPanel {
         return html.append("</body></html>").toString();
     }
 
+    private static String prefixedId(String prefix, String value) {
+        String s = value == null ? "" : value.trim();
+        if (s.isEmpty()) return "";
+        if (s.matches("(?i)^" + prefix + "\\d+$")) return s.toUpperCase(java.util.Locale.ROOT);
+        return s.matches("^\\d+$") ? prefix + s : s;
+    }
+
     private String decisionBlock(JsonObject d) {
         String answer = ArchvowGrammar.str(d,"answer");
         boolean done = !answer.isBlank();
@@ -6489,7 +6563,7 @@ final class ArchvowPanel extends JPanel {
         String color = done ? "#13835B" : "#B07E24";
         StringBuilder out = new StringBuilder();
         out.append("<div style='border-left:4px solid ").append(color).append("; padding:7px; margin:6px 0;'>")
-            .append(chip("D" + number, "#E7EDFA", "#1E63B8"))
+            .append(chip(prefixedId("D", number), "#E7EDFA", "#1E63B8"))
             .append(chip(done ? ArchvowI18n.text(project,"Answered","Répondu") : ArchvowI18n.text(project,"Pending","En attente"),
                 done ? "#E5F4EA" : "#FFF1D7", color))
             .append("<p><b>").append(escape(question)).append("</b></p>");
@@ -6849,7 +6923,7 @@ final class ArchvowPanel extends JPanel {
                 "No assumption selected.", "Aucune hypothèse sélectionnée.")) + "</i>"));
             return;
         }
-        String number = "A" + ArchvowGrammar.str(row, "number");
+        String number = prefixedId("A", ArchvowGrammar.str(row, "number"));
         assumptionDetails.setText(htmlBare(answerHead(pending
                 ? ArchvowI18n.text(project, "Review assumption ", "Examiner l'hypothèse ") + number
                 : ArchvowI18n.text(project, "Assumption ", "Hypothèse ") + number,
@@ -6887,12 +6961,15 @@ final class ArchvowPanel extends JPanel {
     /** 1.7.1: a place of the component (decisions, safety, assumptions, tests, code) or one of its items
      *  ("decision 2", "rule R1", "invariant <c>.INV3", "<c> decision 2"). */
     private void goToItem(String place, String item) {
-        java.util.regex.Matcher decision = java.util.regex.Pattern.compile("(?:^|\\s)decision (\\d+)$").matcher(item == null ? "" : item);
+        java.util.regex.Matcher decision = java.util.regex.Pattern.compile("(?i)(?:(?:^|\\s)decision |\\.)D?(\\d+)$").matcher(item == null ? "" : item);
         String id = item == null ? "" : item.replaceFirst("^(hazard|invariant|rule) ", "");
         if (decision.find()) {
+            String num = decision.group(1);
             selectComponentView(0);
-            for (int i = 0; i < decisionsModel.size(); i++)
-                if (decisionsModel.get(i).number().equals(decision.group(1))) decisionsList.setSelectedIndex(i);
+            for (int i = 0; i < decisionsModel.size(); i++) {
+                String cn = decisionsModel.get(i).number();
+                if (cn.equals(num) || cn.equalsIgnoreCase("D" + num)) decisionsList.setSelectedIndex(i);
+            }
             return;
         }
         if (id.matches("R\\d+")) { selectComponentView(4); return; }
@@ -7036,7 +7113,7 @@ final class ArchvowPanel extends JPanel {
         if ("decision accept".equals(action) && ArchvowGrammar.str(row, "proposed").isBlank()) {
             message(ArchvowI18n.text(project, "No AI proposal to accept.", "Aucune proposition IA à accepter.")); return;
         }
-        if (!"decision propose".equals(action)) advance = "D" + number;  // once answered, the next open decision shows
+        if (!"decision propose".equals(action)) advance = prefixedId("D", number);  // once answered, the next open decision shows
         if ("decision propose".equals(action) && !ArchvowGrammar.str(row, "answer").isBlank()) {
             message(ArchvowI18n.text(project, "This decision is already answered.", "Cette décision a déjà une réponse.")); return;
         }
@@ -7049,7 +7126,7 @@ final class ArchvowPanel extends JPanel {
             };
         } catch (IllegalArgumentException ex) { message(ex.getMessage()); return; }
         String drafted = "decision make".equals(action) ? draftLine(decisionDraft, answer) : "";
-        String confirmation = "D" + number + " — " + question + "\n\n"
+        String confirmation = prefixedId("D", number) + " — " + question + "\n\n"
             + ("decision accept".equals(action) ? "Proposal / Proposition: " + ArchvowGrammar.str(row,"proposed")
                 : ArchvowI18n.text(project, "Answer: ", "Réponse : ") + answer)
             + "\n\n" + ArchvowI18n.text(project,
@@ -8327,7 +8404,8 @@ final class ArchvowPanel extends JPanel {
             done.run();
             return;
         }
-        previewCli.execute("full-prompt " + id + " T" + tasks.get(idx), List.of("prompt", id, "--task", tasks.get(idx)), null, r -> {
+        String taskFlag = ArchvowTaskPrompt.taskNumber(tasks.get(idx));
+        previewCli.execute("full-prompt " + id + " " + taskFlag, List.of("prompt", id, "--task", taskFlag), null, r -> {
             if (seq != fullPromptSeq) return;
             if (r.ok() && r.stdout != null && !r.stdout.isBlank()) parts.add(r.stdout.trim());
             collectComponentTasksSequentially(seq, id, tasks, idx + 1, parts, fallback, sections, done);
@@ -9283,7 +9361,7 @@ final class ArchvowPanel extends JPanel {
             showSafety();
         } else {
             String number = item.preset.getOrDefault("number", item.preset.getOrDefault("question", ""));
-            boolean keyed = !number.matches("[0-9]+") && !number.isBlank();
+            boolean keyed = !number.matches("(?i)D?[0-9]+") && !number.isBlank();
             if (keyed) {
                 selectComponentView(1);
                 for (int i = 0; i < ArchvowGrammar.objects(snapshot, "questions").size(); i++) {
@@ -9523,7 +9601,7 @@ final class ArchvowPanel extends JPanel {
             case "other" -> 7;
             default -> switch (item.commandLabel) {
                 case "decision accept", "decision propose" -> 0;
-                case "decision make" -> item.preset.getOrDefault("question", "").matches("[0-9]+") ? 0 : 1;
+                case "decision make" -> item.preset.getOrDefault("question", "").matches("(?i)D?[0-9]+") ? 0 : 1;
                 case "hazard add", "hazard dismiss", "invariant add" -> 2;
                 case "assumption accept", "assumption reject" -> 3;
                 case "column set", "prompt" -> 5;

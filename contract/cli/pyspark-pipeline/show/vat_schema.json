@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "vat_schema",
   "type": "schema",
   "layer": "p1_domain",
@@ -27,15 +27,15 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": []
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": []
     },
     {
@@ -51,7 +51,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Which columns are nullable, and which must never be null - e.g. id and effective_date never null, comment nullable?",
       "answer": "order_id, amount and vat are never null; customer_id may be null",
       "template": true,
@@ -61,7 +61,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Which columns hold personal data (name, email, account number...), and which outputs may receive them - e.g. email, only the internal output - or none?",
       "answer": "None: the output holds no personal data",
       "template": true,
@@ -123,9 +123,9 @@
           "prevented_by": [
             {
               "id": "vat_schema.INV1",
-              "statement": "order_id, amount and vat are never null; customer_id may be null (decision 1)",
+              "statement": "order_id, amount and vat are never null; customer_id may be null (decision D1)",
               "verify": "example_test",
-              "from_decision": 1,
+              "from_decision": "D1",
               "tested": false
             }
           ]

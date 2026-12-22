@@ -1,4 +1,4 @@
-vow 1 component settings
+vow 2 component settings
 # archvow vow of settings - what it must be and do; archvow check holds the code to it.
 # Read: archvow show settings. Change: archvow specify settings. Never edit by hand.
 name settings
@@ -17,14 +17,14 @@ symbol get_settings
   signature "() -> Settings"
 
 # --- decisions
-decision 1
+decision D1
   id settings
   question "Which settings, with which defaults (name: type = default), and which are required?"
   answer "app_name: str = 'orders'; nothing else yet"
   by architect@example.com
   on 2026-10-09T12:00:00+00:00
 
-decision 2
+decision D2
   id secrets
   question "Which settings are secrets (never logged, never in a response), and where do they come from?"
   answer "No secret yet"

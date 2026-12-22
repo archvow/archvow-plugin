@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "my_pipeline_main",
   "type": "entrypoint",
   "layer": "p4_entrypoints",
@@ -16,15 +16,15 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": []
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": []
     }
   ],
@@ -34,7 +34,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Invalid arguments (e.g. --run-date 2026-13-01): which exit code and message?",
       "answer": "Exit code 2 with a usage message",
       "template": true,
@@ -44,7 +44,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Which exit code for which problem, so the scheduler knows what happened (e.g. 0 ok, 1 error, 2 bad arguments, 3 input not ready)?",
       "answer": "0 success, 1 job failure, 2 invalid arguments",
       "template": true,

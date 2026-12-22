@@ -5,10 +5,10 @@ import java.util.List;
 public final class TaskPromptRegression {
     public static void main(String[] args) {
         if (!ArchvowTaskPrompt.command("sales_reader", "T1").equals(
-                List.of("prompt", "sales_reader", "--task", "1")))
-            throw new AssertionError("T1 should map to --task 1");
+                List.of("prompt", "sales_reader", "--task", "T1")))
+            throw new AssertionError("T1 should map to --task T1");
         if (!ArchvowTaskPrompt.command("config", "t02").equals(
-                List.of("prompt", "config", "--task", "2")))
+                List.of("prompt", "config", "--task", "T2")))
             throw new AssertionError("Leading zeros should normalize");
         if (!ArchvowTaskPrompt.command("config", "").equals(List.of("prompt", "config")))
             throw new AssertionError("Empty task must become full card");

@@ -1201,3 +1201,16 @@ assert.match(cssSrc, /\.md-ctx-track\s*\{[^}]*height:\s*3px/, '0077: .md-ctx-tra
 assert.match(cssSrc, /\.md-scroll\s*\{[^}]*min-height:\s*0/, '0073: .md-scroll sets min-height: 0 so only scroll area shrinks');
 assert.match(cssSrc, /\.md-doc\s*\{[^}]*font-size:\s*8\.8px/, '0074: .md-doc uses compact 8.8px character size so more spec fits');
 console.log('0070-0077: Closable default-open Live Prompt Preview (MD-only, clickable Full prompt strip with inline loading progress + Cancel, live drafts d:/q:/s:/H/INV/off-task, comp/feature/package, compact 8.8px typography): OK');
+
+// 0079: vow 1 -> vow 2 project upgrade surface (archvow 3.7.6, contract 3.5)
+const upg = make('sidebar');
+upg.message({ type: 'state', state: { ...state, readiness: 'READY',
+  upgrade: { vowFormat: 1, expectedVowFormat: 2, command: 'archvow upgrade' } } });
+assert.match(upg.app.innerHTML, /uses \.vow format version 1/, '0079: upgrade welcome card names vow format 1');
+assert.match(upg.app.innerHTML, /data-a="upgradeDryRun"/, '0079: Preview changes button shown');
+assert.match(upg.app.innerHTML, /data-a="upgradeRun"/, '0079: Upgrade project button shown');
+upg.click('upgradeDryRun');
+assert.ok(upg.posted.some((p) => p.type === 'upgradeDryRun'), '0079: Preview posts upgradeDryRun');
+upg.click('upgradeRun');
+assert.ok(upg.posted.some((p) => p.type === 'upgradeRun'), '0079: Upgrade posts upgradeRun');
+console.log('0079: vow 1 -> vow 2 upgrade prompt card (Preview + Upgrade): OK');

@@ -116,7 +116,9 @@ final class ArchvowItemCards {
         String status = ArchvowGrammar.str(a, "status").toLowerCase(Locale.ROOT);
         boolean accepted = status.equals("accepted");
         boolean open = !accepted && !status.equals("rejected");
-        return new Card("A" + ArchvowGrammar.str(a, "number"), ArchvowGrammar.str(a, "text"), open,
+        String num = ArchvowGrammar.str(a, "number");
+        String label = num.matches("(?i)^A\\d+$") ? num.toUpperCase(Locale.ROOT) : "A" + num;
+        return new Card(label, ArchvowGrammar.str(a, "text"), open,
             french ? "À examiner" : "To review",
             accepted ? (french ? "Acceptée" : "Accepted") : (french ? "Rejetée" : "Rejected"), open ? "" : byOn(a), "");
     }
@@ -144,7 +146,7 @@ final class ArchvowItemCards {
         if (number == null || number.isBlank()) return otherwise;
         for (int i = 0; i < cards.size(); i++) {
             String n = cards.get(i).number();
-            if (n.equals(number) || n.equals("S" + number) || n.equals("A" + number)) return i;
+            if (n.equalsIgnoreCase(number) || n.equalsIgnoreCase("D" + number) || n.equalsIgnoreCase("S" + number) || n.equalsIgnoreCase("A" + number)) return i;
         }
         return otherwise;
     }

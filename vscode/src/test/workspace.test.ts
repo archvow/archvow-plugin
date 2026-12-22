@@ -27,7 +27,7 @@ test('the grammar is archvow 3.7\'s, with every command the workspace offers', (
   assert.match(fs.readFileSync(path.join(CLI, 'version.txt'), 'utf8'), /3\.7\./);
   for (const name of ['init', 'check', 'next', 'show', 'decision make', 'decision propose', 'decision accept', 'question add',
     'question accept', 'hazard add', 'hazard dismiss', 'hazard edit', 'hazard accept', 'rule accept', 'brief show', 'invariant add', 'invariant edit', 'invariant remove', 'invariant question', 'invariant accept', 'hazard question', 'decision question', 'component accept', 'assumption accept', 'rule add', 'column set', 'prompt', 'doctor', 'audit', 'diff', 'review', 'version', 'workspace', 'template new', 'template rule', 'template question', 'template agent',
-    'template check', 'template update', 'feature add', 'feature accept', 'feature edit', 'feature rename', 'feature remove', 'component move', 'doc', 'try', 'draft', 'skill', 'renumber']) {
+    'template check', 'template update', 'feature add', 'feature accept', 'feature edit', 'feature rename', 'feature remove', 'component move', 'doc', 'try', 'draft', 'skill', 'renumber', 'upgrade']) {
     command(name);
   }
 });
@@ -61,7 +61,7 @@ test('a form becomes the command line archvow expects (the IntelliJ submitForm r
   assert.deepEqual(run('specify', { component: 'clean_orders' }), { kind: 'clarify', component: 'clean_orders' });
   assert.equal(run('prompt', { component: 'x', task: 'T0' }).kind, 'error');
   const prompt = run('prompt', { component: 'x', task: 'T2' });
-  assert.ok(prompt.kind === 'run' && prompt.args.join(' ') === 'prompt x --task 2');
+  assert.ok(prompt.kind === 'run' && prompt.args.join(' ') === 'prompt x --task T2');
   assert.equal(isMutating(command('doc'), ['doc', 'orders']), false, 'doc writes only the ignored .archvow/doc/');
   assert.equal(isMutating(command('try'), ['try', 'python-app', '--json']), false, 'try writes only a scratch folder (2.1)');
   assert.equal(isMutating(command('feature add'), ['feature', 'add', 'orders', '-d', 'x']), true);
@@ -90,7 +90,7 @@ test('in-place actions, task prompts', () => {
   // a hazard changed in place keeps its id and its invariants
   assert.deepEqual(inline.editHazard('c', 'H1', ' new words ', 'critical'), ['hazard', 'edit', 'c.H1', 'new words', '--severity', 'critical', '--json']);
   assert.deepEqual(inline.editHazard('c', 'c.H2', '', 'low'), ['hazard', 'edit', 'c.H2', '--severity', 'low', '--json']);
-  assert.equal(taskNumber('t3'), '3');
+  assert.equal(taskNumber('t3'), 'T3');
   assert.deepEqual(promptCommand('c', ''), ['prompt', 'c']);
   assert.deepEqual(featurePromptCommand('orders'), ['prompt', '--feature', 'orders']);
   assert.deepEqual(featurePromptCommand('orders', true), ['prompt', '--feature', 'orders', '--clarify']);  // archvow 2.8.0

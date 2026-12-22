@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "ok": true,
   "errors": 0,
   "warnings": 5,
@@ -428,7 +428,7 @@
     {
       "id": "clean_orders.INV2",
       "component": "clean_orders",
-      "statement": "Keep one row per order_id (decision 7)",
+      "statement": "Keep one row per order_id (decision D7)",
       "verify": "example_test",
       "verified": false,
       "evidence": [],
@@ -437,7 +437,7 @@
     {
       "id": "clean_orders.INV3",
       "component": "clean_orders",
-      "statement": "Drop rows where amount is negative (decision 8)",
+      "statement": "Drop rows where amount is negative (decision D8)",
       "verify": "example_test",
       "verified": false,
       "evidence": [],
@@ -455,7 +455,7 @@
     {
       "id": "compute_vat.INV2",
       "component": "compute_vat",
-      "statement": "All rows (decision 1)",
+      "statement": "All rows (decision D1)",
       "verify": "example_test",
       "verified": false,
       "evidence": [],
@@ -464,7 +464,7 @@
     {
       "id": "my_pipeline_job.INV1",
       "component": "my_pipeline_job",
-      "statement": "Fail (decision 1)",
+      "statement": "Fail (decision D1)",
       "verify": "example_test",
       "verified": false,
       "evidence": [],
@@ -473,7 +473,7 @@
     {
       "id": "orders_reader.INV1",
       "component": "orders_reader",
-      "statement": "Fail with a clear error: a missing input is an operations problem (decision 1)",
+      "statement": "Fail with a clear error: a missing input is an operations problem (decision D1)",
       "verify": "example_test",
       "verified": false,
       "evidence": [],
@@ -482,7 +482,7 @@
     {
       "id": "orders_reader.INV2",
       "component": "orders_reader",
-      "statement": "Fail the job (FAILFAST): a malformed file must be fixed upstream (decision 2)",
+      "statement": "Fail the job (FAILFAST): a malformed file must be fixed upstream (decision D2)",
       "verify": "example_test",
       "verified": false,
       "evidence": [],
@@ -491,7 +491,7 @@
     {
       "id": "orders_schema.INV1",
       "component": "orders_schema",
-      "statement": "order_id and amount are never null; customer_id may be null (decision 1)",
+      "statement": "order_id and amount are never null; customer_id may be null (decision D1)",
       "verify": "example_test",
       "verified": false,
       "evidence": [],
@@ -500,7 +500,7 @@
     {
       "id": "vat_schema.INV1",
       "component": "vat_schema",
-      "statement": "order_id, amount and vat are never null; customer_id may be null (decision 1)",
+      "statement": "order_id, amount and vat are never null; customer_id may be null (decision D1)",
       "verify": "example_test",
       "verified": false,
       "evidence": [],
@@ -518,7 +518,7 @@
     {
       "id": "vat_writer.INV2",
       "component": "vat_writer",
-      "statement": "Yes: the same input gives the same output (decision 3)",
+      "statement": "Yes: the same input gives the same output (decision D3)",
       "verify": "example_test",
       "verified": false,
       "evidence": [],

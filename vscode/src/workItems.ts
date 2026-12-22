@@ -200,7 +200,7 @@ export function viewForItem(item: WorkItem): number {
   }
   switch (item.command) {
     case 'decision accept': case 'decision propose': return 0;
-    case 'decision make': return /^[0-9]+$/.test(item.preset.question ?? '') ? 0 : 1;
+    case 'decision make': return /^D?[0-9]+$/i.test(item.preset.question ?? '') ? 0 : 1;
     case 'hazard add': case 'hazard dismiss': case 'invariant add': return 2;
     case 'assumption accept': case 'assumption reject': return 3;
     case 'column set': case 'prompt': return 5;

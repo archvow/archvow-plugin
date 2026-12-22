@@ -62,20 +62,20 @@ test('the Examples view: cards by rule, the selected one\'s files side by side w
   const fns = load(['exampleState', 'exampleGroups', 'examplesView', 'exampleTest', 'exampleDetail', 'exampleDiff'], ui);
   const view = read('cli', 'python-app', 'examples', 'failing.json');
   const html = fns.examplesView(view);
-  assert.equal(ui.sel.example, 'US-001-pay-a-sent-invoice'); // the first failing one is selected
+  assert.equal(ui.sel.example, 'EX1'); // the first failing one is selected
   assert.match(html, /<b class="mono">No rule named<\/b>/);
   assert.match(html, /class="item-card example-card selected open"/);
   // the first file that differs: a document, re-written with sorted keys, line by line
   assert.match(html, /<tr class="op-missing"><td class="mark">−<\/td><td class="line">  &quot;status&quot;: &quot;paid&quot;<\/td>/);
   assert.match(html, /<tr class="op-extra"><td class="mark"><\/td><td class="line"><\/td><td class="gap"><\/td><td class="mark">\+<\/td><td class="line">  &quot;status&quot;: &quot;sent&quot;<\/td>/);
   assert.match(html, /Fix the code, not the example\./);
-  assert.match(html, /data-text="archvow example add invoices_cli US-001-pay-a-sent-invoice"/);
+  assert.match(html, /data-text="archvow example add invoices_cli EX1"/);
   assert.match(html, /data-a="openBrief" data-ref="briefs\/invoices.md#paying-a-sent-invoice"/);
   assert.match(html, /data-file="tests\/p4_entrypoints\/test_invoices_cli.py"/); // Open test, from `evidence`
   // the files can be chosen; a table shows its cells, the changed ones marked
-  ui.exampleFile['US-001-pay-a-sent-invoice'] = 'stdout.txt';
+  ui.exampleFile['EX1'] = 'stdout.txt';
   const text = fns.examplesView(view);
-  assert.match(text, /class="on small" data-a="exampleFile" data-id="US-001-pay-a-sent-invoice" data-key="stdout.txt"/);
+  assert.match(text, /class="on small" data-a="exampleFile" data-id="EX1" data-key="stdout.txt"/);
   assert.match(text, /<tr class="op-missing"><td class="mark">−<\/td><td class="line">F-7 Ada 9.90 paid<\/td>/);
   const table = fns.exampleDiff({ name: 'orders.csv', kind: 'table', state: 'differs', differences: 2,
     header: { expected: ['order_id', 'amount'], actual: ['order_id', 'amount'] },

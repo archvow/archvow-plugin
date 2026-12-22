@@ -81,10 +81,10 @@ test('the CLI contract and the range: what the plugin says of the installed arch
   const tested = knownVersion(fs.readFileSync(path.join(CLI, 'version.txt'), 'utf8'));
   const wanted = fs.readFileSync(path.join(CLI, 'contract.txt'), 'utf8').trim();
   assert.match(tested, /^\d+\.\d+\.\d+$/);
-  assert.deepEqual(parseContract(wanted), [3, 4]);  // 3.4: drift reasons, safety states, questioned items; 3.3: a feature's owners (and no component's); 3.2: init --undo --json's spec and uncommitted; 3.1: init --dry-run/--undo --json; 3.0: templates; 2.5 show of a pasted error; 2.4 a rule's scope
+  assert.deepEqual(parseContract(wanted), [3, 5]);  // 3.5: unified IDs (D1/A1/EX1/T1), vow 2 needs_upgrade; 3.4: drift reasons, safety states, questioned items; 3.3: a feature's owners (and no component's); 3.2: init --undo --json's spec and uncommitted; 3.1: init --dry-run/--undo --json; 3.0: templates; 2.5 show of a pasted error; 2.4 a rule's scope
   assert.equal(parseContract('1.0.0'), null);
   const range = parseRange(fs.readFileSync(path.join(CLI, '..', 'archvow-range.txt'), 'utf8'))!;
-  assert.deepEqual([range.low, range.high], [[3, 7, 5], [4]]);
+  assert.deepEqual([range.low, range.high], [[3, 7, 6], [4]]);
   assert.equal(placeOf(tested, range), 'in', 'the archvow the plugin is tested with is in its range');
   assert.deepEqual(projectPin([{ name: 'requirements.txt', text: 'pytest\narchvow==2.8.0\n' }]), { version: '2.8.0', file: 'requirements.txt' });
   assert.deepEqual(projectPin([{ name: 'pyproject.toml', text: 'dev = ["archvow==3.0.1", "ruff"]' }]), { version: '3.0.1', file: 'pyproject.toml' });
@@ -100,13 +100,13 @@ test('the CLI contract and the range: what the plugin says of the installed arch
   assert.match(byName['pinned below the range'].text, /pins archvow==2\.8\.0 \(requirements\.txt\).*init <package> --force.*nothing over the pin/);
   assert.equal(byName['pinned below the range'].install, '', 'never installed over the pin');
   assert.equal(byName['not pinned, older'].install, tested);
-  assert.equal(byName['pinned in the range, missing'].install, '3.7.5', 'the pin, when it is in the range');
+  assert.equal(byName['pinned in the range, missing'].install, '3.7.6', 'the pin, when it is in the range');
   assert.match(byName['newer'].text, /newer.*update the plugin/);
   assert.match(byName['newer, fr'].text, /plus récent.*mets le plugin à jour/);
   assert.match(byName['missing'].text, /not installed.*python -m pip install archvow==/);
-  assert.equal(headerLine('3.7.5', 'ok', range), 'archvow 3.7.5 ✓ · this plugin works with archvow >=3.7.5,<4');
-  assert.equal(headerLine('3.7.5', 'ok', range, false, '1.6.6'), 'archvow 3.7.5 ✓ · this plugin 1.6.6 works with archvow >=3.7.5,<4');
-  assert.equal(headerLine('3.7.5', 'ok', range, true, '1.6.6'), 'archvow 3.7.5 ✓ · ce plugin 1.6.6 fonctionne avec archvow >=3.7.5,<4');
+  assert.equal(headerLine('3.7.6', 'ok', range), 'archvow 3.7.6 ✓ · this plugin works with archvow >=3.7.6,<4');
+  assert.equal(headerLine('3.7.6', 'ok', range, false, '1.7.6'), 'archvow 3.7.6 ✓ · this plugin 1.7.6 works with archvow >=3.7.6,<4');
+  assert.equal(headerLine('3.7.6', 'ok', range, true, '1.7.6'), 'archvow 3.7.6 ✓ · ce plugin 1.7.6 fonctionne avec archvow >=3.7.6,<4');
 });
 
 test('show <id> --json is a component\'s view only when it names that component (a search result never is)', () => {
@@ -136,6 +136,8 @@ test('workspace --json is every command the extension reads, in one answer (arch
     assert.ok(Array.isArray(answer.catalog?.templates), example);
   }
   assert.equal(readWorkspace({ unchanged: true, digest: 'abc' }), 'unchanged');
+  const legacy = readWorkspace({ needs_upgrade: true, vow_format: 1, expected_vow_format: 2, upgrade: 'archvow upgrade', digest: 'old' });
+  assert.ok(legacy !== null && legacy !== 'unchanged' && legacy.needsUpgrade?.vowFormat === 1 && legacy.needsUpgrade?.expectedVowFormat === 2);
   assert.equal(readWorkspace(JSON.parse(read<{ stdout: string }>('errors', 'no-spec.json').stdout) as View), null);  // the error envelope
   assert.equal(readWorkspace({ digest: 'abc', project: {} }), null);  // a part missing
   assert.equal(readWorkspace(null), null);
