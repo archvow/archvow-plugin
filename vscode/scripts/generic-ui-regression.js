@@ -1156,7 +1156,7 @@ mdEd.click('copyPromptPreview');
 const copiedPrompt = mdEd.posted.find((p) => p.type === 'copy' && String(p.text || '').includes('Raise OhlcvError immediately'));
 assert.ok(copiedPrompt, '0072: Copy exports real Markdown with live edits');
 assert.doesNotMatch(copiedPrompt.text, /Full prompt:/, '0072: Copy never includes the UI context strip');
-assert.doesNotMatch(copiedPrompt.text, /\u0001LIVE\u0002/, '0070: internal live marker never leaks into copied text');
+assert.doesNotMatch(copiedPrompt.text, /[\u0001\uE001]LIVE[\u0002\uE002]/, '0070+0080: internal live marker never leaks into copied text');
 // Clicking the Full prompt context strip posts openFullPrompt and shows inline progress bar + Cancel (0077)
 mdEd.click('openFullPrompt');
 assert.ok(mdEd.posted.some((p) => p.type === 'openFullPrompt' && p.scope === 'component' && p.target === 'ohlcv_row_model'), '0072: clicking context strip posts openFullPrompt');
@@ -1200,7 +1200,11 @@ assert.match(cssSrc, /\.md-ctx\s*\{[^}]*--vscode-charts-blue/, '0073: .md-ctx us
 assert.match(cssSrc, /\.md-ctx-track\s*\{[^}]*height:\s*3px/, '0077: .md-ctx-track defines 3px inline progress track under text');
 assert.match(cssSrc, /\.md-scroll\s*\{[^}]*min-height:\s*0/, '0073: .md-scroll sets min-height: 0 so only scroll area shrinks');
 assert.match(cssSrc, /\.md-doc\s*\{[^}]*font-size:\s*8\.8px/, '0074: .md-doc uses compact 8.8px character size so more spec fits');
-console.log('0070-0077: Closable default-open Live Prompt Preview (MD-only, clickable Full prompt strip with inline loading progress + Cancel, live drafts d:/q:/s:/H/INV/off-task, comp/feature/package, compact 8.8px typography): OK');
+assert.match(cssSrc, /\.md-doc h1\s*\{[^}]*font-size:\s*13px/, '0080: .md-doc h1 uses 13px Markdown title size');
+assert.match(cssSrc, /\.md-doc h2\s*\{[^}]*font-size:\s*11px/, '0080: .md-doc h2 uses 11px Markdown section size');
+assert.match(cssSrc, /\.md-doc h3\s*\{[^}]*font-size:\s*10px/, '0080: .md-doc h3 uses 10px Markdown subsection size');
+assert.match(cssSrc, /\.md-live\s*\{[^}]*border-left:\s*3px solid/, '0080: .md-live uses 3px accent bar for clear live-edit highlight');
+console.log('0070-0080: Closable default-open Live Prompt Preview (MD-only, clickable Full prompt strip with inline loading progress + Cancel, live drafts with 3px accent bar & caret, 13/11/10px MD headings over compact 8.8px body): OK');
 
 // 0079: vow 1 -> vow 2 project upgrade surface (archvow 3.7.6, contract 3.5)
 const upg = make('sidebar');
@@ -1214,3 +1218,185 @@ assert.ok(upg.posted.some((p) => p.type === 'upgradeDryRun'), '0079: Preview pos
 upg.click('upgradeRun');
 assert.ok(upg.posted.some((p) => p.type === 'upgradeRun'), '0079: Upgrade posts upgradeRun');
 console.log('0079: vow 1 -> vow 2 upgrade prompt card (Preview + Upgrade): OK');
+
+// 0081: (1) Answering a questioned drift that becomes ARCH031 (code/test drift) completes the Answering walk with Resume AI + Back;
+//       (2) Answering an AI-asked question (added_by: copilot) on a planned component clears Waiting for AI and highlights Resume AI blue.
+const w81 = make('editor');
+const base81 = {
+  ...state,
+  project: { name: 'acotr3', root: '/tmp/acotr3' },
+  spec: { system: { name: 'acotr3' }, mode: 'free', features: [{ name: 'process_ohlcv', description: 'OHLCV' }],
+    containers: [{ id: 'core', components: [
+      { id: 'ohlcv_files_repository', type: 'repository', layer: 'io', feature: 'process_ohlcv' },
+      { id: 'technical_indicators', type: 'logic', layer: 'domain', feature: 'process_ohlcv' },
+    ] }] },
+  features: { process_ohlcv: { feature: 'process_ohlcv', components: [{ id: 'ohlcv_files_repository' }, { id: 'technical_indicators' }] } },
+  walks: {
+    featureOf: { ohlcv_files_repository: 'process_ohlcv', technical_indicators: 'process_ohlcv' },
+    open: { ohlcv_files_repository: 0, technical_indicators: 0 },
+    drift: { ohlcv_files_repository: 1 },
+    order: { process_ohlcv: ['ohlcv_files_repository', 'technical_indicators'] },
+    build: { process_ohlcv: ['ohlcv_files_repository', 'technical_indicators'] },
+    package: [{ component: 'ohlcv_files_repository', open: 1 }],
+    features: { process_ohlcv: [{ component: 'ohlcv_files_repository', open: 1 }] },
+    foundations: [], planned: {}, prompt: {}, budget: false, ready: ['ohlcv_files_repository', 'technical_indicators'],
+  },
+  snapshots: {
+    ohlcv_files_repository: {
+      component: 'ohlcv_files_repository', feature: 'process_ohlcv', type: 'repository', status: 'drift',
+      decisions: [{ number: 'D1', question: 'Q?', answer: 'CSV' }], questions: [], assumptions: [], rules: [],
+      safety: [{ number: 2, status: 'answered', state: 'questioned', hazards: [{ id: 'H2', prevented_by: [{ id: 'INV2', questioned: { why: 'max size?' } }] }] }],
+      drift: [{ code: 'ARCH064', place: 'safety', text: 'INV2 is questioned: max size?', item: 'ohlcv_files_repository.INV2' }],
+      tasks: [{ task: 'T1', done: true }, { task: 'T2', done: false }],
+    },
+    technical_indicators: {
+      component: 'technical_indicators', feature: 'process_ohlcv', type: 'logic', status: 'planned',
+      decisions: [
+        { number: 'D1', question: 'Formula?', answer: 'RSI' },
+        { number: 'D5', question: 'May import ohlcv_error_error?', answer: '', added_by: 'copilot', why: 'uses list' },
+      ],
+      questions: [], assumptions: [], rules: [], safety: [], drift: [], tasks: [{ task: 'T1', done: false }],
+    },
+  },
+  check: { violations: [], errors: 0, warnings: 0, components: [
+    { component: 'ohlcv_files_repository', status: 'drift', open_questions: 0 },
+    { component: 'technical_indicators', status: 'planned', open_questions: 1 },
+  ] },
+};
+w81.message({ type: 'state', state: base81 });
+// Scenario 1: start package Answering walk on ohlcv_files_repository while ARCH064 is questioned
+w81.message({ type: 'walk', kind: 'specify', scope: 'package', value: 'acotr3' });
+assert.match(w81.app.innerHTML, /Answering acotr3/, '0081: Answering walk starts for ARCH064 questioned drift');
+// Now user saves INV2 -> ARCH064 clears and archvow emits ARCH031 (code/test drift: no marked test yet).
+// First, with technical_indicators still having D5 open, walk completes ohlcv_files_repository and advances to technical_indicators:
+const ohlcvAfterSave = {
+  ...base81.snapshots.ohlcv_files_repository,
+  safety: [{ number: 2, status: 'answered', state: 'not_verified', hazards: [{ id: 'H2', prevented_by: [{ id: 'INV2', tested: false }] }] }],
+  drift: [{ code: 'ARCH031', place: 'safety', text: 'INV2 is not verified yet: no marked test', item: 'ohlcv_files_repository.INV2' }],
+};
+w81.message({ type: 'state', state: {
+  ...base81,
+  walks: { ...base81.walks, drift: {}, package: [{ component: 'technical_indicators', open: 1 }], features: { process_ohlcv: [{ component: 'technical_indicators', open: 1 }] } },
+  snapshots: { ...base81.snapshots, ohlcv_files_repository: ohlcvAfterSave },
+} });
+assert.match(w81.app.innerHTML, /✓ ohlcv_files_repository clear/, '0081: ARCH031 code/test drift completes ohlcv_files_repository immediately');
+assert.match(w81.app.innerHTML, /Next open: technical_indicators ▸/, '0081: advances straight to next open component in package');
+// When no other component has open items, resolving ARCH064 -> ARCH031 shows package completion with Resume AI + Back to acotr3:
+const w81End = make('editor');
+const singleOpen81 = {
+  ...base81,
+  snapshots: {
+    ...base81.snapshots,
+    technical_indicators: {
+      ...base81.snapshots.technical_indicators,
+      decisions: [{ number: 'D1', question: 'Formula?', answer: 'RSI' }],
+    },
+  },
+  check: { violations: [], errors: 0, warnings: 0, components: [
+    { component: 'ohlcv_files_repository', status: 'drift', open_questions: 0 },
+    { component: 'technical_indicators', status: 'planned', open_questions: 0 },
+  ] },
+};
+w81End.message({ type: 'state', state: singleOpen81 });
+w81End.message({ type: 'walk', kind: 'specify', scope: 'package', value: 'acotr3' });
+w81End.message({ type: 'state', state: {
+  ...singleOpen81,
+  walks: { ...singleOpen81.walks, drift: {}, package: [], features: { process_ohlcv: [] } },
+  snapshots: { ...singleOpen81.snapshots, ohlcv_files_repository: ohlcvAfterSave },
+} });
+assert.match(w81End.app.innerHTML, /✓ acotr3: all open items cleared/, '0081: ARCH031 code/test drift does not trap Answering walk; completion strip appears');
+assert.match(w81End.app.innerHTML, /data-a="walkResume"[^>]*>↻ Resume AI<\/button>/, '0081: completion strip offers Resume AI for remaining code/test drift');
+assert.match(w81End.app.innerHTML, /data-a="walkBackPackage"[^>]*>Back to acotr3 ✓<\/button>/, '0081: completion strip keeps Back to acotr3');
+// Scenario 2: planned component with AI-asked D5 (added_by: copilot) -> after D5 is answered, shows Resume AI highlighted blue (never Copy AI prompt or stuck Waiting)
+w81.click('walkStop');
+w81.message({ type: 'select', component: 'technical_indicators' });
+w81.message({ type: 'state', state: {
+  ...base81,
+  walks: { ...base81.walks, open: { ohlcv_files_repository: 0, technical_indicators: 0 }, drift: {}, package: [], features: { process_ohlcv: [] } },
+  snapshots: {
+    ...base81.snapshots,
+    technical_indicators: {
+      ...base81.snapshots.technical_indicators,
+      decisions: [
+        { number: 'D1', question: 'Formula?', answer: 'RSI' },
+        { number: 'D5', question: 'May import ohlcv_error_error?', answer: 'Yes, allow import', added_by: 'copilot', why: 'uses list' },
+      ],
+    },
+  },
+  check: { violations: [], errors: 0, warnings: 0, components: [
+    { component: 'ohlcv_files_repository', status: 'drift', open_questions: 0 },
+    { component: 'technical_indicators', status: 'planned', open_questions: 0 },
+  ] },
+} });
+assert.match(w81.app.innerHTML, /data-a="walkResume"/, '0081: planned component with AI-asked D5 shows Resume AI (never Copy AI prompt)');
+assert.doesNotMatch(w81.app.innerHTML, /Copy AI prompt/, '0081: Copy AI prompt does not appear after answering AI-asked D5');
+assert.match(w81.app.innerHTML, /class="small" data-a="walkResume"/, '0081: Resume AI is highlighted blue primary after answering AI-asked D5');
+assert.doesNotMatch(w81.app.innerHTML, /Waiting for AI/, '0081: Waiting for AI is cleared after answering AI-asked D5');
+console.log('0081: person-vs-code drift walk completion (ARCH031 -> Resume AI + Back) & AI-asked D5 -> primary Resume AI: OK');
+
+// 0082: Option A visible AI stop status in Build strip (Budget full -> Committed MR full -> Budget reset, AI paused on question) + no-stop resume prompts
+const w82 = make('editor');
+const base82 = {
+  ...base81,
+  budget: { files: 29, max_files: 30, added_lines: 940, max_added_lines: 1000, base: 'develop', branch: 'feature/US-001-slice', head: '91ab002', uncommitted_files: 6, full: true },
+  walks: { ...base81.walks, open: { ohlcv_files_repository: 0, technical_indicators: 0 }, drift: {}, package: [], features: { process_ohlcv: [] } },
+  snapshots: {
+    ohlcv_files_repository: { ...ohlcvAfterSave, drift: [], status: 'verified', tasks: [] },
+    technical_indicators: {
+      component: 'technical_indicators', feature: 'process_ohlcv', type: 'logic', layer: 'p1_domain', status: 'started',
+      file: 'src/acotr3/p1_domain/technical_indicators.py',
+      decisions: [{ number: 'D1', question: 'Formula?', answer: 'RSI' }],
+      questions: [], safety: [], assumptions: [], rules: [], examples: [], drift: [], to_review: [], tasks: [],
+    },
+  },
+  check: { violations: [], errors: 0, warnings: 0, components: [
+    { component: 'ohlcv_files_repository', status: 'verified', open_questions: 0 },
+    { component: 'technical_indicators', status: 'started', open_questions: 0 },
+  ] },
+};
+// Step 1: Budget full with 6 uncommitted files -> ▲ Budget full + visible stopStatus + primary Check button (Option A: label stays "Check")
+w82.message({ type: 'state', state: base82 });
+w82.message({ type: 'select', component: 'technical_indicators' });
+assert.match(w82.app.innerHTML, /▲ Budget full/, '0082: shows ▲ Budget full pill when uncommitted files exist');
+assert.match(w82.app.innerHTML, /class="walk-stop-status"[^>]*>AI stopped: change budget full \(29\/30 files · 940\/1000 lines vs develop · 6 uncommitted\)/, '0082: displays visible 1-line stop status with uncommitted count');
+assert.match(w82.app.innerHTML, /class="small" data-a="walkCheck"[^>]*>Check<\/button>/, '0082 Option A: fixed Check button is highlighted blue primary when budget is full');
+assert.match(w82.app.innerHTML, /class="secondary small" data-a="walkResume"[^>]*>↻ Resume AI<\/button>/, '0082 Option A: Resume AI stays secondary while budget is full');
+// Step 2: Developer commits on same branch (uncommitted_files = 0, head = a4f9c21, still full = true) -> ▲ Committed · MR full
+w82.message({ type: 'state', state: {
+  ...base82,
+  budget: { ...base82.budget, head: 'a4f9c21', uncommitted_files: 0, full: true },
+} });
+assert.match(w82.app.innerHTML, /▲ Committed · MR full/, '0082: clean working tree on full branch shows ▲ Committed · MR full');
+assert.match(w82.app.innerHTML, /✓ Committed \(a4f9c21\), working tree clean/, '0082: stop status names commit SHA and clean working tree');
+assert.match(w82.app.innerHTML, /class="small" data-a="walkCheck"[^>]*>Check<\/button>/, '0082 Option A: Check stays primary blue until MR budget resets');
+// Step 3: Budget resets (full = false) -> ✓ Budget reset + Resume AI turns primary blue
+w82.message({ type: 'state', state: {
+  ...base82,
+  budget: { ...base82.budget, files: 0, added_lines: 0, head: 'a4f9c21', uncommitted_files: 0, full: false },
+} });
+assert.match(w82.app.innerHTML, /✓ Budget reset/, '0082: shows ✓ Budget reset once budget clears');
+assert.match(w82.app.innerHTML, /class="small" data-a="walkResume"[^>]*>↻ Resume AI<\/button>/, '0082 Option A: Resume AI turns primary blue once budget resets');
+assert.match(w82.app.innerHTML, /class="secondary small" data-a="walkCheck"[^>]*>Check<\/button>/, '0082 Option A: Check returns to secondary once budget resets');
+// Step 4: Verify no-stop wording in Resume AI copied prompt
+w82.posted.length = 0;
+w82.click('walkResume');
+const resumedMsg = w82.posted.find((m) => m.type === 'copy');
+assert.ok(resumedMsg && resumedMsg.text.includes('Do NOT stop after one task'), '0082: component Resume AI prompt forbids stopping after one task');
+// Step 5: AI paused on open question (added_by: copilot, empty answer) -> ▲ AI paused · 1 question
+w82.message({ type: 'state', state: {
+  ...base82,
+  budget: { ...base82.budget, files: 1, added_lines: 10, full: false },
+  snapshots: {
+    ...base82.snapshots,
+    technical_indicators: {
+      ...base82.snapshots.technical_indicators,
+      decisions: [
+        { number: 'D1', question: 'Formula?', answer: 'RSI' },
+        { number: 'D5', question: 'Allow import?', answer: '', added_by: 'copilot' },
+      ],
+    },
+  },
+} });
+assert.match(w82.app.innerHTML, /▲ AI paused · 1 question/, '0082: shows ▲ AI paused · 1 question when AI asks an open question');
+assert.match(w82.app.innerHTML, /AI stopped to ask 1 question/, '0082: visible stop status explains AI paused to ask a question');
+console.log('0082: Option A visible AI stop status (budget dirty -> committed MR full -> budget reset, AI paused on question) & no-stop resume prompts: OK');

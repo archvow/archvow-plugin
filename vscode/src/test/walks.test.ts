@@ -6,7 +6,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { budgetReached, buildQueue, featureOf, membersOf, promptState, readyToBuild, specifyQueue, walkState } from '../walks';
+import { budgetReached, buildQueue, featureOf, isPersonDrift, membersOf, personDriftCount, promptState, readyToBuild, specifyQueue, walkState } from '../walks';
 import { Json } from '../workItems';
 
 const CONTRACT = path.resolve(__dirname, '..', '..', '..', 'contract');
@@ -310,4 +310,33 @@ test('0064: Answer all (N) -> guided walk includes drift + package scope and reu
   assert.deepEqual(st.drift, { ohlcv_data_model: 1 });
   assert.deepEqual(st.package.map((s) => s.component), ['ohlcv_data_model', 'technical_indicators', 'csv_writer']);
   assert.equal(promptState(w, 'process_ohlcv').open, 2, 'promptState.open still counts open_questions only');
+});
+
+test('0081: person-answerable drifts (ARCH064/ARCH033/ARCH034/decisions) are separated from code/test drifts (ARCH031/ARCH017/code)', () => {
+  assert.equal(isPersonDrift({ code: 'ARCH064', place: 'safety', text: 'INV2 is questioned' }), true);
+  assert.equal(isPersonDrift({ code: 'ARCH033', place: 'decisions', text: '1 decision still to make' }), true);
+  assert.equal(isPersonDrift({ code: 'ARCH034', place: 'assumptions', text: '1 assumption unreviewed' }), true);
+  assert.equal(isPersonDrift({ code: 'GDPR002', place: 'decisions', text: 'P1 not answered' }), true);
+  assert.equal(isPersonDrift({ code: 'ARCH031', place: 'safety', text: 'INV2 is not verified yet: no marked test' }), false);
+  assert.equal(isPersonDrift({ code: 'ARCH017', place: 'tests', text: 'no unit test yet' }), false);
+  assert.equal(isPersonDrift({ code: 'ARCH002', place: 'code', text: 'undeclared symbol' }), false);
+  assert.equal(personDriftCount({ drift: [
+    { code: 'ARCH031', place: 'safety', text: 'no marked test' },
+    { code: 'ARCH017', place: 'tests', text: 'no test' },
+    { code: 'ARCH002', place: 'code', text: 'bad symbol' },
+  ] }), 0, 'code/test drifts never keep the Answering walk open');
+  const w: Json = {
+    project: { name: 'acotr3', mode: 'free' },
+    features: { process_ohlcv: { feature: 'process_ohlcv', components: [{ id: 'ohlcv_files_repository' }] } },
+    next: [{ component: 'ohlcv_files_repository', readiness: 'ready' }],
+    check: { components: [{ component: 'ohlcv_files_repository', status: 'drift', open_questions: 0 }] },
+    components: {
+      ohlcv_files_repository: {
+        component: 'ohlcv_files_repository',
+        drift: [{ code: 'ARCH031', place: 'safety', text: 'INV2 is not verified yet: no marked test' }],
+      },
+    },
+  };
+  assert.deepEqual(specifyQueue(w, { kind: 'package' }), [], 'ARCH031 alone does not put a component in the Answering walk');
+  assert.deepEqual(walkState(w).drift, {}, 'walkState.drift counts only person-answerable drifts');
 });

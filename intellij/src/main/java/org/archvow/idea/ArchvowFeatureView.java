@@ -70,6 +70,7 @@ final class ArchvowFeatureView extends JPanel {
 
     private final Set<String> copiedFeatures = new HashSet<>();
     private final Set<String> resumeNeededFeatures = new HashSet<>();
+    private final Set<String> budgetWasFullFeatures = new HashSet<>();
     private final Map<String, ArchvowBuildStatus.Waiting> waitingByFeature = new HashMap<>();
 
     private String feature = "";
@@ -188,23 +189,24 @@ final class ArchvowFeatureView extends JPanel {
         return check ? List.of("prompt", "--feature", feature, "--clarify") : List.of("prompt", "--feature", feature);
     }
 
-    /** Concise resume note for the same AI chat on a feature (1.7.5 + 0053, 0057 & 0059: check ONLY at end). */
+    /** Concise resume note for the same AI chat on a feature (1.7.5 + 0053, 0057, 0059 & 0082: no-stop + check ONLY at end). */
     static String resumePrompt(String feature, boolean fr) {
         return fr
             ? "La spec de la fonctionnalité `" + feature + "` a été mise à jour (décisions prises ou éléments IA relus).\n"
               + "Ne te fie pas à ta copie précédente dans ce chat — relis d'abord la spec :\n"
               + "  archvow prompt --feature " + feature + "\n"
-              + "Puis mets à jour le code et les tests de `" + feature + "` pour suivre la spec et résoudre tous les constats. Termine toujours par `archvow check` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests."
+              + "Puis implémente et teste tous les composants restants de `" + feature + "` dans l'ordre de construction (et toutes les tâches de chaque composant via `archvow prompt <composant>`), en résolvant tous les constats. Ne t'arrête pas après une tâche ou un composant — continue dans la même exécution jusqu'à finir la fonctionnalité, rencontrer une question/dérive bloquante ou atteindre le budget ARCH022. Termine toujours par `archvow check` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests."
             : "The spec for feature `" + feature + "` has been updated (decisions answered or AI items reviewed).\n"
               + "Do NOT rely on your earlier copy in this chat — re-read the current feature spec first:\n"
               + "  archvow prompt --feature " + feature + "\n"
-              + "Then update the code and tests of `" + feature + "` to match the spec and resolve all findings. Always finish by running `archvow check` (even when stopping on a question, drift or budget limit) + tests.";
+              + "Then implement and test every remaining component of `" + feature + "` in build order (and every task of each component via `archvow prompt <component>`), resolving all findings. Do NOT stop after one task or one component — keep going in the same run until the feature is done, you hit a question/drift you cannot resolve, or the ARCH022 change budget is full. Always finish by running `archvow check` (even when stopping on a question, drift or budget limit) + tests.";
     }
 
     void markWaiting(String feat, String chatName) {
         if (feat == null || feat.isBlank()) return;
         copiedFeatures.add(feat);
         resumeNeededFeatures.remove(feat);
+        budgetWasFullFeatures.remove(feat);
         waitingByFeature.put(feat, new ArchvowBuildStatus.Waiting(ArchvowBuildStatus.lastCheckOn(lastWorkspace), chatName == null ? "" : chatName));
         if (feat.equals(feature)) renderCurrent();
     }
@@ -338,10 +340,16 @@ final class ArchvowFeatureView extends JPanel {
                 + " → " + (fr ? "2 Coder → 3 Vérifier" : "2 Code → 3 Check")
             : (fr ? "1 Coder → 2 Vérifier" : "1 Code → 2 Check");
         ArchvowBuildStatus.Waiting w = waitingByFeature.get(feature);
+        boolean activeBudgetFull = budgetFull && !allBuilt;
+        if (activeBudgetFull) budgetWasFullFeatures.add(feature);
+        else if (allBuilt) budgetWasFullFeatures.remove(feature);
+        boolean budgetReset = !activeBudgetFull && budgetWasFullFeatures.contains(feature);
+        int openAiQs = ArchvowBuildStatus.targetOpenAiQuestions(lastWorkspace, ids);
         ArchvowBuildStatus.Verdict v = ArchvowBuildStatus.resolve(
-            lastWorkspace, w, strict, allBuilt, budgetFull && !allBuilt,
+            lastWorkspace, w, strict, allBuilt, activeBudgetFull,
             toReviewCount,
-            ArchvowBuildStatus.targetErrors(lastWorkspace, ids), featDrifts, started, hasCoded, resumeNeeded,
+            ArchvowBuildStatus.targetErrors(lastWorkspace, ids), featDrifts, openAiQs, budgetReset,
+            started, hasCoded, resumeNeeded,
             readyDetail,
             fr ? "0 erreur · commit : les hooks lancent les mêmes contrôles que la CI, puis ouvre une merge request."
                 : "0 errors · commit: the hooks run the same checks as CI, then open a merge request.",
@@ -381,6 +389,7 @@ final class ArchvowFeatureView extends JPanel {
         }
         buildStrip.show(v.tone(), "", 0, 0, heading, v.detail(), stripActions);
         buildStrip.setStatusPill(v.pillLabel(), v.pillTone(), v.pillTooltip());
+        buildStrip.setStopStatus(v.stopStatus());
     }
 
     private void rebuildTabs(int compCount, int open, int toReviewCount, boolean showReviewTab, boolean strict, boolean fr) {
@@ -624,20 +633,12 @@ final class ArchvowFeatureView extends JPanel {
         return String.join(" · ", out);
     }
 
-    private static String meterCellHtml(String label, int done, int total, boolean warn) {
-        return meterCellHtml(label, done, total, warn, "");
+    private static String meterCellHtml(String label, int done, int total, boolean warn, boolean last) {
+        return ArchvowProgress.meterCellHtml(label, done, total, warn, "", last, ArchvowMotion.dark());
     }
 
-    private static String meterCellHtml(String label, int done, int total, boolean warn, String extra) {
-        int pct = total <= 0 ? 0 : done >= total ? 100 : Math.min(90, Math.max(done > 0 ? 10 : 0, (int) Math.round(100.0 * done / total)));
-        String fill = warn ? "#e5a54b" : "#3fb950";
-        String suffix = extra == null || extra.isBlank() ? "" : " <span style='color:#d29922'><b>" + esc(extra) + "</b></span>";
-        return "<td width='33%' style='padding:2px 8px 2px 0'>"
-            + "<div style='color:#8c8c8c; " + ArchvowHtml.size(.88) + "'>" + esc(label) + " <b>" + done + "/" + total + "</b>" + suffix + "</div>"
-            + "<table width='100%' cellspacing='0' cellpadding='0' style='margin-top:3px'><tr>"
-            + (pct > 0 ? "<td width='" + pct + "%' style='background:" + fill + "; height:4px'></td>" : "")
-            + (pct < 100 ? "<td width='" + (100 - pct) + "%' style='background:#3c3f41; height:4px'></td>" : "")
-            + "</tr></table></td>";
+    private static String meterCellHtml(String label, int done, int total, boolean warn, String extra, boolean last) {
+        return ArchvowProgress.meterCellHtml(label, done, total, warn, extra, last, ArchvowMotion.dark());
     }
 
     /** 0068: strip a redundant leading "<component> · " prefix from sample open item or drift titles. */
@@ -792,12 +793,12 @@ final class ArchvowFeatureView extends JPanel {
         int revTot = comps.isEmpty() ? 0 : Math.max(comps.size(), toReviewCount);
         int revDone = Math.max(0, revTot - toReviewCount);
         String driftSuffix = driftCount > 0 ? (fr ? "· " + driftCount + " dérive" + (driftCount > 1 ? "s" : "") : "· " + driftCount + " drift") : "";
-        out.append("<table width='100%' cellspacing='0' cellpadding='0' style='margin-top:6px'><tr>")
-            .append(meterCellHtml(fr ? "Composants spécifiés" : "Components specified", specified, comps.size(), (!comps.isEmpty() && specified < comps.size()) || driftCount > 0, driftSuffix))
-            .append(meterCellHtml(fr ? "Composants construits" : "Components built", built, comps.size(), false))
+        out.append("<table width='100%' cellspacing='0' cellpadding='0' border='0' style='margin-top:6px'><tr>")
+            .append(meterCellHtml(fr ? "Composants spécifiés" : "Components specified", specified, comps.size(), (!comps.isEmpty() && specified < comps.size()) || driftCount > 0, driftSuffix, false))
+            .append(meterCellHtml(fr ? "Composants construits" : "Components built", built, comps.size(), false, false))
             .append(strict
-                ? meterCellHtml(fr ? "Décisions prises" : "Decisions made", decMade, decTotal, decTotal > 0 && decMade < decTotal)
-                : meterCellHtml(fr ? "Éléments IA relus" : "AI items reviewed", revDone, revTot, toReviewCount > 0))
+                ? meterCellHtml(fr ? "Décisions prises" : "Decisions made", decMade, decTotal, decTotal > 0 && decMade < decTotal, true)
+                : meterCellHtml(fr ? "Éléments IA relus" : "AI items reviewed", revDone, revTot, toReviewCount > 0, true))
             .append("</tr></table>");
 
         String description = ArchvowGrammar.str(view, "description");

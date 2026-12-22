@@ -14,7 +14,12 @@ final class ArchvowBuildStatus {
     record Waiting(String checkOn, String chatName) { }
 
     record Verdict(String kind, ArchvowWalkStrip.Tone tone, String pillLabel, ArchvowWalkStrip.Tone pillTone,
-                   String pillTooltip, String detail, boolean waiting) { }
+                   String pillTooltip, String detail, boolean waiting, String stopStatus) {
+        Verdict(String kind, ArchvowWalkStrip.Tone tone, String pillLabel, ArchvowWalkStrip.Tone pillTone,
+                String pillTooltip, String detail, boolean waiting) {
+            this(kind, tone, pillLabel, pillTone, pillTooltip, detail, waiting, "");
+        }
+    }
 
     private ArchvowBuildStatus() { }
 
@@ -128,16 +133,39 @@ final class ArchvowBuildStatus {
         return out;
     }
 
+    /** 0082: count unanswered AI-asked decisions (answer blank + added_by non-blank) across target components. */
+    static int targetOpenAiQuestions(JsonObject workspace, Set<String> compIds) {
+        int count = 0;
+        if (workspace == null || !(workspace.get("components") instanceof JsonObject comps)) return 0;
+        Iterable<String> keys = compIds != null ? compIds : comps.keySet();
+        for (String cid : keys) {
+            if (!(comps.get(cid) instanceof JsonObject snap)) continue;
+            for (JsonObject d : ArchvowGrammar.objects(snap, "decisions")) {
+                if (ArchvowGrammar.str(d, "answer").isBlank() && !ArchvowGrammar.str(d, "added_by").isBlank()) count++;
+            }
+        }
+        return count;
+    }
+
     static Verdict resolve(JsonObject workspace, Waiting waiting, boolean strict, boolean allDone, boolean budgetFull,
                            int toReviewCount, List<JsonObject> errors,
                            boolean started, boolean hasCoded, boolean resumeNeeded,
                            String readyDetail, String doneDetail, boolean fr) {
         return resolve(workspace, waiting, strict, allDone, budgetFull, toReviewCount, errors, List.of(),
-            started, hasCoded, resumeNeeded, readyDetail, doneDetail, fr);
+            0, false, started, hasCoded, resumeNeeded, readyDetail, doneDetail, fr);
     }
 
     static Verdict resolve(JsonObject workspace, Waiting waiting, boolean strict, boolean allDone, boolean budgetFull,
                            int toReviewCount, List<JsonObject> errors, List<DriftItem> drifts,
+                           boolean started, boolean hasCoded, boolean resumeNeeded,
+                           String readyDetail, String doneDetail, boolean fr) {
+        return resolve(workspace, waiting, strict, allDone, budgetFull, toReviewCount, errors, drifts,
+            0, false, started, hasCoded, resumeNeeded, readyDetail, doneDetail, fr);
+    }
+
+    static Verdict resolve(JsonObject workspace, Waiting waiting, boolean strict, boolean allDone, boolean budgetFull,
+                           int toReviewCount, List<JsonObject> errors, List<DriftItem> drifts,
+                           int openAiQuestions, boolean budgetReset,
                            boolean started, boolean hasCoded, boolean resumeNeeded,
                            String readyDetail, String doneDetail, boolean fr) {
         String lcOn = lastCheckOn(workspace);
@@ -151,30 +179,57 @@ final class ArchvowBuildStatus {
                 : (fr ? "Prompt copié — colle-le dans ton assistant IA. Se met à jour quand l'IA termine avec archvow check."
                     : "Prompt copied — paste in your AI assistant. Updates when the AI finishes with archvow check.");
             return new Verdict("waiting", ArchvowWalkStrip.Tone.INFO,
-                fr ? "● En attente de l'IA" : "● Waiting for AI", ArchvowWalkStrip.Tone.INFO, hint, flowLine, true);
+                fr ? "● En attente de l'IA" : "● Waiting for AI", ArchvowWalkStrip.Tone.INFO, hint, flowLine, true, hint);
         }
         String checkedBy = lcBy.isBlank() ? "" : (fr ? " · vérifié par " + lcBy : " · checked by " + lcBy);
         if (budgetFull && !allDone) {
             JsonObject b = workspace != null && workspace.get("budget") instanceof JsonObject o ? o : null;
+            int uncommitted = (b != null && b.has("uncommitted_files") && b.get("uncommitted_files").isJsonPrimitive())
+                ? b.get("uncommitted_files").getAsInt() : -1;
+            String head = b == null ? "" : ArchvowGrammar.str(b, "head");
+            String base = b != null && !ArchvowGrammar.str(b, "base").isBlank() ? ArchvowGrammar.str(b, "base") : "main";
+            if (b != null && uncommitted == 0) {
+                int f = ArchvowGrammar.number(b, "files"), mf = ArchvowGrammar.number(b, "max_files");
+                int l = ArchvowGrammar.number(b, "added_lines"), ml = ArchvowGrammar.number(b, "max_added_lines");
+                String sha = head.isBlank() ? "" : " (" + head + ")";
+                String line = fr
+                    ? "✓ Committé" + sha + ", copie propre — toujours " + f + "/" + mf + " fichiers · " + l + "/" + ml + " lignes vs " + base + ". Fusionne la MR ou crée une branche depuis " + base + " et clique Vérifier, ou Reprendre l'IA."
+                    : "✓ Committed" + sha + ", working tree clean — still " + f + "/" + mf + " files · " + l + "/" + ml + " lines vs " + base + ". Merge MR or branch from " + base + " and click Check, or Resume AI.";
+                return new Verdict("budget", ArchvowWalkStrip.Tone.WARN,
+                    fr ? "▲ Committé · MR pleine" : "▲ Committed · MR full", ArchvowWalkStrip.Tone.WARN, line, flowLine, false, line);
+            }
             String line;
             if (b != null) {
                 int f = ArchvowGrammar.number(b, "files"), mf = ArchvowGrammar.number(b, "max_files");
                 int l = ArchvowGrammar.number(b, "added_lines"), ml = ArchvowGrammar.number(b, "max_added_lines");
-                line = fr ? f + "/" + mf + " fichiers · " + l + "/" + ml + " lignes (ARCH022). Committe cette tranche, puis reprends."
-                    : f + "/" + mf + " files · " + l + "/" + ml + " lines (ARCH022). Commit this slice, then resume.";
+                String dirty = uncommitted > 0
+                    ? (fr ? " · " + uncommitted + " non committé" + (uncommitted > 1 ? "s" : "") : " · " + uncommitted + " uncommitted")
+                    : "";
+                line = fr
+                    ? "IA arrêtée : budget atteint (" + f + "/" + mf + " fichiers · " + l + "/" + ml + " lignes vs " + base + dirty + "). Committe cette tranche, puis clique Vérifier."
+                    : "AI stopped: change budget full (" + f + "/" + mf + " files · " + l + "/" + ml + " lines vs " + base + dirty + "). Commit this slice, then click Check.";
             } else {
-                line = fr ? "Committe et ouvre la merge request ; le reste va dans la suivante."
-                    : "Commit and open the merge request; the rest goes in the next one.";
+                line = fr ? "IA arrêtée : budget atteint. Committe cette tranche, puis clique Vérifier."
+                    : "AI stopped: change budget full. Commit this slice, then click Check.";
             }
             return new Verdict("budget", ArchvowWalkStrip.Tone.WARN,
-                fr ? "▲ Budget atteint" : "▲ Budget full", ArchvowWalkStrip.Tone.WARN, line, flowLine, false);
+                fr ? "▲ Budget atteint" : "▲ Budget full", ArchvowWalkStrip.Tone.WARN, line, flowLine, false, line);
         }
         if (allDone) {
             String tip = doneDetail != null && !doneDetail.isBlank() ? doneDetail
                 : (fr ? "0 erreur" + checkedBy + " · prêt à committer ou continuer."
                     : "0 errors" + checkedBy + " · ready to commit or continue.");
             return new Verdict("done", ArchvowWalkStrip.Tone.DONE,
-                fr ? "✓ Implémenté" : "✓ Implemented", ArchvowWalkStrip.Tone.DONE, tip, flowLine, false);
+                fr ? "✓ Implémenté" : "✓ Implemented", ArchvowWalkStrip.Tone.DONE, tip, flowLine, false, tip);
+        }
+        if (openAiQuestions > 0) {
+            String line = fr
+                ? "L'IA s'est arrêtée pour poser " + openAiQuestions + " question" + (openAiQuestions > 1 ? "s" : "") + ". Réponds ci-dessous, puis clique sur ↻ Reprendre l'IA."
+                : "AI stopped to ask " + openAiQuestions + " question" + (openAiQuestions == 1 ? "" : "s") + ". Answer below, then click ↻ Resume AI.";
+            return new Verdict("question", ArchvowWalkStrip.Tone.WARN,
+                fr ? "▲ IA en pause · " + openAiQuestions + " question" + (openAiQuestions > 1 ? "s" : "")
+                    : "▲ AI paused · " + openAiQuestions + " question" + (openAiQuestions == 1 ? "" : "s"),
+                ArchvowWalkStrip.Tone.WARN, line, flowLine, false, line);
         }
         List<JsonObject> errs = errors == null ? List.of() : errors;
         if (!strict && toReviewCount > 0 && errs.isEmpty() && hasCoded) {
@@ -182,7 +237,7 @@ final class ArchvowBuildStatus {
                 : "0 errors" + checkedBy + " · " + toReviewCount + " AI item" + (toReviewCount == 1 ? "" : "s") + " in To review (ARCH043).";
             return new Verdict("review", ArchvowWalkStrip.Tone.REVIEW,
                 fr ? "● Implémenté · À relire (" + toReviewCount + ")" : "● Implemented · To review (" + toReviewCount + ")",
-                ArchvowWalkStrip.Tone.REVIEW, tip, flowLine, false);
+                ArchvowWalkStrip.Tone.REVIEW, tip, flowLine, false, tip);
         }
         if (!errs.isEmpty() && (started || hasCoded || !lcOn.isBlank())) {
             JsonObject top = errs.get(0);
@@ -195,7 +250,7 @@ final class ArchvowBuildStatus {
             String tip = (code.isBlank() ? "" : code + " ") + msg + more;
             return new Verdict("checks", ArchvowWalkStrip.Tone.BAD,
                 fr ? "✖ Contrôles en échec (" + errs.size() + ")" : "✖ Checks failing (" + errs.size() + ")",
-                ArchvowWalkStrip.Tone.BAD, tip, flowLine, false);
+                ArchvowWalkStrip.Tone.BAD, tip, flowLine, false, tip);
         }
         List<DriftItem> ds = drifts == null ? List.of() : drifts;
         if (!ds.isEmpty()) {
@@ -208,14 +263,30 @@ final class ArchvowBuildStatus {
             String tip = top.component() + (top.code().isBlank() ? "" : " · " + top.code()) + ": " + msg + more;
             return new Verdict("drift", ArchvowWalkStrip.Tone.WARN,
                 fr ? "▲ Dérive (" + ds.size() + ")" : "▲ Drift (" + ds.size() + ")",
-                ArchvowWalkStrip.Tone.WARN, tip, flowLine, false);
+                ArchvowWalkStrip.Tone.WARN, tip, flowLine, false, tip);
+        }
+        if (budgetReset) {
+            JsonObject b = workspace != null && workspace.get("budget") instanceof JsonObject o ? o : null;
+            String base = b != null && !ArchvowGrammar.str(b, "base").isBlank() ? ArchvowGrammar.str(b, "base") : "main";
+            String head = b == null ? "" : ArchvowGrammar.str(b, "head");
+            String sha = head.isBlank() ? "" : " (" + head + ")";
+            String counts = b != null
+                ? " (" + ArchvowGrammar.number(b, "files") + "/" + ArchvowGrammar.number(b, "max_files")
+                    + (fr ? " fichiers · " : " files · ") + ArchvowGrammar.number(b, "added_lines") + "/" + ArchvowGrammar.number(b, "max_added_lines")
+                    + (fr ? " lignes vs " : " lines vs ") + base + ")"
+                : "";
+            String line = fr
+                ? "✓ Committé" + sha + " · budget réinitialisé" + counts + ". Clique sur ↻ Reprendre l'IA pour la tranche suivante."
+                : "✓ Committed" + sha + " · budget reset" + counts + ". Click ↻ Resume AI to continue the next slice.";
+            return new Verdict("budget-reset", ArchvowWalkStrip.Tone.INFO,
+                fr ? "✓ Budget réinitialisé" : "✓ Budget reset", ArchvowWalkStrip.Tone.DONE, line, flowLine, false, line);
         }
         String readyTip = resumeNeeded
             ? (fr ? "Spec mise à jour — clique sur ↻ Reprendre l'IA pour que l'IA continue avec la spec à jour."
                 : "Spec updated — click ↻ Resume AI so the AI continues with the updated spec.")
             : "";
         return new Verdict("ready", ArchvowWalkStrip.Tone.INFO,
-            fr ? "Prêt" : "Ready", null, readyTip, flowLine, false);
+            fr ? "Prêt" : "Ready", null, readyTip, flowLine, false, readyTip);
     }
 
     static List<String> aiToolsFrom(JsonObject manifest) {

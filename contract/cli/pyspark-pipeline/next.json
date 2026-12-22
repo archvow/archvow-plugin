@@ -30,7 +30,7 @@
       "done": 0,
       "next": "T1"
     },
-    "tokens": 2234
+    "tokens": 2248
   },
   {
     "component": "compute_vat",
@@ -42,7 +42,7 @@
       "done": 0,
       "next": "T1"
     },
-    "tokens": 2007
+    "tokens": 2021
   },
   {
     "component": "order_totals",
@@ -55,7 +55,7 @@
       "done": 0,
       "next": "T1"
     },
-    "tokens": 1568
+    "tokens": 1583
   },
   {
     "component": "orders_schema",
@@ -88,7 +88,7 @@
       "done": 0,
       "next": "T1"
     },
-    "tokens": 1336
+    "tokens": 1350
   },
   {
     "component": "my_pipeline_job",

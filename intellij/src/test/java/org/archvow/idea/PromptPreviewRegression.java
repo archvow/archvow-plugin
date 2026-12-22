@@ -85,7 +85,21 @@ final class PromptPreviewRegression {
         pane.setLiveDrafts("ohlcv_row_model", Map.of("d:ohlcv_row_model:1", "Raise OhlcvError immediately"));
         String liveHtml = pane.renderedHtml();
         check(liveHtml.contains("Raise OhlcvError immediately"), "Live draft visible in rendered HTML");
-        check(liveHtml.contains("live") && liveHtml.contains("name=\"live\""), "Live item highlighted with auto-scroll anchor");
+        check(liveHtml.contains("live-box") && liveHtml.contains("live-bar") && liveHtml.contains("live-cell")
+                && liveHtml.contains("name=\"live\""),
+            "0080: Live item highlighted with 3px accent bar, tinted cell, and auto-scroll anchor");
+        check(!liveHtml.contains("immediatelyLIVE") && !liveHtml.contains("LIVE"),
+            "0080: Internal LIVE marker never leaks into rendered HTML after trim/strip");
+
+        // 0080: vow 2 D1. decision line live-edits cleanly without leaking LIVE
+        String v2Sample = "# Task: implement `ohlcv_files_repository`\n\n## Decisions made\nD1. Where is data kept?\n   **Old answer**\n";
+        String v2LiveMd = ArchvowPromptPreviewPane.applyLiveDrafts(
+            v2Sample, "ohlcv_files_repository", Map.of("d:ohlcv_files_repository:D1", "No database is used.szzsszsz"), false);
+        String v2LiveHtml = ArchvowPromptPreviewPane.renderMarkdownHtml(v2LiveMd, false);
+        check(v2LiveHtml.contains("No database is used.szzsszsz") && !v2LiveHtml.contains("LIVE"),
+            "0080: vow 2 D1 live edit renders cleanly without leaked LIVE text");
+        check(v2LiveHtml.contains("class='live-box'") && v2LiveHtml.contains("class='live-ans'") && v2LiveHtml.contains("class='cursor'"),
+            "0080: vow 2 D1 live edit renders accent bar, highlighted answer block, and typing caret");
 
         // Copy plain text excludes context strip and strips internal live markers
         String plain = pane.currentPlainText();
@@ -115,6 +129,8 @@ final class PromptPreviewRegression {
             "0073: rendered body background-color must match Swing sheetBg identically (" + expectedSheetHex + ")");
         check(themedHtml.contains("font-size:9px") && themedHtml.contains("line-height:1.32"),
             "0074: compact W3C 9px typography and tight line-height applied");
+        check(themedHtml.contains("h1 { font-size:13px;") && themedHtml.contains("h2 { font-size:11px;") && themedHtml.contains("h3 { font-size:10px;"),
+            "0080: normal Markdown heading hierarchy (h1 13px, h2 11px, h3 10px) over compact 9px body text");
         check(themedHtml.contains("p { margin:0 0 4px 0; color:#111318; }")
                 && themedHtml.contains(".item { margin:1px 0; padding:0 2px; color:#111318; }")
                 && themedHtml.contains("<body style='margin:0;padding:0;background-color:" + expectedSheetHex + ";color:#111318;"),

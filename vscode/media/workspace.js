@@ -51,7 +51,7 @@
     /** 0.18.0: the output file shown per example (Examples view); the search (show <name> --json), its
      *  group filter and selected hit, and the text typed in the sidebar's find field. */
     exampleFile: {}, search: null, searchName: '', searchGroup: '', searchSel: 0, findText: '',
-    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, copiedComponents: {}, resumeNeeded: {}, hadDrift: {}, copiedFeatures: {}, resumeNeededFeatures: {}, waiting: {}, driftNotes: {},
+    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, copiedComponents: {}, resumeNeeded: {}, hadDrift: {}, copiedFeatures: {}, resumeNeededFeatures: {}, budgetWasFull: {}, waiting: {}, driftNotes: {},
     /** The Spec view: the task the AI implements (archvow prompt) or the vow, and the tasks read. */
     specPart: 'card', cards: {},
     /** The editor tab: the component (and its view) a command was opened from, for Back; 0044: backStack for in-page links. */
@@ -392,6 +392,7 @@
       case 'promptDelivered': {
         const key = m.scope === 'package' ? 'package' : `${m.scope}:${m.target || ''}`;
         const curOn = (S && S.lastCheck && str(S.lastCheck, 'on')) || '';
+        delete ui.budgetWasFull[key];
         ui.waiting[key] = { checkOn: curOn, mode: m.mode || 'clipboard', chat: m.chat || '' };
         break;
       }
@@ -475,9 +476,11 @@
         if (m.ok && ['decision', 'question', 'safety', 'assumption', 'component'].includes(m.target) && ui.component) {
           const cid = ui.component;
           const v = snapshot();
-          const active = !!ui.copiedComponents[cid] || !!ui.hadDrift[cid] || hasDriftOrQuestioned(v)
+          const active = !!ui.copiedComponents[cid] || !!ui.waiting[`component:${cid}`] || !!ui.hadDrift[cid]
+            || hasDriftOrQuestioned(v) || hasAiActivity(v)
             || (v && ['started', 'drift', 'implemented', 'tested', 'verified'].includes(str(v, 'status').toLowerCase()));
           if (active) {
+            delete ui.waiting[`component:${cid}`];
             ui.copiedComponents[cid] = true;
             ui.resumeNeeded[cid] = true;
             if (ui.walk && ui.walk.current === cid) { ui.walk.copied = false; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
@@ -856,7 +859,7 @@
 
   // ---------------------------------------------------------------- 0070: Live prompt Markdown preview
 
-  const PROMPT_LIVE_MARK = '\u0001LIVE\u0002';
+  const PROMPT_LIVE_MARK = '\uE001LIVE\uE002';
 
   function componentFeatureName(compId) {
     if (!compId || !S || !S.spec) return '';
@@ -2468,6 +2471,21 @@
     return out;
   }
 
+  /** 0082: count unanswered AI-asked decisions (answer blank + added_by non-blank) across target components. */
+  function targetOpenAiQuestions(compIds) {
+    let count = 0;
+    const snaps = (S && S.snapshots) || {};
+    const keys = compIds ? [...compIds] : Object.keys(snaps);
+    for (const cid of keys) {
+      const snap = snaps[cid];
+      if (!snap) continue;
+      for (const d of list(snap, 'decisions')) {
+        if (!str(d, 'answer') && !!str(d, 'added_by')) count += 1;
+      }
+    }
+    return count;
+  }
+
   function resolveBuildStatus(key, opts) {
     const lc = lastCheckInfo();
     const lcOn = (lc && str(lc, 'on')) || '';
@@ -2483,24 +2501,53 @@
             `Pré-rempli dans ${w.chat || 'Copilot Chat'} — appuie sur Entrée. Se met à jour quand l'IA termine avec archvow check.`)
           : t('Prompt copied — paste in your AI assistant. Updates when the AI finishes with archvow check.',
             "Prompt copié — colle-le dans ton assistant IA. Se met à jour quand l'IA termine avec archvow check.");
-        return { kind: 'waiting', tone: 'info', pill: buildStatusPill('waiting', t('Waiting for AI', "En attente de l'IA"), hint), detail: flowLine, waiting: true };
+        return { kind: 'waiting', tone: 'info', pill: buildStatusPill('waiting', t('Waiting for AI', "En attente de l'IA"), hint), detail: flowLine, statusLine: hint, waiting: true };
       }
     }
     const checkedBy = lcBy ? t(` · checked by ${lcBy}`, ` · vérifié par ${lcBy}`) : '';
     if (opts.budgetFull && !opts.allDone) {
+      ui.budgetWasFull[key] = true;
       const b = S && S.budget;
+      const uncommitted = b && typeof b.uncommitted_files === 'number' ? b.uncommitted_files : -1;
+      const base = (b && str(b, 'base')) || 'main';
+      const head = (b && str(b, 'head')) || '';
+      if (b && uncommitted === 0) {
+        const sha = head ? ` (${head})` : '';
+        const line = t(
+          `✓ Committed${sha}, working tree clean — still ${b.files}/${b.max_files} files · ${b.added_lines}/${b.max_added_lines} lines vs ${base}. Merge MR or branch from ${base} and click Check, or Resume AI.`,
+          `✓ Committé${sha}, copie propre — toujours ${b.files}/${b.max_files} fichiers · ${b.added_lines}/${b.max_added_lines} lignes vs ${base}. Fusionne la MR ou crée une branche depuis ${base} et clique Vérifier, ou Reprendre l'IA.`
+        );
+        return { kind: 'budget', tone: 'warn', pill: buildStatusPill('warn', t('▲ Committed · MR full', '▲ Committé · MR pleine'), line), detail: flowLine, statusLine: line, waiting: false };
+      }
+      const dirty = uncommitted > 0
+        ? t(` · ${uncommitted} uncommitted`, ` · ${uncommitted} non committé${uncommitted > 1 ? 's' : ''}`)
+        : '';
       const line = b
-        ? t(`${b.files}/${b.max_files} files · ${b.added_lines}/${b.max_added_lines} lines (ARCH022). Commit this slice, then resume.`,
-          `${b.files}/${b.max_files} fichiers · ${b.added_lines}/${b.max_added_lines} lignes (ARCH022). Committe cette tranche, puis reprends.`)
-        : t('Commit and open the merge request; the rest goes in the next one.', 'Committe et ouvre la merge request ; le reste va dans la suivante.');
-      return { kind: 'budget', tone: 'warn', pill: buildStatusPill('warn', t('▲ Budget full', '▲ Budget atteint'), line), detail: flowLine, waiting: false };
+        ? t(`AI stopped: change budget full (${b.files}/${b.max_files} files · ${b.added_lines}/${b.max_added_lines} lines vs ${base}${dirty}). Commit this slice, then click Check.`,
+          `IA arrêtée : budget atteint (${b.files}/${b.max_files} fichiers · ${b.added_lines}/${b.max_added_lines} lignes vs ${base}${dirty}). Committe cette tranche, puis clique Vérifier.`)
+        : t('AI stopped: change budget full. Commit this slice, then click Check.', 'IA arrêtée : budget atteint. Committe cette tranche, puis clique Vérifier.');
+      return { kind: 'budget', tone: 'warn', pill: buildStatusPill('warn', t('▲ Budget full', '▲ Budget atteint'), line), detail: flowLine, statusLine: line, waiting: false };
     }
     if (opts.allDone) {
+      delete ui.budgetWasFull[key];
       const doneTip = opts.doneDetail || t(`0 errors${checkedBy} · ready to commit or continue.`, `0 erreur${checkedBy} · prêt à committer ou continuer.`);
       return {
         kind: 'done', tone: 'done',
         pill: buildStatusPill('done', t('✓ Implemented', '✓ Implémenté'), doneTip),
-        detail: flowLine,
+        detail: flowLine, statusLine: doneTip,
+        waiting: false,
+      };
+    }
+    const openAiQs = Number(opts.openAiQuestions) || 0;
+    if (openAiQs > 0) {
+      const qLine = t(
+        `AI stopped to ask ${openAiQs} question${openAiQs === 1 ? '' : 's'}. Answer below, then click ↻ Resume AI.`,
+        `L'IA s'est arrêtée pour poser ${openAiQs} question${openAiQs > 1 ? 's' : ''}. Réponds ci-dessous, puis clique sur ↻ Reprendre l'IA.`
+      );
+      return {
+        kind: 'question', tone: 'warn',
+        pill: buildStatusPill('warn', t(`▲ AI paused · ${openAiQs} question${openAiQs === 1 ? '' : 's'}`, `▲ IA en pause · ${openAiQs} question${openAiQs > 1 ? 's' : ''}`), qLine),
+        detail: flowLine, statusLine: qLine,
         waiting: false,
       };
     }
@@ -2511,7 +2558,7 @@
       return {
         kind: 'review', tone: 'review',
         pill: buildStatusPill('review', t(`● Implemented · To review (${opts.toReviewCount})`, `● Implémenté · À relire (${opts.toReviewCount})`), revTip),
-        detail: flowLine,
+        detail: flowLine, statusLine: revTip,
         waiting: false,
       };
     }
@@ -2525,7 +2572,7 @@
       return {
         kind: 'checks', tone: 'bad',
         pill: buildStatusPill('bad', t(`✖ Checks failing (${errs.length})`, `✖ Contrôles en échec (${errs.length})`), errTip),
-        detail: flowLine,
+        detail: flowLine, statusLine: errTip,
         waiting: false,
       };
     }
@@ -2539,7 +2586,27 @@
       return {
         kind: 'drift', tone: 'warn',
         pill: buildStatusPill('warn', t(`▲ Drift (${drifts.length})`, `▲ Dérive (${drifts.length})`), driftTip),
-        detail: flowLine,
+        detail: flowLine, statusLine: driftTip,
+        waiting: false,
+      };
+    }
+    if (ui.budgetWasFull[key]) {
+      const b = S && S.budget;
+      const base = (b && str(b, 'base')) || 'main';
+      const head = (b && str(b, 'head')) || '';
+      const sha = head ? ` (${head})` : '';
+      const counts = b
+        ? t(` (${b.files}/${b.max_files} files · ${b.added_lines}/${b.max_added_lines} lines vs ${base})`,
+          ` (${b.files}/${b.max_files} fichiers · ${b.added_lines}/${b.max_added_lines} lignes vs ${base})`)
+        : '';
+      const resetLine = t(
+        `✓ Committed${sha} · budget reset${counts}. Click ↻ Resume AI to continue the next slice.`,
+        `✓ Committé${sha} · budget réinitialisé${counts}. Clique sur ↻ Reprendre l'IA pour la tranche suivante.`
+      );
+      return {
+        kind: 'budget-reset', tone: 'info',
+        pill: buildStatusPill('done', t('✓ Budget reset', '✓ Budget réinitialisé'), resetLine),
+        detail: flowLine, statusLine: resetLine,
         waiting: false,
       };
     }
@@ -2550,15 +2617,15 @@
     return {
       kind: 'ready', tone: 'info',
       pill: buildStatusPill('ready', t('Ready', 'Prêt'), readyTip),
-      detail: flowLine,
+      detail: flowLine, statusLine: readyTip,
       waiting: false,
     };
   }
 
   function featureResumePromptText(name) {
     return t(
-      `The spec for feature \`${name}\` has been updated (decisions answered or AI items reviewed).\nDo NOT rely on your earlier copy in this chat — re-read the current feature spec first:\n  archvow prompt --feature ${name}\nThen update the code and tests of \`${name}\` to match the spec and resolve all findings. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
-      `La spec de la fonctionnalité \`${name}\` a été mise à jour (décisions prises ou éléments IA relus).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec :\n  archvow prompt --feature ${name}\nPuis mets à jour le code et les tests de \`${name}\` pour suivre la spec et résoudre tous les constats. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
+      `The spec for feature \`${name}\` has been updated (decisions answered or AI items reviewed).\nDo NOT rely on your earlier copy in this chat — re-read the current feature spec first:\n  archvow prompt --feature ${name}\nThen implement and test every remaining component of \`${name}\` in build order (and every task of each component via \`archvow prompt <component>\`), resolving all findings. Do NOT stop after one task or one component — keep going in the same run until the feature is done, you hit a question/drift you cannot resolve, or the ARCH022 change budget is full. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
+      `La spec de la fonctionnalité \`${name}\` a été mise à jour (décisions prises ou éléments IA relus).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec :\n  archvow prompt --feature ${name}\nPuis implémente et teste tous les composants restants de \`${name}\` dans l'ordre de construction (et toutes les tâches de chaque composant via \`archvow prompt <composant>\`), en résolvant tous les constats. Ne t'arrête pas après une tâche ou un composant — continue dans la même exécution jusqu'à finir la fonctionnalité, rencontrer une question/dérive bloquante ou atteindre le budget ARCH022. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
     );
   }
 
@@ -2738,12 +2805,13 @@
       : `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')}`;
     const featSt = resolveBuildStatus(`feature:${name}`, {
       strict, allDone: allBuilt, budgetFull: !!(S && S.budget && S.budget.full) && !allBuilt,
-      toReviewCount, errors: featErrs, drifts: featDrifts,
+      toReviewCount, errors: featErrs, drifts: featDrifts, openAiQuestions: targetOpenAiQuestions(ids),
       started: featureStarted, hasCoded, resumeNeeded: !!ui.resumeNeededFeatures[name],
       readyDetail: featReadyFlow,
       doneDetail: t('0 errors · commit: the hooks run the same checks as CI, then open a merge request.', '0 erreur · commit : les hooks lancent les mêmes contrôles que la CI, puis ouvre une merge request.'),
     });
-    const featToneCls = featSt.kind === 'done' ? ' done' : featSt.kind === 'review' ? ' review' : (featSt.kind === 'budget' || featSt.kind === 'drift') ? ' warn' : featSt.kind === 'checks' ? ' bad' : '';
+    const featToneCls = featSt.kind === 'done' ? ' done' : featSt.kind === 'review' ? ' review' : (featSt.kind === 'budget' || featSt.kind === 'drift' || featSt.kind === 'question') ? ' warn' : featSt.kind === 'checks' ? ' bad' : '';
+    const featStopHtml = featSt.statusLine ? `<span class="walk-stop-status">${esc(featSt.statusLine)}</span>` : '';
     let buildStripHtml = '';
     if (strict) {
       const canSpecify = comps.length > 0 && open > 0;
@@ -2754,7 +2822,7 @@
         ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'featureResume', attrs({ id: name }), !canPrompt, promptPrimary ? '' : 'secondary')
         : btn(t('Copy feature prompt', 'Copier le prompt'), 'featurePrompt', attrs({ id: name }), !canPrompt, promptPrimary ? '' : 'secondary');
       buildStripHtml = `<div class="feature-build-strip${featToneCls}">
-        <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div><span class="muted small">${esc(featSt.detail)}</span></div>
+        <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div>${featStopHtml}<span class="muted small">${esc(featSt.detail)}</span></div>
         <div class="fbs-right">${btn(open > 0 ? t(`Specify (${open} open)`, `Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('Specify', 'Spécifier'), 'walk', attrs({ kind: 'specify', scope: 'feature', value: name }), !canSpecify, canSpecify ? '' : 'secondary')}<span class="fbs-arrow">→</span>${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, checkPrimary ? '' : 'secondary')}</div>
       </div>`;
     } else {
@@ -2764,7 +2832,7 @@
         ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'featureResume', attrs({ id: name }), false, aiPrimary ? '' : 'secondary')
         : btn(t('Copy feature prompt', 'Copier le prompt'), 'featurePrompt', attrs({ id: name }), false, aiPrimary ? '' : 'secondary');
       buildStripHtml = `<div class="feature-build-strip${featToneCls}">
-        <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div><span class="muted small">${esc(featSt.detail)}</span></div>
+        <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div>${featStopHtml}<span class="muted small">${esc(featSt.detail)}</span></div>
         <div class="fbs-right">${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, checkPrimary ? '' : 'secondary')}</div>
       </div>`;
     }
@@ -2888,12 +2956,12 @@ ${tabBar}
     return `<h3 class="feature-files-head">${esc(t('Where it is', 'Où elle est'))}</h3><div class="feature-files">${filesBlock(unique, t('Its vows, its code and its tests', 'Ses vows, son code et ses tests'))}</div>`;
   }
 
-  /** 0055 + 0057: concise 4-line resume note for the same AI chat on a package (free mode). */
+  /** 0055, 0057 & 0082: concise resume note for the same AI chat on a package (free mode) with no-stop continuity. */
   function packageResumePromptText() {
     const pkg = (S && S.project && S.project.name) || 'the package';
     return fr()
-      ? `La spec du package \`${pkg}\` a été mise à jour ou une nouvelle tranche est prête.\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord le package et le budget :\n  archvow prompt --package\n  archvow next --base main\nPuis poursuis la construction dans les limites du budget ARCH022. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
-      : `The spec for package \`${pkg}\` has been updated or the next slice is ready.\nDo NOT rely on your earlier copy in this chat — re-read the package prompt and budget first:\n  archvow prompt --package\n  archvow next --base main\nThen continue building within the ARCH022 change budget. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`;
+      ? `La spec du package \`${pkg}\` a été mise à jour ou une nouvelle tranche est prête.\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord le package et le budget :\n  archvow prompt --package\n  archvow next --base main\nPuis poursuis la construction des fonctionnalités et composants prêts dans l'ordre (et toutes les tâches de chaque composant via \`archvow prompt <composant>\`). Ne t'arrête pas après une tâche ou un composant — continue dans la même exécution jusqu'à finir tout ce qui est prêt, rencontrer une question/dérive bloquante ou atteindre le budget ARCH022. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
+      : `The spec for package \`${pkg}\` has been updated or the next slice is ready.\nDo NOT rely on your earlier copy in this chat — re-read the package prompt and budget first:\n  archvow prompt --package\n  archvow next --base main\nThen continue building ready features and components in build order (and every task of each component via \`archvow prompt <component>\`). Do NOT stop after one task or one component — keep going in the same run until all ready work is done, you hit a question/drift you cannot resolve, or the ARCH022 change budget is full. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`;
   }
 
   function packageAiMenu(hasCoded) {
@@ -3037,21 +3105,22 @@ ${tabBar}
     const pkgSt = resolveBuildStatus('package', {
       strict: false, allDone: allBuilt && pkgErrs.length === 0,
       budgetFull: budgetFull && compBuilt < compTotal,
-      toReviewCount, errors: pkgErrs, drifts: pkgDrifts,
+      toReviewCount, errors: pkgErrs, drifts: pkgDrifts, openAiQuestions: targetOpenAiQuestions(allCompIds.size ? allCompIds : null),
       started: started || !!ui.waiting.package, hasCoded, resumeNeeded: false,
       readyDetail: `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')}`,
       doneDetail: toReviewCount > 0
         ? t(`Ready to commit (0 errors). ${toReviewCount} AI items remain optional for async review (ARCH043).`, `Prêt à committer (0 erreur). ${toReviewCount} éléments IA restent optionnels pour revue asynchrone (ARCH043).`)
         : t('Commit: the hooks run the same checks as CI; then open a merge request.', 'Commit : les hooks lancent les mêmes contrôles que la CI ; ouvre ensuite une merge request.'),
     });
-    const pkgToneCls = pkgSt.kind === 'done' ? ' done' : pkgSt.kind === 'review' ? ' review' : pkgSt.kind === 'budget' ? ' budget' : pkgSt.kind === 'drift' ? ' warn' : pkgSt.kind === 'checks' ? ' bad' : '';
+    const pkgToneCls = pkgSt.kind === 'done' ? ' done' : pkgSt.kind === 'review' ? ' review' : pkgSt.kind === 'budget' ? ' budget' : (pkgSt.kind === 'drift' || pkgSt.kind === 'question') ? ' warn' : pkgSt.kind === 'checks' ? ' bad' : '';
+    const pkgStopHtml = pkgSt.statusLine ? `<span class="walk-stop-status">${esc(pkgSt.statusLine)}</span>` : '';
     const pkgCheckPrimary = pkgSt.waiting || pkgSt.kind === 'budget';
     const pkgAiPrimary = !pkgCheckPrimary && !allBuilt;
     const pkgAiBtn = (started || !!ui.waiting.package)
       ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'packageResume', '', false, pkgAiPrimary ? '' : 'secondary')
       : btn(t('Copy package prompt', 'Copier le prompt package'), 'packagePrompt', '', false, pkgAiPrimary ? '' : 'secondary');
     const buildStripHtml = `<div class="feature-build-strip${pkgToneCls}">
-      <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${pkg}`, `Construire ${pkg}`))}</b>${pkgSt.pill}</div>
+      <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${pkg}`, `Construire ${pkg}`))}</b>${pkgSt.pill}</div>${pkgStopHtml}
       <span class="muted small">${esc(pkgSt.detail)}</span></div>
       <div class="fbs-right">${pkgAiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'packageRunCheck', '', false, pkgCheckPrimary ? '' : 'secondary')}</div>
     </div>`;
@@ -6240,7 +6309,7 @@ ${tabBar}
           + list(snap, 'questions').filter((r) => !str(r, 'answer')).length
           + list(snap, 'safety').filter((r) => str(r, 'status').toLowerCase() === 'open').length)
         : 0;
-      const d = (w.drift && id in w.drift) ? (w.drift[id] || 0) : list(snap, 'drift').length;
+      const d = snap ? personDriftCount(snap) : ((w.drift && id in w.drift) ? (w.drift[id] || 0) : 0);
       return Math.max(checkOpen, workOpen, snapOpen) + d;
     };
     const ids = scopeIds(scope, value);
@@ -6264,9 +6333,49 @@ ${tabBar}
       || list(view, 'safety').some((r) => str(r, 'status').toLowerCase() === 'open');
   }
 
-  /** 0064: true while a component in a Specify/Open walk still has an open decision/question/safety OR drift. */
+  /** 0081: true only for drifts a person resolves in the spec UI (ARCH064 questioned, ARCH033/ARCH034, decisions/assumptions),
+   *  never for code/test drifts (ARCH031 no marked test, ARCH017 no test yet, place=code/tests) that the AI resolves by coding. */
+  function isPersonDrift(d) {
+    if (!d) return false;
+    const code = str(d, 'code').toUpperCase();
+    const place = str(d, 'place').toLowerCase();
+    if (code === 'ARCH064' || code === 'ARCH033' || code === 'ARCH034') return true;
+    if (code === 'ARCH031' || code === 'ARCH017') return false;
+    return place === 'decisions' || place === 'assumptions';
+  }
+
+  function personDriftCount(view) {
+    return list(view, 'drift').filter((d) => isPersonDrift(d)).length;
+  }
+
+  function hasCodeDrift(view) {
+    return list(view, 'drift').some((d) => !isPersonDrift(d));
+  }
+
+  /** 0081: true when an AI has already engaged with this component (asked a question, proposed an assumption, or questioned an item). */
+  function hasAiActivity(view) {
+    if (!view) return false;
+    if (list(view, 'decisions').some((d) => d && (str(d, 'added_by') || (d.questioned && typeof d.questioned === 'object') || (d.kept && typeof d.kept === 'object')))) return true;
+    if (list(view, 'assumptions').some((a) => a && (str(a, 'added_by') || str(a, 'status').toLowerCase() === 'proposed'))) return true;
+    return list(view, 'safety').some((s) => list(s, 'hazards').some((h) => h && (str(h, 'added_by')
+      || (h.questioned && typeof h.questioned === 'object') || (h.kept && typeof h.kept === 'object')
+      || list(h, 'prevented_by').some((g) => g && (str(g, 'added_by')
+        || (g.questioned && typeof g.questioned === 'object') || (g.kept && typeof g.kept === 'object'))))));
+  }
+
+  /** 0081: true when an AI has paused with an unanswered AI-asked question or an active questioned item. */
+  function hasOpenAiQuestion(view) {
+    if (!view) return false;
+    if (list(view, 'decisions').some((d) => d && !str(d, 'answer') && str(d, 'added_by'))) return true;
+    if (list(view, 'decisions').some((d) => d && d.questioned && typeof d.questioned === 'object')) return true;
+    return list(view, 'safety').some((s) => str(s, 'state').toLowerCase() === 'questioned'
+      || list(s, 'hazards').some((h) => (h && h.questioned && typeof h.questioned === 'object')
+        || list(h, 'prevented_by').some((g) => g && g.questioned && typeof g.questioned === 'object')));
+  }
+
+  /** 0064 & 0081: true while a component in a Specify/Open walk still has an open decision/question/safety OR person-answerable drift. */
   function hasWalkOpen(view) {
-    return hasOpen(view) || list(view, 'drift').length > 0;
+    return hasOpen(view) || personDriftCount(view) > 0;
   }
 
   function showWalkComponent(id) {
@@ -6378,11 +6487,11 @@ ${tabBar}
     buildComponent(rest[0], false);
   }
 
-  /** 0039, 0046 & 0059: short resume note forcing an AI in the same chat to re-read spec first and run archvow check ONLY at the end. */
+  /** 0039, 0046, 0059 & 0082: short resume note forcing an AI in the same chat to re-read spec first, not stop after one task, and run archvow check ONLY at the end. */
   function resumePromptText(id) {
     return t(
-      `The spec for \`${id}\` is ready (check any updated spec or open drift).\nDo NOT rely on your earlier copy in this chat — re-read the current spec first:\n  archvow prompt ${id}\nThen update \`${id}\` and its tests to match the spec and resolve all drift. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
-      `La spec de \`${id}\` est à jour (ou une dérive reste ouverte).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec :\n  archvow prompt ${id}\nPuis mets à jour le code et les tests de \`${id}\` pour résoudre toutes les dérives. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
+      `The spec for \`${id}\` is ready (check any updated spec or open drift).\nDo NOT rely on your earlier copy in this chat — re-read the current spec first:\n  archvow prompt ${id}\nThen implement and test \`${id}\` (including every remaining task via \`archvow prompt ${id}\`) and resolve all drift. Do NOT stop after one task or ask for confirmation — keep going in the same run until every task of \`${id}\` passes \`archvow check\` and \`pytest\` (stop only on a question, a drift/conflict you cannot resolve, or a full ARCH022 change budget). Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
+      `La spec de \`${id}\` est à jour (ou une dérive reste ouverte).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec :\n  archvow prompt ${id}\nPuis implémente et teste \`${id}\` (y compris chaque tâche restante via \`archvow prompt ${id}\`) et résous toutes les dérives. Ne t'arrête pas après une seule tâche et ne demande pas de confirmation — continue dans la même exécution jusqu'à ce que toutes les tâches de \`${id}\` passent \`archvow check\` et \`pytest\` (arrête-toi uniquement sur une question, une dérive/conflit bloquant ou un budget ARCH022 plein). Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
     );
   }
 
@@ -6413,12 +6522,19 @@ ${tabBar}
     let w = ui.walk;
     const view = snapshot();
     const id = ui.component;
-    // 0040 & 0059: track drift/questioned transitions so answering/resolving them highlights Resume AI (never Check),
-    // but NEVER flip resumeNeeded while Waiting for AI is active (avoids mid-run cancellation before archvow check finishes).
+    // 0040, 0059 & 0081: if an AI paused to ask an open question or flagged a questioned item, Waiting for AI is over;
+    // track drift/questioned/AI-question transitions so answering/resolving them highlights Resume AI (never Check).
+    if (id && view && ui.waiting[`component:${id}`] && hasOpenAiQuestion(view)) {
+      delete ui.waiting[`component:${id}`];
+      ui.copiedComponents[id] = true;
+      ui.resumeNeeded[id] = true;
+      ui.hadDrift[id] = true;
+      if (w && w.current === id) { w.copied = false; w.checkOk = false; w.checkLine = ''; }
+    }
     if (id && view && !ui.waiting[`component:${id}`]) {
-      if (hasDriftOrQuestioned(view)) {
+      if (hasDriftOrQuestioned(view) || hasOpenAiQuestion(view)) {
         ui.hadDrift[id] = true;
-        if (ui.copiedComponents[id] || (w && w.current === id && w.copied)) {
+        if (ui.copiedComponents[id] || hasAiActivity(view) || (w && w.current === id && w.copied)) {
           ui.resumeNeeded[id] = true;
           if (w && w.current === id) { w.copied = false; w.checkOk = false; w.checkLine = ''; }
         }
@@ -6476,11 +6592,12 @@ ${tabBar}
     if (!w || w.current !== id) return '';
     const leaveTip = t('Leave the walk · nothing is lost: Specify starts it again', "Quitter · rien n'est perdu : Spécifier le reprend");
     const bars = (done, total) => `<span class="walk-steps" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'done' : i === done ? 'now' : ''}"></i>`).join('')}</span>`;
-    const strip = (tone, progress, title, detail, buttons, done = -1, lock = false, pillHtml = '') => {
+    const strip = (tone, progress, title, detail, buttons, done = -1, lock = false, pillHtml = '', stopLine = '') => {
       const cut = progress.lastIndexOf(' · ');
       if (lock) {
         const inlineBars = done >= 0 ? `${bars(done, w.total)}<span class="walk-count">${done + 1}/${w.total}</span>` : '';
-        return `<div class="walk-strip walk-build tone-${tone}" role="status"><div class="walk-line"><div class="walk-words walk-words-stacked"><div class="walk-title-row"><b>${esc(title)}</b>${pillHtml}${inlineBars}</div>${detail ? `<span class="walk-steps-text">${esc(detail)}</span>` : ''}</div><div class="row wrap walk-actions">${buttons.join('')}</div></div></div>`;
+        const stopHtml = stopLine ? `<span class="walk-stop-status">${esc(stopLine)}</span>` : '';
+        return `<div class="walk-strip walk-build tone-${tone}" role="status"><div class="walk-line"><div class="walk-words walk-words-stacked"><div class="walk-title-row"><b>${esc(title)}</b>${pillHtml}${inlineBars}</div>${stopHtml}${detail ? `<span class="walk-steps-text">${esc(detail)}</span>` : ''}</div><div class="row wrap walk-actions">${buttons.join('')}</div></div></div>`;
       }
       const progLeft = progress ? (cut > 0 ? progress.slice(0, cut) : progress) : '';
       const progCount = cut > 0 ? progress.slice(cut + 3) : '';
@@ -6499,22 +6616,34 @@ ${tabBar}
       if (w.view === 'specify-end') {
         if (w.scope === 'foundations') return strip('done', '', t('✓ The foundations are specified', '✓ Les fondations sont spécifiées'), w.done.join(', '),
           [btn(t('Back to First steps', 'Retour aux premiers pas'), 'walkOverview', '', false, 'secondary')]);
-        if (w.scope === 'package') return strip('done', '', `✓ ${w.label}${t(': all open items cleared', ' : tous les éléments ouverts sont traités')}`,
-          t('Return to the package page to resume AI or run Check.', "Retourne sur la page du package pour reprendre l'IA ou lancer Vérifier."),
-          [btn(t(`Back to ${w.label} ✓`, `Retour à ${w.label} ✓`), 'walkBackPackage', '')]);
+        if (w.scope === 'package') {
+          const needsResume = !!(view && (hasCodeDrift(view) || undoneTasks(view) > 0 || hasAiActivity(view)));
+          return strip('done', '', `✓ ${w.label}${t(': all open items cleared', ' : tous les éléments ouverts sont traités')}`,
+            needsResume
+              ? t('Spec is ready (code/test work remains) — resume AI to update code & tests, or return to the package.', "La spec est prête (du code ou des tests restent à faire) — reprends l'IA pour mettre à jour code et tests, ou retourne sur le package.")
+              : t('Return to the package page to resume AI or run Check.', "Retourne sur la page du package pour reprendre l'IA ou lancer Vérifier."),
+            needsResume
+              ? [btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'walkResume', ''), btn(t(`Back to ${w.label} ✓`, `Retour à ${w.label} ✓`), 'walkBackPackage', '', false, 'secondary')]
+              : [btn(t(`Back to ${w.label} ✓`, `Retour à ${w.label} ✓`), 'walkBackPackage', '')]);
+        }
         const feature = w.scope === 'feature' ? w.value : (W().featureOf || {})[w.value] || w.value;
         const members = Object.keys(W().featureOf || {}).filter((cid) => (W().featureOf || {})[cid] === feature);
-        const drifting = (members.length ? members : [ui.component]).filter((c) => c && list(S && S.snapshots && S.snapshots[c], 'drift').length > 0);
-        const driftCount = drifting.reduce((n, c) => n + list(S && S.snapshots && S.snapshots[c], 'drift').length, 0);
+        const drifting = (members.length ? members : [ui.component]).filter((c) => c && personDriftCount(S && S.snapshots && S.snapshots[c]) > 0);
+        const driftCount = drifting.reduce((n, c) => n + personDriftCount(S && S.snapshots && S.snapshots[c]), 0);
         if (driftCount > 0) {
           return strip('warn', '', `${feature}: ${driftCount} ${t(driftCount === 1 ? 'drift to resolve' : 'drifts to resolve', driftCount === 1 ? 'dérive à résoudre' : 'dérives à résoudre')}`,
             t('Resolve questioned items before building.', 'Résous les éléments mis en question avant de construire.'),
             [btn(t('Resolve drift →', 'Résoudre les dérives →'), 'walkResolveDrift', attrs({ component: drifting[0] }))]);
         }
-        if (projectMode() !== 'strict') {
+        const needsResume = !!(view && (hasCodeDrift(view) || undoneTasks(view) > 0 || hasAiActivity(view)));
+        if (projectMode() !== 'strict' || needsResume) {
           return strip('done', '', `✓ ${feature}${t(': all open items cleared', ' : tous les éléments ouverts sont traités')}`,
-            t('Return to the feature page to resume AI or run Check.', "Retourne sur la page de la fonctionnalité pour reprendre l'IA ou lancer Vérifier."),
-            [btn(t(`Back to ${feature} ✓`, `Retour à ${feature} ✓`), 'walkBackFeature', attrs({ id: feature }))]);
+            needsResume
+              ? t('Spec is ready (code/test work remains) — resume AI to update code & tests, or return to the feature.', "La spec est prête (du code ou des tests restent à faire) — reprends l'IA pour mettre à jour code et tests, ou retourne sur la fonctionnalité.")
+              : t('Return to the feature page to resume AI or run Check.', "Retourne sur la page de la fonctionnalité pour reprendre l'IA ou lancer Vérifier."),
+            needsResume
+              ? [btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'walkResume', ''), btn(t(`Back to ${feature} ✓`, `Retour à ${feature} ✓`), 'walkBackFeature', attrs({ id: feature }), false, 'secondary')]
+              : [btn(t(`Back to ${feature} ✓`, `Retour à ${feature} ✓`), 'walkBackFeature', attrs({ id: feature }))]);
         }
         const planned = (W().planned || {})[feature] || [];
         return strip('info', '', `✓ ${feature}${t(': every decision is made', ' : chaque décision est prise')}`,
@@ -6539,6 +6668,7 @@ ${tabBar}
       t('Commit: the hooks run the same checks as CI; then open a merge request.', 'Committe : les hooks lancent les mêmes contrôles que la CI ; puis ouvre une merge request.'), [], -1, true);
     const resumeNeeded = !!ui.resumeNeeded[w.current];
     const showResume = w.copied || !!ui.copiedComponents[w.current] || !!ui.waiting[`component:${w.current}`] || resumeNeeded
+      || hasAiActivity(view)
       || (view && ['started', 'drift', 'implemented', 'tested', 'verified'].includes(str(view, 'status').toLowerCase()));
     const compOpen = (S && S.work && S.work.pendingByComponent && S.work.pendingByComponent[w.current]) || (view && hasOpen(view) ? 1 : 0);
     const compErrs = targetErrors(new Set([w.current]));
@@ -6550,7 +6680,7 @@ ${tabBar}
     const compSt = resolveBuildStatus(`component:${w.current}`, {
       strict: isStrictMode, allDone: nextReady,
       budgetFull: !!(S && S.budget && S.budget.full) && !compVerified,
-      toReviewCount: compToReview,
+      toReviewCount: compToReview, openAiQuestions: targetOpenAiQuestions(new Set([w.current])),
       errors: compErrs, started: showResume,
       hasCoded: !!(view && ['implemented', 'tested', 'verified'].includes(str(view, 'status').toLowerCase())),
       resumeNeeded, readyDetail: '',
@@ -6558,8 +6688,8 @@ ${tabBar}
     });
     const tone = compSt.tone === 'info' && (w.checkLine || '').startsWith('✖') ? 'bad' : compSt.tone;
     const aiDisabled = isStrictMode && compOpen > 0;
-    if (compSt.waiting) primary = 'check';
-    else if (compSt.kind === 'checks' && showResume) primary = 'resume';
+    if (compSt.waiting || compSt.kind === 'budget') primary = 'check';
+    else if ((compSt.kind === 'checks' || compSt.kind === 'budget-reset') && showResume) primary = 'resume';
     const step1Done = primary === 'check' || primary === 'next';
     const detail = `${t('1 Code', '1 Code')}${step1Done ? ' ✓' : ''} → ${t('2 Check', '2 Vérifier')}${nextReady ? ' ✓' : ''} → ${t('3 Next', '3 Suivant')}`;
     const arrow = '<span class="walk-arrow" aria-hidden="true">→</span>';
@@ -6570,7 +6700,7 @@ ${tabBar}
       ...step1, arrow,
       btn(t('Check', 'Vérifier'), 'walkCheck', '', false, primary === 'check' ? 'small' : 'secondary small'),
       arrow,
-      btn(t('Build next ▸', 'Construire le suivant ▸'), 'walkBuildNext', '', !nextReady, nextReady ? 'small' : 'secondary small')], w.done.length, true, compSt.pill);
+      btn(t('Build next ▸', 'Construire le suivant ▸'), 'walkBuildNext', '', !nextReady, nextReady ? 'small' : 'secondary small')], w.done.length, true, compSt.pill, compSt.statusLine);
   }
 
   function viewForItem(item) {
@@ -6932,6 +7062,7 @@ ${tabBar}
       if (!cid) return;
       ui.copiedComponents[cid] = true;
       delete ui.resumeNeeded[cid];
+      if (ui.walk && ui.walk.kind === 'specify') ui.walk = null;
       if (ui.walk && ui.walk.current === cid) { ui.walk.copied = true; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
       post({ type: 'copy', text: resumePromptText(cid), assist: true, scope: 'component', target: cid });
     },

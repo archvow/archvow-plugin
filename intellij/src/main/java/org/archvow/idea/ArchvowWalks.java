@@ -40,14 +40,32 @@ final class ArchvowWalks {
         return out;
     }
 
-    /** 0064: number of open drift entries on each component snapshot (0 when none). */
+    /** 0081: true only for drifts a person resolves in the spec UI (ARCH064 questioned, ARCH033/ARCH034, decisions/assumptions),
+     *  never for code/test drifts (ARCH031 no marked test, ARCH017 no test yet, place=code/tests) that the AI resolves by coding. */
+    static boolean isPersonDrift(JsonObject d) {
+        if (d == null) return false;
+        String code = ArchvowGrammar.str(d, "code").toUpperCase(java.util.Locale.ROOT);
+        String place = ArchvowGrammar.str(d, "place").toLowerCase(java.util.Locale.ROOT);
+        if ("ARCH064".equals(code) || "ARCH033".equals(code) || "ARCH034".equals(code)) return true;
+        if ("ARCH031".equals(code) || "ARCH017".equals(code)) return false;
+        return "decisions".equals(place) || "assumptions".equals(place);
+    }
+
+    /** 0081: count of person-answerable drifts on a component snapshot (excludes code/test drifts like ARCH031). */
+    static int personDriftCount(JsonObject snap) {
+        int n = 0;
+        for (JsonObject d : ArchvowGrammar.objects(snap, "drift")) if (isPersonDrift(d)) n++;
+        return n;
+    }
+
+    /** 0064 & 0081: number of person-answerable drift entries on each component snapshot (0 when none). */
     static Map<String, Integer> driftOf(JsonObject w) {
         Map<String, Integer> out = new HashMap<>();
         if (w == null || !w.has("components") || !w.get("components").isJsonObject()) return out;
         JsonObject comps = w.getAsJsonObject("components");
         for (String id : comps.keySet()) {
             if (!(comps.get(id) instanceof JsonObject snap)) continue;
-            int n = ArchvowGrammar.objects(snap, "drift").size();
+            int n = personDriftCount(snap);
             if (n > 0) out.put(id, n);
         }
         return out;

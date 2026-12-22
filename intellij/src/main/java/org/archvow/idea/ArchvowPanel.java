@@ -142,6 +142,7 @@ final class ArchvowPanel extends JPanel {
     private final java.util.Set<String> copiedComponents = new java.util.HashSet<>();
     private final java.util.Set<String> resumeNeededComponents = new java.util.HashSet<>();
     private final java.util.Set<String> hadDriftOrQuestioned = new java.util.HashSet<>();
+    private final java.util.Set<String> budgetWasFullComponents = new java.util.HashSet<>();
     private final java.util.Map<String, ArchvowBuildStatus.Waiting> waitingComponents = new java.util.HashMap<>();
 
     /** A walk (1.1.0): its kind, where it started, the components done, the one shown; for Build, its steps. */
@@ -7165,12 +7166,14 @@ final class ArchvowPanel extends JPanel {
                 }
             }
             if (result.ok()) {
-                boolean wasActive = copiedComponents.contains(componentId) || hadDriftOrQuestioned.contains(componentId)
+                boolean wasActive = copiedComponents.contains(componentId) || waitingComponents.containsKey(componentId)
+                    || hadDriftOrQuestioned.contains(componentId)
                     || (selectedView != null && componentId.equals(ArchvowGrammar.str(selectedView, "component"))
-                        && (hasDriftOrQuestioned(selectedView)
+                        && (hasDriftOrQuestioned(selectedView) || hasAiActivity(selectedView)
                             || List.of("started", "drift", "implemented", "tested", "verified").contains(
                                 ArchvowGrammar.str(selectedView, "status").toLowerCase(java.util.Locale.ROOT))));
                 if (wasActive) {
+                    waitingComponents.remove(componentId);
                     copiedComponents.add(componentId);
                     resumeNeededComponents.add(componentId);
                     if (walk != null && componentId.equals(walk.current)) { walk.copied = false; walk.checkOk = false; walk.checkLine = ""; }
@@ -7388,7 +7391,7 @@ final class ArchvowPanel extends JPanel {
                 for (JsonObject r : ArchvowGrammar.objects(snap, "questions")) if (ArchvowGrammar.str(r, "answer").isBlank()) sOpen++;
                 for (JsonObject r : ArchvowGrammar.objects(snap, "safety")) if ("open".equalsIgnoreCase(ArchvowGrammar.str(r, "status"))) sOpen++;
             }
-            int d = drift.getOrDefault(cid, snap == null ? 0 : ArchvowGrammar.objects(snap, "drift").size());
+            int d = snap != null ? ArchvowWalks.personDriftCount(snap) : drift.getOrDefault(cid, 0);
             int total = Math.max(cOpen, Math.max(pOpen, sOpen)) + d;
             if (total > 0) out.add(new ArchvowWalks.Step(cid, total));
         }
@@ -7477,12 +7480,22 @@ final class ArchvowPanel extends JPanel {
                 List.of(new ArchvowWalkStrip.Action(fr ? "Retour aux premiers pas" : "Back to First steps", false, () -> { stopWalk(); showOverviewTab(); })));
         } else if ("package".equals(w.scopeKind)) {
             String pkgLabel = w.label;
+            JsonObject curSnap = componentSnapshots.getOrDefault(id, selectedView);
+            boolean needsResume = curSnap != null && (hasCodeDrift(curSnap) || undoneTasks(curSnap) > 0 || hasAiActivity(curSnap));
+            List<ArchvowWalkStrip.Action> acts = needsResume
+                ? List.of(
+                    new ArchvowWalkStrip.Action(fr ? "↻ Reprendre l'IA" : "↻ Resume AI", true, () -> { walk = null; copyResumePrompt(id); refreshWalkStrip(); }),
+                    new ArchvowWalkStrip.Action(fr ? "Retour à " + pkgLabel + " ✓" : "Back to " + pkgLabel + " ✓", false, () -> { stopWalk(); showPackage("features"); }))
+                : List.of(new ArchvowWalkStrip.Action(fr ? "Retour à " + pkgLabel + " ✓" : "Back to " + pkgLabel + " ✓",
+                    true, () -> { stopWalk(); showPackage("features"); }));
             w.render = () -> walkStrip.show(ArchvowWalkStrip.Tone.DONE, "",
                 "✓ " + pkgLabel + (fr ? " : tous les éléments ouverts sont traités" : ": all open items cleared"),
-                fr ? "Retourne sur la page du package pour reprendre l'IA ou lancer Vérifier."
-                    : "Return to the package page to resume AI or run Check.",
-                List.of(new ArchvowWalkStrip.Action(fr ? "Retour à " + pkgLabel + " ✓" : "Back to " + pkgLabel + " ✓",
-                    true, () -> { stopWalk(); showPackage("features"); })));
+                needsResume
+                    ? (fr ? "La spec est prête (du code ou des tests restent à faire) — reprends l'IA pour mettre à jour code et tests, ou retourne sur le package."
+                        : "Spec is ready (code/test work remains) — resume AI to update code & tests, or return to the package.")
+                    : (fr ? "Retourne sur la page du package pour reprendre l'IA ou lancer Vérifier."
+                        : "Return to the package page to resume AI or run Check."),
+                acts);
         } else {
             String feature = "feature".equals(w.scopeKind) ? w.scopeValue : ArchvowWalks.featureOf(workspaceJson, w.scopeValue);
             List<String> members = ArchvowWalks.membersOf(workspaceJson, feature);
@@ -7490,12 +7503,14 @@ final class ArchvowPanel extends JPanel {
             String firstDrifting = "";
             for (String member : members) {
                 JsonObject snap = componentSnapshots.get(member);
-                int n = snap == null ? 0 : ArchvowGrammar.objects(snap, "drift").size();
+                int n = snap == null ? 0 : ArchvowWalks.personDriftCount(snap);
                 if (n > 0) {
                     driftCount += n;
                     if (firstDrifting.isEmpty()) firstDrifting = member;
                 }
             }
+            JsonObject curSnap = componentSnapshots.getOrDefault(id, selectedView);
+            boolean needsResume = curSnap != null && (hasCodeDrift(curSnap) || undoneTasks(curSnap) > 0 || hasAiActivity(curSnap));
             if (driftCount > 0) {
                 int totalDrifts = driftCount;
                 String target = firstDrifting;
@@ -7507,13 +7522,21 @@ final class ArchvowPanel extends JPanel {
                         showComponent(target);
                         selectComponentView(9);
                     })));
-            } else if (!"strict".equals(currentProjectMode())) {
+            } else if (!"strict".equals(currentProjectMode()) || needsResume) {
+                List<ArchvowWalkStrip.Action> acts = needsResume
+                    ? List.of(
+                        new ArchvowWalkStrip.Action(fr ? "↻ Reprendre l'IA" : "↻ Resume AI", true, () -> { walk = null; copyResumePrompt(id); refreshWalkStrip(); }),
+                        new ArchvowWalkStrip.Action(fr ? "Retour à " + feature + " ✓" : "Back to " + feature + " ✓", false, () -> { stopWalk(); showFeature(feature); }))
+                    : List.of(new ArchvowWalkStrip.Action(fr ? "Retour à " + feature + " ✓" : "Back to " + feature + " ✓",
+                        true, () -> { stopWalk(); showFeature(feature); }));
                 w.render = () -> walkStrip.show(ArchvowWalkStrip.Tone.DONE, "",
                     "✓ " + feature + (fr ? " : tous les éléments ouverts sont traités" : ": all open items cleared"),
-                    fr ? "Retourne sur la page de la fonctionnalité pour reprendre l'IA ou lancer Vérifier."
-                        : "Return to the feature page to resume AI or run Check.",
-                    List.of(new ArchvowWalkStrip.Action(fr ? "Retour à " + feature + " ✓" : "Back to " + feature + " ✓",
-                        true, () -> { stopWalk(); showFeature(feature); })));
+                    needsResume
+                        ? (fr ? "La spec est prête (du code ou des tests restent à faire) — reprends l'IA pour mettre à jour code et tests, ou retourne sur la fonctionnalité."
+                            : "Spec is ready (code/test work remains) — resume AI to update code & tests, or return to the feature.")
+                        : (fr ? "Retourne sur la page de la fonctionnalité pour reprendre l'IA ou lancer Vérifier."
+                            : "Return to the feature page to resume AI or run Check."),
+                    acts);
             } else {
                 List<String> planned = new ArrayList<>();
                 for (String member : members)
@@ -7582,17 +7605,17 @@ final class ArchvowPanel extends JPanel {
         refreshWalkStrip();
     }
 
-    /** 0039, 0046 & 0059: short resume note forcing an AI in the same chat to re-read spec first and run archvow check ONLY at the end. */
+    /** 0039, 0046, 0059 & 0082: short resume note forcing an AI in the same chat to re-read spec first, not stop after one task, and run archvow check ONLY at the end. */
     static String resumePrompt(String id, boolean fr) {
         return fr
             ? "La spec de `" + id + "` est à jour (ou une dérive reste ouverte).\n"
                 + "Ne te fie pas à ta copie précédente dans ce chat — relis d'abord la spec :\n"
                 + "  archvow prompt " + id + "\n"
-                + "Puis mets à jour le code et les tests de `" + id + "` pour résoudre toutes les dérives. Termine toujours par `archvow check` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests."
+                + "Puis implémente et teste `" + id + "` (y compris chaque tâche restante via `archvow prompt " + id + "`) et résous toutes les dérives. Ne t'arrête pas après une seule tâche et ne demande pas de confirmation — continue dans la même exécution jusqu'à ce que toutes les tâches de `" + id + "` passent `archvow check` et `pytest` (arrête-toi uniquement sur une question, une dérive/conflit bloquant ou un budget ARCH022 plein). Termine toujours par `archvow check` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests."
             : "The spec for `" + id + "` is ready (check any updated spec or open drift).\n"
                 + "Do NOT rely on your earlier copy in this chat — re-read the current spec first:\n"
                 + "  archvow prompt " + id + "\n"
-                + "Then update `" + id + "` and its tests to match the spec and resolve all drift. Always finish by running `archvow check` (even when stopping on a question, drift or budget limit) + tests.";
+                + "Then implement and test `" + id + "` (including every remaining task via `archvow prompt " + id + "`) and resolve all drift. Do NOT stop after one task or ask for confirmation — keep going in the same run until every task of `" + id + "` passes `archvow check` and `pytest` (stop only on a question, a drift/conflict you cannot resolve, or a full ARCH022 change budget). Always finish by running `archvow check` (even when stopping on a question, drift or budget limit) + tests.";
     }
 
     private void copyResumePrompt(String id) {
@@ -7604,6 +7627,7 @@ final class ArchvowPanel extends JPanel {
         String chat = deliverPromptToAi(text);
         copiedComponents.add(id);
         resumeNeededComponents.remove(id);
+        budgetWasFullComponents.remove(id);
         waitingComponents.put(id, new ArchvowBuildStatus.Waiting(ArchvowBuildStatus.lastCheckOn(workspaceJson), chat));
         if (walk != null && id.equals(walk.current)) { walk.copied = true; walk.checkOk = false; walk.checkLine = ""; refreshWalkStrip(); }
         message(handoffMessage(chat, fr, true));
@@ -7640,6 +7664,7 @@ final class ArchvowPanel extends JPanel {
         boolean fr = ArchvowI18n.isFrench(project);
         boolean resumeNeeded = resumeNeededComponents.contains(w.current);
         boolean showResume = w.copied || copiedComponents.contains(w.current) || waitingComponents.containsKey(w.current) || resumeNeeded
+            || hasAiActivity(selectedView)
             || (selectedView != null && List.of("started", "drift", "implemented", "tested", "verified").contains(
                 ArchvowGrammar.str(selectedView, "status").toLowerCase(java.util.Locale.ROOT)));
         int compOpen = pendingByComponent.getOrDefault(w.current, (selectedView != null && hasOpen(selectedView)) ? 1 : 0);
@@ -7656,18 +7681,23 @@ final class ArchvowPanel extends JPanel {
         boolean hasCoded = selectedView != null && List.of("implemented", "tested", "verified").contains(
             ArchvowGrammar.str(selectedView, "status").toLowerCase(java.util.Locale.ROOT));
         ArchvowBuildStatus.Waiting wait = waitingComponents.get(w.current);
+        boolean activeBudgetFull = budgetFull && !compVerified;
+        if (activeBudgetFull) budgetWasFullComponents.add(w.current);
+        else if (nextReady) budgetWasFullComponents.remove(w.current);
+        boolean budgetReset = !activeBudgetFull && budgetWasFullComponents.contains(w.current);
+        int openAiQs = ArchvowBuildStatus.targetOpenAiQuestions(workspaceJson, Set.of(w.current));
         ArchvowBuildStatus.Verdict v = ArchvowBuildStatus.resolve(
-            workspaceJson, wait, isStrict, nextReady, budgetFull && !compVerified,
+            workspaceJson, wait, isStrict, nextReady, activeBudgetFull,
             compToReview,
-            compErrs, showResume, hasCoded, resumeNeeded, "",
+            compErrs, List.of(), openAiQs, budgetReset, showResume, hasCoded, resumeNeeded, "",
             fr ? "0 erreur · spec et tests vérifiés. Prêt pour le composant suivant ou le commit."
                 : "0 errors · spec & tests verified. Ready for the next component or commit.",
             fr);
         if (wait != null && !v.waiting()) waitingComponents.remove(w.current);
         ArchvowWalkStrip.Tone tone = v.tone() == ArchvowWalkStrip.Tone.INFO && w.checkLine.startsWith("✖") ? ArchvowWalkStrip.Tone.BAD : v.tone();
         boolean aiDisabled = isStrict && compOpen > 0;
-        if (v.waiting()) primary = "check";
-        else if ("checks".equals(v.kind()) && showResume) primary = "resume";
+        if (v.waiting() || "budget".equals(v.kind())) primary = "check";
+        else if (("checks".equals(v.kind()) || "budget-reset".equals(v.kind())) && showResume) primary = "resume";
         boolean step1Done = "check".equals(primary) || "next".equals(primary);
         String detail = (fr ? "1 Code" : "1 Code") + (step1Done ? " ✓" : "")
             + " → " + (fr ? "2 Vérifier" : "2 Check") + (nextReady ? " ✓" : "")
@@ -7683,6 +7713,7 @@ final class ArchvowPanel extends JPanel {
         actions.add(new ArchvowWalkStrip.Action(fr ? "Construire le suivant ▸" : "Build next ▸", nextReady, nextReady, true, this::buildNext));
         walkStrip.show(tone, progress, w.done.size(), w.total, (fr ? "Construire " : "Build ") + w.current, detail, actions);
         walkStrip.setStatusPill(v.pillLabel(), v.pillTone(), v.pillTooltip());
+        walkStrip.setStopStatus(v.stopStatus());
     }
 
     private void buildCopy() {
@@ -7694,6 +7725,7 @@ final class ArchvowPanel extends JPanel {
             String chat = deliverPromptToAi(r.stdout);
             copiedComponents.add(id);
             resumeNeededComponents.remove(id);
+            budgetWasFullComponents.remove(id);
             waitingComponents.put(id, new ArchvowBuildStatus.Waiting(ArchvowBuildStatus.lastCheckOn(workspaceJson), chat));
             if (walk == w && id.equals(w.current)) { w.copied = true; w.checkOk = false; w.checkLine = ""; refreshWalkStrip(); }
             message(handoffMessage(chat, ArchvowI18n.isFrench(project), false));
@@ -7786,12 +7818,20 @@ final class ArchvowPanel extends JPanel {
     private void refreshWalkStrip() {
         if (selectedComponent == null) { walkStrip.close(); return; }
         String id = selectedComponent.id;
-        // 0040 & 0059: track drift/questioned transitions so answering/resolving them highlights Resume AI (never Check),
-        // but NEVER flip resumeNeeded while Waiting for AI is active (avoids mid-run cancellation before archvow check finishes).
+        // 0040, 0059 & 0081: if an AI paused to ask an open question or flagged a questioned item, Waiting for AI is over;
+        // track drift/questioned/AI-question transitions so answering/resolving them highlights Resume AI (never Check).
+        if (selectedView != null && id.equals(ArchvowGrammar.str(selectedView, "component"))
+                && waitingComponents.containsKey(id) && hasOpenAiQuestion(selectedView)) {
+            waitingComponents.remove(id);
+            copiedComponents.add(id);
+            resumeNeededComponents.add(id);
+            hadDriftOrQuestioned.add(id);
+            if (walk != null && id.equals(walk.current)) { walk.copied = false; walk.checkOk = false; walk.checkLine = ""; }
+        }
         if (selectedView != null && id.equals(ArchvowGrammar.str(selectedView, "component")) && !waitingComponents.containsKey(id)) {
-            if (hasDriftOrQuestioned(selectedView)) {
+            if (hasDriftOrQuestioned(selectedView) || hasOpenAiQuestion(selectedView)) {
                 hadDriftOrQuestioned.add(id);
-                if (copiedComponents.contains(id) || (walk != null && id.equals(walk.current) && walk.copied)) {
+                if (copiedComponents.contains(id) || hasAiActivity(selectedView) || (walk != null && id.equals(walk.current) && walk.copied)) {
                     resumeNeededComponents.add(id);
                     if (walk != null && id.equals(walk.current)) { walk.copied = false; walk.checkOk = false; walk.checkLine = ""; }
                 }
@@ -7880,9 +7920,56 @@ final class ArchvowPanel extends JPanel {
         return false;
     }
 
-    /** 0064: true while a component in a Specify/Open walk still has an open decision/question/safety OR drift. */
+    /** 0064 & 0081: true while a component in a Specify/Open walk still has an open decision/question/safety OR person-answerable drift. */
     static boolean hasWalkOpen(JsonObject data) {
-        return hasOpen(data) || !ArchvowGrammar.objects(data, "drift").isEmpty();
+        return hasOpen(data) || ArchvowWalks.personDriftCount(data) > 0;
+    }
+
+    /** 0081: true when a component has code/test drift (ARCH031, ARCH017, place=code/tests) resolved by AI coding. */
+    static boolean hasCodeDrift(JsonObject data) {
+        for (JsonObject d : ArchvowGrammar.objects(data, "drift")) if (!ArchvowWalks.isPersonDrift(d)) return true;
+        return false;
+    }
+
+    /** 0081: true when an AI has already engaged with this component (asked a question, proposed an assumption, or questioned an item). */
+    static boolean hasAiActivity(JsonObject data) {
+        if (data == null) return false;
+        for (JsonObject d : ArchvowGrammar.objects(data, "decisions")) {
+            if (!ArchvowGrammar.str(d, "added_by").isBlank() || hasObjectField(d, "questioned") || hasObjectField(d, "kept")) return true;
+        }
+        for (JsonObject a : ArchvowGrammar.objects(data, "assumptions")) {
+            if (!ArchvowGrammar.str(a, "added_by").isBlank() || "proposed".equalsIgnoreCase(ArchvowGrammar.str(a, "status"))) return true;
+        }
+        for (JsonObject s : ArchvowGrammar.objects(data, "safety")) {
+            for (JsonObject h : ArchvowGrammar.objects(s, "hazards")) {
+                if (!ArchvowGrammar.str(h, "added_by").isBlank() || hasObjectField(h, "questioned") || hasObjectField(h, "kept")) return true;
+                for (JsonObject g : ArchvowGrammar.objects(h, "prevented_by")) {
+                    if (!ArchvowGrammar.str(g, "added_by").isBlank() || hasObjectField(g, "questioned") || hasObjectField(g, "kept")) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 0081: true when an AI has paused with an unanswered AI-asked question or an active questioned item. */
+    static boolean hasOpenAiQuestion(JsonObject data) {
+        if (data == null) return false;
+        for (JsonObject d : ArchvowGrammar.objects(data, "decisions")) {
+            if (ArchvowGrammar.str(d, "answer").isBlank() && !ArchvowGrammar.str(d, "added_by").isBlank()) return true;
+            if (hasObjectField(d, "questioned")) return true;
+        }
+        for (JsonObject s : ArchvowGrammar.objects(data, "safety")) {
+            if ("questioned".equalsIgnoreCase(ArchvowGrammar.str(s, "state"))) return true;
+            for (JsonObject h : ArchvowGrammar.objects(s, "hazards")) {
+                if (hasObjectField(h, "questioned")) return true;
+                for (JsonObject g : ArchvowGrammar.objects(h, "prevented_by")) if (hasObjectField(g, "questioned")) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasObjectField(JsonObject o, String key) {
+        return o != null && o.has(key) && o.get(key).isJsonObject();
     }
 
     /** 0041: number of tasks still to build on this component (0 when no tasks or all done). */

@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  */
 final class ArchvowPromptPreviewPane extends JPanel {
 
-    static final String LIVE_MARK = "\u0001LIVE\u0002";
+    static final String LIVE_MARK = "\uE001LIVE\uE002";
     static final int DEFAULT_WIDTH = 310;
     static final int MIN_WIDTH = 220;
     static final int MAX_WIDTH = 540;
@@ -787,12 +787,13 @@ final class ArchvowPromptPreviewPane extends JPanel {
                     item.append("<span class='num'>").append(num).append(".</span> ").append(inlineHtml(om.group(2)));
                     i++;
                     while (i < lines.length && lines[i].matches("^\\s{2,}\\S.*") && !BULLET_LINE.matcher(lines[i]).matches()) {
-                        if (lines[i].contains(LIVE_MARK)) live = true;
-                        item.append("<div class='ans'>").append(inlineHtml(lines[i].trim())).append("</div>");
+                        String subLine = lines[i].strip();
+                        boolean subLive = subLine.contains(LIVE_MARK);
+                        if (subLive) live = true;
+                        item.append(subLive ? "<div class='live-ans'>" : "<div class='ans'>").append(inlineHtml(subLine)).append("</div>");
                         i++;
                     }
-                    body.append("<div class='item").append(live ? " live" : "").append("'>")
-                        .append(live ? "<a name='live'></a>" : "").append(item).append("</div>");
+                    body.append(wrapLiveBlock(live, "<div class='item'>", item.toString(), "</div>"));
                 }
                 body.append("</div>");
                 continue;
@@ -801,20 +802,21 @@ final class ArchvowPromptPreviewPane extends JPanel {
                 body.append("<div class='list'>");
                 while (i < lines.length && (BULLET_LINE.matcher(lines[i]).matches() || EXTRA_ITEM_LINE.matcher(lines[i]).matches())) {
                     String itemText = BULLET_LINE.matcher(lines[i]).matches()
-                        ? lines[i].replaceFirst("^\\s*[-*]\\s+", "").trim()
-                        : lines[i].trim();
+                        ? lines[i].replaceFirst("^\\s*[-*]\\s+", "").strip()
+                        : lines[i].strip();
                     boolean live = itemText.contains(LIVE_MARK);
                     StringBuilder item = new StringBuilder();
                     item.append("<span class='num'>•</span> ").append(inlineHtml(itemText));
                     i++;
                     while (i < lines.length && lines[i].matches("^\\s{2,}\\S.*")
                             && !BULLET_LINE.matcher(lines[i]).matches() && !EXTRA_ITEM_LINE.matcher(lines[i]).matches()) {
-                        if (lines[i].contains(LIVE_MARK)) live = true;
-                        item.append("<div class='ans'>").append(inlineHtml(lines[i].trim())).append("</div>");
+                        String subLine = lines[i].strip();
+                        boolean subLive = subLine.contains(LIVE_MARK);
+                        if (subLive) live = true;
+                        item.append(subLive ? "<div class='live-ans'>" : "<div class='ans'>").append(inlineHtml(subLine)).append("</div>");
                         i++;
                     }
-                    body.append("<div class='item").append(live ? " live" : "").append("'>")
-                        .append(live ? "<a name='live'></a>" : "").append(item).append("</div>");
+                    body.append(wrapLiveBlock(live, "<div class='item'>", item.toString(), "</div>"));
                 }
                 body.append("</div>");
                 continue;
@@ -834,8 +836,7 @@ final class ArchvowPromptPreviewPane extends JPanel {
                 para.append(inlineHtml(lines[i]));
                 i++;
             }
-            body.append("<p").append(live ? " class='live'" : "").append(">")
-                .append(live ? "<a name='live'></a>" : "").append(para).append("</p>");
+            body.append(wrapLiveBlock(live, "<p>", para.toString(), "</p>"));
         }
         return wrapHtml(body.toString(), dark, sheetBgOverride);
     }
@@ -857,8 +858,17 @@ final class ArchvowPromptPreviewPane extends JPanel {
         for (int idx = 0; idx < codes.size(); idx++) {
             out = out.replace("\u0003C" + idx + "\u0004", codes.get(idx));
         }
-        if (live) out += "<span class='cursor'>|</span>";
+        if (live) out += "&nbsp;<span class='cursor'>|</span>";
         return out;
+    }
+
+    /** Wraps an active live-edited block in a Swing-safe left accent bar + tinted cell, or emits normal tags when idle. */
+    private static String wrapLiveBlock(boolean live, String openTag, String innerHtml, String closeTag) {
+        if (!live) return openTag + innerHtml + closeTag;
+        return "<a name='live'></a><table class='live-box' cellpadding='0' cellspacing='0'><tr>"
+            + "<td class='live-bar'>&nbsp;</td>"
+            + "<td class='live-cell'>" + innerHtml + "</td>"
+            + "</tr></table>";
     }
 
     private static String[] splitTableRow(String row) {
@@ -882,23 +892,29 @@ final class ArchvowPromptPreviewPane extends JPanel {
         String num = dark ? "#6ea8fe" : "#2563a6";
         String border = sheetBgOverride != null ? toHex(blend(sheetBgOverride, inkColor, 0.22)) : (dark ? "#3a4252" : "#c5cbd4");
         String codeBg = sheetBgOverride != null ? toHex(blend(sheetBgOverride, inkColor, dark ? 0.10 : 0.08)) : (dark ? "#252a33" : "#e7eaef");
-        String liveBg = dark ? "#21314d" : "#dce9ff";
+        String liveBg = dark ? "#1f3354" : "#dbeafe";
+        String liveAnsBg = dark ? "#274069" : "#cde0fd";
+        String liveBar = dark ? "#5b9bff" : "#2563eb";
         return "<html><head><style>"
             + "body { margin:0; padding:0; background-color:" + bg + "; color:" + ink
             + "; font-family:Menlo,Consolas,Monospaced; font-size:9px; line-height:1.32; }"
-            + "h1 { font-size:10px; font-weight:bold; color:" + heading + "; margin:0 0 4px 0; }"
-            + "h2 { font-size:9px; font-weight:bold; color:" + heading + "; margin:7px 0 2px 0; }"
+            + "h1 { font-size:13px; font-weight:bold; color:" + heading + "; margin:0 0 6px 0; padding-bottom:3px; border-bottom:1px solid " + border + "; }"
+            + "h2 { font-size:11px; font-weight:bold; color:" + heading + "; margin:11px 0 3px 0; }"
             + "h2.stop { color:" + stop + "; }"
-            + "h3 { font-size:9px; font-weight:bold; color:" + heading + "; margin:5px 0 2px 0; }"
+            + "h3 { font-size:10px; font-weight:bold; color:" + heading + "; margin:7px 0 2px 0; }"
             + "p { margin:0 0 4px 0; color:" + ink + "; }"
             + "p.muted { color:" + muted + "; }"
             + ".quote { margin:0 0 5px 0; padding-left:6px; border-left:2px solid " + border + "; color:" + ink + "; }"
             + ".list { margin:1px 0 5px 0; color:" + ink + "; }"
             + ".item { margin:1px 0; padding:0 2px; color:" + ink + "; }"
             + ".ans { margin-left:10px; margin-top:1px; color:" + ink + "; }"
+            + ".live-ans { margin-left:0; margin-top:3px; padding:2px 4px; background-color:" + liveAnsBg + "; color:" + ink + "; }"
             + ".num { color:" + num + "; font-weight:bold; }"
             + ".live { background-color:" + liveBg + "; }"
-            + ".cursor { color:" + num + "; font-weight:bold; }"
+            + "table.live-box { border-collapse:collapse; width:100%; margin:3px 0 4px 0; border:0; }"
+            + "td.live-bar { width:3px; padding:0; border:0; background-color:" + liveBar + "; font-size:1px; }"
+            + "td.live-cell { padding:3px 6px 3px 7px; border:0; background-color:" + liveBg + "; color:" + ink + "; font-size:9px; }"
+            + ".cursor { color:" + liveBar + "; font-weight:bold; }"
             + "code { font-family:Menlo,Consolas,Monospaced; font-size:8px; color:" + ink + "; background-color:" + codeBg + "; padding:0 2px; }"
             + "pre.code { font-family:Menlo,Consolas,Monospaced; font-size:8px; color:" + ink + "; background-color:" + codeBg
             + "; padding:4px 5px; margin:2px 0 4px 0; white-space:pre-wrap; }"

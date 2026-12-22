@@ -27,6 +27,7 @@ final class ArchvowWalkStrip extends JPanel {
     private boolean leaveVisible = true;
     private final JLabel title = new JLabel();
     private final JLabel statusPill = new JLabel();
+    private final ArchvowWrapLabel stopStatus = new ArchvowWrapLabel();
     private final ArchvowWrapLabel detail = new ArchvowWrapLabel();
     private final JLabel inlineDetail = new JLabel();
     private final JPanel topLine = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
@@ -49,6 +50,10 @@ final class ArchvowWalkStrip extends JPanel {
         statusPill.setFont(progress.getFont().deriveFont(Font.BOLD, 11f));
         statusPill.setOpaque(true);
         statusPill.setVisible(false);
+        stopStatus.setName("archvow.walk.stopStatus");
+        stopStatus.setOpaque(false);
+        stopStatus.setFont(detail.getFont().deriveFont(11.5f));
+        stopStatus.setVisible(false);
         detail.setOpaque(false);
         inlineDetail.setFont(detail.getFont().deriveFont(11.5f));
         topLine.setOpaque(false);
@@ -122,7 +127,7 @@ final class ArchvowWalkStrip extends JPanel {
                 wordsInline.add(count);
             }
             wordsStacked.add(wordsInline, BorderLayout.NORTH);
-            if (inlineDetail.isVisible()) wordsStacked.add(inlineDetail, BorderLayout.CENTER);
+            addStopAndDetail(wordsStacked, inlineDetail);
             buttons.setLayout(new FlowLayout(FlowLayout.RIGHT, 4, 2));
             JPanel wordsHolder = new JPanel(new GridBagLayout());
             wordsHolder.setOpaque(false);
@@ -158,8 +163,8 @@ final class ArchvowWalkStrip extends JPanel {
                     }
                     wordsStacked.add(wordsInline, BorderLayout.NORTH);
                 }
-                wordsStacked.add(detail, BorderLayout.CENTER);
-                buttons.setLayout(new ArchvowWrapLayout(FlowLayout.LEFT, 4, 2));
+                addStopAndDetail(wordsStacked, detail);
+                buttons.setLayout(new ArchvowWrapLayout(FlowLayout.RIGHT, 4, 2));
                 body.add(wordsStacked, BorderLayout.CENTER);
                 body.add(buttons, BorderLayout.SOUTH);
             } else {
@@ -171,7 +176,7 @@ final class ArchvowWalkStrip extends JPanel {
                     }
                     wordsStacked.add(wordsInline, BorderLayout.NORTH);
                 }
-                if (inlineDetail.isVisible()) wordsStacked.add(inlineDetail, BorderLayout.CENTER);
+                addStopAndDetail(wordsStacked, inlineDetail);
                 buttons.setLayout(new FlowLayout(FlowLayout.RIGHT, 4, 2));
                 JPanel wordsHolder = new JPanel(new GridBagLayout());
                 wordsHolder.setOpaque(false);
@@ -213,6 +218,8 @@ final class ArchvowWalkStrip extends JPanel {
         if (getParent() != null && getParent().getWidth() > 0) rawW = Math.min(rawW > 0 ? rawW : getParent().getWidth(), getParent().getWidth());
         int width = rawW - getInsets().left - getInsets().right;
         String text = detail.getText() == null ? "" : detail.getText();
+        // 0083: stopStatus is an ArchvowWrapLabel that wraps cleanly inside BorderLayout.CENTER alongside right-aligned buttons;
+        // never force buttons underneath just because stopStatus text is long — only stack when the strip is genuinely narrow.
         boolean longDetail = text.contains("\n") || text.length() > 80;
         int progW = (progress.isVisible() && progress.getText() != null && !progress.getText().equals(title.getText()))
             ? progress.getPreferredSize().width + 16 : 0;
@@ -221,13 +228,16 @@ final class ArchvowWalkStrip extends JPanel {
             + (count.isVisible() ? 4 + count.getPreferredSize().width : 0);
         int titleRowW = progW + title.getPreferredSize().width + pillW + stepsW;
         int detailRowW = inlineDetail.isVisible() ? inlineDetail.getPreferredSize().width : 0;
-        int leftW = Math.max(titleRowW, detailRowW);
+        int leftW = Math.max(titleRowW, Math.max(detailRowW, stopStatus.isVisible() ? 220 : 0));
         int buttonsW = 0;
         for (Component c : buttons.getComponents()) if (c.isVisible()) buttonsW += c.getPreferredSize().width + 5;
-        boolean canOneRow = !longDetail && width > 0 && width >= leftW + buttonsW + 28;
-        boolean needStack = longDetail || (width > 0 && width < leftW + buttonsW + 28);
+        boolean canOneRow = !longDetail && width > 0 && width >= leftW + buttonsW + 24;
+        boolean needStack = longDetail || (width > 0 && width < leftW + buttonsW + 24);
         if (needStack != stacked || canOneRow != compactOneRow) applyRowLayout(needStack, canOneRow);
     }
+
+    /** For tests: true when buttons are stacked below the text (narrow strip), false when docked at right. */
+    boolean isStacked() { return stacked; }
 
     /** What × does (leave the walk), and the ×'s hover text. */
     void onLeave(String tip, Runnable action) {
@@ -246,6 +256,12 @@ final class ArchvowWalkStrip extends JPanel {
      */
     void show(Tone tone, String progressText, int done, int total, String titleText, String detailText, List<Action> actions) {
         this.tone = tone;
+        // 0081 & 0082: clear any previous Build status pill & stop reason so stale badges never leak onto Answering strips.
+        statusPill.setText("");
+        statusPill.setToolTipText(null);
+        statusPill.setVisible(false);
+        stopStatus.setText("");
+        stopStatus.setVisible(false);
         String text = progressText == null ? "" : progressText;
         int cut = text.lastIndexOf(" · ");
         boolean drawn = total > 0 && cut > 0;
@@ -314,6 +330,7 @@ final class ArchvowWalkStrip extends JPanel {
         leave.setForeground(c[3]);
         detail.setForeground(c[3]);
         inlineDetail.setForeground(c[3]);
+        stopStatus.setForeground(c[2]);
         applyRowLayout(stacked, compactOneRow);
         adaptLayout();
         setVisible(true);
@@ -350,6 +367,35 @@ final class ArchvowWalkStrip extends JPanel {
         adaptLayout();
         revalidate();
         repaint();
+    }
+
+    /** 0082: show the visible 1-line AI stop status directly below the Build title (above the flow steps). */
+    void setStopStatus(String text) {
+        String clean = text == null ? "" : text.trim();
+        stopStatus.setText(clean);
+        stopStatus.setVisible(!clean.isBlank());
+        applyRowLayout(stacked, compactOneRow);
+        adaptLayout();
+        revalidate();
+        repaint();
+    }
+
+    String stopStatusText() { return stopStatus.isVisible() ? stopStatus.getText() : ""; }
+
+    private void addStopAndDetail(JPanel target, JComponent detailComp) {
+        boolean hasStop = stopStatus.isVisible() && stopStatus.getText() != null && !stopStatus.getText().isBlank();
+        boolean hasDetail = detailComp.isVisible();
+        if (hasStop && hasDetail) {
+            JPanel box = new JPanel(new BorderLayout(0, 1));
+            box.setOpaque(false);
+            box.add(stopStatus, BorderLayout.NORTH);
+            box.add(detailComp, BorderLayout.CENTER);
+            target.add(box, BorderLayout.CENTER);
+        } else if (hasStop) {
+            target.add(stopStatus, BorderLayout.CENTER);
+        } else if (hasDetail) {
+            target.add(detailComp, BorderLayout.CENTER);
+        }
     }
 
     String statusPillText() { return statusPill.isVisible() ? statusPill.getText() : ""; }

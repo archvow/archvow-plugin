@@ -34,13 +34,29 @@ export function openOf(w: Json): Map<string, number> {
   return out;
 }
 
-/** 0064: number of open drift entries on each component snapshot (0 when none). */
+/** 0081: true only for drifts a person resolves in the spec UI (ARCH064 questioned, ARCH033/ARCH034, decisions/assumptions),
+ *  never for code/test drifts (ARCH031 no marked test, ARCH017 no test yet, place=code/tests) that the AI resolves by coding. */
+export function isPersonDrift(d: Json | null | undefined): boolean {
+  if (!d) return false;
+  const code = str(d, 'code').toUpperCase();
+  const place = str(d, 'place').toLowerCase();
+  if (code === 'ARCH064' || code === 'ARCH033' || code === 'ARCH034') return true;
+  if (code === 'ARCH031' || code === 'ARCH017') return false;
+  return place === 'decisions' || place === 'assumptions';
+}
+
+/** 0081: count of person-answerable drifts on a component snapshot (excludes code/test drifts like ARCH031). */
+export function personDriftCount(snap: Json | undefined): number {
+  return objects(snap, 'drift').filter((d) => isPersonDrift(d)).length;
+}
+
+/** 0064 & 0081: number of person-answerable drift entries on each component snapshot (0 when none). */
 export function driftOf(w: Json): Map<string, number> {
   const out = new Map<string, number>();
   const comps = (w.components ?? {}) as Json;
   for (const id of Object.keys(comps)) {
     const snap = comps[id] as Json | undefined;
-    const n = objects(snap, 'drift').length;
+    const n = personDriftCount(snap);
     if (n > 0) out.set(id, n);
   }
   return out;
