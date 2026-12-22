@@ -22,8 +22,10 @@ test('the sidebar is one webview view: Overview, Components, Commands; no tree v
 });
 
 test('one editor tab, created in one place and reused', () => {
-  assert.equal(host.match(/createWebviewPanel\(/g)?.length, 1);
+  assert.equal(host.match(/createWebviewPanel\('archvow\.detail'/g)?.length, 1);
+  assert.equal(host.match(/createWebviewPanel\('archvow\.promptPreview'/g)?.length, 1);
   assert.match(host, /if \(this\.panel !== undefined\) \{/);
+  assert.match(host, /if \(this\.promptPanel !== undefined\) \{/);
   assert.match(host, /registerWebviewViewProvider|attachView/);
   assert.match(page, /const NAV = window\.ARCHVOW_ROLE !== 'editor'/);
   // the editor tab's title follows what it shows

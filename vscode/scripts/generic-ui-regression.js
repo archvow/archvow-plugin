@@ -41,9 +41,10 @@ function make(role) {
   const handlers = {};
   const posted = [];
   const app = { innerHTML: '' };
+  const mdScroll = { innerHTML: '', scrollTop: 0, querySelector: () => null };
   const document = {
     activeElement: null,
-    getElementById: id => id === 'app' ? app : null,
+    getElementById: id => (id === 'app' ? app : (id === 'md-preview-scroll' ? mdScroll : null)),
     querySelectorAll: () => [], querySelector: () => null,
     body: { addEventListener: (name, fn) => { handlers[name] = fn; } },
   };
@@ -58,7 +59,7 @@ function make(role) {
   const input = (kind, value, dataset = {}) => handlers.input({ target: { dataset: { input: kind, ...dataset }, value } });
   message({ type: 'init', commands, forms, catalog: null, types: {}, rules: {} });
   message({ type: 'state', state });
-  return { app, posted, message, click, change, input };
+  return { app, mdScroll, posted, message, click, change, input };
 }
 const nav = make('nav');
 assert.equal(forms.command_groups[0].id, 'project', 'Project & checks is the first command group');
@@ -1091,3 +1092,112 @@ assert.doesNotMatch(loopEd.app.innerHTML, /Next open:/, '0067: clicking × dismi
 loopEd.message({ type: 'select', component: 'c_mid' });
 assert.match(loopEd.app.innerHTML, /Next open: c_last ▸/, '0069: selecting another open component still shows Next open after × on c_first');
 console.log('0067 & 0069: Next open on any open component (incl. free mode & after × on another component) with circular wrap-around: OK');
+
+// 0070: Closable, default-open live prompt Markdown preview (docked by default, floatable, live typing, comp/feature/package)
+const mdEd = make('editor');
+mdEd.message({ type: 'state', state: {
+  ...walkStateBase,
+  spec: {
+    ...state.spec,
+    mode: 'free',
+    system: { name: 'acotr4', description: 'OHLCV' },
+    containers: [{ id: 'acotr4', path: 'src/acotr4', components: [
+      { id: 'ohlcv_row_model', feature: 'process_ohlcv', type: 'model', layer: 'p1_domain' },
+    ] }],
+  },
+  project: { ...state.project, name: 'acotr4' },
+  features: {
+    process_ohlcv: {
+      feature: 'process_ohlcv', mode: 'free', description: 'OHLCV', owners: [], to_review: 0,
+      components: [{ id: 'ohlcv_row_model', type: 'model', layer: 'p1_domain', status: 'planned' }],
+    },
+  },
+  snapshots: {
+    ohlcv_row_model: {
+      component: 'ohlcv_row_model', feature: 'process_ohlcv', status: 'planned',
+      decisions: [{ number: 1, question: 'Invalid price ordering?', answer: '' }],
+      questions: [], safety: [{ number: 1, status: 'open', question: 'NaN prices?' }], drift: [],
+    },
+  },
+} });
+mdEd.message({ type: 'select', component: 'ohlcv_row_model' });
+assert.match(mdEd.app.innerHTML, /class="prompt-shell"/, '0070: preview opens by default on Component page');
+assert.match(mdEd.app.innerHTML, /◧ Prompt<\/button>/, '0072: top-bar toggle button is cleanly labeled Prompt');
+assert.doesNotMatch(mdEd.app.innerHTML, /data-a="setPromptFormat"/, '0072: MD/Raw toggle buttons removed (MD-only default)');
+assert.match(mdEd.app.innerHTML, /class="md-bar-label" title="ohlcv_row_model">ohlcv_row_model<\/span>/, '0070: title shows ONLY component name (no Markdown - archvow prefix)');
+assert.match(mdEd.app.innerHTML, /data-a="openFullPrompt"/, '0072: clickable Full prompt context strip rendered above preview');
+assert.match(mdEd.app.innerHTML, /Full prompt:<\/span>this preview \(complete spec for ohlcv_row_model\)\./, '0072: single-task component context text matches spec');
+assert.match(mdEd.app.innerHTML, /data-a="setPromptScope" data-scope="package"/, '0070: free mode offers Pkg scope in preview header');
+const reqMsg = mdEd.posted.find((p) => p.type === 'promptPreview' && p.scope === 'component' && p.target === 'ohlcv_row_model');
+assert.ok(reqMsg, '0070: requests archvow prompt preview for selected component');
+mdEd.message({
+  type: 'promptPreview', scope: 'component', target: 'ohlcv_row_model', ok: true,
+  text: '# Task: implement `ohlcv_row_model` (model)\n\n## Tasks\n- **T1** ✔ API\n- **T2** ✖ safety\n\n## STOP - decisions still to make\n1. Invalid price ordering?\nP1. Personal data?\n\n## Must never happen\n- **H1** (high) Old hazard\n  - prevented by **INV1**: Old invariant\n  S2. NaN prices?\n',
+});
+assert.match(mdEd.mdScroll.innerHTML, /<h1>Task: implement <code>ohlcv_row_model<\/code> \(model\)<\/h1>/, '0070: renders H1 without # prefix in place');
+assert.match(mdEd.mdScroll.innerHTML, /<h2 class="stop-h">STOP - decisions still to make<\/h2>/, '0070: STOP heading gets distinct stop-h class without ##');
+// 0072: Live typing covers d:, q:, s:, existing H1/INV1, and off-task fallback ("Editing live")
+mdEd.input('draft', 'Raise OhlcvError immediately', { key: 'd:ohlcv_row_model:1' });
+assert.match(mdEd.mdScroll.innerHTML, /class="md-live" id="md-live-anchor"/, '0070: live typing highlights edited decision in rendered MD');
+assert.match(mdEd.mdScroll.innerHTML, /<strong>Raise OhlcvError immediately<\/strong>/, '0070: live typed answer appears immediately in preview');
+mdEd.input('draft', 'No personal data', { key: 'q:ohlcv_row_model:P1' });
+assert.match(mdEd.mdScroll.innerHTML, /<strong>No personal data<\/strong>/, '0072: Questions q: prefix live-updates in preview');
+mdEd.input('draft', 'Reject NaN prices', { key: 's:ohlcv_row_model:2' });
+assert.match(mdEd.mdScroll.innerHTML, /<strong>Reject NaN prices<\/strong>/, '0072: Safety s: prefix live-updates S2 in preview');
+mdEd.input('draft', 'Memory blowup on huge CSV', { key: 's:ohlcv_row_model:1' });
+mdEd.input('draft', 'Reject over 500k rows', { key: 'i:ohlcv_row_model:1' });
+assert.match(mdEd.mdScroll.innerHTML, /Memory blowup on huge CSV/, '0072: existing recorded H1 live-updates in preview');
+assert.match(mdEd.mdScroll.innerHTML, /Reject over 500k rows/, '0072: existing recorded INV1 live-updates in preview');
+mdEd.input('draft', 'Off-task decision 9 answer', { key: 'd:ohlcv_row_model:9' });
+assert.match(mdEd.mdScroll.innerHTML, /<h2>Editing live<\/h2>/, '0072: off-task live draft surfaces under Editing live');
+assert.match(mdEd.mdScroll.innerHTML, /Off-task decision 9 answer/, '0072: off-task live draft text visible');
+// Copy excludes the clickable Full prompt context strip and strips internal live markers
+mdEd.click('copyPromptPreview');
+const copiedPrompt = mdEd.posted.find((p) => p.type === 'copy' && String(p.text || '').includes('Raise OhlcvError immediately'));
+assert.ok(copiedPrompt, '0072: Copy exports real Markdown with live edits');
+assert.doesNotMatch(copiedPrompt.text, /Full prompt:/, '0072: Copy never includes the UI context strip');
+assert.doesNotMatch(copiedPrompt.text, /\u0001LIVE\u0002/, '0070: internal live marker never leaks into copied text');
+// Clicking the Full prompt context strip posts openFullPrompt and shows inline progress bar + Cancel (0077)
+mdEd.click('openFullPrompt');
+assert.ok(mdEd.posted.some((p) => p.type === 'openFullPrompt' && p.scope === 'component' && p.target === 'ohlcv_row_model'), '0072: clicking context strip posts openFullPrompt');
+assert.match(mdEd.app.innerHTML, /class="md-ctx loading"/, '0077: clicking Full prompt switches strip to inline loading state');
+assert.match(mdEd.app.innerHTML, /Opening full prompt…/, '0077: inline loading label shown inside strip');
+assert.match(mdEd.app.innerHTML, /class="md-ctx-track"/, '0077: inline progress bar rendered directly under text');
+assert.match(mdEd.app.innerHTML, /data-a="cancelFullPrompt"/, '0077: inline Cancel button rendered in strip');
+assert.match(mdEd.app.innerHTML, /class="md-preview is-loading"/, '0077: preview dims/locks while loading full prompt');
+// Clicking Cancel unlocks immediately and posts cancelFullPrompt
+mdEd.click('cancelFullPrompt');
+assert.ok(mdEd.posted.some((p) => p.type === 'cancelFullPrompt'), '0077: clicking Cancel posts cancelFullPrompt');
+assert.doesNotMatch(mdEd.app.innerHTML, /class="md-ctx loading"/, '0077: Cancel unlocks strip immediately');
+// Clicking again and receiving fullPromptDone also unlocks cleanly
+mdEd.click('openFullPrompt');
+assert.match(mdEd.app.innerHTML, /class="md-ctx loading"/, '0077: re-clicking Full prompt enters loading state again');
+mdEd.message({ type: 'fullPromptDone' });
+assert.doesNotMatch(mdEd.app.innerHTML, /class="md-ctx loading"/, '0077: fullPromptDone unlocks strip and preview');
+// Float toggle detaches preview into a real separate VS Code panel and lets main page expand to 100%
+mdEd.click('togglePromptFloat');
+assert.doesNotMatch(mdEd.app.innerHTML, /class="prompt-shell"/, '0071: detaching removes docked shell so main tab expands to 100%');
+assert.ok(mdEd.posted.some((p) => p.type === 'promptPopout' && p.titleName === 'ohlcv_row_model' && String(p.ctxHtml || '').includes('Full prompt:')), '0071+0072: Float posts promptPopout with context strip');
+mdEd.input('draft', 'Updated while detached', { key: 'd:ohlcv_row_model:1' });
+assert.ok(mdEd.posted.some((p) => p.type === 'promptPopoutSync' && String(p.bodyHtml || '').includes('Updated while detached')), '0071: typing while detached syncs live draft to the detached VS Code window');
+// Re-dock from detached panel restores docked preview
+mdEd.message({ type: 'promptPopoutAction', action: 'dock' });
+assert.match(mdEd.app.innerHTML, /class="prompt-shell"/, '0071: Dock action from detached panel restores docked preview');
+// Close preview via × and reopen via top-bar toggle
+mdEd.click('closePromptPreview');
+assert.doesNotMatch(mdEd.app.innerHTML, /class="prompt-shell"/, '0070: closing preview removes shell and restores 100% width');
+mdEd.click('togglePromptPreview');
+assert.match(mdEd.app.innerHTML, /class="prompt-shell"/, '0070: top-bar toggle reopens docked preview');
+// Package page in free mode shows package name in header, package context text, and requests package prompt
+mdEd.message({ type: 'package' });
+assert.match(mdEd.app.innerHTML, /class="md-bar-label" title="acotr4">acotr4<\/span>/, '0070: Package page preview title shows package name');
+assert.match(mdEd.app.innerHTML, /Full prompt:<\/span>this preview \+ each component&#39;s full spec one by one in build order\./, '0072: Package context text matches spec');
+assert.ok(mdEd.posted.some((p) => p.type === 'promptPreview' && p.scope === 'package'), '0070: Package page requests archvow prompt --package');
+// 0073 + 0077: Full prompt strip never shrinks/clips inside flex column, uses theme-safe calm blue, and includes inline progress bar
+const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'media', 'workspace.css'), 'utf8');
+assert.match(cssSrc, /\.md-ctx\s*\{[^}]*flex-shrink:\s*0/, '0073: .md-ctx sets flex-shrink: 0 so text never clips');
+assert.match(cssSrc, /\.md-ctx\s*\{[^}]*--vscode-charts-blue/, '0073: .md-ctx uses theme-safe charts-blue accent');
+assert.match(cssSrc, /\.md-ctx-track\s*\{[^}]*height:\s*3px/, '0077: .md-ctx-track defines 3px inline progress track under text');
+assert.match(cssSrc, /\.md-scroll\s*\{[^}]*min-height:\s*0/, '0073: .md-scroll sets min-height: 0 so only scroll area shrinks');
+assert.match(cssSrc, /\.md-doc\s*\{[^}]*font-size:\s*8\.8px/, '0074: .md-doc uses compact 8.8px character size so more spec fits');
+console.log('0070-0077: Closable default-open Live Prompt Preview (MD-only, clickable Full prompt strip with inline loading progress + Cancel, live drafts d:/q:/s:/H/INV/off-task, comp/feature/package, compact 8.8px typography): OK');

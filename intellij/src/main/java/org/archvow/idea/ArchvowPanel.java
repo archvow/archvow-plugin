@@ -9,6 +9,7 @@ import com.intellij.openapi.wm.ToolWindow;
 import com.intellij.openapi.wm.ToolWindowManager;
 import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.options.ShowSettingsUtil;
+import com.intellij.testFramework.LightVirtualFile;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Disposer;
@@ -111,6 +112,7 @@ final class ArchvowPanel extends JPanel {
     // Catalog must load even while the project's show/check/next chain is busy.
     // A separate runner never needs a .archvow project or project --root.
     private final ArchvowCli catalogCli;
+    private final ArchvowCli previewCli;
     private JsonObject liveInitCatalog;
     /** {@code catalog --json} in the project: its template's types and kinds, the project's own templates (0.12.1). */
     private JsonObject projectCatalog;
@@ -220,6 +222,26 @@ final class ArchvowPanel extends JPanel {
     private String detailSkillLabel = "";
     private final CardLayout detailHomeLayout = new CardLayout();
     private String detailHomeMode = "result";
+    /** 0070: closable, default-open live prompt Markdown preview (docked on right, optional floating JDialog). */
+    private record PromptCacheEntry(boolean ok, String text) { }
+    private ArchvowPromptPreviewPane promptPreviewPane;
+    private JPanel promptPreviewDock;
+    private ArchvowPromptPreviewPane.SplitHost promptPreviewSplit;
+    private JDialog promptFloatDialog;
+    private JButton promptPreviewToggle;
+    private boolean promptPreviewOpen = true;
+    private boolean promptPreviewFloating = false;
+    private String promptPreviewScope = "";
+    private String promptPreviewOwner = "";
+    private String promptPreviewActiveScope = "component";
+    private String promptPreviewActiveTarget = "";
+    private String promptPreviewActiveTitle = "";
+    private String promptPreviewActiveComp = "";
+    /** 0077: sequence guard so cancelling an in-flight full prompt aborts opening its editor tab. */
+    private int fullPromptSeq = 0;
+    private final Map<String, PromptCacheEntry> promptPreviewCache = new LinkedHashMap<>();
+    private final Set<String> promptPreviewPending = new java.util.HashSet<>();
+    private final Map<String, String> promptLiveDrafts = new LinkedHashMap<>();
     /** A Draft from Briefs returns to the same editor's Briefs browser. */
     /** 1.4.1: the editor's home page a command or skill was opened from (result, search, checks, briefs): ← Back. */
     private String backHome;
@@ -568,7 +590,11 @@ final class ArchvowPanel extends JPanel {
         ArchvowRunLog.sink(IDEA_LOG);
         this.cli = new ArchvowCli(project);
         this.catalogCli = new ArchvowCli(project);
+        this.previewCli = new ArchvowCli(project);
         Disposer.register(project, lifetime);
+        Disposer.register(lifetime, () -> {
+            if (promptFloatDialog != null) { promptFloatDialog.dispose(); promptFloatDialog = null; }
+        });
         ArchvowVowWatcher.watch(project, lifetime, () -> {
             if (System.currentTimeMillis() < ownChangeUntil) return true;  // the action just run, already read again
             if (refreshing || cli.isRunning()) return false;  // busy: the watcher tries again
@@ -587,7 +613,11 @@ final class ArchvowPanel extends JPanel {
         JPanel bodyWrap = new JPanel(new BorderLayout(0, 4));
         bodyWrap.setOpaque(false);
         bodyWrap.add(noticeBanner, BorderLayout.NORTH);
-        bodyWrap.add(rootCards, BorderLayout.CENTER);
+        if (role == Role.DETAIL) {
+            bodyWrap.add(buildPromptPreviewSplit(), BorderLayout.CENTER);
+        } else {
+            bodyWrap.add(rootCards, BorderLayout.CENTER);
+        }
         add(bodyWrap, BorderLayout.CENTER);
         for (ArchvowGrammar.Command command : ArchvowGrammar.COMMANDS) commandModel.addElement(command);
         selectCommand("check");
@@ -906,6 +936,19 @@ final class ArchvowPanel extends JPanel {
             compactUtility(filter);
             right.add(filter);
         }
+        if (role == Role.DETAIL) {
+            promptPreviewToggle = button("◧ Prompt", this::togglePromptPreview);
+            promptPreviewToggle.setName("archvow.prompt.toggle");
+            promptPreviewToggle.putClientProperty(ArchvowUiIcons.NO_ICON, Boolean.TRUE);
+            promptPreviewToggle.setIcon(null);
+            promptPreviewToggle.setFocusPainted(false);
+            promptPreviewToggle.setMargin(new Insets(3, 8, 3, 8));
+            promptPreviewToggle.setVisible(false);
+            promptPreviewToggle.setToolTipText(ArchvowI18n.text(project,
+                "Show or close live prompt preview",
+                "Afficher ou fermer l'aperçu du prompt"));
+            right.add(promptPreviewToggle);
+        }
         // Icon-only refresh: avoid the double icon created by decorating "Refresh" and
         // then replacing its label with the glyph ↻.
         JButton refresh = button("", this::reload);
@@ -1120,6 +1163,10 @@ final class ArchvowPanel extends JPanel {
         }
         if ("feature".equals(detailHomeMode) && !shownFeature.isBlank()) renderFeature();
         if ("package".equals(detailHomeMode)) renderPackage();
+        promptPreviewCache.clear();
+        promptPreviewPending.clear();
+        promptLiveDrafts.clear();
+        refreshPromptPreview(false);
     }
 
     /** The tool window: hands what it read to the editor tab, when the tab is open. */
@@ -1592,6 +1639,7 @@ final class ArchvowPanel extends JPanel {
         boolean named = index == 1 && !component.isBlank() && (componentViewNav == null || componentViewNav.activeIndex() != 7);
         if (brandTitle != null) brandTitle.setVisible(!named);
         ArchvowEditorTab.setTitle(project, "archvow: " + what);
+        refreshPromptPreview(true);
         ArchvowPanel nav = navigation();
         if (nav != null) nav.follow(index == 1 ? component : null, index == 2 ? command : null);
     }
@@ -2568,9 +2616,9 @@ final class ArchvowPanel extends JPanel {
         // 1.1.0: the field starts with the suggestion - the link only shows once the text differs from it
         // 1.7.5 + 0061 (Option A): Save answer stays disabled on answered unchanged items and when blank.
         decisionAnswer.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { updateBackToSuggestion(); updateDecisionSaveState(); }
-            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { updateBackToSuggestion(); updateDecisionSaveState(); }
-            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { updateDecisionSaveState(); }
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { updateBackToSuggestion(); updateDecisionSaveState(); updateDecisionLiveDraft(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { updateBackToSuggestion(); updateDecisionSaveState(); updateDecisionLiveDraft(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { updateDecisionSaveState(); updateDecisionLiveDraft(); }
         });
         decideInline.addActionListener(e -> submitInlineDecision("decision make"));
         proposeInline.addActionListener(e -> submitInlineDecision("decision propose"));
@@ -2655,9 +2703,9 @@ final class ArchvowPanel extends JPanel {
         saveQuestion.setText(ArchvowI18n.text(project, "Save answer", "Enregistrer la réponse"));
         saveQuestion.addActionListener(e -> submitInlineQuestion());
         questionAnswer.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { updateQuestionSaveState(); }
-            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { updateQuestionSaveState(); }
-            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { updateQuestionSaveState(); }
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { updateQuestionSaveState(); updateQuestionLiveDraft(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { updateQuestionSaveState(); updateQuestionLiveDraft(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { updateQuestionSaveState(); updateQuestionLiveDraft(); }
         });
         JButton cancelQuestion = cancelButton(questionAnswer, this::showQuestion);
         keepOpenQuestion.setText(ArchvowI18n.text(project, "Keep it open", "Laisser ouverte"));
@@ -2713,6 +2761,7 @@ final class ArchvowPanel extends JPanel {
             @Override public boolean french() { return ArchvowI18n.isFrench(project); }
             @Override public String component() { return selectedComponent == null ? "" : selectedComponent.id; }
             @Override public JsonObject view() { return selectedView; }
+            @Override public void onDraftChanged(String number, String hazard, String invariant) { updateSafetyLiveDraft(number, hazard, invariant); }
             @Override public void save(String label, List<List<String>> steps, String summary, String number) {
                 if (selectedComponent == null) return;
                 String componentId = selectedComponent.id;
@@ -5991,8 +6040,12 @@ final class ArchvowPanel extends JPanel {
                     : french ? "« " + component.id + " » n'est plus un composant du projet." : "'" + component.id + "' is no longer a component of the project.")));
                 return;
             }
-            componentSnapshots.put(component.id, data);
+            JsonObject prev = componentSnapshots.put(component.id, data);
             selectedView = data;
+            if (prev != null && !prev.equals(data)) {
+                promptPreviewCache.clear();
+                promptLiveDrafts.clear();
+            }
             renderComponent(data);
         });
     }
@@ -7884,10 +7937,413 @@ final class ArchvowPanel extends JPanel {
         if (component == null || component.isBlank()) { cardDetails.setText(""); return; }
         cardDetails.setText(ArchvowI18n.text(project, "Loading the task…", "Chargement de la tâche…"));
         cli.executeAction("prompt", List.of("prompt", component), null, r -> {
+            if (r.ok()) promptPreviewCache.put("component:" + component, new PromptCacheEntry(true, r.stdout));
             if (selectedComponent == null || !component.equals(selectedComponent.id)) return;
             cardDetails.setText(r.ok() ? r.stdout : r.output);
             cardDetails.setCaretPosition(0);
         });
+    }
+
+    // ------------------------------------------------------------------ 0070: Live prompt Markdown preview
+
+    private ArchvowPromptPreviewPane.SplitHost buildPromptPreviewSplit() {
+        promptPreviewPane = new ArchvowPromptPreviewPane(new ArchvowPromptPreviewPane.Actions() {
+            @Override public void onScopeSelected(String scope) {
+                promptPreviewScope = scope == null ? "" : scope;
+                refreshPromptPreview(false);
+            }
+            @Override public void onToggleFloat() { togglePromptPreviewFloat(); }
+            @Override public void onClose() { closePromptPreview(); }
+            @Override public void onCopied(String text) {
+                message(ArchvowI18n.text(project, "Copied.", "Copié."));
+            }
+            @Override public void onOpenFullPrompt() {
+                openFullPromptInEditor();
+            }
+            @Override public void onCancelFullPrompt() {
+                fullPromptSeq++;
+                if (promptPreviewPane != null) promptPreviewPane.setFullPromptLoading(false);
+            }
+        });
+        promptPreviewDock = new JPanel(new BorderLayout());
+        promptPreviewDock.setOpaque(false);
+        promptPreviewDock.add(promptPreviewPane, BorderLayout.CENTER);
+        promptPreviewSplit = new ArchvowPromptPreviewPane.SplitHost(rootCards, promptPreviewDock);
+        return promptPreviewSplit;
+    }
+
+    private boolean isPromptPreviewPage() {
+        if (role != Role.DETAIL || manifest == null) return false;
+        int index = tabs.getSelectedIndex();
+        if (index == 1) return selectedComponent != null && !selectedComponent.id.isBlank();
+        if (index == 0) {
+            if ("feature".equals(detailHomeMode)) return !shownFeature.isBlank();
+            return "package".equals(detailHomeMode);
+        }
+        return false;
+    }
+
+    private String componentFeatureName(String compId) {
+        if (compId == null || compId.isBlank() || manifest == null) return "";
+        for (JsonObject container : ArchvowGrammar.objects(manifest, "containers")) {
+            for (JsonObject comp : ArchvowGrammar.objects(container, "components")) {
+                if (compId.equals(ArchvowGrammar.str(comp, "id"))) return ArchvowGrammar.str(comp, "feature");
+            }
+        }
+        return "";
+    }
+
+    private void togglePromptPreview() {
+        promptPreviewOpen = !promptPreviewOpen;
+        if (!promptPreviewOpen) {
+            promptPreviewFloating = false;
+            hidePromptFloatDialog();
+        }
+        refreshPromptPreview(false);
+    }
+
+    private void closePromptPreview() {
+        promptPreviewOpen = false;
+        promptPreviewFloating = false;
+        hidePromptFloatDialog();
+        refreshPromptPreview(false);
+    }
+
+    private void togglePromptPreviewFloat() {
+        if (promptPreviewPane == null) return;
+        promptPreviewFloating = !promptPreviewFloating;
+        promptPreviewPane.setFloatingState(promptPreviewFloating);
+        if (promptPreviewFloating) {
+            promptPreviewDock.remove(promptPreviewPane);
+            promptPreviewSplit.setDockVisible(false);
+            showPromptFloatDialog();
+        } else {
+            hidePromptFloatDialog();
+            promptPreviewDock.removeAll();
+            promptPreviewDock.add(promptPreviewPane, BorderLayout.CENTER);
+            refreshPromptPreview(false);
+        }
+        revalidate();
+        repaint();
+    }
+
+    private void showPromptFloatDialog() {
+        if (promptPreviewPane == null) return;
+        if (promptFloatDialog == null) {
+            Window owner = SwingUtilities.getWindowAncestor(this);
+            promptFloatDialog = new JDialog(owner, promptPreviewPane.titleText(), Dialog.ModalityType.MODELESS);
+            promptFloatDialog.setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
+            promptFloatDialog.setSize(400, 500);
+            promptFloatDialog.setLocationRelativeTo(owner);
+            promptFloatDialog.addWindowListener(new java.awt.event.WindowAdapter() {
+                @Override public void windowClosing(java.awt.event.WindowEvent e) {
+                    promptPreviewFloating = false;
+                    promptPreviewPane.setFloatingState(false);
+                    promptPreviewDock.removeAll();
+                    promptPreviewDock.add(promptPreviewPane, BorderLayout.CENTER);
+                    refreshPromptPreview(false);
+                }
+            });
+        }
+        promptFloatDialog.setTitle(promptPreviewPane.titleText());
+        promptFloatDialog.getContentPane().removeAll();
+        promptFloatDialog.getContentPane().add(promptPreviewPane, BorderLayout.CENTER);
+        promptFloatDialog.getContentPane().revalidate();
+        promptFloatDialog.setVisible(true);
+    }
+
+    private void hidePromptFloatDialog() {
+        if (promptFloatDialog != null) {
+            promptFloatDialog.setVisible(false);
+            promptFloatDialog.getContentPane().removeAll();
+        }
+    }
+
+    private void refreshPromptPreview(boolean resetScope) {
+        if (role != Role.DETAIL || promptPreviewPane == null || promptPreviewSplit == null) return;
+        boolean fr = ArchvowI18n.isFrench(project);
+        boolean onPage = isPromptPreviewPage();
+        if (promptPreviewToggle != null) {
+            promptPreviewToggle.setVisible(onPage);
+            promptPreviewToggle.setText("◧ Prompt");
+            Color accent = ArchvowMotion.dark() ? new Color(91, 155, 255) : new Color(37, 99, 235);
+            promptPreviewToggle.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(promptPreviewOpen ? accent : borderColor(), 1, true),
+                BorderFactory.createEmptyBorder(3, 8, 3, 8)));
+        }
+        int index = tabs.getSelectedIndex();
+        boolean isComp = index == 1;
+        boolean isPkg = index == 0 && "package".equals(detailHomeMode);
+        boolean isFree = "free".equals(currentProjectMode());
+        String comp = isComp && selectedComponent != null ? selectedComponent.id : "";
+        String feat = isComp ? componentFeatureName(comp) : ("feature".equals(detailHomeMode) ? shownFeature : "");
+        String owner = isComp ? ("component:" + comp) : (isPkg ? "package" : ("feature:" + feat));
+        if (resetScope && !owner.equals(promptPreviewOwner)) {
+            promptPreviewScope = "";
+            promptLiveDrafts.clear();
+        }
+        promptPreviewOwner = owner;
+        if (!onPage || !promptPreviewOpen) {
+            promptPreviewSplit.setDockVisible(false);
+            if (promptFloatDialog != null && promptFloatDialog.isVisible()) promptFloatDialog.setVisible(false);
+            return;
+        }
+        String pkgName = project.getName() == null || project.getName().isBlank() ? "package" : project.getName();
+        boolean showComp = !comp.isBlank();
+        boolean showFeat = !feat.isBlank();
+        boolean showPkg = isFree || isPkg;
+
+        String scope = promptPreviewScope;
+        if (scope.isBlank()) scope = isPkg ? "package" : (isComp ? "component" : "feature");
+        if ("component".equals(scope) && !showComp) scope = showFeat ? "feature" : "package";
+        if ("feature".equals(scope) && !showFeat) scope = showComp ? "component" : "package";
+        if ("package".equals(scope) && !showPkg) scope = showComp ? "component" : "feature";
+
+        String target = "package".equals(scope) ? "" : ("feature".equals(scope) ? feat : comp);
+        String titleName = "package".equals(scope) ? pkgName : ("feature".equals(scope) ? feat : comp);
+        promptPreviewActiveScope = scope;
+        promptPreviewActiveTarget = target;
+        promptPreviewActiveTitle = titleName;
+        promptPreviewActiveComp = comp;
+        promptPreviewPane.configure(titleName, scope, showComp, showFeat, showPkg, fr);
+        promptPreviewPane.setFloatingState(promptPreviewFloating);
+        promptPreviewPane.setLiveDrafts(comp, promptLiveDrafts);
+
+        if (promptPreviewFloating) {
+            promptPreviewSplit.setDockVisible(false);
+            showPromptFloatDialog();
+        } else {
+            if (promptPreviewPane.getParent() != promptPreviewDock) {
+                promptPreviewDock.removeAll();
+                promptPreviewDock.add(promptPreviewPane, BorderLayout.CENTER);
+            }
+            promptPreviewSplit.setDockVisible(true);
+        }
+
+        String key = scope + ":" + target;
+        PromptCacheEntry cached = promptPreviewCache.get(key);
+        if (cached != null) {
+            promptPreviewPane.showPrompt(cached.text(), cached.ok());
+            return;
+        }
+        promptPreviewPane.showLoading();
+        if (!promptPreviewPending.add(key)) return;
+        List<String> args = "package".equals(scope) ? List.of("prompt", "--package")
+            : ("feature".equals(scope) ? List.of("prompt", "--feature", target) : List.of("prompt", target));
+        String expectedKey = key;
+        previewCli.execute("prompt-preview", args, null, r -> {
+            promptPreviewPending.remove(expectedKey);
+            String text = r.ok() ? r.stdout : (r.output == null ? "" : r.output);
+            promptPreviewCache.put(expectedKey, new PromptCacheEntry(r.ok(), text));
+            if (promptPreviewOpen && isPromptPreviewPage()) {
+                refreshPromptPreview(false);
+            }
+        });
+    }
+
+    private void updateDecisionLiveDraft() {
+        if (role != Role.DETAIL || promptPreviewPane == null || selectedComponent == null) return;
+        JsonObject row = selectedRecord("decisions", decisionsList.getSelectedIndex());
+        if (row == null) return;
+        String num = ArchvowGrammar.str(row, "number");
+        String key = ArchvowGrammar.str(row, "key");
+        String draftKey = !key.isBlank() ? ("e:" + selectedComponent.id + ":" + key)
+            : (!num.isBlank() ? ("d:" + selectedComponent.id + ":" + num) : "");
+        if (draftKey.isBlank()) return;
+        String val = decisionAnswer.getText().trim();
+        String saved = ArchvowGrammar.str(row, "answer").trim();
+        if (val.isEmpty() || val.equals(saved)) promptLiveDrafts.remove(draftKey);
+        else promptLiveDrafts.put(draftKey, val);
+        if (promptPreviewOpen) promptPreviewPane.setLiveDrafts(selectedComponent.id, promptLiveDrafts);
+    }
+
+    private void updateQuestionLiveDraft() {
+        if (role != Role.DETAIL || promptPreviewPane == null || selectedComponent == null) return;
+        JsonObject row = selectedRecord("questions", questionList.getSelectedIndex());
+        if (row == null) return;
+        String key = ArchvowGrammar.str(row, "key");
+        String num = ArchvowGrammar.str(row, "number");
+        String draftKey = !key.isBlank() ? ("e:" + selectedComponent.id + ":" + key)
+            : (!num.isBlank() ? ("d:" + selectedComponent.id + ":" + num) : "");
+        if (draftKey.isBlank()) return;
+        String val = questionAnswer.getText().trim();
+        String saved = ArchvowGrammar.str(row, "answer").trim();
+        if (val.isEmpty() || val.equals(saved)) promptLiveDrafts.remove(draftKey);
+        else promptLiveDrafts.put(draftKey, val);
+        if (promptPreviewOpen) promptPreviewPane.setLiveDrafts(selectedComponent.id, promptLiveDrafts);
+    }
+
+    private void updateSafetyLiveDraft(String number, String hazard, String invariant) {
+        if (role != Role.DETAIL || promptPreviewPane == null || selectedComponent == null || number == null || number.isBlank()) return;
+        String hKey = "h:" + selectedComponent.id + ":" + number;
+        String iKey = "i:" + selectedComponent.id + ":" + number;
+        if (hazard == null || hazard.isBlank()) promptLiveDrafts.remove(hKey);
+        else promptLiveDrafts.put(hKey, hazard.trim());
+        if (invariant == null || invariant.isBlank()) promptLiveDrafts.remove(iKey);
+        else promptLiveDrafts.put(iKey, invariant.trim());
+        if (promptPreviewOpen) promptPreviewPane.setLiveDrafts(selectedComponent.id, promptLiveDrafts);
+    }
+
+    /** 0072: collect component IDs in build order (workspace next order first, then manifest order), optionally filtered by feature. */
+    private List<String> orderedComponentsForPrompt(String featureFilter) {
+        List<String> out = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        Map<String, String> featByComp = new LinkedHashMap<>();
+        if (manifest != null) {
+            for (JsonObject container : ArchvowGrammar.objects(manifest, "containers")) {
+                for (JsonObject comp : ArchvowGrammar.objects(container, "components")) {
+                    String id = ArchvowGrammar.str(comp, "id");
+                    if (!id.isBlank()) featByComp.put(id, ArchvowGrammar.str(comp, "feature"));
+                }
+            }
+        }
+        if (workspaceJson != null) {
+            for (JsonObject row : ArchvowGrammar.objects(workspaceJson, "next")) {
+                String id = ArchvowGrammar.str(row, "component");
+                if (id.isBlank() || seen.contains(id)) continue;
+                if (featureFilter != null && !featureFilter.isBlank() && !featureFilter.equals(featByComp.get(id))) continue;
+                seen.add(id);
+                out.add(id);
+            }
+        }
+        for (Map.Entry<String, String> entry : featByComp.entrySet()) {
+            if (seen.contains(entry.getKey())) continue;
+            if (featureFilter != null && !featureFilter.isBlank() && !featureFilter.equals(entry.getValue())) continue;
+            seen.add(entry.getKey());
+            out.add(entry.getKey());
+        }
+        return out;
+    }
+
+    /** 0072 + 0077: fetch the full prompt on demand (single-call `archvow prompt ... --all`, with fallback for older CLIs)
+     *  while displaying inline progress in the blue strip, then open it read-only in IntelliJ's Editor. */
+    private void openFullPromptInEditor() {
+        if (promptPreviewPane != null && promptPreviewPane.isFullPromptLoading()) return;
+        String scope = promptPreviewActiveScope;
+        String target = promptPreviewActiveTarget;
+        String titleName = promptPreviewActiveTitle.isBlank() ? (target.isBlank() ? "prompt" : target) : promptPreviewActiveTitle;
+        String comp = promptPreviewActiveComp;
+        boolean fr = ArchvowI18n.isFrench(project);
+        Map<String, String> draftsSnapshot = new LinkedHashMap<>(promptLiveDrafts);
+        String id = !target.isBlank() ? target : comp;
+        List<String> fastArgs;
+        if ("package".equals(scope)) fastArgs = List.of("prompt", "--package", "--all");
+        else if ("feature".equals(scope) && !target.isBlank()) fastArgs = List.of("prompt", "--feature", target, "--all");
+        else if (id != null && !id.isBlank()) fastArgs = List.of("prompt", id, "--all");
+        else return;
+
+        int seq = ++fullPromptSeq;
+        if (promptPreviewPane != null) promptPreviewPane.setFullPromptLoading(true);
+        previewCli.execute("full-prompt", fastArgs, null, fast -> {
+            if (seq != fullPromptSeq) return;
+            if (fast.ok() && fast.stdout != null && !fast.stdout.isBlank()) {
+                List<String> sections = new ArrayList<>();
+                sections.add(fast.stdout.trim());
+                if ("component".equals(scope)) appendUnsavedDraftSection(sections, draftsSnapshot, fr);
+                finishFullPrompt(seq, titleName, sections, fr);
+                return;
+            }
+            // Fallback for older archvow CLIs that do not recognize `--all` yet
+            List<String> sections = new ArrayList<>();
+            if ("package".equals(scope)) {
+                List<String> comps = orderedComponentsForPrompt("");
+                previewCli.execute("full-prompt", List.of("prompt", "--package"), null, head -> {
+                    if (seq != fullPromptSeq) return;
+                    if (head.ok() && head.stdout != null && !head.stdout.isBlank()) sections.add(head.stdout.trim());
+                    collectFullComponentsSequentially(seq, comps, 0, sections, () -> finishFullPrompt(seq, titleName, sections, fr));
+                });
+                return;
+            }
+            if ("feature".equals(scope) && !target.isBlank()) {
+                List<String> comps = orderedComponentsForPrompt(target);
+                previewCli.execute("full-prompt", List.of("prompt", "--feature", target), null, head -> {
+                    if (seq != fullPromptSeq) return;
+                    if (head.ok() && head.stdout != null && !head.stdout.isBlank()) {
+                        Matcher cut = Pattern.compile("\n##\\s+(?:Task|Tâche)\\s*:", Pattern.CASE_INSENSITIVE).matcher(head.stdout);
+                        String overview = cut.find() ? head.stdout.substring(0, cut.start()) : head.stdout;
+                        sections.add(overview.trim());
+                    }
+                    collectFullComponentsSequentially(seq, comps, 0, sections, () -> finishFullPrompt(seq, titleName, sections, fr));
+                });
+                return;
+            }
+            collectFullComponentsSequentially(seq, List.of(id), 0, sections, () -> {
+                appendUnsavedDraftSection(sections, draftsSnapshot, fr);
+                finishFullPrompt(seq, titleName, sections, fr);
+            });
+        });
+    }
+
+    private void appendUnsavedDraftSection(List<String> sections, Map<String, String> draftsSnapshot, boolean fr) {
+        if (draftsSnapshot.isEmpty()) return;
+        List<String> lines = new ArrayList<>();
+        for (Map.Entry<String, String> e : draftsSnapshot.entrySet()) {
+            String v = e.getValue() == null ? "" : e.getValue().trim();
+            if (v.isEmpty()) continue;
+            String[] parts = e.getKey().split(":", 3);
+            String label = parts.length == 3 ? parts[2] : e.getKey();
+            lines.add("- **" + label + ".** " + v);
+        }
+        if (!lines.isEmpty()) {
+            sections.add("## " + (fr ? "Saisies non enregistrées" : "Unsaved edits in form") + "\n\n" + String.join("\n", lines));
+        }
+    }
+
+    private void finishFullPrompt(int seq, String titleName, List<String> sections, boolean fr) {
+        if (seq != fullPromptSeq) return;
+        if (promptPreviewPane != null) promptPreviewPane.setFullPromptLoading(false);
+        openVirtualPromptTab(titleName, sections, fr);
+    }
+
+    private void collectFullComponentsSequentially(int seq, List<String> components, int idx, List<String> sections, Runnable done) {
+        if (seq != fullPromptSeq) return;
+        if (idx >= components.size()) {
+            done.run();
+            return;
+        }
+        String id = components.get(idx);
+        previewCli.execute("full-prompt " + id, List.of("prompt", id), null, base -> {
+            if (seq != fullPromptSeq) return;
+            if (!base.ok() || base.stdout == null || base.stdout.isBlank()) {
+                collectFullComponentsSequentially(seq, components, idx + 1, sections, done);
+                return;
+            }
+            List<String> tasks = ArchvowPromptPreviewPane.promptTaskNumbers(base.stdout);
+            if (tasks.size() <= 1) {
+                sections.add(base.stdout.trim());
+                collectFullComponentsSequentially(seq, components, idx + 1, sections, done);
+                return;
+            }
+            collectComponentTasksSequentially(seq, id, tasks, 0, new ArrayList<>(), base.stdout.trim(), sections,
+                () -> collectFullComponentsSequentially(seq, components, idx + 1, sections, done));
+        });
+    }
+
+    private void collectComponentTasksSequentially(int seq, String id, List<String> tasks, int idx, List<String> parts,
+            String fallback, List<String> sections, Runnable done) {
+        if (seq != fullPromptSeq) return;
+        if (idx >= tasks.size()) {
+            sections.add(parts.isEmpty() ? fallback : String.join("\n\n---\n\n", parts));
+            done.run();
+            return;
+        }
+        previewCli.execute("full-prompt " + id + " T" + tasks.get(idx), List.of("prompt", id, "--task", tasks.get(idx)), null, r -> {
+            if (seq != fullPromptSeq) return;
+            if (r.ok() && r.stdout != null && !r.stdout.isBlank()) parts.add(r.stdout.trim());
+            collectComponentTasksSequentially(seq, id, tasks, idx + 1, parts, fallback, sections, done);
+        });
+    }
+
+    private void openVirtualPromptTab(String titleName, List<String> sections, boolean fr) {
+        String content = String.join("\n\n---\n\n", sections).trim();
+        if (content.isEmpty()) {
+            message(fr ? "Aucun prompt disponible pour le moment." : "No prompt available yet.");
+            return;
+        }
+        String safe = titleName.replaceAll("[^A-Za-z0-9._-]+", "_");
+        LightVirtualFile vf = new LightVirtualFile(safe + "-full-prompt.md", content + "\n");
+        vf.setWritable(false);
+        new OpenFileDescriptor(project, vf).navigate(true);
     }
 
     private void copyText(String text) {

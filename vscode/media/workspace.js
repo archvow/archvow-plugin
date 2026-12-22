@@ -73,6 +73,15 @@
     /** 0.16.0: the cards shown (all, open, or what the AI added that waits for a person), the "All AI skills"
      *  menu, and the AI skill whose launch form is open with its values. */
     originFilter: 'all', aiMenu: false, addMenu: false, featureAiMenu: false, featureTab: 'components', packageAiMenu: false, packageTab: 'features', packageCopied: false, exposeKind: 'class', exposeName: '', exposeExtra: '', advance: '', skill: '', skillValues: {},
+    /** 0070: closable default-open live prompt Markdown preview (docked by default, floatable). */
+    promptOpen: (vscode.getState && typeof (vscode.getState() || {}).promptOpen === 'boolean') ? (vscode.getState() || {}).promptOpen : true,
+    promptFloating: false,
+    promptFullLoading: false,
+    promptWidth: Math.min(540, Math.max(220, Number((vscode.getState && (vscode.getState() || {}).promptWidth) || 300))),
+    promptScope: '',
+    promptCache: {},
+    promptPending: {},
+    promptActiveKey: '',
   };
 
   // ---------------------------------------------------------------- helpers
@@ -282,10 +291,14 @@
         if (m.kept && m.kept.split) Object.assign(splitSize, m.kept.split);  // where the person left it, in any tab
         if (m.kept && m.kept.aiTool && !ui.aiTool) ui.aiTool = m.kept.aiTool;
         if (m.kept && m.kept.runTool && !ui.runTool) ui.runTool = m.kept.runTool;
+        if (m.kept && typeof m.kept.promptOpen === 'boolean') ui.promptOpen = m.kept.promptOpen;
+        if (m.kept && Number(m.kept.promptWidth) >= 220) ui.promptWidth = Math.min(540, Math.max(220, Number(m.kept.promptWidth)));
         ICONS.clear();
         break;
       case 'state':
         S = m.state;
+        ui.promptCache = {};
+        ui.promptPending = {};
         if (ui.component && !(ui.component in (S.snapshots || {})) && S.spec && !componentIds().includes(ui.component)) ui.component = '';
         walkAfterState();
         break;
@@ -293,6 +306,8 @@
         ui.forceWorkspace = true;
         ui.mode = 'component';
         ui.back = null;
+        ui.promptScope = '';
+        ui.promptActiveKey = '';
         if (ui.goingBack) {
           ui.goingBack = false;
         } else if (ui.backArmed) {
@@ -317,6 +332,7 @@
         // a feature's page (0.24.0): its components, its map, what to do next
         if (NAV) return;
         ui.forceWorkspace = true; ui.mode = 'feature'; ui.feature = m.feature || ''; ui.back = null;
+        ui.promptScope = ''; ui.promptActiveKey = '';
         if (m.tab) ui.featureTab = m.tab;
         if (ui.goingBack) {
           ui.goingBack = false;
@@ -333,6 +349,7 @@
       case 'package':
         if (NAV) return;
         ui.forceWorkspace = true; ui.mode = 'package'; ui.back = null;
+        ui.promptScope = ''; ui.promptActiveKey = '';
         if (m.tab) ui.packageTab = m.tab;
         if (ui.goingBack) {
           ui.goingBack = false;
@@ -541,7 +558,48 @@
       case 'vow':
         if (S) S.vows[m.component] = m.text;
         ui.cards[m.component] = m.card || '';
+        if (m.card) ui.promptCache['component:' + m.component] = { ok: true, text: m.card };
         break;
+      case 'promptPreview': {  // 0070: live prompt Markdown preview payload (updates preview pane or detached panel in place)
+        const key = `${m.scope || 'component'}:${m.target || ''}`;
+        ui.promptCache[key] = { ok: !!m.ok, text: String(m.text || '') };
+        delete ui.promptPending[key];
+        if (!refreshPromptPreviewPane(false)) render();
+        return;
+      }
+      case 'fullPromptDone': {  // 0077: full prompt finished opening (or was cancelled); unlock inline progress strip
+        ui.promptFullLoading = false;
+        if (ui.promptFloating) syncPromptPopoutIfOpen();
+        break;
+      }
+      case 'promptPopoutAction': {  // 0071 + 0072 + 0077: action triggered inside the detached VS Code preview window
+        if (m.action === 'dock') { ui.promptFloating = false; ui.promptOpen = true; keep({ promptOpen: true }); }
+        else if (m.action === 'close') { ui.promptFloating = false; ui.promptOpen = false; keep({ promptOpen: false }); }
+        else if (m.action === 'scope') { ui.promptScope = String(m.value || ''); }
+        else if (m.action === 'openFull') {
+          if (ui.promptFullLoading) return;
+          const spec = activePromptSpec();
+          if (spec) {
+            ui.promptFullLoading = true;
+            syncPromptPopoutIfOpen();
+            post({ type: 'openFullPrompt', scope: spec.scope, target: spec.target, titleName: spec.titleName, comp: spec.comp, drafts: activeComponentDrafts(spec.comp) });
+          }
+          return;
+        }
+        else if (m.action === 'cancelFull') {
+          ui.promptFullLoading = false;
+          syncPromptPopoutIfOpen();
+          post({ type: 'cancelFullPrompt' });
+          return;
+        }
+        break;
+      }
+      case 'promptPopoutClosed': {  // 0071: user closed the detached VS Code preview window directly
+        ui.promptFloating = false;
+        ui.promptOpen = false;
+        keep({ promptOpen: false });
+        break;
+      }
       case 'catalog':
         ui.catalog = m.data;
         ui.catalogSource = m.source || '';
@@ -642,6 +700,7 @@
         ui.title = title;
         post({ type: 'title', text: title });
       }
+      syncPromptPopoutIfOpen();
     }
     document.querySelectorAll('[data-scroll]').forEach((e) => { if (scrolls[e.dataset.scroll]) e.scrollTop = scrolls[e.dataset.scroll]; });
     const steps = document.querySelector('.guided-command-column .guided-steps');
@@ -749,11 +808,14 @@
         ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + backTarget.feature)}">← ${esc(backTarget.feature)}</button>`
         : `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + backTarget.component)}">← ${esc(backTarget.component)}</button>`
       : '';
+    const promptToggle = !NAV && isPromptPreviewPage()
+      ? `<button type="button" class="secondary small prompt-toggle${ui.promptOpen ? ' active' : ''}" data-a="togglePromptPreview" title="${esc(t('Show or close live prompt preview', "Afficher ou fermer l'aperçu du prompt"))}">◧ Prompt</button>`
+      : '';
     return `<header class="top ${named ? 'slim' : ''}">
   <div class="brand">${back}<img src="${esc(window.ARCHVOW_LOGO)}" alt="" class="logo">
     <div><div class="kind">${esc(kind ? 'Archvow · ' + kind : 'Archvow')}</div>${named ? '' : `<div class="title">${esc(what || t('Specifications → understandable components', 'Des specs aux composants compréhensibles'))}</div>`}
     <div class="project" title="${esc(S.project.root)}">⌂ ${esc(S.project.name)}</div></div></div>
-  <div class="right">${reload}${log}</div></header>${progress}${noticeBanner()}`;
+  <div class="right">${promptToggle}${reload}${log}</div></header>${progress}${noticeBanner()}`;
   }
 
   /** 0036: non-blocking colour-coded inline notice (replaces modal popups, e.g. rule explanations). */
@@ -769,9 +831,9 @@
 
   /** The editor tab: the component, the command or the result chosen in the sidebar. */
   function editorBody() {
-    if (ui.mode === 'component') return `<section class="detail-only">${componentDetail()}</section>`;
-    if (ui.mode === 'feature') return `<section class="detail-only feature-page">${featureDetail()}</section>`;
-    if (ui.mode === 'package') return `<section class="detail-only feature-page package-page">${packageDetail()}</section>`;
+    if (ui.mode === 'component') return wrapWithPromptPreview(`<section class="detail-only">${componentDetail()}</section>`);
+    if (ui.mode === 'feature') return wrapWithPromptPreview(`<section class="detail-only feature-page">${featureDetail()}</section>`);
+    if (ui.mode === 'package') return wrapWithPromptPreview(`<section class="detail-only feature-page package-page">${packageDetail()}</section>`);
     if (ui.mode === 'briefs') return `<section class="detail-only briefs-editor">${briefsView()}</section>`;
     if (ui.mode === 'templates') return `<section class="detail-only">${templatesView()}</section>`;
     if (ui.mode === 'try') return `<section class="detail-only">${tryView()}</section>`;
@@ -790,6 +852,402 @@
     }
     return `<section class="detail-only empty"><p class="muted">${esc(t('Choose a component or a command in the Archvow sidebar: it opens here, in this one tab.',
       'Choisis un composant ou une commande dans le panneau Archvow : il s\'ouvre ici, dans cet unique onglet.'))}</p></section>`;
+  }
+
+  // ---------------------------------------------------------------- 0070: Live prompt Markdown preview
+
+  const PROMPT_LIVE_MARK = '\u0001LIVE\u0002';
+
+  function componentFeatureName(compId) {
+    if (!compId || !S || !S.spec) return '';
+    const entry = list(S.spec, 'containers').flatMap((c) => list(c, 'components')).find((x) => str(x, 'id') === compId);
+    return entry ? str(entry, 'feature') : '';
+  }
+
+  function isPromptPreviewPage() {
+    if (NAV || !S || !S.spec) return false;
+    if (ui.mode === 'component') return !!ui.component;
+    if (ui.mode === 'feature') return !!ui.feature;
+    return ui.mode === 'package';
+  }
+
+  function activePromptSpec() {
+    if (!isPromptPreviewPage()) return null;
+    const isFree = projectMode() === 'free';
+    const pkgName = (S && S.project && S.project.name) || 'package';
+    const comp = ui.mode === 'component' ? ui.component : '';
+    const feat = ui.mode === 'feature' ? ui.feature : (comp ? componentFeatureName(comp) : '');
+    const showComp = !!comp;
+    const showFeat = !!feat;
+    const showPkg = isFree || ui.mode === 'package';
+    let scope = ui.promptScope || (ui.mode === 'package' ? 'package' : (ui.mode === 'feature' ? 'feature' : 'component'));
+    if (scope === 'component' && !showComp) scope = showFeat ? 'feature' : 'package';
+    if (scope === 'feature' && !showFeat) scope = showComp ? 'component' : 'package';
+    if (scope === 'package' && !showPkg) scope = showComp ? 'component' : 'feature';
+    const target = scope === 'package' ? '' : (scope === 'feature' ? feat : comp);
+    const titleName = scope === 'package' ? pkgName : (scope === 'feature' ? feat : comp);
+    return { scope, target, key: `${scope}:${target}`, titleName, showComp, showFeat, showPkg, comp };
+  }
+
+  function requestPromptPreview(spec) {
+    if (!spec || ui.promptCache[spec.key] || ui.promptPending[spec.key]) return;
+    if (spec.scope === 'component' && ui.cards && ui.cards[spec.target]) {
+      ui.promptCache[spec.key] = { ok: true, text: ui.cards[spec.target] };
+      return;
+    }
+    ui.promptPending[spec.key] = true;
+    post({ type: 'promptPreview', scope: spec.scope, target: spec.target });
+  }
+
+  function activeComponentDrafts(compId) {
+    if (!compId) return {};
+    const out = {};
+    const prefixes = [`d:${compId}:`, `q:${compId}:`, `e:${compId}:`, `s:${compId}:`, `h:${compId}:`, `i:${compId}:`];
+    for (const [k, raw] of Object.entries(ui.drafts || {})) {
+      const val = String(raw ?? '').trim();
+      if (val && prefixes.some((p) => k.startsWith(p))) out[k] = val;
+    }
+    return out;
+  }
+
+  function promptHasMultipleTasks(markdown) {
+    if (!markdown) return false;
+    const matches = String(markdown).match(/^\s*[-*]\s+\*\*T(\d+)\*\*/gm);
+    return !!(matches && matches.length > 1);
+  }
+
+  /** 0072: Readable prose description of how the full prompt is composed (shown in clickable top strip, excluded from Copy). */
+  function promptContextBodyHtml(spec) {
+    const lead = `<span class="md-ctx-title">${esc(t('Full prompt:', 'Prompt complet :'))}</span>`;
+    if (spec.scope === 'package') {
+      return lead + esc(t(
+        "this preview + each component's full spec one by one in build order.",
+        "cet aperçu + la spec complète de chaque composant un par un dans l'ordre."
+      ));
+    }
+    if (spec.scope === 'feature') {
+      return lead + esc(t(
+        'this preview (feature overview, past decisions, and next component) + repeated for each remaining component.',
+        'cet aperçu (vue de la fonctionnalité, décisions déjà prises et prochain composant) + répété pour chaque composant restant.'
+      ));
+    }
+    const entry = ui.promptCache[spec.key];
+    const multi = entry && entry.ok && promptHasMultipleTasks(entry.text);
+    if (multi) {
+      return lead + esc(t(
+        'this preview (active task) + each remaining task one by one.',
+        'cet aperçu (tâche active) + chaque tâche suivante une par une.'
+      ));
+    }
+    return lead + esc(t(
+      `this preview (complete spec for ${spec.titleName}).`,
+      `cet aperçu (spec complète de ${spec.titleName}).`
+    ));
+  }
+
+  function promptContextStripHtml(spec) {
+    if (ui.promptFullLoading) {
+      return `<div class="md-ctx loading" id="md-preview-ctx" aria-busy="true"><div class="md-ctx-row"><span class="md-ctx-body"><span class="md-ctx-title">${esc(t('Opening full prompt…', 'Ouverture du prompt complet…'))}</span></span><button type="button" class="md-ctx-cancel" data-a="cancelFullPrompt">${esc(t('Cancel', 'Annuler'))}</button></div><div class="md-ctx-track" role="progressbar" aria-label="${esc(t('Opening full prompt', 'Ouverture du prompt complet'))}"><div class="md-ctx-fill"></div></div></div>`;
+    }
+    return `<div class="md-ctx" id="md-preview-ctx" role="button" tabindex="0" data-a="openFullPrompt" title="${esc(t('Click to open the full prompt in an editor tab (read-only)', 'Cliquer pour ouvrir le prompt complet dans un onglet éditeur (lecture seule)'))}"><div class="md-ctx-row"><span class="md-ctx-body">${promptContextBodyHtml(spec)}</span><span class="md-ctx-arrow" aria-hidden="true">↗</span></div></div>`;
+  }
+
+  /** Overlay unsaved drafts for the active component onto the real archvow prompt text (live typing feedback). */
+  function applyLiveDraftsToPrompt(markdown, spec) {
+    if (!markdown || !spec || !spec.comp) return markdown || '';
+    const compId = spec.comp;
+    const decDrafts = {};
+    const safDrafts = {};
+    for (const [k, raw] of Object.entries(ui.drafts || {})) {
+      const val = String(raw ?? '').trim();
+      if (!val) continue;
+      if (k.startsWith(`d:${compId}:`)) decDrafts[k.slice(`d:${compId}:`.length)] = val;
+      else if (k.startsWith(`q:${compId}:`)) decDrafts[k.slice(`q:${compId}:`.length)] = val;
+      else if (k.startsWith(`e:${compId}:`)) decDrafts[k.slice(`e:${compId}:`.length)] = val;
+      else if (k.startsWith(`s:${compId}:`)) {
+        const n = k.slice(`s:${compId}:`.length);
+        safDrafts[n] = Object.assign(safDrafts[n] || {}, { hazard: val });
+      } else if (k.startsWith(`h:${compId}:`)) {
+        const n = k.slice(`h:${compId}:`.length);
+        safDrafts[n] = Object.assign(safDrafts[n] || {}, { hazard: val });
+      } else if (k.startsWith(`i:${compId}:`)) {
+        const n = k.slice(`i:${compId}:`.length);
+        safDrafts[n] = Object.assign(safDrafts[n] || {}, { invariant: val });
+      }
+    }
+    if (!Object.keys(decDrafts).length && !Object.keys(safDrafts).length) return markdown;
+
+    const matchedDec = new Set();
+    const matchedSafH = new Set();
+    const matchedSafI = new Set();
+    const lines = String(markdown).split('\n');
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const dm = /^(\d+|[PO]\d+)\.\s+(.*)$/.exec(line);
+      if (dm && decDrafts[dm[1]]) {
+        matchedDec.add(dm[1]);
+        out.push(line);
+        // Skip existing indented answer line so the live draft replaces it cleanly
+        if (i + 1 < lines.length && /^\s{2,}\*\*.*\*\*/.test(lines[i + 1])) i++;
+        out.push(`   **${decDrafts[dm[1]]}**${PROMPT_LIVE_MARK}`);
+        continue;
+      }
+      const sm = /^(\s*)S(\d+)\.\s+(.*)$/.exec(line);
+      if (sm && safDrafts[sm[2]]) {
+        out.push(line);
+        const s = safDrafts[sm[2]];
+        const parts = [];
+        if (s.hazard) { parts.push(s.hazard); matchedSafH.add(sm[2]); }
+        if (s.invariant) { parts.push(t('prevented by: ', 'empêché par : ') + s.invariant); matchedSafI.add(sm[2]); }
+        if (parts.length) out.push(`${sm[1]}  **${parts.join(' — ')}**${PROMPT_LIVE_MARK}`);
+        continue;
+      }
+      const hm = /^(\s*[-*]\s+\*\*H(\d+)\*\*\s*(?:\([^)]+\))?\s*)(.*)$/.exec(line);
+      if (hm && safDrafts[hm[2]] && safDrafts[hm[2]].hazard) {
+        matchedSafH.add(hm[2]);
+        out.push(`${hm[1]}${safDrafts[hm[2]].hazard}${PROMPT_LIVE_MARK}`);
+        continue;
+      }
+      const im = /^(\s*[-*]\s+(?:prevented by|empêché par)\s+\*\*INV(\d+)\*\*:\s*)(.*)$/i.exec(line);
+      if (im && safDrafts[im[2]] && safDrafts[im[2]].invariant) {
+        matchedSafI.add(im[2]);
+        out.push(`${im[1]}${safDrafts[im[2]].invariant}${PROMPT_LIVE_MARK}`);
+        continue;
+      }
+      out.push(line);
+    }
+
+    // Multi-task / off-task fallback: surface any unsaved draft not present in the active task slice
+    const unmatched = [];
+    for (const [k, v] of Object.entries(decDrafts)) {
+      if (!matchedDec.has(k)) unmatched.push(`- **${k}.** ${v}${PROMPT_LIVE_MARK}`);
+    }
+    for (const [n, s] of Object.entries(safDrafts)) {
+      const parts = [];
+      if (s.hazard && !matchedSafH.has(n)) parts.push(s.hazard);
+      if (s.invariant && !matchedSafI.has(n)) parts.push(t('prevented by: ', 'empêché par : ') + s.invariant);
+      if (parts.length) unmatched.push(`- **S${n}.** ${parts.join(' — ')}${PROMPT_LIVE_MARK}`);
+    }
+    if (unmatched.length) {
+      out.push('', `## ${t('Editing live', 'Édition en cours')}`, ...unmatched);
+    }
+    return out.join('\n');
+  }
+
+  function promptInlineHtml(text) {
+    const isLive = text.includes(PROMPT_LIVE_MARK);
+    const clean = text.split(PROMPT_LIVE_MARK).join('');
+    // Protect inline code spans before escaping & bold/italic conversion
+    const codes = [];
+    const withTokens = clean.replace(/`([^`\n]+)`/g, (_, code) => {
+      codes.push(`<code>${esc(code)}</code>`);
+      return `\u0003C${codes.length - 1}\u0004`;
+    });
+    let html = esc(withTokens)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+      .replace(/\u0003C(\d+)\u0004/g, (_, idx) => codes[Number(idx)] || '');
+    if (isLive) html += '<span class="md-cursor"></span>';
+    return { html, isLive };
+  }
+
+  /** Clean editorial Markdown-to-HTML renderer for archvow prompt output (no '#' prefixes, green headings, blue markers). */
+  function renderPromptMarkdown(markdown) {
+    const lines = String(markdown || '').replace(/\r\n/g, '\n').split('\n');
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      if (/^```/.test(line.trim())) {
+        const codeLines = [];
+        i++;
+        while (i < lines.length && !/^```/.test(lines[i].trim())) { codeLines.push(lines[i]); i++; }
+        if (i < lines.length) i++;
+        out.push(`<pre class="md-code"><code>${esc(codeLines.join('\n'))}</code></pre>`);
+        continue;
+      }
+      if (/^---+$/.test(line.trim())) { out.push('<hr>'); i++; continue; }
+      const hm = /^(#{1,3})\s+(.*)$/.exec(line);
+      if (hm) {
+        const level = hm[1].length;
+        const body = promptInlineHtml(hm[2].trim()).html;
+        const cls = level === 2 && /^STOP\b/i.test(hm[2].trim()) ? ' class="stop-h"' : '';
+        out.push(`<h${level}${cls}>${body}</h${level}>`);
+        i++; continue;
+      }
+      if (/^>\s?/.test(line)) {
+        const qLines = [];
+        while (i < lines.length && /^>\s?/.test(lines[i])) {
+          qLines.push(promptInlineHtml(lines[i].replace(/^>\s?/, '')).html);
+          i++;
+        }
+        out.push(`<div class="md-quote">${qLines.join('<br>')}</div>`);
+        continue;
+      }
+      if (line.trim().startsWith('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|/.test(lines[i + 1])) {
+        const splitRow = (r) => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+        const heads = splitRow(line);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim().startsWith('|')) { rows.push(splitRow(lines[i])); i++; }
+        out.push(`<table><thead><tr>${heads.map((h) => `<th>${promptInlineHtml(h).html}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${promptInlineHtml(c).html}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+        continue;
+      }
+      if (/^\d+\.\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
+          const m = /^(\d+)\.\s+(.*)$/.exec(lines[i]);
+          let itemLive = false;
+          const main = promptInlineHtml(m[2]);
+          if (main.isLive) itemLive = true;
+          const subs = [];
+          i++;
+          while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*[-*]\s+/.test(lines[i])) {
+            const sub = promptInlineHtml(lines[i].trim());
+            if (sub.isLive) itemLive = true;
+            subs.push(`<span class="md-ans">${sub.html}</span>`);
+            i++;
+          }
+          items.push(`<li value="${m[1]}"${itemLive ? ' class="md-live" id="md-live-anchor"' : ''}>${main.html}${subs.join('')}</li>`);
+        }
+        out.push(`<ol>${items.join('')}</ol>`);
+        continue;
+      }
+      if (/^\s*[-*]\s+/.test(line) || /^\s*[POS]\d+\.\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && (/^\s*[-*]\s+/.test(lines[i]) || /^\s*[POS]\d+\.\s+/.test(lines[i]))) {
+          const rawItem = lines[i].replace(/^\s*[-*]\s+/, '').trim();
+          let itemLive = false;
+          const main = promptInlineHtml(rawItem);
+          if (main.isLive) itemLive = true;
+          const subs = [];
+          i++;
+          while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*[-*]\s+/.test(lines[i]) && !/^\s*[POS]\d+\.\s+/.test(lines[i])) {
+            const sub = promptInlineHtml(lines[i].trim());
+            if (sub.isLive) itemLive = true;
+            subs.push(`<span class="md-ans">${sub.html}</span>`);
+            i++;
+          }
+          items.push(`<li${itemLive ? ' class="md-live" id="md-live-anchor"' : ''}>${main.html}${subs.join('')}</li>`);
+        }
+        out.push(`<ul>${items.join('')}</ul>`);
+        continue;
+      }
+      const pLines = [];
+      let pLive = false;
+      while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s+|```|---+$|>\s?|\d+\.\s+|\s*[-*]\s+|\s*[POS]\d+\.\s+)/.test(lines[i])) {
+        const p = promptInlineHtml(lines[i]);
+        if (p.isLive) pLive = true;
+        pLines.push(p.html);
+        i++;
+      }
+      out.push(`<p${pLive ? ' class="md-live" id="md-live-anchor"' : ''}>${pLines.join(' ')}</p>`);
+    }
+    return `<div class="md-doc">${out.join('')}</div>`;
+  }
+
+  function currentPromptPreviewText(spec) {
+    const entry = spec && ui.promptCache[spec.key];
+    if (!entry || !entry.text) return '';
+    return applyLiveDraftsToPrompt(entry.text, spec).split(PROMPT_LIVE_MARK).join('');
+  }
+
+  function promptPreviewBodyHtml(spec) {
+    const entry = ui.promptCache[spec.key];
+    if (!entry) return `<p class="muted small">${esc(t('Loading prompt…', 'Chargement du prompt…'))}</p>`;
+    if (!entry.text) return `<p class="muted small">${esc(t('No prompt available yet.', 'Aucun prompt disponible pour le moment.'))}</p>`;
+    if (!entry.ok) return `<pre class="md-raw">${esc(entry.text)}</pre>`;
+    const liveMd = applyLiveDraftsToPrompt(entry.text, spec);
+    return renderPromptMarkdown(liveMd);
+  }
+
+  function promptPreviewHtml() {
+    const spec = activePromptSpec();
+    if (!spec) return '';
+    requestPromptPreview(spec);
+    const scopes = [];
+    if (spec.showComp) scopes.push(['component', t('Comp', 'Comp')]);
+    if (spec.showFeat) scopes.push(['feature', t('Feat', 'Fonc')]);
+    if (spec.showPkg) scopes.push(['package', t('Pkg', 'Pkg')]);
+    const loading = !!ui.promptFullLoading;
+    const dis = loading ? ' disabled' : '';
+    const scopeSeg = scopes.length > 1
+      ? `<div class="md-seg" role="group">${scopes.map(([id, lbl]) => `<button type="button" class="${spec.scope === id ? 'active' : ''}" data-a="setPromptScope" data-scope="${id}"${dis}>${esc(lbl)}</button>`).join('')}</div>`
+      : '';
+    const copySvg = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="10" rx="1"/><path d="M11 14H3a1 1 0 0 1-1-1V5"/></svg>';
+    const resizer = `<div class="prompt-resizer" data-drag="prompt-resize" title="${esc(t('Drag to resize preview (double-click to reset)', 'Glisser pour redimensionner (double-clic pour réinitialiser)'))}"></div>`;
+    return `${resizer}<aside class="md-preview${loading ? ' is-loading' : ''}" aria-label="${esc(t('Prompt preview', 'Aperçu du prompt'))}">
+      <div class="md-bar">
+        <div class="md-bar-left"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="md-bar-label" title="${esc(spec.titleName)}">${esc(spec.titleName)}</span></div>
+        <div class="md-bar-actions">${scopeSeg}<button type="button" class="md-icon-btn" data-a="copyPromptPreview" title="${esc(t('Copy prompt Markdown', 'Copier le prompt Markdown'))}" aria-label="${esc(t('Copy prompt Markdown', 'Copier le prompt Markdown'))}"${dis}>${copySvg}</button><button type="button" class="md-icon-btn" data-a="togglePromptFloat" title="${esc(t('Detach into a separate window', 'Détacher dans une fenêtre séparée'))}"${dis}>❐</button><button type="button" class="md-icon-btn" data-a="closePromptPreview" title="${esc(t('Close preview', "Fermer l'aperçu"))}" aria-label="${esc(t('Close preview', "Fermer l'aperçu"))}"${dis}>×</button></div>
+      </div>
+      ${promptContextStripHtml(spec)}
+      <div class="md-scroll" id="md-preview-scroll" data-scroll="promptPreview">${promptPreviewBodyHtml(spec)}</div>
+    </aside>`;
+  }
+
+  function promptPopoutPayload(spec) {
+    return {
+      titleName: spec.titleName,
+      scope: spec.scope,
+      showComp: spec.showComp,
+      showFeat: spec.showFeat,
+      showPkg: spec.showPkg,
+      ctxHtml: promptContextBodyHtml(spec),
+      bodyHtml: promptPreviewBodyHtml(spec),
+      plain: currentPromptPreviewText(spec),
+      fullLoading: !!ui.promptFullLoading,
+      fr: fr(),
+    };
+  }
+
+  function syncPromptPopoutIfOpen() {
+    if (!ui.promptFloating) return;
+    if (!ui.promptOpen || !isPromptPreviewPage()) {
+      post({ type: 'promptPopoutClose' });
+      return;
+    }
+    const spec = activePromptSpec();
+    if (!spec) return;
+    requestPromptPreview(spec);
+    post({ type: 'promptPopoutSync', ...promptPopoutPayload(spec) });
+  }
+
+  function wrapWithPromptPreview(sectionHtml) {
+    if (!ui.promptOpen || !isPromptPreviewPage()) return sectionHtml;
+    if (ui.promptFloating) {
+      const spec = activePromptSpec();
+      if (spec) requestPromptPreview(spec);
+      return sectionHtml;
+    }
+    return `<div class="prompt-shell" data-style="--prompt-w:${ui.promptWidth}px">${sectionHtml}${promptPreviewHtml()}</div>`;
+  }
+
+  function refreshPromptPreviewPane(preserveScroll) {
+    if (!ui.promptOpen || !isPromptPreviewPage()) return false;
+    const spec = activePromptSpec();
+    if (!spec) return false;
+    if (ui.promptFloating) {
+      post({ type: 'promptPopoutSync', ...promptPopoutPayload(spec) });
+      return true;
+    }
+    const ctx = document.getElementById('md-preview-ctx');
+    if (ctx && !ui.promptFullLoading) {
+      const body = ctx.querySelector('.md-ctx-body');
+      if (body) body.innerHTML = promptContextBodyHtml(spec);
+    }
+    const sc = document.getElementById('md-preview-scroll');
+    if (!sc) return false;
+    const prevTop = preserveScroll ? sc.scrollTop : 0;
+    sc.innerHTML = promptPreviewBodyHtml(spec);
+    if (preserveScroll) sc.scrollTop = prevTop;
+    const anchor = sc.querySelector('#md-live-anchor');
+    if (anchor && typeof anchor.scrollIntoView === 'function' && preserveScroll) {
+      try { anchor.scrollIntoView({ block: 'center' }); } catch (e) { /* jsdom */ }
+    }
+    return true;
   }
 
   /** The examples `archvow try` copies (2.1): value, label. */
@@ -3498,6 +3956,7 @@ ${tabBar}
     const field = document.querySelector(`textarea.answer-field[data-key="${CSS.escape(key)}"]`);
     if (field) field.value = ui.drafts[key] || '';
     watchAnswerSave(key);
+    refreshPromptPreviewPane(true);
   }
 
   /**
@@ -6584,6 +7043,54 @@ ${tabBar}
     openSpec: () => { if (ui.component) post({ type: 'openSpec', component: ui.component }); },
     openVowFile: () => { if (ui.component) post({ type: 'openVowFile', component: ui.component }); },
     specPart: (e) => { ui.specPart = e.dataset.id; },
+    togglePromptPreview: () => {
+      ui.promptOpen = !ui.promptOpen;
+      if (!ui.promptOpen && ui.promptFloating) {
+        ui.promptFloating = false;
+        post({ type: 'promptPopoutClose' });
+      }
+      keep({ promptOpen: ui.promptOpen });
+    },
+    closePromptPreview: () => {
+      ui.promptOpen = false;
+      if (ui.promptFloating) {
+        ui.promptFloating = false;
+        post({ type: 'promptPopoutClose' });
+      }
+      keep({ promptOpen: false });
+    },
+    togglePromptFloat: () => {
+      ui.promptFloating = !ui.promptFloating;
+      if (ui.promptFloating) {
+        const spec = activePromptSpec();
+        if (spec) {
+          requestPromptPreview(spec);
+          post({ type: 'promptPopout', ...promptPopoutPayload(spec) });
+        }
+      } else {
+        post({ type: 'promptPopoutClose' });
+      }
+    },
+    setPromptScope: (e) => { ui.promptScope = e.dataset.scope || ''; },
+    openFullPrompt: () => {
+      if (ui.promptFullLoading) return;
+      const spec = activePromptSpec();
+      if (!spec) return;
+      ui.promptFullLoading = true;
+      if (ui.promptFloating) syncPromptPopoutIfOpen();
+      post({ type: 'openFullPrompt', scope: spec.scope, target: spec.target, titleName: spec.titleName, comp: spec.comp, drafts: activeComponentDrafts(spec.comp) });
+    },
+    cancelFullPrompt: () => {
+      if (!ui.promptFullLoading) return;
+      ui.promptFullLoading = false;
+      if (ui.promptFloating) syncPromptPopoutIfOpen();
+      post({ type: 'cancelFullPrompt' });
+    },
+    copyPromptPreview: () => {
+      const spec = activePromptSpec();
+      const text = spec ? currentPromptPreviewText(spec) : '';
+      if (text) post({ type: 'copy', text });
+    },
     openCode: () => { if (ui.component) post({ type: 'openCode', component: ui.component }); },
     aiResume: () => {
       ui.aiMenu = false;
@@ -7015,8 +7522,30 @@ ${tabBar}
     render();
   });
 
-  // The split's bar: a pointer drag sets the list's width (side by side) or height (stacked), live.
+  // 0070: live prompt preview resizer (docked width) and title-bar drag (floating window)
   document.body.addEventListener('pointerdown', (event) => {
+    const resizeBar = event.target.closest && event.target.closest('[data-drag="prompt-resize"]');
+    if (resizeBar) {
+      const shell = resizeBar.closest('.prompt-shell');
+      if (!shell) return;
+      event.preventDefault();
+      resizeBar.setPointerCapture(event.pointerId);
+      resizeBar.classList.add('dragging');
+      const move = (e) => {
+        const r = shell.getBoundingClientRect();
+        ui.promptWidth = Math.round(Math.min(540, Math.max(220, r.right - e.clientX)));
+        shell.style.setProperty('--prompt-w', ui.promptWidth + 'px');
+      };
+      const up = () => {
+        resizeBar.classList.remove('dragging');
+        resizeBar.removeEventListener('pointermove', move);
+        resizeBar.removeEventListener('pointerup', up);
+        keep({ promptWidth: ui.promptWidth });
+      };
+      resizeBar.addEventListener('pointermove', move);
+      resizeBar.addEventListener('pointerup', up);
+      return;
+    }
     const bar = event.target.closest && event.target.closest('[data-drag="split"]');
     if (!bar) return;
     const box = bar.parentElement;
@@ -7035,6 +7564,12 @@ ${tabBar}
     bar.addEventListener('pointerup', up);
   });
   document.body.addEventListener('dblclick', (event) => {
+    if (event.target.closest && event.target.closest('[data-drag="prompt-resize"]')) {
+      ui.promptWidth = 290;
+      keep({ promptWidth: ui.promptWidth });
+      render();
+      return;
+    }
     if (!(event.target.closest && event.target.closest('[data-drag="split"]'))) return;
     splitSize.left = '50%'; splitSize.top = '40vh';
     keepSplit();
@@ -7163,6 +7698,9 @@ ${tabBar}
           undo.disabled = !edited || e.disabled;
           undo.title = undoTip(edited);
         }
+        // 0070: reflect live typing in the right-hand prompt Markdown preview without redrawing the form
+        ui.promptActiveKey = e.dataset.key || '';
+        refreshPromptPreviewPane(true);
         return;
       }
       case 'smartField': {
