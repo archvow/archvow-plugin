@@ -1903,19 +1903,19 @@
         "brief",
         "plan"
       ],
-      "description": "The first brief of a product, before any feature: its title and your description, or the text you kept from an AI draft (--draft: one ## section per feature, nothing written). Then Draft from a brief drafts the features from it (a person, never the AI).",
+      "description": "The first brief of a product, before any feature: its title and your description, the text you kept from an AI draft (--draft: one ## section per feature, nothing written), or an existing .md/.txt brief (--from-file: used in place if already in a briefs folder, otherwise imported into <briefs folder>/<name>.md). Then Draft from a brief drafts the features from it (a person, never the AI).",
       "json": true,
       "parameters": [
         {
           "name": "name",
           "flags": [],
-          "required": true,
+          "required": false,
           "boolean": false,
           "append": false,
           "multiToken": false,
-          "optionalValue": false,
+          "optionalValue": true,
           "choices": [],
-          "help": "the brief's file name, without .md (e.g. orders): <briefs folder>/<name>.md",
+          "help": "the brief's file name, without .md (e.g. orders): <briefs folder>/<name>.md (optional when --from-file is given)",
           "hidden": false,
           "metavar": "NAME"
         },
@@ -1925,15 +1925,30 @@
             "-d",
             "--description"
           ],
-          "required": true,
+          "required": false,
           "boolean": false,
           "append": false,
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "what to build, in plain words (a sentence or a few)",
+          "help": "what to build, in plain words (a sentence or a few; optional when --from-file is given)",
           "hidden": false,
           "metavar": "description"
+        },
+        {
+          "name": "from_file",
+          "flags": [
+            "--from-file"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "an existing .md or .txt brief: used in place when already inside a declared briefs folder, otherwise imported into <briefs folder>/<name>.md",
+          "hidden": false,
+          "metavar": "FILE"
         },
         {
           "name": "draft",

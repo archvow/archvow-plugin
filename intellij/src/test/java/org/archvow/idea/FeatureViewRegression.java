@@ -137,7 +137,7 @@ public final class FeatureViewRegression {
         check(fvSrc.contains("Accept component") && fvSrc.contains("Accept answer") && fvSrc.contains("Two separate reviews:")
             && fvSrc.contains("Components added by AI") && fvSrc.contains("Proposed answers"),
             "0054: To review clearly distinguishes Accept component vs Accept answer");
-        check(panelSrc.contains("case \"feature\" ->") && panelSrc.contains("List.of(\"feature\", \"result\", \"search\", \"checks\", \"briefs\", \"try\")")
+        check(panelSrc.contains("case \"feature\" ->") && panelSrc.contains("canReturnToDetailHome(detailHomeMode, hasOverviewResult(), shownFeature)")
             && panelSrc.contains("runFromOverview(\"check\"") && panelSrc.contains("navHistory.size() > 25")
             && panelSrc.contains("featureView.restoreTab("),
             "0054: universal ← Back covers Feature -> Command/Skill/Check/Specify and restores Feature tab");

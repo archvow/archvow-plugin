@@ -1400,3 +1400,24 @@ w82.message({ type: 'state', state: {
 assert.match(w82.app.innerHTML, /▲ AI paused · 1 question/, '0082: shows ▲ AI paused · 1 question when AI asks an open question');
 assert.match(w82.app.innerHTML, /AI stopped to ask 1 question/, '0082: visible stop status explains AI paused to ask a question');
 console.log('0082: Option A visible AI stop status (budget dirty -> committed MR full -> budget reset, AI paused on question) & no-stop resume prompts: OK');
+
+// 0084: Plan from existing brief (--from-file picker with briefs/ options + Browse… + auto-slug + Using existing / Imported next-step link)
+const w84 = make('editor');
+w84.message({ type: 'state', state: {
+  ...state,
+  briefs: { folders: ['briefs'], files: [{ file: 'briefs/orders.md', sections: [] }] },
+} });
+w84.message({ type: 'openCommand', command: 'brief plan', values: {}, selected: '' });
+assert.match(w84.app.innerHTML, /data-name="from_file"/, '0084: brief plan form renders Existing brief (--from-file) field');
+assert.match(w84.app.innerHTML, /<option value="briefs\/orders\.md">/, '0084: Existing brief picker offers briefs/orders.md');
+assert.match(w84.app.innerHTML, /data-a="browse"[^>]*data-field="from_file"/, '0084: Existing brief field includes Browse… button');
+w84.message({ type: 'browsed', field: 'from_file', path: '/tmp/Product Spec.md',
+  content: '# Process ohlcv\n\nCompute RSI, MACD, Bollinger Bands, EMA, and ATR from OHLCV CSV.\n' });
+assert.match(w84.app.innerHTML, /data-name="name"[^>]*value="product-spec"/, '0084: browsing an external file auto-fills slugified Name');
+assert.match(w84.app.innerHTML, /data-name="description"[^>]*>Compute RSI, MACD, Bollinger Bands, EMA, and ATR from OHLCV CSV\.<\/textarea>/, '0085: browsing an existing brief populates Brief (--description) from its first summary line');
+assert.match(w84.app.innerHTML, /data-input="planText"[^>]*># Process ohlcv\n\nCompute RSI, MACD, Bollinger Bands, EMA, and ATR from OHLCV CSV\.\n<\/textarea>/, '0085: browsing an existing brief loads full content into The brief box');
+w84.message({ type: 'result', target: 'command', ok: true, label: 'brief plan', args: 'archvow brief plan --from-file briefs/orders.md',
+  raw: 'Using existing briefs/orders.md (1 feature: orders). Read it; then draft the features from it: archvow skill draft-spec briefs/orders.md',
+  html: '<p>Using existing briefs/orders.md</p>' });
+assert.match(w84.app.innerHTML, /Draft from a brief…/, '0084: Using existing result surfaces Draft from a brief… button');
+console.log('0084: Plan from existing brief (--from-file picker, Browse…, auto-slug, Using existing next step): OK');

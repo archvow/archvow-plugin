@@ -634,8 +634,16 @@
         if (m.field === 'attach') { if (ui.attach) ui.attach.file = m.path; break; }
         if (m.field === 'formFiles') { ui.formFiles = [...(ui.formFiles || []), ...(m.paths || [m.path])].filter((x, i, all) => x && all.indexOf(x) === i); askPreview(0); break; }
         ui.form[m.field] = m.path;
+        if (ui.command === 'brief plan' && m.field === 'from_file') {
+          applyLoadedPlanBrief(m.path, typeof m.content === 'string' ? m.content : '');
+        }
         if (ui.command === 'init' && m.field === 'dir') followFolder();
         if (ui.command === 'init' && m.field === 'template') post({ type: 'catalog', template: m.path });  // as typed (focusout)
+        break;
+      case 'planBriefLoaded':
+        if (ui.command === 'brief plan' && String(ui.form.from_file || '').trim() === String(m.path || '').trim()) {
+          applyLoadedPlanBrief(m.path, typeof m.content === 'string' ? m.content : '');
+        }
         break;
       case 'formPreview': {
         // the command line as it is typed: written in place, no redraw (the cursor stays where it is)
@@ -1496,7 +1504,7 @@
    *  no AI skill - Add feature from the plan's first section (a person). */
   function planNext(r) {
     const wrote = r.ok && /^archvow brief plan\b/.test(r.args || '') && !/--draft\b/.test(r.args || '')
-      ? /Wrote (\S+\.md)|"brief": "([^"]+)"/.exec(r.raw || '') : null;
+      ? /(?:Wrote|Imported|Using existing) (\S+\.(?:md|txt))|"brief": "([^"]+)"/.exec(r.raw || '') : null;
     if (!wrote) return '';
     const by = /archvow feature add (\w+)\b.*?--brief ([^\s"\\)]+)/.exec(r.raw || '');
     return by ? `<p class="row">${btn(t('Add feature…', 'Ajouter une fonctionnalité…'), 'featureFromPlan', attrs({ name: by[1], brief: by[2] }), false, 'secondary')}<span class="muted small">${esc(t('one feature per section of the plan, then its components', 'une fonctionnalité par section du plan, puis ses composants'))}</span></p>`
@@ -3820,9 +3828,60 @@ ${tabBar}
     const description = String(ui.form.description || '').trim();
     return title || description ? `${title ? `# ${title}` : ''}${title && description ? '\n\n' : ''}${description}` : '';
   }
-  /** What the box shows; what it sends is '' while it is the start (archvow then writes the same text itself). */
+  /** 0085: extract first non-heading line (or first heading) from an existing brief to populate Brief (--description). */
+  function planFileSummary(content) {
+    if (!content) return '';
+    let heading = '';
+    for (const raw of String(content).split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (line.startsWith('#')) {
+        if (!heading) heading = line.replace(/^#+\s*/, '').trim();
+        continue;
+      }
+      return line.length > 240 ? line.slice(0, 239) + '…' : line;
+    }
+    return heading.length > 240 ? heading.slice(0, 239) + '…' : heading;
+  }
+
+  /** 0085: populate Name (when external), Brief (--description), and The brief box from an existing brief file. */
+  function applyLoadedPlanBrief(filePath, content) {
+    const folders = ((S && S.briefs && S.briefs.folders) || ['briefs']).map((f) => String(f).replace(/\/+$/, ''));
+    const norm = String(filePath || '').replace(/\\/g, '/');
+    const inBriefs = folders.some((f) => f && (norm === f || norm.startsWith(f + '/')));
+    if (!inBriefs && (!String(ui.form.name || '').trim() || ui.form.name === ui.planAutoName)) {
+      const base = norm.split('/').pop() || '';
+      const stem = base.replace(/\.(md|txt)$/i, '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+|[-_]+$/g, '');
+      if (stem) { ui.form.name = stem; ui.planAutoName = stem; }
+    }
+    const body = String(content || '');
+    if (body.trim()) {
+      const sum = planFileSummary(body);
+      if (sum && (!String(ui.form.description || '').trim() || ui.form.description === ui.planAutoDesc)) {
+        ui.form.description = sum;
+        ui.planAutoDesc = sum;
+      }
+      ui.planText = body;
+      ui.planLoadedText = body;
+      ui.planTouched = true;
+      ui.planDraftBy = '';
+    } else if (!norm.trim()) {
+      if (ui.form.description === ui.planAutoDesc) { ui.form.description = ''; ui.planAutoDesc = ''; }
+      ui.planLoadedText = '';
+      ui.planText = '';
+      ui.planTouched = false;
+    }
+    askPreview(0);
+  }
+
+  /** What the box shows; what it sends is '' while it is the start or unmodified --from-file text. */
   function planShown() { return ui.planTouched || ui.planDraftBy ? ui.planText : planStart(); }
-  function planSent() { return ui.planTouched || ui.planDraftBy ? ui.planText : ''; }
+  function planSent() {
+    if (ui.planDraftBy) return ui.planText;
+    if (!ui.planTouched) return '';
+    if (ui.planLoadedText && ui.planText === ui.planLoadedText) return '';
+    return ui.planText;
+  }
 
   /** ✦ in the box's corner, as an answer's (draftCorner): ✦ the AI completes the box, ▾ another AI or Copy the prompt;
    *  archvow's reason when it starts no AI here. While drafting: ■; with a draft: ↻ another, × the box as it was. */
@@ -5483,6 +5542,12 @@ ${tabBar}
         : t(`A ${type}'s public function, ${fn}, is set by the template: its signature cannot change here.`,
           `La fonction publique d'un ${type}, ${fn}, est fixée par le modèle : sa signature ne change pas ici.`))}</div></div></div>`;
     }
+    if (name === 'brief plan' && p.name === 'from_file') {
+      const existingFiles = ((S && S.briefs && S.briefs.files) || []).map((f) => str(f, 'file')).filter(Boolean);
+      const opts = existingFiles.map((f) => `<option value="${esc(f)}">`).join('');
+      const picker = `<input list="plan-brief-files" data-input="form" data-name="from_file" data-keep="${id}" value="${esc(value)}" placeholder="${esc(t('briefs/orders.md or Browse…', 'briefs/orders.md ou Parcourir…'))}"><datalist id="plan-brief-files">${opts}</datalist>`;
+      control = `<div class="row">${picker}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'from_file' }), false, 'secondary')}</div>`;
+    }
     if (name === 'component add' && p.name === 'file') control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'file', folder: packages()[0] || '' }), false, 'secondary')}</div><div id="code-where" class="muted small">${esc(codeWhere(value))}</div>`;
     if ((name === 'init' || name === 'try') && p.name === 'dir') control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'dir' }), false, 'secondary')}</div>`;
     if (name === 'try' && p.name === 'example') control += `<div class="try-where"><span class="muted small">${esc(t('Copied to', 'Copié dans'))}</span> <code id="try-where">${esc(tryWhere())}</code></div>`;
@@ -5494,7 +5559,8 @@ ${tabBar}
     const labelText = role ? role.label : fieldLabel(name, p.name);
     const roleBadge = role ? ` <span class="spec-role role-${role.tone}">${esc(role.badge)}</span>` : '';
     const hintText = role ? role.hint : help;
-    return `<div class="field"><label>${esc(labelText)}${p.required ? ' <span class="req">*</span>' : ''}${roleBadge}${flag ? ` <code class="flag">${esc(flag)}</code>` : ''}</label><div>${control}${hintText ? `<div class="muted small">${esc(hintText)}</div>` : ''}</div></div>`;
+    const reqMark = p.required || (name === 'brief plan' && (p.name === 'name' || p.name === 'description') && !String(ui.form.from_file || '').trim());
+    return `<div class="field"><label>${esc(labelText)}${reqMark ? ' <span class="req">*</span>' : ''}${roleBadge}${flag ? ` <code class="flag">${esc(flag)}</code>` : ''}</label><div>${control}${hintText ? `<div class="muted small">${esc(hintText)}</div>` : ''}</div></div>`;
   }
 
   /** 0051: concise role badge + 1-line hint so developers know which description IS the spec. */
@@ -5602,8 +5668,8 @@ ${tabBar}
       const base = baseTemplate();
       const qs = base ? list(base, 'questions').map((q) => str(q, 'id')).filter(Boolean) : [];
       for (let i = 0; i < qs.length; i += 5) stages.push({ title: t('Template answers', 'Réponses du modèle'), names: [], questions: qs.slice(i, i + 5), extra: 'template-answers' });
-    } else if (name === 'brief plan') {  // 1.7.5: the description, then the brief itself (yours, or an AI draft you keep)
-      stages.push(stage('Plan', 'Plan', ['name', 'description'], 'plan'));
+    } else if (name === 'brief plan') {  // 1.7.5 + 0084: select/import an existing brief OR write a new brief (yours, or an AI draft you keep)
+      stages.push(stage('Plan', 'Plan', ['from_file', 'name', 'description'], 'plan'));
       ['draft', 'with_tool', 'prompt', 'stdin'].forEach((key) => seen.add(key));  // the form does these itself
     } else if (name === 'check') {
       stages.push(stage('Scope', 'Périmètre', ['base', 'complete', 'file', 'stdin']));
@@ -7903,6 +7969,11 @@ ${tabBar}
           if (pkg) pkg.value = ui.form.package;
         }
         if (ui.command === 'try' && document.getElementById('try-where')) document.getElementById('try-where').textContent = tryWhere();
+        if (ui.command === 'brief plan' && e.dataset.name === 'from_file') {
+          const v = e.value.trim();
+          if (!v) { applyLoadedPlanBrief('', ''); render(); }
+          else if (/\.(md|txt)$/i.test(v)) post({ type: 'readPlanBrief', path: v });
+        }
         if (ui.command === 'brief plan' && ['name', 'description'].includes(e.dataset.name) && !ui.planTouched && !ui.planDraftBy) {
           const box = document.querySelector('[data-input="planText"]');  // 0017: the box follows the two fields
           if (box) box.value = planStart();

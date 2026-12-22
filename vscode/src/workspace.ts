@@ -945,6 +945,19 @@ export class ArchvowProject {
           if (files && files[0]) this.reply(from, { type: 'browsed', field: m.field, path: files[0].fsPath, paths: files.map((f) => f.fsPath) });
           return;
         }
+        if (m.field === 'from_file') {  // 0084 + 0085: Plan from an existing .md/.txt brief (in briefs/ or anywhere on disk)
+          const pickedBrief = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+            defaultUri: vscode.Uri.file(this.root),
+            title: tr(fr, 'Choose an existing brief (.md or .txt)', 'Choisir un brief existant (.md ou .txt)'),
+            filters: { [tr(fr, 'Briefs', 'Briefs')]: ['md', 'txt'] } });
+          if (pickedBrief && pickedBrief[0]) {
+            const fsPath = pickedBrief[0].fsPath;
+            const rel = path.relative(this.root, fsPath).split(path.sep).join('/');
+            const chosen = rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : fsPath;
+            this.reply(from, { type: 'browsed', field: 'from_file', path: chosen, content: this.readBriefText(fsPath) });
+          }
+          return;
+        }
         if (m.field === 'file') {  // 1.7.4: Existing code - a file of the project, given from its root
           const code = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
             defaultUri: vscode.Uri.file(path.join(this.root, String(m.folder ?? ''))), title: tr(fr, 'Choose the existing code', 'Choisir le code existant') });
@@ -956,6 +969,12 @@ export class ArchvowProject {
           title: template ? tr(fr, 'Choose the folder of a company template', "Choisir le dossier d'un modèle d'entreprise")
             : tr(fr, 'Choose destination folder', 'Choisir le dossier de destination') });
         if (picked && picked[0]) this.reply(from, { type: 'browsed', field: String(m.field ?? 'dir'), path: picked[0].fsPath });
+        return;
+      }
+      case 'readPlanBrief': {  // 0085: read an existing brief chosen in the Plan form to fill Brief & The brief
+        const raw = String(m.path ?? '').trim();
+        const full = raw ? (path.isAbsolute(raw) ? raw : path.join(this.root, raw)) : '';
+        this.reply(from, { type: 'planBriefLoaded', path: raw, content: full ? this.readBriefText(full) : '' });
         return;
       }
       case 'explain':
@@ -1572,6 +1591,18 @@ export class ArchvowProject {
       fr: fr, outputExists: output !== '' && fs.existsSync(path.resolve(this.root, output)),
       exists: name === 'init' ? (file: string) => fs.existsSync(path.join(initDir, file)) : undefined });
     this.toOpenEditor({ type: 'formPreview', command: name, text, missing: plan.kind === 'error' && !onlyFiles ? plan.message : '', files });
+  }
+
+  /** 0085: safely read an existing .md/.txt brief (<= 10 MB, UTF-8) for the Plan form preview & description. */
+  private readBriefText(filePath: string): string {
+    try {
+      if (!/\.(md|txt)$/i.test(filePath)) return '';
+      const st = fs.statSync(filePath);
+      if (!st.isFile() || st.size > 10 * 1024 * 1024) return '';
+      return fs.readFileSync(filePath, 'utf8');
+    } catch {
+      return '';
+    }
   }
 
   /** 1.7.5: the Plan form's ✦ Draft with AI - `brief plan --draft --json`, text only; the page fills its brief. */

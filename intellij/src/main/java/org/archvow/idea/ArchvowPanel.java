@@ -207,6 +207,8 @@ final class ArchvowPanel extends JPanel {
     private ArchvowFormFiles formAttachments;
     /** 1.7.5: The brief of the Plan form (brief plan), with ✦ Draft with AI. */
     private ArchvowPlanBox planBox;
+    private String planAutoName = "";
+    private String planAutoDesc = "";
     /** 1.7.3: the Signature field and its hint, following the type of step 1 (component add). */
     private JComponent signatureField;
     private ArchvowWrapLabel signatureHint;
@@ -576,6 +578,7 @@ final class ArchvowPanel extends JPanel {
     private int backView;
     private String backFeature = "";
     private String backFeatureTab = "";
+    private String backPackageTab = "";
     /** 0044 + 0054: multi-step navigation history across every editor page (preserves active component & feature tabs). */
     private record NavStep(String kind, String target, int view, String subTab, String label) { }
     private final java.util.Deque<NavStep> navHistory = new java.util.ArrayDeque<>();
@@ -1180,22 +1183,39 @@ final class ArchvowPanel extends JPanel {
         if (detail != null) detail.adoptFrom(this);
     }
 
-    /** 0044 + 0054: capture current editor page (including active tab) before navigating anywhere else. */
+    /** 0087: true when a detail home card holds a real page worth returning to via ← Back (never an empty Result card). */
+    static boolean canReturnToDetailHome(String homeMode, boolean hasResult, String shownFeature) {
+        if (homeMode == null || homeMode.isBlank()) return false;
+        return switch (homeMode) {
+            case "result" -> hasResult;
+            case "feature" -> shownFeature != null && !shownFeature.isBlank();
+            case "package", "search", "checks", "briefs", "try" -> true;
+            default -> false;
+        };
+    }
+
+    /** 0087: true only when an actual command result is displayed on the Result card (never on a fresh or dismissed tab). */
+    private boolean hasOverviewResult() {
+        return overviewResultCard != null && overviewResultCard.isVisible()
+            && resultLabel != null && !resultLabel.isBlank();
+    }
+
+    /** 0044 + 0054 + 0087: capture current editor page (including active tab) before navigating anywhere else. */
     private NavStep currentNavStep() {
         if (role != Role.DETAIL) return null;
         int index = tabs.getSelectedIndex();
         if (index == 1 && selectedComponent != null && !selectedComponent.id.isBlank()) {
             return new NavStep("component", selectedComponent.id, componentViewNav == null ? 0 : componentViewNav.activeIndex(), "", selectedComponent.id);
         }
-        if (index == 0 && "feature".equals(detailHomeMode) && !shownFeature.isBlank()) {
-            String tab = featureView == null ? "components" : featureView.activeTab();
-            return new NavStep("feature", shownFeature, 0, tab, shownFeature);
-        }
-        if (index == 0 && "package".equals(detailHomeMode)) {
-            String tab = packageView == null ? "features" : packageView.activeTab();
-            return new NavStep("package", "package", 0, tab, homeName("package"));
-        }
-        if (index == 0 && List.of("result", "search", "checks", "briefs", "try").contains(detailHomeMode)) {
+        if (index == 0 && canReturnToDetailHome(detailHomeMode, hasOverviewResult(), shownFeature)) {
+            if ("feature".equals(detailHomeMode)) {
+                String tab = featureView == null ? "components" : featureView.activeTab();
+                return new NavStep("feature", shownFeature, 0, tab, shownFeature);
+            }
+            if ("package".equals(detailHomeMode)) {
+                String tab = packageView == null ? "features" : packageView.activeTab();
+                return new NavStep("package", "package", 0, tab, homeName("package"));
+            }
             return new NavStep("home", detailHomeMode, 0, "", homeName(detailHomeMode));
         }
         return null;
@@ -4168,6 +4188,11 @@ final class ArchvowPanel extends JPanel {
         if (hideOo) {
             formStageOf.keySet().removeAll(Set.of("implements", "method", "extends"));
         }
+        if ("brief plan".equals(name)) {
+            formStageOf.keySet().removeAll(Set.of("draft", "with_tool", "prompt", "stdin"));
+            planAutoName = "";
+            planAutoDesc = "";
+        }
         boolean guided = "init".equals(name) || "template new".equals(name) || new LinkedHashSet<>(formStageOf.values()).size() > 1;
         String extra = switch (name) {
             case "specify" -> ArchvowI18n.text(project, "IDE mode: clarification without interactive terminal.", "Mode IDE : clarification sans terminal interactif.");
@@ -4250,6 +4275,22 @@ final class ArchvowPanel extends JPanel {
                 });
                 combo.setSelectedItem(text);
                 combo.setToolTipText(ArchvowBriefs.foldersLine(declared, combo.getItemCount() - 1, ArchvowI18n.isFrench(project)));
+                control = combo;
+            } else if ("brief plan".equals(name) && "from_file".equals(param.name)) {
+                // 0084 + 0085: Existing brief - pick a brief already in declared briefs folders, or Browse… any .md/.txt file
+                JComboBox<String> combo = new JComboBox<>();
+                combo.setEditable(true);
+                combo.setPrototypeDisplayValue("briefs/orders.md");  // 0086: prevent long absolute paths from overflowing GridBagLayout
+                combo.addItem("");
+                List<String> declared = ArchvowBriefs.folders(manifest);
+                for (ArchvowBriefs.Brief bf : ArchvowBriefs.files(project.getBasePath(), declared)) combo.addItem(bf.file());
+                combo.setSelectedItem(text);
+                combo.setMinimumSize(new Dimension(120, Math.max(26, combo.getPreferredSize().height)));
+                combo.addActionListener(ev -> {
+                    if (buildingForm) return;
+                    Object sel = combo.getSelectedItem();
+                    loadExistingBriefIntoPlanForm(sel == null ? "" : sel.toString());
+                });
                 control = combo;
             } else if ("component add".equals(name) && "file".equals(param.name)) {
                 // 1.7.4: Existing code - the files archvow found without a component (ARCH001); free text allowed
@@ -4352,6 +4393,25 @@ final class ArchvowPanel extends JPanel {
                 under.add(tryWhere);
             }
             if (under.getComponentCount() > 0) cell.add(under, BorderLayout.SOUTH);
+            if ("brief plan".equals(name) && "from_file".equals(param.name) && control instanceof JComboBox<?> planFile) {
+                JButton browse = button(ArchvowI18n.text(project, "Browse…", "Parcourir…"), () -> {
+                    String base = project.getBasePath();
+                    String chosen = ArchvowChooser.choose(project, ArchvowChooser.Kind.FILE, ArchvowI18n.text(project,
+                        "Choose an existing brief (.md or .txt)", "Choisir un brief existant (.md ou .txt)"), base == null ? "" : base);
+                    if (chosen == null || chosen.isBlank()) return;
+                    String shown = chosen;
+                    if (base != null && Path.of(chosen).startsWith(Path.of(base))) {
+                        shown = Path.of(base).relativize(Path.of(chosen)).toString().replace('\\', '/');
+                    }
+                    planFile.setSelectedItem(shown);
+                    loadExistingBriefIntoPlanForm(shown);
+                });
+                JPanel briefPicker = new JPanel(new BorderLayout(5, 0));
+                briefPicker.add(control, BorderLayout.CENTER);
+                briefPicker.add(browse, BorderLayout.EAST);
+                cell.remove(control);
+                cell.add(briefPicker, BorderLayout.CENTER);
+            }
             if ("component add".equals(name) && "file".equals(param.name) && control instanceof JComboBox<?> code) {
                 JButton browse = button(ArchvowI18n.text(project, "Browse…", "Parcourir…"), () -> {  // 1.7.4: from the project root
                     List<String> inside = packages(manifest);
@@ -5173,6 +5233,11 @@ final class ArchvowPanel extends JPanel {
         if ("init".equals(command.label) && value("package").isBlank()) {
             message(ArchvowI18n.text(project, "Required field: package", "Champ obligatoire : package")); return;
         }
+        // 0084 (archvow 0032): brief plan requires name + description only when creating a new brief (not with --from-file)
+        if ("brief plan".equals(command.label) && value("from_file").isBlank()) {
+            if (value("name").isBlank()) { message(ArchvowI18n.text(project, "Required field: name", "Champ obligatoire : name")); return; }
+            if (value("description").isBlank()) { message(ArchvowI18n.text(project, "Required field: description", "Champ obligatoire : description")); return; }
+        }
         if ("specify".equals(command.label)) {
             String id = value("component");
             if (id.isBlank() && selectedComponent != null) id = selectedComponent.id;
@@ -5324,6 +5389,58 @@ final class ArchvowPanel extends JPanel {
             requestConfirmation(command.label, ArchvowConfirmPanel.preview(prepared),
                 () -> executeDirect(command.label, prepared, finalStdin, true), false);
         } else executeDirect(command.label, prepared, finalStdin, false);
+    }
+
+    /** 0085: read an existing .md/.txt brief selected in Plan and fill Name (when external), Brief (--description) and The brief. */
+    private void loadExistingBriefIntoPlanForm(String rawPath) {
+        String shown = rawPath == null ? "" : rawPath.trim();
+        if (shown.isEmpty()) {
+            if (fields.get("description") instanceof JTextArea descArea && descArea.getText().trim().equals(planAutoDesc)) {
+                descArea.setText("");
+                planAutoDesc = "";
+            }
+            if (planBox != null) {
+                planBox.loadExisting("");
+                planBox.follow(value("name"), value("description"));
+            }
+            updatePreview();
+            return;
+        }
+        List<String> declared = ArchvowBriefs.folders(manifest);
+        String norm = shown.replace('\\', '/');
+        boolean inBriefs = declared.stream().anyMatch(f -> !f.isBlank() && (norm.equals(f) || norm.startsWith(f + "/")));
+        if (!inBriefs && fields.get("name") instanceof JTextField nameField
+            && (nameField.getText().isBlank() || nameField.getText().trim().equals(planAutoName))) {
+            String slug = ArchvowPlanBox.slugOfFile(shown);
+            if (!slug.isBlank()) {
+                nameField.setText(slug);
+                planAutoName = slug;
+            }
+        }
+        try {
+            String base = project.getBasePath();
+            Path file = Path.of(shown);
+            if (!file.isAbsolute() && base != null) file = Path.of(base).resolve(file);
+            String lower = file.getFileName() == null ? "" : file.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+            if (Files.isRegularFile(file) && (lower.endsWith(".md") || lower.endsWith(".txt")) && Files.size(file) <= 10L * 1024 * 1024) {
+                String content = Files.readString(file, java.nio.charset.StandardCharsets.UTF_8);
+                if (!content.isBlank()) {
+                    String summary = ArchvowPlanBox.summaryOf(content);
+                    if (!summary.isBlank() && fields.get("description") instanceof JTextArea descArea
+                        && (descArea.getText().isBlank() || descArea.getText().trim().equals(planAutoDesc))) {
+                        descArea.setText(summary);
+                        descArea.setCaretPosition(0);
+                        planAutoDesc = summary;
+                    }
+                    if (planBox != null) planBox.loadExisting(content);
+                }
+            }
+        } catch (Exception ignored) {
+            // unreadable or non-UTF-8 file: CLI validation reports the exact error on submit
+        }
+        updatePreview();
+        form.revalidate();
+        form.repaint();
     }
 
     /** 1.7.5 + 0017: the Plan box's ✦ - the answer's widget, drafting the brief: brief plan --draft completes the
@@ -5501,14 +5618,28 @@ final class ArchvowPanel extends JPanel {
         backHome = null;
         backFeature = "";
         backFeatureTab = "";
+        backPackageTab = "";
         if (onComponent) { backComponent = component; backView = componentViewNav == null ? 0 : componentViewNav.activeIndex(); }
-        else if (index == 0 && List.of("feature", "result", "search", "checks", "briefs", "try").contains(detailHomeMode)) {
+        else if (index == 0 && canReturnToDetailHome(detailHomeMode, hasOverviewResult(), shownFeature)) {
             backHome = detailHomeMode;
             if ("feature".equals(detailHomeMode)) {
                 backFeature = shownFeature;
                 backFeatureTab = featureView == null ? "components" : featureView.activeTab();
+            } else if ("package".equals(detailHomeMode)) {
+                backPackageTab = packageView == null ? "features" : packageView.activeTab();
             }
         }
+    }
+
+    /** 0087: restores the Package detail page and its active tab when returning via ← Back. */
+    private void restorePackageView(String tab) {
+        showWorkspace();
+        renderPackage();
+        if (packageView != null && tab != null && !tab.isBlank()) packageView.restoreTab(tab);
+        resultLabel = project.getName();
+        showDetailHome("package");
+        tabs.setSelectedIndex(0);
+        afterSelectionChange();
     }
 
     private String homeName(String home) {
@@ -5529,9 +5660,11 @@ final class ArchvowPanel extends JPanel {
             String home = backHome;
             String feat = backFeature;
             String featTab = backFeatureTab;
+            String pkgTab = backPackageTab;
             backHome = null;
             backFeature = "";
             backFeatureTab = "";
+            backPackageTab = "";
             if ("feature".equals(home)) {
                 String target = !feat.isBlank() ? feat : shownFeature;
                 if (featureView != null && !featTab.isBlank()) featureView.restoreTab(featTab);
@@ -5539,6 +5672,7 @@ final class ArchvowPanel extends JPanel {
                 if (featureView != null && !featTab.isBlank()) featureView.restoreTab(featTab);
                 return;
             }
+            if ("package".equals(home)) { restorePackageView(pkgTab); return; }
             if ("briefs".equals(home)) { openBriefsDetails(false); return; }
             if ("checks".equals(home)) { openDiagnosticDetails(0, false); return; }
             showWorkspace();
@@ -5567,13 +5701,7 @@ final class ArchvowPanel extends JPanel {
                 showFeature(prev.target(), false);
                 if (featureView != null && !prev.subTab().isBlank()) featureView.restoreTab(prev.subTab());
             } else if ("package".equals(prev.kind())) {
-                showWorkspace();
-                renderPackage();
-                if (packageView != null && !prev.subTab().isBlank()) packageView.restoreTab(prev.subTab());
-                resultLabel = project.getName();
-                showDetailHome("package");
-                tabs.setSelectedIndex(0);
-                afterSelectionChange();
+                restorePackageView(prev.subTab());
             } else if ("briefs".equals(prev.target())) {
                 openBriefsDetails(false);
             } else if ("checks".equals(prev.target())) {
@@ -10126,7 +10254,19 @@ final class ArchvowPanel extends JPanel {
         b.addActionListener(event -> action.run());
         return b;
     }
-    private static JScrollPane scroll(java.awt.Component component) { return new JScrollPane(component); }
+    private static JScrollPane scroll(java.awt.Component component) {
+        JScrollPane pane = new JScrollPane(component);
+        if (component instanceof JTextArea ta) {
+            // 0086: prevent GridBagLayout from collapsing multi-line text areas (e.g. Brief --description) to 1 line
+            pane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+            int rows = Math.max(3, ta.getRows());
+            int lineH = Math.max(16, ta.getFontMetrics(ta.getFont()).getHeight());
+            int h = Math.max(60, rows * lineH + 12);
+            pane.setMinimumSize(new Dimension(120, h));
+            pane.setPreferredSize(new Dimension(240, h));
+        }
+        return pane;
+    }
     private static JEditorPane htmlPane() {
         JEditorPane pane = new JEditorPane("text/html", "");
         pane.setEditable(false);
