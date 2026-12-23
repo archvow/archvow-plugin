@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "logging_setup",
   "type": "foundation",
   "layer": "p0_common",
@@ -14,9 +14,9 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": []
     }
   ],
@@ -26,7 +26,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Where do the logs go and in which format - e.g. stderr, one line per event with time, level, component and message?",
       "answer": "stderr, one line per event: time, level, component, message",
       "template": true,

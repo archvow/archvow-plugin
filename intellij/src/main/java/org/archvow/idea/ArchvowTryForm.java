@@ -215,7 +215,15 @@ final class ArchvowTryForm extends JPanel {
     }
 
     private void pickFirstReady() {
-        for (int i = 0; i < entry.getItemCount(); i++) if (entry.getItemAt(i).ready()) { entry.setSelectedIndex(i); return; }
+        for (int i = 0; i < entry.getItemCount(); i++) {
+            ArchvowOverview.TryLine r = entry.getItemAt(i);
+            if (r.ready()) {
+                filling = true;
+                try { entry.setSelectedIndex(i); } finally { filling = false; }
+                fill(r);
+                return;
+            }
+        }
         follow();
     }
 
@@ -223,13 +231,16 @@ final class ArchvowTryForm extends JPanel {
         String[] last = store.last(r.component());
         filling = true;
         try {
-            String savedCmd = last != null && last[0] != null ? last[0] : r.base();
+            String savedCmd = last != null && last[0] != null && !last[0].isBlank() ? last[0] : r.base();
             // 0036: migrate stale pre-0020 saved `<base> --help` so parameters aren't shadowed by --help
             if (!r.base().isEmpty() && !r.base().endsWith(" --help") && savedCmd.trim().equals(r.base() + " --help")) savedCmd = r.base();
             command.setText(savedCmd);
-            parameters.setText(last != null && last[1] != null ? last[1] : r.arguments());
+            // 0062: blank saved parameters (or stale --help when real required args exist) never shadow detected required arguments
+            String savedParams = last != null && last[1] != null ? last[1] : "";
+            boolean staleHelp = "--help".equals(savedParams.trim()) && !r.arguments().isBlank() && !"--help".equals(r.arguments().trim());
+            parameters.setText(savedParams.isBlank() || staleHelp ? r.arguments() : savedParams);
             String defaultEnv = r.env().isEmpty() ? "" : String.join("\n", r.env().stream().map(v -> v + "=").toList());
-            env.setText(last != null && last[2] != null ? last[2] : defaultEnv);
+            env.setText(last != null && last[2] != null && !last[2].isBlank() ? last[2] : defaultEnv);
         } finally { filling = false; }
         updateHints(r);
         follow();
@@ -420,10 +431,7 @@ final class ArchvowTryForm extends JPanel {
                 BorderFactory.createEmptyBorder(6, 10, 6, 6)));
             JLabel hTitle = new JLabel(fr ? "Ajouter une question à la spec" : "Add a question to the spec");
             hTitle.setFont(hTitle.getFont().deriveFont(Font.BOLD, 12f));
-            JButton close = new JButton("×");
-            close.setMargin(new Insets(0, 5, 0, 5));
-            close.setBorderPainted(false);
-            close.setContentAreaFilled(false);
+            JButton close = ArchvowCompactButtons.iconButton("×", ArchvowCompactButtons.ICON_SIZE);
             close.addActionListener(e -> { issueOpen = false; rebuildIssuePanel(); });
             head.add(hTitle, BorderLayout.WEST);
             head.add(close, BorderLayout.EAST);

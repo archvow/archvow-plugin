@@ -54,7 +54,7 @@ final class ArchvowSkillForm extends JPanel implements Scrollable {
     final JButton cancel;
     /** 1.3.0: ▶ Run with <AI> (▶ Review with <reviewer>), and ▾ for another one. */
     final JButton run = ArchvowSplitView.primary("");
-    final JButton runMore = new JButton("▾");
+    final JButton runMore = ArchvowCompactButtons.pillButton("▾", 6, 26, false);
     /** Under the buttons: the run going on, or how the last one ended. */
     final JPanel runState = new JPanel(new BorderLayout(8, 4));
     private final JsonObject skills;
@@ -213,7 +213,6 @@ final class ArchvowSkillForm extends JPanel implements Scrollable {
         run.setName("archvow.skill.run");
         run.addActionListener(e -> startRun());
         runMore.setName("archvow.skill.runMore");
-        runMore.setMargin(new Insets(2, 6, 2, 6));
         runMore.addActionListener(e -> runMenu().show(runMore, 0, runMore.getHeight()));
         String kept = host == null ? "" : host.keptTool();
         tool = this.tools.stream().filter(t -> t.name().equals(kept) && t.installed()).map(Tool::name).findFirst()

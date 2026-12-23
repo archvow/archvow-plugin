@@ -44,6 +44,8 @@ final class ArchvowSafetyForm extends JPanel {
         List<JButton> extra(JsonObject question);
         /** Draft with AI (1.2.0) on the hazard field, as in Decisions and Questions: the page's box host. */
         ArchvowDraftBox.Host draftHost(java.util.function.Supplier<String> ref);
+        /** 0070: live typing callback for the prompt Markdown preview pane. */
+        default void onDraftChanged(String number, String hazard, String invariant) { }
     }
 
     private final Host host;
@@ -230,6 +232,12 @@ final class ArchvowSafetyForm extends JPanel {
         save.setVisible(open || changed);
         save.setEnabled(!hazardField.getText().trim().isEmpty());
         buttons.revalidate();
+        String num = ArchvowGrammar.str(row, "number");
+        String hNow = hazardField.getText().trim();
+        String iNow = invariantField.getText().trim();
+        boolean hChanged = !hNow.equals(hazardInitial.trim());
+        boolean iChanged = !iNow.equals(invariantInitial.trim());
+        if (!num.isBlank()) host.onDraftChanged(num, hChanged ? hNow : "", iChanged ? iNow : "");
     }
 
     /** The hazard (added or changed), then its invariant (added or changed): one confirmation, run in order. */

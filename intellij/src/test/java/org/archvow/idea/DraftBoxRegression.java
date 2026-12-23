@@ -98,22 +98,23 @@ public final class DraftBoxRegression {
         box.refresh();
         check(box.tip().equals(sandboxed), "archvow's reason: " + box.tip());
         javax.swing.JPopupMenu why = box.menu();
-        boolean said = false, prompt = false, runs = false;
+        boolean said = false, prompt = false, runs = false, improve = false;
         for (java.awt.Component c : why.getComponents()) {
             if (c instanceof javax.swing.JLabel l && "archvow.draft.why".equals(l.getName())) said = l.getText().contains("only in a sandbox (sandbox yes)");
             if (c instanceof javax.swing.JMenuItem item && item.getText().contains("Copy the prompt instead")) prompt = true;
             if (c instanceof javax.swing.JMenuItem item && item.getText().contains("Claude Code")) runs = true;
+            if (c instanceof javax.swing.JMenuItem item && "archvow.draft.improve".equals(item.getName())) improve = true;
         }
-        check(said && prompt && !runs, "a click says why, in words, with the prompt instead and no AI to pick");
+        check(said && !prompt && !runs && !improve, "0063: when drafts are off here, click says why with no AI, Improve, or Copy prompt");
         // on: the first of the project's AI tools installed here drafts; the hover names it
         page.drafts = json("{\"on\": true, \"tools\": [{\"name\": \"codex\", \"title\": \"OpenAI Codex\", \"program\": \"codex\", \"installed\": false},"
             + " {\"name\": \"claude-code\", \"title\": \"Claude Code\", \"program\": \"claude\", \"installed\": true}]}");
         box.refresh();
         check("claude-code".equals(ArchvowGrammar.str(box.tool(), "name")), "the first installed tool: " + box.tool());
         check(box.tip().startsWith("Draft an answer with Claude Code"), "the hover: " + box.tip());
-        // the draft lands in the field, marked; nothing saved
+        // 0088: default ✦ draft uses brief-first --suggest; lands in the field, marked; nothing saved
         box.ask("claude-code");
-        check(page.ran.get(0).equals(List.of("draft", "orders_schema", "2", "--with", "claude-code", "--json")), "archvow draft: " + page.ran);
+        check(page.ran.get(0).equals(List.of("draft", "orders_schema", "2", "--with", "claude-code", "--json", "--suggest")), "archvow draft --suggest: " + page.ran);
         check(field.getText().startsWith("amount: not personal") && box.draft() != null && !box.drafting(), "the draft in the field");
         // saved as it is: --drafted-with and --unchanged; changed: --drafted-with alone
         check(box.savedWith(field.getText()).equals(List.of("--drafted-with", "claude-code", "--unchanged")), "unchanged: " + box.savedWith(field.getText()));
@@ -131,17 +132,43 @@ public final class DraftBoxRegression {
         page.answer = "{\"error\": {\"message\": \"Claude Code gave no draft (exit 1)\"}}";
         box.ask("claude-code");
         check(box.draft() == null, "no draft on a failure");
-        // Copy the prompt instead
-        page.answer = "{\"prompt\": \"Draft an answer to one question\"}";
-        box.menu();
-        check(box.menu().getComponentCount() >= 4, "the menu: head, two tools, a separator and Copy the prompt");
+        // 0063: installed AI CLI menu offers Improve / develop my text (--hint) and hides Copy the prompt instead
+        page.answer = "{\"draft\": \"amount: not personal (improved)\", \"tool\": \"claude-code\", \"title\": \"Claude Code\"}";
+        field.setText("my rough note");
+        javax.swing.JPopupMenu installedMenu = box.menu();
+        check(installedMenu.getComponentCount() >= 4, "the menu: head, two tools, a separator and Improve");
         javax.swing.JMenuItem codex = null;
-        for (java.awt.Component c : box.menu().getComponents())
+        javax.swing.JMenuItem improveItem = null;
+        boolean hasCopyWhenInstalled = false;
+        for (java.awt.Component c : installedMenu.getComponents()) {
             if (c instanceof javax.swing.JMenuItem item && item.getText().contains("OpenAI Codex")) codex = item;
+            if (c instanceof javax.swing.JMenuItem item && "archvow.draft.improve".equals(item.getName())) improveItem = item;
+            if (c instanceof javax.swing.JMenuItem item && item.getText().contains("Copy the prompt instead")) hasCopyWhenInstalled = true;
+        }
         check(codex != null && !codex.isEnabled() && codex.getText().contains("no codex command"),
             "a tool not installed: greyed, naming its command: " + (codex == null ? null : codex.getText()));
         check(codex != null && codex.getToolTipText() != null && codex.getToolTipText().contains("the IDE's plugin is not enough"),
             "its hover says why");
+        check(improveItem != null && improveItem.isEnabled() && !hasCopyWhenInstalled,
+            "0063: installed AI shows Improve / develop my text and hides Copy the prompt instead");
+        page.ran.clear();
+        box.improve();
+        check(page.ran.get(0).equals(List.of("draft", "orders_schema", "2", "--with", "claude-code", "--json", "--hint", "my rough note")),
+            "0063: improve passes --hint with current box text: " + page.ran);
+        box.drop();
+        check("my rough note".equals(field.getText()), "0063: drop restores original text before improve");
+        // 0063: Copy the prompt instead appears only when enabled and NO AI CLI is installed
+        page.drafts = json("{\"on\": true, \"tools\": [{\"name\": \"codex\", \"title\": \"OpenAI Codex\", \"program\": \"codex\", \"installed\": false}]}");
+        box.refresh();
+        boolean fallbackCopy = false, fallbackImprove = false;
+        for (java.awt.Component c : box.menu().getComponents()) {
+            if (c instanceof javax.swing.JMenuItem item && item.getText().contains("Copy the prompt instead")) fallbackCopy = true;
+            if (c instanceof javax.swing.JMenuItem item && "archvow.draft.improve".equals(item.getName())) fallbackImprove = true;
+        }
+        check(fallbackCopy && !fallbackImprove, "0063: fallback Copy the prompt instead appears only when no AI CLI is installed");
+        // Restore installed tool for the remaining DraftBoxRegression checks
+        page.drafts = json("{\"on\": true, \"tools\": [{\"name\": \"claude-code\", \"title\": \"Claude Code\", \"program\": \"claude\", \"installed\": true}]}");
+        box.refresh();
         java.util.Map<String, String> environment = new java.util.HashMap<>(java.util.Map.of("NO_COLOR", "1"));
         ArchvowCli.shellEnvironment(environment);  // outside the IDE: the shell's or nothing, never an exception
         check("1".equals(environment.get("NO_COLOR")) || environment.containsKey("PATH"), "the environment kept");
@@ -205,6 +232,20 @@ public final class DraftBoxRegression {
         check(suggestCmd.equals(List.of("draft", "orders_schema", "2", "--with", "claude-code", "--json", "--suggest")),
             "suggest passes --suggest: " + suggestCmd);
         check(!missingBox.isMissing() && "area = pi * r**2".equals(mf.getText()), "concrete suggestion clears missing state");
+        // 0088: origin pill (`✓ From brief` vs `✦ Proposed default`) parsed from additive `source` field
+        page.answer = "{\"component\": \"orders_schema\", \"question\": \"2\", \"tool\": \"claude-code\", \"title\": \"Claude Code\", "
+            + "\"source\": \"brief\", \"draft\": \"Require open, high, low, close, volume.\"}";
+        box.ask("claude-code");
+        check("brief".equals(box.draft().source()), "0088: brief source kept on Draft");
+        check("✓ From brief".equals(findSourceTag(box)), "0088: brief pill shown: " + findSourceTag(box));
+        check(findNote(box).contains("Matches your brief"), "0088: brief note shown: " + findNote(box));
+        page.answer = "{\"component\": \"orders_schema\", \"question\": \"2\", \"tool\": \"claude-code\", \"title\": \"Claude Code\", "
+            + "\"source\": \"suggested\", \"draft\": \"OHLC prices > 0; volume >= 0.\"}";
+        box.ask("claude-code");
+        check("suggested".equals(box.draft().source()), "0088: suggested source kept on Draft");
+        check("✦ Proposed default".equals(findSourceTag(box)), "0088: suggested pill shown: " + findSourceTag(box));
+        check(findNote(box).contains("Not specified in your brief"), "0088: suggested note shown: " + findNote(box));
+        box.drop();
         // When AI drafts are off, canSuggest() is false
         Page offPage = new Page() {
             @Override public boolean missingActions() { return true; }
@@ -223,6 +264,17 @@ public final class DraftBoxRegression {
             if (child instanceof ArchvowWrapLabel l && l.isVisible()) return l.getText();
             if (child instanceof java.awt.Container inner) {
                 String found = findNote(inner);
+                if (!found.isEmpty()) return found;
+            }
+        }
+        return "";
+    }
+
+    private static String findSourceTag(java.awt.Container c) {
+        for (java.awt.Component child : c.getComponents()) {
+            if (child instanceof JLabel l && "archvow.draft.source".equals(l.getName()) && l.isVisible()) return l.getText();
+            if (child instanceof java.awt.Container inner) {
+                String found = findSourceTag(inner);
                 if (!found.isEmpty()) return found;
             }
         }

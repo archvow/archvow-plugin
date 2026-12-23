@@ -255,8 +255,8 @@ export function choiceBook(commands: Command[], input: ChoiceInput): Book {
           'Seule une question ajoutée par une personne peut être supprimée, avec sa réponse ; archvow refuse celles du modèle.');
       } else if ((name === 'question add' || name === 'decision add') && p === 'question') {
         field = { kind: 'note', by: 'component', notes: Object.fromEntries(ids.map((id) => [id,
-          tr(fr, `No number to give: archvow numbers it - it becomes question ${decisions(id).length + 1} of ${id}.`,
-            `Pas de numéro à donner : archvow la numérote - elle devient la question ${decisions(id).length + 1} de ${id}.`)])) };
+          tr(fr, `No number to give: archvow numbers it - it becomes decision D${decisions(id).length + 1} of ${id}.`,
+            `Pas de numéro à donner : archvow la numérote - elle devient la décision D${decisions(id).length + 1} de ${id}.`)])) };
       } else if ((name === 'assumption accept' || name === 'assumption reject') && p === 'number') {
         field = perComponent(byComponent((id) => objects(view(id), 'assumptions')
           .filter((a) => !['accepted', 'rejected'].includes(str(a, 'status')))

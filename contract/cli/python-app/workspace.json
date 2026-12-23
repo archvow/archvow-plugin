@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "digest": "<digest>",
   "project": {
     "schema_version": 2,
@@ -340,7 +340,7 @@
             "assumptions": [],
             "examples": [
               {
-                "name": "US-001-pay-a-sent-invoice",
+                "name": "EX1",
                 "ticket": "US-001",
                 "source": {
                   "file": "briefs/invoices.md",
@@ -349,7 +349,8 @@
                 },
                 "fingerprint": "d1fe7f61cfa6",
                 "by": "architect@example.com",
-                "on": "2026-11-05T12:00:00+00:00"
+                "on": "2026-11-05T12:00:00+00:00",
+                "title": "US-001-pay-a-sent-invoice"
               }
             ]
           }
@@ -392,14 +393,14 @@
     },
     "templates": {
       "python-app": {
-        "version": "3.7.5",
+        "version": "3.7.6",
         "source": "archvow",
-        "digest": "f5bd149f9cce"
+        "digest": "aa926668b291"
       },
       "python-base": {
-        "version": "3.7.5",
+        "version": "3.7.6",
         "source": "archvow",
-        "digest": "ed956dc5efcc"
+        "digest": "22c7627c81de"
       }
     },
     "features": [
@@ -684,15 +685,15 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": []
         }
       ],
@@ -702,7 +703,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Settings, name: type = default separated by commas - e.g. data_dir: str (required), log_level: str = \"INFO\" - or none?",
           "answer": "data_dir: str (required), log_level: str = \"INFO\"",
           "template": true,
@@ -712,7 +713,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Which settings are secrets (never logged, never printed), and where do they come from - e.g. smtp_password, from an environment variable - or none?",
           "answer": "None",
           "template": true,
@@ -753,9 +754,9 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         }
       ],
@@ -765,7 +766,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Where do the logs go and in which format - e.g. stderr, one line per event with time, level and message?",
           "answer": "stderr, one line per event: time, level, message",
           "template": true,
@@ -819,33 +820,33 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p1_domain/test_invoice_model.py::test_all_fields_are_required"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p1_domain/test_invoice_model.py::test_values_follow_the_rules"
           ]
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": [
             "tests/p1_domain/test_invoice_model.py::test_no_field_is_secret"
           ]
         },
         {
-          "item": "decision 4",
+          "item": "decision D4",
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "tests": [
             "tests/p1_domain/test_invoice_model.py::test_an_invoice_is_frozen"
           ]
@@ -865,7 +866,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Which fields are required, and which are optional (with which default) - e.g. number: str required, note: str = \"\"?",
           "answer": "All fields required",
           "template": true,
@@ -875,7 +876,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Which values are valid for each field (ranges, formats, lengths, allowed states) - e.g. amount >= 0 with 2 decimals, status draft, sent or paid?",
           "answer": "amount >= 0 with at most 2 decimals; status draft, sent or paid; number and customer not empty",
           "template": true,
@@ -885,7 +886,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "Which fields must never appear in a log, an output or an error message (passwords, internal ids, personal data) - e.g. iban - or none?",
           "answer": "None",
           "template": true,
@@ -895,7 +896,7 @@
           "proposed": null
         },
         {
-          "number": 4,
+          "number": "D4",
           "question": "Is it changed after it is built, or frozen (a new one for every change) - e.g. frozen dataclass?",
           "answer": "Frozen: a change builds a new one (dataclasses.replace)",
           "template": true,
@@ -996,17 +997,17 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p1_domain/test_invoice_not_found_error.py::test_it_carries_the_number_for_exit_code_3"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p1_domain/test_invoice_not_found_error.py::test_its_message_names_only_the_number"
           ]
@@ -1018,7 +1019,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Which exit code does the command line give for it - e.g. InvoiceNotFound -> 3?",
           "answer": "Exit code 3",
           "template": true,
@@ -1028,7 +1029,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "What does its message say - and never say (internal ids, personal data, secrets) - e.g. \"Invoice not found\", without the customer?",
           "answer": "A short fixed message, without personal data or secrets",
           "template": true,
@@ -1093,33 +1094,33 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p2_io/test_invoices_repository.py::test_one_json_file_per_invoice"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p2_io/test_invoices_repository.py::test_a_missing_invoice_is_none"
           ]
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": [
             "tests/p2_io/test_invoices_repository.py::test_a_failed_write_leaves_the_old_file"
           ]
         },
         {
-          "item": "decision 4",
+          "item": "decision D4",
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "tests": [
             "tests/p2_io/test_invoices_repository.py::test_the_last_write_wins"
           ]
@@ -1139,7 +1140,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Where and in which format is the data kept - e.g. one JSON file per invoice in data/invoices/, or a SQLite table?",
           "answer": "One file NUMBER.json in data_dir, the fields of the invoice, amount as a string",
           "template": true,
@@ -1153,7 +1154,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Not found (e.g. get(\"F-42\") when it does not exist): return None, or raise which domain error?",
           "answer": "Return None; the service raises the domain error",
           "template": true,
@@ -1163,7 +1164,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "A crash while writing (e.g. the disk is full after half a file): how does a reader never see a half-written record - write to a temporary file then rename, or a transaction?",
           "answer": "Write to a temporary file next to it, then rename it",
           "template": true,
@@ -1173,7 +1174,7 @@
           "proposed": null
         },
         {
-          "number": 4,
+          "number": "D4",
           "question": "Two runs write the same record at the same moment: the last one wins, the second one is refused, or the second one waits (a lock)?",
           "answer": "The last one wins: marking paid twice gives the same file",
           "template": true,
@@ -1301,28 +1302,28 @@
           "items": [
             {
               "kind": "decision",
-              "key": "1",
+              "key": "D1",
               "text": "Where and in which format is the data kept - e.g. one JSON file per invoice in data/invoices/, or a SQLite table?",
               "answer": "One file NUMBER.json in data_dir, the fields of the invoice, amount as a string",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "2",
+              "key": "D2",
               "text": "Not found (e.g. get(\"F-42\") when it does not exist): return None, or raise which domain error?",
               "answer": "Return None; the service raises the domain error",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "3",
+              "key": "D3",
               "text": "A crash while writing (e.g. the disk is full after half a file): how does a reader never see a half-written record - write to a temporary file then rename, or a transaction?",
               "answer": "Write to a temporary file next to it, then rename it",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "4",
+              "key": "D4",
               "text": "Two runs write the same record at the same moment: the last one wins, the second one is refused, or the second one waits (a lock)?",
               "answer": "The last one wins: marking paid twice gives the same file",
               "done": true
@@ -1335,7 +1336,7 @@
               "done": true
             }
           ],
-          "summary": "the file and its public API, decisions 1-4, invoices_repository.INV1"
+          "summary": "the file and its public API, decisions D1-D4, invoices_repository.INV1"
         },
         {
           "task": "T2",
@@ -1393,33 +1394,33 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p3_services/test_mark_paid.py::test_a_sent_invoice_becomes_paid_and_a_draft_is_refused"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p3_services/test_mark_paid.py::test_an_unknown_invoice_is_not_found"
           ]
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": [
             "tests/p3_services/test_mark_paid.py::test_paying_twice_is_paying_once"
           ]
         },
         {
-          "item": "decision 4",
+          "item": "decision D4",
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "tests": [
             "tests/p3_services/test_mark_paid.py::test_paying_twice_is_paying_once"
           ]
@@ -1439,7 +1440,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "What does it do, step by step (read, check, change, save, call) - e.g. read the invoice, check it is a draft, send it, mark it sent?",
           "answer": "Read the invoice; refuse a draft (ValueError); set status paid; save; return it",
           "template": true,
@@ -1449,7 +1450,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Something it needs does not exist: which domain error - e.g. InvoiceNotFound?",
           "answer": "InvoiceNotFoundError",
           "template": true,
@@ -1459,7 +1460,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "Run twice with the same input (a retry, a re-run) - e.g. \"send invoice F-42\" twice: same result and no duplicate effect, or a domain error?",
           "answer": "The same result: an invoice already paid stays paid, saved again unchanged",
           "template": true,
@@ -1469,7 +1470,7 @@
           "proposed": null
         },
         {
-          "number": 4,
+          "number": "D4",
           "question": "What must be all or nothing, and what happens if a step fails in the middle - e.g. the e-mail is sent but marking it sent fails?",
           "answer": "Only one change, one save: nothing to undo",
           "template": true,
@@ -1586,28 +1587,28 @@
           "items": [
             {
               "kind": "decision",
-              "key": "1",
+              "key": "D1",
               "text": "What does it do, step by step (read, check, change, save, call) - e.g. read the invoice, check it is a draft, send it, mark it sent?",
               "answer": "Read the invoice; refuse a draft (ValueError); set status paid; save; return it",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "2",
+              "key": "D2",
               "text": "Something it needs does not exist: which domain error - e.g. InvoiceNotFound?",
               "answer": "InvoiceNotFoundError",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "3",
+              "key": "D3",
               "text": "Run twice with the same input (a retry, a re-run) - e.g. \"send invoice F-42\" twice: same result and no duplicate effect, or a domain error?",
               "answer": "The same result: an invoice already paid stays paid, saved again unchanged",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "4",
+              "key": "D4",
               "text": "What must be all or nothing, and what happens if a step fails in the middle - e.g. the e-mail is sent but marking it sent fails?",
               "answer": "Only one change, one save: nothing to undo",
               "done": true
@@ -1620,7 +1621,7 @@
               "done": true
             }
           ],
-          "summary": "the file and its public API, decisions 1-4, mark_paid.INV1"
+          "summary": "the file and its public API, decisions D1-D4, mark_paid.INV1"
         },
         {
           "task": "T2",
@@ -1665,33 +1666,33 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p4_entrypoints/test_invoices_cli.py::test_bad_arguments_exit_with_2"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p4_entrypoints/test_invoices_cli.py::test_exit_codes"
           ]
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": [
             "tests/p4_entrypoints/test_invoices_cli.py::test_the_invoice_on_stdout_errors_on_stderr"
           ]
         },
         {
-          "item": "example US-001-pay-a-sent-invoice",
+          "item": "example EX1",
           "kind": "example",
-          "key": "US-001-PAY-A-SENT-INVOICE",
+          "key": "EX1",
           "tests": [
             "tests/p4_entrypoints/test_invoices_cli.py::test_example_pay_a_sent_invoice"
           ]
@@ -1699,7 +1700,8 @@
       ],
       "examples": [
         {
-          "name": "US-001-pay-a-sent-invoice",
+          "name": "EX1",
+          "title": "US-001-pay-a-sent-invoice",
           "ticket": "US-001",
           "source": {
             "file": "briefs/invoices.md",
@@ -1707,7 +1709,7 @@
             "hash": "9652dc816ffb"
           },
           "level": "unit",
-          "folder": "tests/examples/invoices_cli/US-001-pay-a-sent-invoice",
+          "folder": "tests/examples/invoices_cli/EX1",
           "tested": true,
           "unchanged": true,
           "result": "not_run",
@@ -1738,7 +1740,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Invalid arguments (e.g. an unknown option, a wrong date): which exit code and message?",
           "answer": "Exit code 2 with the usage message (argparse)",
           "template": true,
@@ -1748,7 +1750,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Which exit code for which problem, so a script or a scheduler knows what happened - e.g. 0 ok, 1 error, 2 bad arguments, 3 not found?",
           "answer": "0 ok, 1 error, 2 bad arguments, 3 not found",
           "template": true,
@@ -1758,7 +1760,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "What does it print on success, and where do errors go - e.g. one line per invoice on stdout, errors on stderr?",
           "answer": "The invoice on one line on stdout; errors on stderr",
           "template": true,
@@ -2079,7 +2081,7 @@
           {
             "section": "paying-a-sent-invoice",
             "items": [
-              "invoices_cli example US-001-pay-a-sent-invoice"
+              "invoices_cli example EX1"
             ],
             "changed": false,
             "files": []
@@ -2094,7 +2096,7 @@
     "templates": [
       {
         "name": "python-app",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "default": true,
         "chain": [
           "python-base",
@@ -2385,6 +2387,24 @@
             "multiple": false
           },
           {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
             "id": "git_hooks",
             "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
             "default": "githooks",
@@ -2557,6 +2577,23 @@
             "signature_overridable": true,
             "kinds": []
           },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
+            "kinds": []
+          },
           "repository": {
             "layer": "p2_io",
             "description": "Stores and finds one kind of data (files, a database).",
@@ -2635,7 +2672,7 @@
       },
       {
         "name": "fastapi-service",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "default": false,
         "chain": [
           "python-base",
@@ -3256,7 +3293,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "default": false,
         "chain": [
           "python-base",
@@ -4007,7 +4044,7 @@
       },
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "default": false,
         "chain": [
           "python-base",
@@ -4656,7 +4693,7 @@
     "project_templates": [
       {
         "name": "python-app",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "description": "Python application or library, no framework imposed. Business rules live in a pure domain, files, databases and other services behind repositories and clients, each operation in a service, the command line in an entry point. src layout, pyproject.toml, ruff, pytest, mypy.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -4671,11 +4708,11 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "f5bd149f9cce"
+        "digest": "aa926668b291"
       },
       {
         "name": "python-base",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "description": "Shared answers, guards and CI of the Python templates.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -4693,7 +4730,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "ed956dc5efcc"
+        "digest": "22c7627c81de"
       }
     ],
     "agents": [
@@ -5294,7 +5331,7 @@
   "templates": [
     {
       "name": "python-app",
-      "version": "3.7.5",
+      "version": "3.7.6",
       "description": "Python application or library, no framework imposed. Business rules live in a pure domain, files, databases and other services behind repositories and clients, each operation in a service, the command line in an entry point. src layout, pyproject.toml, ruff, pytest, mypy.",
       "archvow": ">=3.7,<4",
       "languages": [
@@ -5314,7 +5351,7 @@
     },
     {
       "name": "python-base",
-      "version": "3.7.5",
+      "version": "3.7.6",
       "description": "Shared answers, guards and CI of the Python templates.",
       "archvow": ">=3.7,<4",
       "languages": [

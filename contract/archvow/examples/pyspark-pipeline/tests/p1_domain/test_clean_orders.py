@@ -29,7 +29,7 @@ def _ids(df: DataFrame) -> list[str]:
     return sorted(row.order_id for row in df.collect())
 
 
-@pytest.mark.decision(1)
+@pytest.mark.decision("D1")
 def test_keeps_rows_with_an_order_id_and_amount_at_least_zero(
     spark: SparkSession,
 ) -> None:
@@ -37,20 +37,20 @@ def test_keeps_rows_with_an_order_id_and_amount_at_least_zero(
     assert _ids(clean_orders(df)) == ["A1", "A3"]
 
 
-@pytest.mark.decision(2)
+@pytest.mark.decision("D2")
 def test_the_schema_columns_unchanged(spark: SparkSession) -> None:
     df = _orders(spark, ("A1", "12.34"))
     assert clean_orders(df).schema == df.schema
     assert clean_orders(df).collect() == df.collect()
 
 
-@pytest.mark.decision(3, 4)
+@pytest.mark.decision("D3", "D4")
 def test_no_grouping_and_no_join_one_row_in_one_row_out(spark: SparkSession) -> None:
     df = _orders(spark, ("A1", "1.00"), ("A2", "2.00"), ("A3", "3.00"))
     assert clean_orders(df).count() == 3
 
 
-@pytest.mark.decision(5)
+@pytest.mark.decision("D5")
 @pytest.mark.rule("R2")
 def test_empty_input_returns_empty_dataframe_with_the_output_schema(
     spark: SparkSession,
@@ -60,12 +60,12 @@ def test_empty_input_returns_empty_dataframe_with_the_output_schema(
     assert clean_orders(empty).schema == READ
 
 
-@pytest.mark.decision(6)
+@pytest.mark.decision("D6")
 def test_drops_rows_with_a_null_order_id(spark: SparkSession) -> None:
     assert _ids(clean_orders(_orders(spark, (None, "1.00"), ("A1", "1.00")))) == ["A1"]
 
 
-@pytest.mark.decision(7)
+@pytest.mark.decision("D7")
 def test_keeps_one_row_per_order_id_the_same_on_every_run(spark: SparkSession) -> None:
     df = _orders(spark, ("A1", "9.00"), ("A1", "4.00"), ("A2", "1.00"), ("A1", "4.00"))
     kept = clean_orders(df).orderBy("order_id").collect()
@@ -75,13 +75,13 @@ def test_keeps_one_row_per_order_id_the_same_on_every_run(spark: SparkSession) -
     ]
 
 
-@pytest.mark.decision(8)
+@pytest.mark.decision("D8")
 def test_drops_rows_where_amount_is_negative(spark: SparkSession) -> None:
     df = _orders(spark, ("A1", "-3.00"), ("A2", "0.00"))
     assert _ids(clean_orders(df)) == ["A2"]
 
 
-@pytest.mark.decision(9)
+@pytest.mark.decision("D9")
 def test_extra_columns_are_dropped(spark: SparkSession) -> None:
     df = _orders(spark, ("A1", "1.00")).withColumn("comment", F.lit("upstream"))
     assert clean_orders(df).columns == ORDERS_SCHEMA.fieldNames()
@@ -107,13 +107,13 @@ def test_every_order_id_with_an_amount_at_least_zero_appears(
     assert _ids(clean_orders(df)) == sorted(valid)
 
 
-@pytest.mark.example("US-002-negative-amount")
+@pytest.mark.example("EX1")
 def test_example_negative_amount(example: Example) -> None:
-    actual, expected = example("clean_orders", "US-002-negative-amount", clean_orders)
+    actual, expected = example("clean_orders", "EX1", clean_orders)
     assert actual == expected
 
 
-@pytest.mark.example("US-002-zero-amount-kept")
+@pytest.mark.example("EX2")
 def test_example_zero_amount_kept(example: Example) -> None:
-    actual, expected = example("clean_orders", "US-002-zero-amount-kept", clean_orders)
+    actual, expected = example("clean_orders", "EX2", clean_orders)
     assert actual == expected

@@ -41,9 +41,10 @@ function make(role) {
   const handlers = {};
   const posted = [];
   const app = { innerHTML: '' };
+  const mdScroll = { innerHTML: '', scrollTop: 0, querySelector: () => null };
   const document = {
     activeElement: null,
-    getElementById: id => id === 'app' ? app : null,
+    getElementById: id => (id === 'app' ? app : (id === 'md-preview-scroll' ? mdScroll : null)),
     querySelectorAll: () => [], querySelector: () => null,
     body: { addEventListener: (name, fn) => { handlers[name] = fn; } },
   };
@@ -58,7 +59,7 @@ function make(role) {
   const input = (kind, value, dataset = {}) => handlers.input({ target: { dataset: { input: kind, ...dataset }, value } });
   message({ type: 'init', commands, forms, catalog: null, types: {}, rules: {} });
   message({ type: 'state', state });
-  return { app, posted, message, click, change, input };
+  return { app, mdScroll, posted, message, click, change, input };
 }
 const nav = make('nav');
 assert.equal(forms.command_groups[0].id, 'project', 'Project & checks is the first command group');
@@ -195,18 +196,47 @@ drafting.click('draftMenu', { key: 'd:schema:1' });
 assert.match(drafting.app.innerHTML, /data-a="draftWith"[^>]*data-tool="codex" disabled/, 'a tool not installed is greyed');
 assert.match(drafting.app.innerHTML, /data-tool="codex" disabled title="Drafts use the codex command, which is not on this computer/, 'its hover says why');
 assert.match(drafting.app.innerHTML, /<span class="src">no codex command<\/span>/, 'it names the missing command');
-assert.match(drafting.app.innerHTML, /Copy the prompt instead/);
+assert.match(drafting.app.innerHTML, /data-a="draftImprove"[^>]*disabled/, '0063: installed AI tool shows Improve / develop my text (disabled when box is empty)');
+assert.doesNotMatch(drafting.app.innerHTML, /Copy the prompt instead/, '0063: Copy the prompt instead hidden when an AI CLI is installed');
 drafting.click('draftRun', { key: 'd:schema:1' });
-assert.equal(JSON.stringify(drafting.posted.at(-1)), JSON.stringify({ type: 'draft', key: 'd:schema:1', component: 'schema', ref: '1', tool: 'claude-code' }));
+assert.equal(JSON.stringify(drafting.posted.at(-1)), JSON.stringify({ type: 'draft', key: 'd:schema:1', component: 'schema', ref: '1', tool: 'claude-code', suggest: true }));
 assert.match(drafting.app.innerHTML, /draft-spin/, 'drafting: the icon spins');
-drafting.message({ type: 'drafted', key: 'd:schema:1', draft: 'id: not null', tool: 'claude-code', title: 'Claude Code' });
+drafting.message({ type: 'drafted', key: 'd:schema:1', draft: 'id: not null', tool: 'claude-code', title: 'Claude Code', source: 'brief' });
 assert.match(drafting.app.innerHTML, /AI draft · Claude Code/, 'the draft is marked');
+assert.match(drafting.app.innerHTML, /ai-draft-src brief[^>]*>✓ From brief</, '0088: brief source renders From brief pill');
+assert.match(drafting.app.innerHTML, /Matches your brief/, '0088: brief source renders brief note');
 assert.match(drafting.app.innerHTML, />id: not null<\/textarea>/, 'the draft in the box');
 assert.equal(drafting.posted.filter(m => m.type === 'inline').length, 0, 'nothing saved by a draft');
 drafting.click('decide', { action: 'decision make' });
 const saved = drafting.posted.at(-1);
 assert.equal(saved.type, 'inline');
 assert.equal(JSON.stringify(saved.drafted), JSON.stringify({ tool: 'claude-code', title: 'Claude Code', unchanged: true }), 'saved as the person\'s, from a draft');
+// 0063: typing text in the box enables Improve / develop my text and sends --hint; default ✦ click stays fresh (no hint)
+drafting.click('draftDrop', { key: 'd:schema:1' });
+drafting.input('draft', 'use wilder rsi 14, warm-up blank', { key: 'd:schema:1', initial: '' });
+drafting.click('draftMenu', { key: 'd:schema:1' });
+assert.match(drafting.app.innerHTML, /data-a="draftImprove"[^>]*>.*Improve \/ develop my text/, '0063: Improve / develop my text enabled once box has text');
+assert.doesNotMatch(drafting.app.innerHTML, /data-a="draftImprove"[^>]*disabled/, '0063: Improve item is active when box has text');
+drafting.click('draftImprove', { key: 'd:schema:1', value: 'use wilder rsi 14, warm-up blank' });
+assert.equal(JSON.stringify(drafting.posted.at(-1)), JSON.stringify({
+  type: 'draft', key: 'd:schema:1', component: 'schema', ref: '1', tool: 'claude-code', hint: 'use wilder rsi 14, warm-up blank',
+}), '0063: Improve sends current box text as hint');
+drafting.click('draftStop', { key: 'd:schema:1' });
+drafting.click('draftRun', { key: 'd:schema:1' });
+assert.equal(JSON.stringify(drafting.posted.at(-1)), JSON.stringify({
+  type: 'draft', key: 'd:schema:1', component: 'schema', ref: '1', tool: 'claude-code', suggest: true,
+}), '0063 + 0088: default ✦ click uses brief-first --suggest and ignores box text (no hint)');
+drafting.message({ type: 'drafted', key: 'd:schema:1', draft: 'OHLC prices > 0', tool: 'claude-code', title: 'Claude Code', source: 'suggested' });
+assert.match(drafting.app.innerHTML, /ai-draft-src suggested[^>]*>✦ Proposed default</, '0088: suggested source renders Proposed default pill');
+assert.match(drafting.app.innerHTML, /Not specified in your brief/, '0088: suggested source renders proposed-default note');
+drafting.click('draftDrop', { key: 'd:schema:1' });
+// 0063: Copy the prompt instead appears ONLY when drafts are enabled and NO AI CLI is installed
+drafting.message({ type: 'state', state: { ...state, aiDrafts: { on: true, why_not: null, tools: [{ name: 'codex', title: 'OpenAI Codex', program: 'codex', installed: false }] } } });
+drafting.message({ type: 'select', component: 'schema' });
+drafting.click('draftMenu', { key: 'd:schema:1' });
+assert.match(drafting.app.innerHTML, /data-a="draftPrompt"/, '0063: fallback Copy the prompt instead appears when no AI CLI is installed');
+assert.doesNotMatch(drafting.app.innerHTML, /data-a="draftImprove"/, '0063: Improve hidden when no AI CLI is installed');
+drafting.click('draftMenu', { key: 'd:schema:1' });  // close menu before next state test
 const sandboxed = 'this project runs AI agents only in a sandbox (sandbox yes), and archvow is not in one here - copy the instructions to the agent you run there';
 drafting.message({ type: 'state', state: { ...state, aiDrafts: { ...aiDrafts, on: true, why_not: sandboxed } } });
 drafting.message({ type: 'select', component: 'schema' });
@@ -215,7 +245,7 @@ assert.match(drafting.app.innerHTML, /draft-split off/, 'off here: the icon grey
 assert.doesNotMatch(drafting.app.innerHTML, /data-a="draftRun"/, 'off here: no draft is asked for');
 drafting.click('draftMenu', { key: 'd:schema:1' });
 assert.match(drafting.app.innerHTML, /class="draft-why">this project runs AI agents only in a sandbox/, '1.4.0: a click says why, in words');
-assert.match(drafting.app.innerHTML, /data-a="draftPrompt"/, 'and offers the prompt instead');
+assert.doesNotMatch(drafting.app.innerHTML, /data-a="draftPrompt"|data-a="draftImprove"/, '0063: when drafts are off here, hides both Improve and Copy the prompt instead');
 drafting.message({ type: 'state', state: { ...state, aiDrafts: { ...aiDrafts, on: false, why_not: null } } });
 drafting.message({ type: 'select', component: 'schema' });
 assert.match(drafting.app.innerHTML, /archvow does not start AI drafts in this project \(ai_runs in project.vow\)/, 'not in ai_runs: said');
@@ -228,6 +258,9 @@ missingDraft.message({ type: 'state', state: { ...state, aiTools: ['claude-code'
 missingDraft.message({ type: 'select', component: 'schema' });
 missingDraft.click('draftRun', { key: 'd:schema:1' });
 missingDraft.message({ type: 'drafted', key: 'd:schema:1', draft: 'Missing: the formula for the area', tool: 'claude-code', title: 'Claude Code' });
+// 0088: Missing: draft must never leak into the Live Prompt Preview
+missingDraft.message({ type: 'promptPreview', key: 'component:schema', ok: true, text: 'Decisions to propose before coding\nD1. Which columns are nullable?\n' });
+assert.doesNotMatch(missingDraft.app.innerHTML, /pp-live-block[^>]*>[\s\S]*Missing: the formula/, '0088: Missing: draft never leaks into Live Prompt Preview');
 assert.match(missingDraft.app.innerHTML, /<button class="" data-a="keepOpen"[^>]*>Keep it open</, 'Missing draft offers Keep it open as primary');
 assert.match(missingDraft.app.innerHTML, /<button class="secondary" data-a="suggestMissing"[^>]*>✦ Suggest a concrete answer</, 'Missing draft offers Suggest a concrete answer as secondary');
 assert.doesNotMatch(missingDraft.app.innerHTML, /data-a="askMissing"/, 'Missing draft no longer creates duplicate questions with Ask it');
@@ -795,3 +828,604 @@ assert.match(saveEd.app.innerHTML, />Go to Decisions</, '0061: ARCH064 Drift has
 assert.match(saveEd.app.innerHTML, /data-command="component edit"[^>]*>Edit component…</, '0061: ARCH064 Drift offers Edit component…');
 assert.match(saveEd.app.innerHTML, /data-command="component add"[^>]*data-feature="orders"[^>]*>\+ Component…</, '0061: ARCH064 Drift offers + Component… prefilled with feature');
 console.log('0061: Option A smart Save buttons everywhere & ARCH064 Drift 3-path actions: OK');
+
+// 0062: Overview main-branch warning renders shared Terminal box with ticket-based git switch command + Try it locally parameters autofill
+const branchNav = make('nav');
+branchNav.message({ type: 'state', state: {
+  ...state,
+  branch: 'main',
+  refs: ['main', 'develop'],
+  spec: {
+    ...state.spec,
+    init_answers: { branch_naming: 'gitflow', ticket_pattern: '[A-Z][A-Z0-9]*-[0-9]+' },
+    containers: [{ id: 'core', components: [{ id: 'reader', type: 'reader', layer: 'io', feature: 'orders', spec: 'TI-001' }] }],
+  },
+} });
+assert.match(branchNav.app.innerHTML, /class="warning branch-warning"/, '0062: main-branch warning renders branch-warning box');
+assert.match(branchNav.app.innerHTML, /class="terminal-command"/, '0062: main-branch warning uses shared terminal-command motif');
+assert.match(branchNav.app.innerHTML, /Terminal — git/, '0062: terminal bar shows Terminal — git');
+assert.match(branchNav.app.innerHTML, /git switch -c feature\/TI-001-&lt;feature-name&gt; develop/, '0062: proposes ticket-based git switch command with develop base');
+assert.match(branchNav.app.innerHTML, /data-a="copyText" data-text="git switch -c feature\/TI-001-&lt;feature-name&gt; develop"/, '0062: terminal copy button copies the exact git command');
+// Try it locally: blank saved parameters and stale --help never shadow detected required arguments
+const tryEd = make('editor');
+tryEd.message({ type: 'state', state: {
+  ...state,
+  overview: { runs: [{ component: 'process_ohlcv_cli', ready: true, base: 'python -m acotr2.p4_entrypoints.process_ohlcv_cli',
+    arguments: '--date <date>', env: ['API_KEY'], pythonpath: 'src', paramsHint: 'Required: --date (_parse_date)' }] },
+} });
+tryEd.message({ type: 'tryForm', last: { process_ohlcv_cli: { command: 'python -m acotr2.p4_entrypoints.process_ohlcv_cli', parameters: '', env: '' } } });
+assert.match(tryEd.app.innerHTML, /data-field="parameters"[^>]*value="--date &lt;date&gt;"/, '0062: blank saved parameters falls back to detected required arguments');
+assert.match(tryEd.app.innerHTML, /API_KEY=/, '0062: blank saved env falls back to detected env vars');
+tryEd.message({ type: 'tryForm', last: { process_ohlcv_cli: { command: 'python -m acotr2.p4_entrypoints.process_ohlcv_cli', parameters: '--help', env: '' } } });
+assert.match(tryEd.app.innerHTML, /data-field="parameters"[^>]*value="--date &lt;date&gt;"/, '0062: stale --help saved parameters falls back to detected required arguments');
+tryEd.message({ type: 'tryForm', last: { process_ohlcv_cli: { command: 'python -m acotr2.p4_entrypoints.process_ohlcv_cli', parameters: '--date 2026-12-19', env: 'API_KEY=abc' } } });
+assert.match(tryEd.app.innerHTML, /data-field="parameters"[^>]*value="--date 2026-12-19"/, '0062: real saved parameters are preserved');
+console.log('0062: Overview Terminal branch banner & Try it locally parameters autofill: OK');
+
+// 0063: Feature & Package high-level rollup of warning-level ARCH064 drifts (never hidden behind Open ✓ / Ready)
+const rollupEd = make('editor');
+const rollupState = {
+  ...state,
+  spec: { ...state.spec, mode: 'free', system: { name: 'acotr3', description: 'OHLCV' } },
+  features: {
+    process_ohlcv: {
+      feature: 'process_ohlcv', mode: 'free', description: 'OHLCV feature', owners: [], to_review: 0,
+      components: [
+        { id: 'ohlcv_data_model', type: 'model', layer: 'p1_domain', file: 'src/acotr3/p1_domain/ohlcv_data_model.py', status: 'planned' },
+        { id: 'ohlcv_error', type: 'error', layer: 'p1_domain', file: 'src/acotr3/p1_domain/ohlcv_error.py', status: 'verified' },
+      ],
+    },
+  },
+  snapshots: {
+    ohlcv_data_model: {
+      component: 'ohlcv_data_model', type: 'model', layer: 'p1_domain', status: 'planned',
+      decisions: [{ number: 1, question: 'Warm-up?', answer: 'Blank' }],
+      drift: [{ code: 'ARCH064', place: 'decisions', item: 'ohlcv_data_model decision 1', text: 'ohlcv_data_model decision 1 is questioned: conflicts with CSV rule' }],
+    },
+    ohlcv_error: { component: 'ohlcv_error', type: 'error', layer: 'p1_domain', status: 'verified', decisions: [], drift: [] },
+  },
+  check: { violations: [{ code: 'ARCH064', severity: 'warning', message: 'ohlcv_data_model decision 1 is questioned' }], errors: 0, warnings: 1 },
+  work: { pending: [], resolved: [], otherPending: [], otherResolved: [], pendingByComponent: {}, resolvedByComponent: {} },
+};
+rollupEd.message({ type: 'state', state: rollupState });
+rollupEd.message({ type: 'feature', feature: 'process_ohlcv' });
+assert.match(rollupEd.app.innerHTML, /Drift · 1/, '0063: Feature page shows Drift · 1 badge on header and component row');
+assert.match(rollupEd.app.innerHTML, /▲ Drift \(1\)/, '0063: Feature Build strip shows ▲ Drift (1) instead of Ready');
+assert.match(rollupEd.app.innerHTML, />Open · 1</, '0063: Feature Open tab counts warning-level ARCH064 drift (never Open ✓)');
+assert.doesNotMatch(rollupEd.app.innerHTML, />Open ✓</, '0063: Feature Open ✓ never shown while drifting');
+rollupEd.click('featureTab', { tab: 'open' });
+assert.match(rollupEd.app.innerHTML, /Open Drift →/, '0063: Feature Open tab lists drift with Open Drift → link');
+rollupEd.message({ type: 'package' });
+assert.match(rollupEd.app.innerHTML, /Drift · 1/, '0063: Package page shows Drift · 1 badge on header and feature row');
+assert.match(rollupEd.app.innerHTML, /▲ Drift \(1\)/, '0063: Package Build strip shows ▲ Drift (1) instead of Ready');
+assert.match(rollupEd.app.innerHTML, />Open · 1</, '0063: Package Open tab counts ARCH064 drift');
+rollupEd.click('packageTab', { tab: 'open' });
+assert.match(rollupEd.app.innerHTML, /Open Drift →/, '0063: Package Open tab lists drift with Open Drift → link');
+console.log('0063: Feature & Package high-level drift/questioned rollup & guided ✦ draft (--hint): OK');
+
+// 0064: Option 2 guided Answer all (N) -> walk from Feature > Open and Package > Open (reuses Component page, drift-aware, Back to feature/package)
+const walkEd = make('editor');
+const walkStateBase = {
+  ...rollupState,
+  project: { ...state.project, name: 'acotr3' },
+  features: {
+    process_ohlcv: {
+      feature: 'process_ohlcv', mode: 'guided', description: 'OHLCV feature', owners: [], to_review: 0,
+      components: [
+        { id: 'ohlcv_data_model', type: 'model', layer: 'p1_domain', status: 'planned' },
+        { id: 'technical_indicators', type: 'logic', layer: 'p1_domain', status: 'planned' },
+      ],
+    },
+  },
+  spec: { ...state.spec, mode: 'guided', system: { name: 'acotr3', description: 'OHLCV' } },
+  snapshots: {
+    ohlcv_data_model: {
+      component: 'ohlcv_data_model', type: 'model', layer: 'p1_domain', status: 'planned',
+      decisions: [{ number: 1, question: 'Warm-up?', answer: 'Blank' }],
+      questions: [], safety: [],
+      drift: [{ code: 'ARCH064', place: 'decisions', item: 'ohlcv_data_model decision 1', text: 'decision 1 questioned' }],
+    },
+    technical_indicators: {
+      component: 'technical_indicators', type: 'logic', layer: 'p1_domain', status: 'planned',
+      decisions: [{ number: 1, question: 'RSI formula?', answer: '' }],
+      questions: [], safety: [], drift: [],
+    },
+  },
+  work: {
+    pending: [{ component: 'technical_indicators', title: 'RSI formula?' }],
+    resolved: [], otherPending: [], otherResolved: [],
+    pendingByComponent: { technical_indicators: 1 }, resolvedByComponent: {},
+  },
+  walks: {
+    featureOf: { ohlcv_data_model: 'process_ohlcv', technical_indicators: 'process_ohlcv' },
+    open: { ohlcv_data_model: 0, technical_indicators: 1 },
+    drift: { ohlcv_data_model: 1 },
+    prompt: {},
+    foundations: [],
+    features: { process_ohlcv: [{ component: 'ohlcv_data_model', open: 1 }, { component: 'technical_indicators', open: 1 }] },
+    package: [{ component: 'ohlcv_data_model', open: 1 }, { component: 'technical_indicators', open: 1 }],
+    order: { process_ohlcv: ['ohlcv_data_model', 'technical_indicators'] },
+    build: {}, planned: { process_ohlcv: ['ohlcv_data_model', 'technical_indicators'] }, budget: false, ready: [],
+  },
+};
+walkEd.message({ type: 'state', state: walkStateBase });
+walkEd.message({ type: 'feature', feature: 'process_ohlcv' });
+walkEd.click('featureTab', { tab: 'open' });
+assert.match(walkEd.app.innerHTML, /class="open-walk-bar"/, '0064: Feature Open tab shows open-walk-bar');
+assert.match(walkEd.app.innerHTML, /Answer all \(2\) →/, '0064: Feature Open tab shows Answer all (2) -> CTA');
+assert.match(walkEd.app.innerHTML, /data-scope="feature" data-value="process_ohlcv"/, '0064: Feature CTA starts feature walk');
+// Start the feature walk: lands on ohlcv_data_model Drift tab (view 9) and shows Next open skip button
+walkEd.message({ type: 'walk', kind: 'specify', scope: 'feature', value: 'process_ohlcv' });
+assert.match(walkEd.app.innerHTML, /ohlcv_data_model/, '0064: walk starts on first drifting component');
+assert.match(walkEd.app.innerHTML, /tab current[^>]*>Drift/, '0064: drift-only component auto-lands on Drift tab');
+assert.match(walkEd.app.innerHTML, /Next open: technical_indicators ▸/, '0064: walk strip shows Next open: technical_indicators');
+assert.match(walkEd.app.innerHTML, /class="row wrap walk-actions">[^<]*<button[^>]*>Next open: technical_indicators ▸<\/button><button class="secondary walk-leave"[^>]*>×<\/button>/, '0065: close × sits inline beside Next open as a bordered secondary button');
+// Clear ohlcv_data_model drift -> green strip lights up Next open: technical_indicators
+walkEd.message({ type: 'state', state: {
+  ...walkStateBase,
+  snapshots: { ...walkStateBase.snapshots, ohlcv_data_model: { ...walkStateBase.snapshots.ohlcv_data_model, drift: [] } },
+  walks: { ...walkStateBase.walks, drift: {}, features: { process_ohlcv: [{ component: 'technical_indicators', open: 1 }] }, package: [{ component: 'technical_indicators', open: 1 }] },
+} });
+assert.match(walkEd.app.innerHTML, /✓ ohlcv_data_model clear/, '0064: clearing drift triggers ✓ clear strip');
+assert.match(walkEd.app.innerHTML, /data-a="walkSpecifyNext" data-id="technical_indicators"[^>]*>Next open: technical_indicators ▸/, '0064: primary button advances to technical_indicators');
+// Advance to technical_indicators -> lands on Decisions tab, then clear it -> Back to process_ohlcv ✓
+walkEd.click('walkSpecifyNext', { id: 'technical_indicators' });
+assert.match(walkEd.app.innerHTML, /RSI formula\?/, '0064: advancing opens technical_indicators real Decisions form');
+walkEd.message({ type: 'state', state: {
+  ...walkStateBase,
+  snapshots: {
+    ohlcv_data_model: { ...walkStateBase.snapshots.ohlcv_data_model, drift: [] },
+    technical_indicators: { ...walkStateBase.snapshots.technical_indicators, decisions: [{ number: 1, question: 'RSI formula?', answer: 'Wilder 14' }] },
+  },
+  work: { pending: [], resolved: [], otherPending: [], otherResolved: [], pendingByComponent: {}, resolvedByComponent: {} },
+  walks: { ...walkStateBase.walks, open: { ohlcv_data_model: 0, technical_indicators: 0 }, drift: {}, features: { process_ohlcv: [] }, package: [] },
+} });
+assert.match(walkEd.app.innerHTML, /Back to process_ohlcv ✓/, '0064: guided mode walk finishes with Back to process_ohlcv ✓');
+// Free-mode Package > Open tab also shows Answer all (2) -> with scope="package" and finishes with Back to acotr3 ✓
+walkEd.message({ type: 'state', state: { ...walkStateBase, spec: { ...walkStateBase.spec, mode: 'free' } } });
+walkEd.message({ type: 'package' });
+walkEd.click('packageTab', { tab: 'open' });
+assert.match(walkEd.app.innerHTML, /Answer all \(2\) →/, '0064: Package Open tab shows Answer all (2) -> CTA');
+assert.match(walkEd.app.innerHTML, /data-scope="package" data-value="acotr3"/, '0064: Package CTA starts package walk');
+walkEd.message({ type: 'walk', kind: 'specify', scope: 'package', value: 'acotr3' });
+walkEd.message({ type: 'state', state: {
+  ...walkStateBase,
+  spec: { ...walkStateBase.spec, mode: 'free' },
+  snapshots: {
+    ohlcv_data_model: { ...walkStateBase.snapshots.ohlcv_data_model, drift: [] },
+    technical_indicators: { ...walkStateBase.snapshots.technical_indicators, decisions: [{ number: 1, question: 'RSI formula?', answer: 'Wilder 14' }] },
+  },
+  work: { pending: [], resolved: [], otherPending: [], otherResolved: [], pendingByComponent: {}, resolvedByComponent: {} },
+  walks: { ...walkStateBase.walks, open: { ohlcv_data_model: 0, technical_indicators: 0 }, drift: {}, features: { process_ohlcv: [] }, package: [] },
+} });
+assert.match(walkEd.app.innerHTML, /Back to acotr3 ✓/, '0064: package walk finishes with Back to acotr3 ✓');
+console.log('0064: Option 2 guided Answer all (N) -> walk across Feature & Package Open items and Drift: OK');
+
+// 0066: VS Code <-> IntelliJ Feature/Package Open tab & meters parity (no check diagnostic inflation, 1 row/comp, matching AI items reviewed)
+const parityEd = make('editor');
+parityEd.message({ type: 'state', state: {
+  ...walkStateBase,
+  spec: { ...state.spec, mode: 'free', system: { name: 'acotr4', description: 'OHLCV' } },
+  features: {
+    process_ohlcv: {
+      feature: 'process_ohlcv', mode: 'free', description: 'OHLCV', owners: [], to_review: 2,
+      components: [
+        { id: 'ohlcv_data_model', type: 'model', layer: 'p1_domain', status: 'planned', origin: 'ai' },
+        { id: 'technical_indicators', type: 'logic', layer: 'p1_domain', status: 'planned', origin: 'ai' },
+      ],
+    },
+  },
+  snapshots: {
+    ohlcv_data_model: { component: 'ohlcv_data_model', origin: 'ai', decisions: [{ number: 1, question: 'Warm-up?', answer: '', proposed: 'Blank' }], drift: [] },
+    technical_indicators: { component: 'technical_indicators', origin: 'ai', decisions: [{ number: 1, question: 'RSI formula?', answer: '' }], drift: [] },
+  },
+  work: {
+    pending: [
+      { component: 'ohlcv_data_model', title: 'ARCH035 · safety question S1 not answered', source: 'check' },
+      { component: 'ohlcv_data_model', title: 'D1 Warm-up values?' },
+      { component: 'technical_indicators', title: 'ARCH035 · safety question S1 not answered', source: 'check' },
+      { component: 'technical_indicators', title: 'technical_indicators · D1 RSI formula?' },
+      { component: 'technical_indicators', title: 'S1 Wrong input?' },
+    ],
+    resolved: [], otherPending: [], otherResolved: [],
+    pendingByComponent: { ohlcv_data_model: 1, technical_indicators: 2 }, resolvedByComponent: {},
+  },
+} });
+parityEd.message({ type: 'feature', feature: 'process_ohlcv' });
+assert.match(parityEd.app.innerHTML, />AI items reviewed<\/span><b>0\/3<\/b>/, '0066: AI items reviewed matches IntelliJ (0/3 when 3 AI items await review)');
+parityEd.click('featureTab', { tab: 'open' });
+assert.match(parityEd.app.innerHTML, />Open · 3</, '0066: Feature Open tab shows 3');
+assert.match(parityEd.app.innerHTML, /3 open items across 2 components/, '0066: banner matches Open · 3 (excludes check diagnostics)');
+assert.match(parityEd.app.innerHTML, /Answer all \(3\) →/, '0066: CTA matches Open · 3');
+assert.doesNotMatch(parityEd.app.innerHTML, /ARCH035/, '0066: check diagnostics never duplicate inside Open tab');
+assert.match(parityEd.app.innerHTML, /technical_indicators<\/button> <span class="component-state warn">2 open<\/span> <span class="muted">· D1 RSI formula\?<\/span>/, '0066: Open tab groups 1 row per component with N open badge');
+const cssText = fs.readFileSync(path.resolve(__dirname, '../media/workspace.css'), 'utf8');
+assert.match(cssText, /\.meters \{ display: grid; grid-template-columns: repeat\(3,/, '0066: workspace.css styles 3-column horizontal .meters grid');
+console.log('0066: VS Code <-> IntelliJ Feature/Package Open tab & 3-column meters parity: OK');
+
+// 0067: Next open appears on ANY open component (incl. AI-proposed/safety with open_questions=0), advances forward, and wraps around at end
+const loopEd = make('editor');
+loopEd.message({ type: 'state', state: {
+  ...walkStateBase,
+  spec: { ...state.spec, mode: 'guided', system: { name: 'acotr4', description: 'OHLCV' } },
+  features: {
+    process_ohlcv: {
+      feature: 'process_ohlcv', mode: 'guided', description: 'OHLCV', owners: [], to_review: 0,
+      components: [
+        { id: 'c_first', type: 'logic', layer: 'p1_domain', status: 'planned' },
+        { id: 'c_mid', type: 'error', layer: 'p1_domain', status: 'planned' },
+        { id: 'c_last', type: 'cli', layer: 'p4_entrypoints', status: 'planned' },
+      ],
+    },
+  },
+  snapshots: {
+    c_first: { component: 'c_first', feature: 'process_ohlcv', status: 'planned', decisions: [{ number: 1, question: 'Q1?', answer: '' }], questions: [], safety: [], drift: [] },
+    c_mid: { component: 'c_mid', feature: 'process_ohlcv', status: 'planned', decisions: [{ number: 1, question: 'Q2?', answer: '', proposed: 'Exit 1' }], questions: [], safety: [{ number: 1, status: 'open', question: 'S1?' }], drift: [] },
+    c_last: { component: 'c_last', feature: 'process_ohlcv', status: 'planned', decisions: [{ number: 1, question: 'Q3?', answer: '' }], questions: [], safety: [], drift: [] },
+  },
+  work: {
+    pending: [
+      { component: 'c_first', title: 'Q1?' },
+      { component: 'c_mid', title: 'Q2?' },
+      { component: 'c_last', title: 'Q3?' },
+    ],
+    resolved: [], otherPending: [], otherResolved: [],
+    pendingByComponent: { c_first: 1, c_mid: 2, c_last: 1 }, resolvedByComponent: {},
+  },
+  walks: {
+    featureOf: { c_first: 'process_ohlcv', c_mid: 'process_ohlcv', c_last: 'process_ohlcv' },
+    open: { c_first: 1, c_mid: 0, c_last: 1 },
+    drift: {}, prompt: {}, foundations: [],
+    features: { process_ohlcv: [{ component: 'c_first', open: 1 }, { component: 'c_last', open: 1 }] },
+    package: [],
+    order: { process_ohlcv: ['c_first', 'c_mid', 'c_last'] },
+    build: {}, planned: { process_ohlcv: ['c_first', 'c_mid', 'c_last'] }, budget: false, ready: [],
+  },
+} });
+// Directly selecting c_mid (even though check open_questions=0 and Answer all wasn't clicked) auto-shows Answering strip with Next open: c_last
+loopEd.message({ type: 'select', component: 'c_mid' });
+assert.match(loopEd.app.innerHTML, /2 of 3/, '0067: c_mid included in queue (2 of 3) despite open_questions=0');
+assert.match(loopEd.app.innerHTML, /Next open: c_last ▸/, '0067: c_mid shows Next open: c_last (advances forward, never bounces back)');
+// Clicking Next open moves to c_last (3 of 3) and wraps around to c_first!
+loopEd.click('walkSpecifyNext', { id: 'c_last' });
+assert.match(loopEd.app.innerHTML, /3 of 3/, '0067: c_last is 3 of 3');
+assert.match(loopEd.app.innerHTML, /Next open: c_first ▸/, '0067: at end (c_last), Next open loops back to c_first');
+// Clicking Next open loops to c_first (1 of 3) and offers c_mid next
+loopEd.click('walkSpecifyNext', { id: 'c_first' });
+assert.match(loopEd.app.innerHTML, /1 of 3/, '0067: looped back to c_first (1 of 3)');
+assert.match(loopEd.app.innerHTML, /Next open: c_mid ▸/, '0067: c_first advances to c_mid');
+// Clicking × dismisses the Answering strip on the current component, without blocking other open components
+loopEd.click('walkStop');
+assert.doesNotMatch(loopEd.app.innerHTML, /Next open:/, '0067: clicking × dismisses Answering strip');
+loopEd.message({ type: 'select', component: 'c_mid' });
+assert.match(loopEd.app.innerHTML, /Next open: c_last ▸/, '0069: selecting another open component still shows Next open after × on c_first');
+console.log('0067 & 0069: Next open on any open component (incl. free mode & after × on another component) with circular wrap-around: OK');
+
+// 0070: Closable, default-open live prompt Markdown preview (docked by default, floatable, live typing, comp/feature/package)
+const mdEd = make('editor');
+mdEd.message({ type: 'state', state: {
+  ...walkStateBase,
+  spec: {
+    ...state.spec,
+    mode: 'free',
+    system: { name: 'acotr4', description: 'OHLCV' },
+    containers: [{ id: 'acotr4', path: 'src/acotr4', components: [
+      { id: 'ohlcv_row_model', feature: 'process_ohlcv', type: 'model', layer: 'p1_domain' },
+    ] }],
+  },
+  project: { ...state.project, name: 'acotr4' },
+  features: {
+    process_ohlcv: {
+      feature: 'process_ohlcv', mode: 'free', description: 'OHLCV', owners: [], to_review: 0,
+      components: [{ id: 'ohlcv_row_model', type: 'model', layer: 'p1_domain', status: 'planned' }],
+    },
+  },
+  snapshots: {
+    ohlcv_row_model: {
+      component: 'ohlcv_row_model', feature: 'process_ohlcv', status: 'planned',
+      decisions: [{ number: 1, question: 'Invalid price ordering?', answer: '' }],
+      questions: [], safety: [{ number: 1, status: 'open', question: 'NaN prices?' }], drift: [],
+    },
+  },
+} });
+mdEd.message({ type: 'select', component: 'ohlcv_row_model' });
+assert.match(mdEd.app.innerHTML, /class="prompt-shell"/, '0070: preview opens by default on Component page');
+assert.match(mdEd.app.innerHTML, /◧ Prompt<\/button>/, '0072: top-bar toggle button is cleanly labeled Prompt');
+assert.doesNotMatch(mdEd.app.innerHTML, /data-a="setPromptFormat"/, '0072: MD/Raw toggle buttons removed (MD-only default)');
+assert.match(mdEd.app.innerHTML, /class="md-bar-label" title="ohlcv_row_model">ohlcv_row_model<\/span>/, '0070: title shows ONLY component name (no Markdown - archvow prefix)');
+assert.match(mdEd.app.innerHTML, /data-a="openFullPrompt"/, '0072: clickable Full prompt context strip rendered above preview');
+assert.match(mdEd.app.innerHTML, /Full prompt:<\/span>this preview \(complete spec for ohlcv_row_model\)\./, '0072: single-task component context text matches spec');
+assert.match(mdEd.app.innerHTML, /data-a="setPromptScope" data-scope="package"/, '0070: free mode offers Pkg scope in preview header');
+const reqMsg = mdEd.posted.find((p) => p.type === 'promptPreview' && p.scope === 'component' && p.target === 'ohlcv_row_model');
+assert.ok(reqMsg, '0070: requests archvow prompt preview for selected component');
+mdEd.message({
+  type: 'promptPreview', scope: 'component', target: 'ohlcv_row_model', ok: true,
+  text: '# Task: implement `ohlcv_row_model` (model)\n\n## Tasks\n- **T1** ✔ API\n- **T2** ✖ safety\n\n## STOP - decisions still to make\n1. Invalid price ordering?\nP1. Personal data?\n\n## Must never happen\n- **H1** (high) Old hazard\n  - prevented by **INV1**: Old invariant\n  S2. NaN prices?\n',
+});
+assert.match(mdEd.mdScroll.innerHTML, /<h1>Task: implement <code>ohlcv_row_model<\/code> \(model\)<\/h1>/, '0070: renders H1 without # prefix in place');
+assert.match(mdEd.mdScroll.innerHTML, /<h2 class="stop-h">STOP - decisions still to make<\/h2>/, '0070: STOP heading gets distinct stop-h class without ##');
+// 0072: Live typing covers d:, q:, s:, existing H1/INV1, and off-task fallback ("Editing live")
+mdEd.input('draft', 'Raise OhlcvError immediately', { key: 'd:ohlcv_row_model:1' });
+assert.match(mdEd.mdScroll.innerHTML, /class="md-live" id="md-live-anchor"/, '0070: live typing highlights edited decision in rendered MD');
+assert.match(mdEd.mdScroll.innerHTML, /<strong>Raise OhlcvError immediately<\/strong>/, '0070: live typed answer appears immediately in preview');
+mdEd.input('draft', 'No personal data', { key: 'q:ohlcv_row_model:P1' });
+assert.match(mdEd.mdScroll.innerHTML, /<strong>No personal data<\/strong>/, '0072: Questions q: prefix live-updates in preview');
+mdEd.input('draft', 'Reject NaN prices', { key: 's:ohlcv_row_model:2' });
+assert.match(mdEd.mdScroll.innerHTML, /<strong>Reject NaN prices<\/strong>/, '0072: Safety s: prefix live-updates S2 in preview');
+mdEd.input('draft', 'Memory blowup on huge CSV', { key: 's:ohlcv_row_model:1' });
+mdEd.input('draft', 'Reject over 500k rows', { key: 'i:ohlcv_row_model:1' });
+assert.match(mdEd.mdScroll.innerHTML, /Memory blowup on huge CSV/, '0072: existing recorded H1 live-updates in preview');
+assert.match(mdEd.mdScroll.innerHTML, /Reject over 500k rows/, '0072: existing recorded INV1 live-updates in preview');
+mdEd.input('draft', 'Off-task decision 9 answer', { key: 'd:ohlcv_row_model:9' });
+assert.match(mdEd.mdScroll.innerHTML, /<h2>Editing live<\/h2>/, '0072: off-task live draft surfaces under Editing live');
+assert.match(mdEd.mdScroll.innerHTML, /Off-task decision 9 answer/, '0072: off-task live draft text visible');
+// Copy excludes the clickable Full prompt context strip and strips internal live markers
+mdEd.click('copyPromptPreview');
+const copiedPrompt = mdEd.posted.find((p) => p.type === 'copy' && String(p.text || '').includes('Raise OhlcvError immediately'));
+assert.ok(copiedPrompt, '0072: Copy exports real Markdown with live edits');
+assert.doesNotMatch(copiedPrompt.text, /Full prompt:/, '0072: Copy never includes the UI context strip');
+assert.doesNotMatch(copiedPrompt.text, /[\u0001\uE001]LIVE[\u0002\uE002]/, '0070+0080: internal live marker never leaks into copied text');
+// Clicking the Full prompt context strip posts openFullPrompt and shows inline progress bar + Cancel (0077)
+mdEd.click('openFullPrompt');
+assert.ok(mdEd.posted.some((p) => p.type === 'openFullPrompt' && p.scope === 'component' && p.target === 'ohlcv_row_model'), '0072: clicking context strip posts openFullPrompt');
+assert.match(mdEd.app.innerHTML, /class="md-ctx loading"/, '0077: clicking Full prompt switches strip to inline loading state');
+assert.match(mdEd.app.innerHTML, /Opening full prompt…/, '0077: inline loading label shown inside strip');
+assert.match(mdEd.app.innerHTML, /class="md-ctx-track"/, '0077: inline progress bar rendered directly under text');
+assert.match(mdEd.app.innerHTML, /data-a="cancelFullPrompt"/, '0077: inline Cancel button rendered in strip');
+assert.match(mdEd.app.innerHTML, /class="md-preview is-loading"/, '0077: preview dims/locks while loading full prompt');
+// Clicking Cancel unlocks immediately and posts cancelFullPrompt
+mdEd.click('cancelFullPrompt');
+assert.ok(mdEd.posted.some((p) => p.type === 'cancelFullPrompt'), '0077: clicking Cancel posts cancelFullPrompt');
+assert.doesNotMatch(mdEd.app.innerHTML, /class="md-ctx loading"/, '0077: Cancel unlocks strip immediately');
+// Clicking again and receiving fullPromptDone also unlocks cleanly
+mdEd.click('openFullPrompt');
+assert.match(mdEd.app.innerHTML, /class="md-ctx loading"/, '0077: re-clicking Full prompt enters loading state again');
+mdEd.message({ type: 'fullPromptDone' });
+assert.doesNotMatch(mdEd.app.innerHTML, /class="md-ctx loading"/, '0077: fullPromptDone unlocks strip and preview');
+// Float toggle detaches preview into a real separate VS Code panel and lets main page expand to 100%
+mdEd.click('togglePromptFloat');
+assert.doesNotMatch(mdEd.app.innerHTML, /class="prompt-shell"/, '0071: detaching removes docked shell so main tab expands to 100%');
+assert.ok(mdEd.posted.some((p) => p.type === 'promptPopout' && p.titleName === 'ohlcv_row_model' && String(p.ctxHtml || '').includes('Full prompt:')), '0071+0072: Float posts promptPopout with context strip');
+mdEd.input('draft', 'Updated while detached', { key: 'd:ohlcv_row_model:1' });
+assert.ok(mdEd.posted.some((p) => p.type === 'promptPopoutSync' && String(p.bodyHtml || '').includes('Updated while detached')), '0071: typing while detached syncs live draft to the detached VS Code window');
+// Re-dock from detached panel restores docked preview
+mdEd.message({ type: 'promptPopoutAction', action: 'dock' });
+assert.match(mdEd.app.innerHTML, /class="prompt-shell"/, '0071: Dock action from detached panel restores docked preview');
+// Close preview via × and reopen via top-bar toggle
+mdEd.click('closePromptPreview');
+assert.doesNotMatch(mdEd.app.innerHTML, /class="prompt-shell"/, '0070: closing preview removes shell and restores 100% width');
+mdEd.click('togglePromptPreview');
+assert.match(mdEd.app.innerHTML, /class="prompt-shell"/, '0070: top-bar toggle reopens docked preview');
+// Package page in free mode shows package name in header, package context text, and requests package prompt
+mdEd.message({ type: 'package' });
+assert.match(mdEd.app.innerHTML, /class="md-bar-label" title="acotr4">acotr4<\/span>/, '0070: Package page preview title shows package name');
+assert.match(mdEd.app.innerHTML, /Full prompt:<\/span>this preview \+ each component&#39;s full spec one by one in build order\./, '0072: Package context text matches spec');
+assert.ok(mdEd.posted.some((p) => p.type === 'promptPreview' && p.scope === 'package'), '0070: Package page requests archvow prompt --package');
+// 0073 + 0077: Full prompt strip never shrinks/clips inside flex column, uses theme-safe calm blue, and includes inline progress bar
+const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'media', 'workspace.css'), 'utf8');
+assert.match(cssSrc, /\.md-ctx\s*\{[^}]*flex-shrink:\s*0/, '0073: .md-ctx sets flex-shrink: 0 so text never clips');
+assert.match(cssSrc, /\.md-ctx\s*\{[^}]*--vscode-charts-blue/, '0073: .md-ctx uses theme-safe charts-blue accent');
+assert.match(cssSrc, /\.md-ctx-track\s*\{[^}]*height:\s*3px/, '0077: .md-ctx-track defines 3px inline progress track under text');
+assert.match(cssSrc, /\.md-scroll\s*\{[^}]*min-height:\s*0/, '0073: .md-scroll sets min-height: 0 so only scroll area shrinks');
+assert.match(cssSrc, /\.md-doc\s*\{[^}]*font-size:\s*8\.8px/, '0074: .md-doc uses compact 8.8px character size so more spec fits');
+assert.match(cssSrc, /\.md-doc h1\s*\{[^}]*font-size:\s*13px/, '0080: .md-doc h1 uses 13px Markdown title size');
+assert.match(cssSrc, /\.md-doc h2\s*\{[^}]*font-size:\s*11px/, '0080: .md-doc h2 uses 11px Markdown section size');
+assert.match(cssSrc, /\.md-doc h3\s*\{[^}]*font-size:\s*10px/, '0080: .md-doc h3 uses 10px Markdown subsection size');
+assert.match(cssSrc, /\.md-live\s*\{[^}]*border-left:\s*3px solid/, '0080: .md-live uses 3px accent bar for clear live-edit highlight');
+console.log('0070-0080: Closable default-open Live Prompt Preview (MD-only, clickable Full prompt strip with inline loading progress + Cancel, live drafts with 3px accent bar & caret, 13/11/10px MD headings over compact 8.8px body): OK');
+
+// 0079: vow 1 -> vow 2 project upgrade surface (archvow 3.7.6, contract 3.5)
+const upg = make('sidebar');
+upg.message({ type: 'state', state: { ...state, readiness: 'READY',
+  upgrade: { vowFormat: 1, expectedVowFormat: 2, command: 'archvow upgrade' } } });
+assert.match(upg.app.innerHTML, /uses \.vow format version 1/, '0079: upgrade welcome card names vow format 1');
+assert.match(upg.app.innerHTML, /data-a="upgradeDryRun"/, '0079: Preview changes button shown');
+assert.match(upg.app.innerHTML, /data-a="upgradeRun"/, '0079: Upgrade project button shown');
+upg.click('upgradeDryRun');
+assert.ok(upg.posted.some((p) => p.type === 'upgradeDryRun'), '0079: Preview posts upgradeDryRun');
+upg.click('upgradeRun');
+assert.ok(upg.posted.some((p) => p.type === 'upgradeRun'), '0079: Upgrade posts upgradeRun');
+console.log('0079: vow 1 -> vow 2 upgrade prompt card (Preview + Upgrade): OK');
+
+// 0081: (1) Answering a questioned drift that becomes ARCH031 (code/test drift) completes the Answering walk with Resume AI + Back;
+//       (2) Answering an AI-asked question (added_by: copilot) on a planned component clears Waiting for AI and highlights Resume AI blue.
+const w81 = make('editor');
+const base81 = {
+  ...state,
+  project: { name: 'acotr3', root: '/tmp/acotr3' },
+  spec: { system: { name: 'acotr3' }, mode: 'free', features: [{ name: 'process_ohlcv', description: 'OHLCV' }],
+    containers: [{ id: 'core', components: [
+      { id: 'ohlcv_files_repository', type: 'repository', layer: 'io', feature: 'process_ohlcv' },
+      { id: 'technical_indicators', type: 'logic', layer: 'domain', feature: 'process_ohlcv' },
+    ] }] },
+  features: { process_ohlcv: { feature: 'process_ohlcv', components: [{ id: 'ohlcv_files_repository' }, { id: 'technical_indicators' }] } },
+  walks: {
+    featureOf: { ohlcv_files_repository: 'process_ohlcv', technical_indicators: 'process_ohlcv' },
+    open: { ohlcv_files_repository: 0, technical_indicators: 0 },
+    drift: { ohlcv_files_repository: 1 },
+    order: { process_ohlcv: ['ohlcv_files_repository', 'technical_indicators'] },
+    build: { process_ohlcv: ['ohlcv_files_repository', 'technical_indicators'] },
+    package: [{ component: 'ohlcv_files_repository', open: 1 }],
+    features: { process_ohlcv: [{ component: 'ohlcv_files_repository', open: 1 }] },
+    foundations: [], planned: {}, prompt: {}, budget: false, ready: ['ohlcv_files_repository', 'technical_indicators'],
+  },
+  snapshots: {
+    ohlcv_files_repository: {
+      component: 'ohlcv_files_repository', feature: 'process_ohlcv', type: 'repository', status: 'drift',
+      decisions: [{ number: 'D1', question: 'Q?', answer: 'CSV' }], questions: [], assumptions: [], rules: [],
+      safety: [{ number: 2, status: 'answered', state: 'questioned', hazards: [{ id: 'H2', prevented_by: [{ id: 'INV2', questioned: { why: 'max size?' } }] }] }],
+      drift: [{ code: 'ARCH064', place: 'safety', text: 'INV2 is questioned: max size?', item: 'ohlcv_files_repository.INV2' }],
+      tasks: [{ task: 'T1', done: true }, { task: 'T2', done: false }],
+    },
+    technical_indicators: {
+      component: 'technical_indicators', feature: 'process_ohlcv', type: 'logic', status: 'planned',
+      decisions: [
+        { number: 'D1', question: 'Formula?', answer: 'RSI' },
+        { number: 'D5', question: 'May import ohlcv_error_error?', answer: '', added_by: 'copilot', why: 'uses list' },
+      ],
+      questions: [], assumptions: [], rules: [], safety: [], drift: [], tasks: [{ task: 'T1', done: false }],
+    },
+  },
+  check: { violations: [], errors: 0, warnings: 0, components: [
+    { component: 'ohlcv_files_repository', status: 'drift', open_questions: 0 },
+    { component: 'technical_indicators', status: 'planned', open_questions: 1 },
+  ] },
+};
+w81.message({ type: 'state', state: base81 });
+// Scenario 1: start package Answering walk on ohlcv_files_repository while ARCH064 is questioned
+w81.message({ type: 'walk', kind: 'specify', scope: 'package', value: 'acotr3' });
+assert.match(w81.app.innerHTML, /Answering acotr3/, '0081: Answering walk starts for ARCH064 questioned drift');
+// Now user saves INV2 -> ARCH064 clears and archvow emits ARCH031 (code/test drift: no marked test yet).
+// First, with technical_indicators still having D5 open, walk completes ohlcv_files_repository and advances to technical_indicators:
+const ohlcvAfterSave = {
+  ...base81.snapshots.ohlcv_files_repository,
+  safety: [{ number: 2, status: 'answered', state: 'not_verified', hazards: [{ id: 'H2', prevented_by: [{ id: 'INV2', tested: false }] }] }],
+  drift: [{ code: 'ARCH031', place: 'safety', text: 'INV2 is not verified yet: no marked test', item: 'ohlcv_files_repository.INV2' }],
+};
+w81.message({ type: 'state', state: {
+  ...base81,
+  walks: { ...base81.walks, drift: {}, package: [{ component: 'technical_indicators', open: 1 }], features: { process_ohlcv: [{ component: 'technical_indicators', open: 1 }] } },
+  snapshots: { ...base81.snapshots, ohlcv_files_repository: ohlcvAfterSave },
+} });
+assert.match(w81.app.innerHTML, /✓ ohlcv_files_repository clear/, '0081: ARCH031 code/test drift completes ohlcv_files_repository immediately');
+assert.match(w81.app.innerHTML, /Next open: technical_indicators ▸/, '0081: advances straight to next open component in package');
+// When no other component has open items, resolving ARCH064 -> ARCH031 shows package completion with Resume AI + Back to acotr3:
+const w81End = make('editor');
+const singleOpen81 = {
+  ...base81,
+  snapshots: {
+    ...base81.snapshots,
+    technical_indicators: {
+      ...base81.snapshots.technical_indicators,
+      decisions: [{ number: 'D1', question: 'Formula?', answer: 'RSI' }],
+    },
+  },
+  check: { violations: [], errors: 0, warnings: 0, components: [
+    { component: 'ohlcv_files_repository', status: 'drift', open_questions: 0 },
+    { component: 'technical_indicators', status: 'planned', open_questions: 0 },
+  ] },
+};
+w81End.message({ type: 'state', state: singleOpen81 });
+w81End.message({ type: 'walk', kind: 'specify', scope: 'package', value: 'acotr3' });
+w81End.message({ type: 'state', state: {
+  ...singleOpen81,
+  walks: { ...singleOpen81.walks, drift: {}, package: [], features: { process_ohlcv: [] } },
+  snapshots: { ...singleOpen81.snapshots, ohlcv_files_repository: ohlcvAfterSave },
+} });
+assert.match(w81End.app.innerHTML, /✓ acotr3: all open items cleared/, '0081: ARCH031 code/test drift does not trap Answering walk; completion strip appears');
+assert.match(w81End.app.innerHTML, /data-a="walkResume"[^>]*>↻ Resume AI<\/button>/, '0081: completion strip offers Resume AI for remaining code/test drift');
+assert.match(w81End.app.innerHTML, /data-a="walkBackPackage"[^>]*>Back to acotr3 ✓<\/button>/, '0081: completion strip keeps Back to acotr3');
+// Scenario 2: planned component with AI-asked D5 (added_by: copilot) -> after D5 is answered, shows Resume AI highlighted blue (never Copy AI prompt or stuck Waiting)
+w81.click('walkStop');
+w81.message({ type: 'select', component: 'technical_indicators' });
+w81.message({ type: 'state', state: {
+  ...base81,
+  walks: { ...base81.walks, open: { ohlcv_files_repository: 0, technical_indicators: 0 }, drift: {}, package: [], features: { process_ohlcv: [] } },
+  snapshots: {
+    ...base81.snapshots,
+    technical_indicators: {
+      ...base81.snapshots.technical_indicators,
+      decisions: [
+        { number: 'D1', question: 'Formula?', answer: 'RSI' },
+        { number: 'D5', question: 'May import ohlcv_error_error?', answer: 'Yes, allow import', added_by: 'copilot', why: 'uses list' },
+      ],
+    },
+  },
+  check: { violations: [], errors: 0, warnings: 0, components: [
+    { component: 'ohlcv_files_repository', status: 'drift', open_questions: 0 },
+    { component: 'technical_indicators', status: 'planned', open_questions: 0 },
+  ] },
+} });
+assert.match(w81.app.innerHTML, /data-a="walkResume"/, '0081: planned component with AI-asked D5 shows Resume AI (never Copy AI prompt)');
+assert.doesNotMatch(w81.app.innerHTML, /Copy AI prompt/, '0081: Copy AI prompt does not appear after answering AI-asked D5');
+assert.match(w81.app.innerHTML, /class="small" data-a="walkResume"/, '0081: Resume AI is highlighted blue primary after answering AI-asked D5');
+assert.doesNotMatch(w81.app.innerHTML, /Waiting for AI/, '0081: Waiting for AI is cleared after answering AI-asked D5');
+console.log('0081: person-vs-code drift walk completion (ARCH031 -> Resume AI + Back) & AI-asked D5 -> primary Resume AI: OK');
+
+// 0082: Option A visible AI stop status in Build strip (Budget full -> Committed MR full -> Budget reset, AI paused on question) + no-stop resume prompts
+const w82 = make('editor');
+const base82 = {
+  ...base81,
+  budget: { files: 29, max_files: 30, added_lines: 940, max_added_lines: 1000, base: 'develop', branch: 'feature/US-001-slice', head: '91ab002', uncommitted_files: 6, full: true },
+  walks: { ...base81.walks, open: { ohlcv_files_repository: 0, technical_indicators: 0 }, drift: {}, package: [], features: { process_ohlcv: [] } },
+  snapshots: {
+    ohlcv_files_repository: { ...ohlcvAfterSave, drift: [], status: 'verified', tasks: [] },
+    technical_indicators: {
+      component: 'technical_indicators', feature: 'process_ohlcv', type: 'logic', layer: 'p1_domain', status: 'started',
+      file: 'src/acotr3/p1_domain/technical_indicators.py',
+      decisions: [{ number: 'D1', question: 'Formula?', answer: 'RSI' }],
+      questions: [], safety: [], assumptions: [], rules: [], examples: [], drift: [], to_review: [], tasks: [],
+    },
+  },
+  check: { violations: [], errors: 0, warnings: 0, components: [
+    { component: 'ohlcv_files_repository', status: 'verified', open_questions: 0 },
+    { component: 'technical_indicators', status: 'started', open_questions: 0 },
+  ] },
+};
+// Step 1: Budget full with 6 uncommitted files -> ▲ Budget full + visible stopStatus + primary Check button (Option A: label stays "Check")
+w82.message({ type: 'state', state: base82 });
+w82.message({ type: 'select', component: 'technical_indicators' });
+assert.match(w82.app.innerHTML, /▲ Budget full/, '0082: shows ▲ Budget full pill when uncommitted files exist');
+assert.match(w82.app.innerHTML, /class="walk-stop-status"[^>]*>AI stopped: change budget full \(29\/30 files · 940\/1000 lines vs develop · 6 uncommitted\)/, '0082: displays visible 1-line stop status with uncommitted count');
+assert.match(w82.app.innerHTML, /class="small" data-a="walkCheck"[^>]*>Check<\/button>/, '0082 Option A: fixed Check button is highlighted blue primary when budget is full');
+assert.match(w82.app.innerHTML, /class="secondary small" data-a="walkResume"[^>]*>↻ Resume AI<\/button>/, '0082 Option A: Resume AI stays secondary while budget is full');
+// Step 2: Developer commits on same branch (uncommitted_files = 0, head = a4f9c21, still full = true) -> ▲ Committed · MR full
+w82.message({ type: 'state', state: {
+  ...base82,
+  budget: { ...base82.budget, head: 'a4f9c21', uncommitted_files: 0, full: true },
+} });
+assert.match(w82.app.innerHTML, /▲ Committed · MR full/, '0082: clean working tree on full branch shows ▲ Committed · MR full');
+assert.match(w82.app.innerHTML, /✓ Committed \(a4f9c21\), working tree clean/, '0082: stop status names commit SHA and clean working tree');
+assert.match(w82.app.innerHTML, /class="small" data-a="walkCheck"[^>]*>Check<\/button>/, '0082 Option A: Check stays primary blue until MR budget resets');
+// Step 3: Budget resets (full = false) -> ✓ Budget reset + Resume AI turns primary blue
+w82.message({ type: 'state', state: {
+  ...base82,
+  budget: { ...base82.budget, files: 0, added_lines: 0, head: 'a4f9c21', uncommitted_files: 0, full: false },
+} });
+assert.match(w82.app.innerHTML, /✓ Budget reset/, '0082: shows ✓ Budget reset once budget clears');
+assert.match(w82.app.innerHTML, /class="small" data-a="walkResume"[^>]*>↻ Resume AI<\/button>/, '0082 Option A: Resume AI turns primary blue once budget resets');
+assert.match(w82.app.innerHTML, /class="secondary small" data-a="walkCheck"[^>]*>Check<\/button>/, '0082 Option A: Check returns to secondary once budget resets');
+// Step 4: Verify no-stop wording in Resume AI copied prompt
+w82.posted.length = 0;
+w82.click('walkResume');
+const resumedMsg = w82.posted.find((m) => m.type === 'copy');
+assert.ok(resumedMsg && resumedMsg.text.includes('Do NOT stop after one task'), '0082: component Resume AI prompt forbids stopping after one task');
+// Step 5: AI paused on open question (added_by: copilot, empty answer) -> ▲ AI paused · 1 question
+w82.message({ type: 'state', state: {
+  ...base82,
+  budget: { ...base82.budget, files: 1, added_lines: 10, full: false },
+  snapshots: {
+    ...base82.snapshots,
+    technical_indicators: {
+      ...base82.snapshots.technical_indicators,
+      decisions: [
+        { number: 'D1', question: 'Formula?', answer: 'RSI' },
+        { number: 'D5', question: 'Allow import?', answer: '', added_by: 'copilot' },
+      ],
+    },
+  },
+} });
+assert.match(w82.app.innerHTML, /▲ AI paused · 1 question/, '0082: shows ▲ AI paused · 1 question when AI asks an open question');
+assert.match(w82.app.innerHTML, /AI stopped to ask 1 question/, '0082: visible stop status explains AI paused to ask a question');
+console.log('0082: Option A visible AI stop status (budget dirty -> committed MR full -> budget reset, AI paused on question) & no-stop resume prompts: OK');
+
+// 0084: Plan from existing brief (--from-file picker with briefs/ options + Browse… + auto-slug + Using existing / Imported next-step link)
+const w84 = make('editor');
+w84.message({ type: 'state', state: {
+  ...state,
+  briefs: { folders: ['briefs'], files: [{ file: 'briefs/orders.md', sections: [] }] },
+} });
+w84.message({ type: 'openCommand', command: 'brief plan', values: {}, selected: '' });
+assert.match(w84.app.innerHTML, /data-name="from_file"/, '0084: brief plan form renders Existing brief (--from-file) field');
+assert.match(w84.app.innerHTML, /<option value="briefs\/orders\.md">/, '0084: Existing brief picker offers briefs/orders.md');
+assert.match(w84.app.innerHTML, /data-a="browse"[^>]*data-field="from_file"/, '0084: Existing brief field includes Browse… button');
+w84.message({ type: 'browsed', field: 'from_file', path: '/tmp/Product Spec.md',
+  content: '# Process ohlcv\n\nCompute RSI, MACD, Bollinger Bands, EMA, and ATR from OHLCV CSV.\n' });
+assert.match(w84.app.innerHTML, /data-name="name"[^>]*value="product-spec"/, '0084: browsing an external file auto-fills slugified Name');
+assert.match(w84.app.innerHTML, /data-name="description"[^>]*>Compute RSI, MACD, Bollinger Bands, EMA, and ATR from OHLCV CSV\.<\/textarea>/, '0085: browsing an existing brief populates Brief (--description) from its first summary line');
+assert.match(w84.app.innerHTML, /data-input="planText"[^>]*># Process ohlcv\n\nCompute RSI, MACD, Bollinger Bands, EMA, and ATR from OHLCV CSV\.\n<\/textarea>/, '0085: browsing an existing brief loads full content into The brief box');
+w84.message({ type: 'result', target: 'command', ok: true, label: 'brief plan', args: 'archvow brief plan --from-file briefs/orders.md',
+  raw: 'Using existing briefs/orders.md (1 feature: orders). Read it; then draft the features from it: archvow skill draft-spec briefs/orders.md',
+  html: '<p>Using existing briefs/orders.md</p>' });
+assert.match(w84.app.innerHTML, /Draft from a brief…/, '0084: Using existing result surfaces Draft from a brief… button');
+console.log('0084: Plan from existing brief (--from-file picker, Browse…, auto-slug, Using existing next step): OK');

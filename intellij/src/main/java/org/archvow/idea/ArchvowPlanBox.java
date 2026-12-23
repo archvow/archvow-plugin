@@ -18,6 +18,7 @@ final class ArchvowPlanBox extends JPanel {
     final ArchvowDraftBox ai;
     private final ArchvowWrapLabel note = new ArchvowWrapLabel();
     private boolean following = true;  // the box shows the start, from Name and description
+    private String loadedFromFile;     // 0085: text loaded from --from-file (not sent via --stdin unless edited)
     private boolean setting;
 
     ArchvowPlanBox(boolean french, ArchvowDraftBox.Host host, Runnable changed) {
@@ -32,7 +33,12 @@ final class ArchvowPlanBox extends JPanel {
             @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { edited(); }
             @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { edited(); }
         });
-        ai = new ArchvowDraftBox(host, text, new JScrollPane(text));
+        JScrollPane scroller = new JScrollPane(text, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        // 0086: lock minimum & preferred height so GridBagLayout never collapses The brief to 1 line when long paths/text load
+        scroller.setMinimumSize(new Dimension(120, 140));
+        scroller.setPreferredSize(new Dimension(260, 180));
+        ai = new ArchvowDraftBox(host, text, scroller);
         add(ai, BorderLayout.CENTER);
         note.setOpaque(false);
         note.setText(hint(french));
@@ -59,8 +65,50 @@ final class ArchvowPlanBox extends JPanel {
         return title + (!title.isEmpty() && !what.isEmpty() ? "\n\n" : "") + what;
     }
 
-    /** What Write the brief sends (--stdin): "" while the box shows the start - archvow writes the same itself. */
-    String brief() { return following && ai.draft() == null ? "" : text.getText(); }
+    /** What Write the brief sends (--stdin): "" while the box shows the start or unmodified --from-file text. */
+    String brief() {
+        if (ai.draft() != null) return text.getText();
+        if (following) return "";
+        if (loadedFromFile != null && loadedFromFile.equals(text.getText())) return "";
+        return text.getText();
+    }
+
+    /** 0085: load an existing brief's content into The brief box (empty resets back to following Name + Brief). */
+    void loadExisting(String content) {
+        String body = content == null ? "" : content;
+        setting = true;
+        try {
+            if (body.isBlank()) {
+                loadedFromFile = null;
+                following = true;
+                text.setText("");
+            } else {
+                loadedFromFile = body;
+                following = false;
+                text.setText(body);
+                text.setCaretPosition(0);
+            }
+        } finally {
+            setting = false;
+        }
+        ai.refresh();
+    }
+
+    /** 0085: extract a concise 1-line summary from an existing brief (first non-heading line, or first heading). */
+    static String summaryOf(String content) {
+        if (content == null || content.isBlank()) return "";
+        String firstHeading = "";
+        for (String raw : content.split("\\R")) {
+            String line = raw.trim();
+            if (line.isEmpty()) continue;
+            if (line.startsWith("#")) {
+                if (firstHeading.isEmpty()) firstHeading = line.replaceFirst("^#+\\s*", "").trim();
+                continue;
+            }
+            return line.length() > 240 ? line.substring(0, 239) + "…" : line;
+        }
+        return firstHeading.length() > 240 ? firstHeading.substring(0, 239) + "…" : firstHeading;
+    }
 
     static String hint(boolean fr) {
         return fr ? "Elle commence par le titre et ta description - ce qu'archvow écrit si tu ne changes rien. ✦ la complète : une section par fonctionnalité. Ce que contient cette case est écrit tel quel - un brouillon IA est le tien quand tu lances le formulaire. Puis « Rédiger depuis un brief » rédige une fonctionnalité par section."
@@ -105,12 +153,23 @@ final class ArchvowPlanBox extends JPanel {
 
     private static String enc(String text) { return java.net.URLEncoder.encode(text, java.nio.charset.StandardCharsets.UTF_8); }
 
-    /** The brief archvow wrote, from "Wrote briefs/x.md" or the JSON's "brief" (1.7.5: Draft from a brief…). */
+    /** 0084: derive a valid brief filename slug from an external .md/.txt file path (matching plans.slug_of). */
+    static String slugOfFile(String filePath) {
+        if (filePath == null || filePath.isBlank()) return "";
+        String norm = filePath.replace('\\', '/');
+        int slash = norm.lastIndexOf('/');
+        String base = slash >= 0 ? norm.substring(slash + 1) : norm;
+        String stem = base.replaceFirst("(?i)\\.(md|txt)$", "").toLowerCase(java.util.Locale.ROOT)
+            .replaceAll("[^a-z0-9_-]+", "-").replaceAll("^[-_]+|[-_]+$", "");
+        return stem;
+    }
+
+    /** The brief archvow wrote/imported/selected, from CLI output or JSON "brief" (1.7.5 + 0084: Draft from a brief…). */
     static String written(String output) {
         if (output == null) return "";
         JsonObject answer = ArchvowGrammar.parseObject(output);
         if (answer != null && !ArchvowGrammar.str(answer, "brief").isBlank()) return ArchvowGrammar.str(answer, "brief");
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("Wrote (\\S+\\.md)").matcher(output);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:Wrote|Imported|Using existing) (\\S+\\.(?:md|txt))").matcher(output);
         return m.find() ? m.group(1) : "";
     }
 }

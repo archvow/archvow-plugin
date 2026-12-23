@@ -1,4 +1,4 @@
-vow 1 component main
+vow 2 component main
 # archvow vow of main - what it must be and do; archvow check holds the code to it.
 # Read: archvow show main. Change: archvow specify main. Never edit by hand.
 name main
@@ -15,28 +15,28 @@ symbol create_app
   signature "() -> FastAPI"
 
 # --- decisions
-decision 1
+decision D1
   id routers
   question "Which routers, under which prefix (e.g. /v1)?"
   answer "orders_router under /v1"
   by architect@example.com
   on 2026-10-09T12:00:00+00:00
 
-decision 2
+decision D2
   id domain_errors
   question "Which domain errors map to which HTTP status (not found -> 404, conflict -> 409...)?"
   answer "OrderNotFoundError -> 404, as decided by the error"
   by architect@example.com
   on 2026-10-09T12:00:00+00:00
 
-decision 3
+decision D3
   id lifespan
   question "What happens at startup and shutdown (lifespan: connections, warm-up), and what if startup fails?"
   answer "Nothing to start or stop yet"
   by architect@example.com
   on 2026-10-09T12:00:00+00:00
 
-decision 4
+decision D4
   id cors
   question "CORS: which origins may call it from a browser - or none?"
   answer "No CORS: not called from browsers"

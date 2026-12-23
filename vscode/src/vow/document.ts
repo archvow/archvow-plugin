@@ -4,7 +4,7 @@ import { KEY, WORD } from './scanner';
 import { check, javaStripTrailing, unquote } from './values';
 
 /** The version of the format this reader knows. */
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 
 /** One line of the file. */
 export class Line {
@@ -124,15 +124,17 @@ export class VowDocument {
     const words = javaTrim(this.text.substring(from, line.end)).split(/[ \t\n\x0B\f\r]+/);
     if (words.length < 3 || words.length > 4 || words[0] !== 'vow') {
       this.problem(line.number, from, line.end, 'not a vow - the first line is `vow ' + FORMAT_VERSION
-        + ' <kind> [<name>]`, e.g. `vow 1 component clean_orders`');
+        + ' <kind> [<name>]`, e.g. `vow 2 component clean_orders`');
       return;
     }
     this.version = words[1];
     this.kind = words[2];
     this.name = words.length === 4 ? words[3] : null;
     if (this.version !== String(FORMAT_VERSION)) {
-      this.problem(line.number, from, line.end, 'format version ' + this.version
-        + ' - this editor support reads version ' + FORMAT_VERSION + ' (update the plugin)');
+      const hint = this.version === '1'
+        ? ' - run `archvow upgrade` to upgrade this project to format version ' + FORMAT_VERSION
+        : ' - this editor support reads version ' + FORMAT_VERSION + ' (update the plugin)';
+      this.problem(line.number, from, line.end, 'format version ' + this.version + hint);
     }
   }
 

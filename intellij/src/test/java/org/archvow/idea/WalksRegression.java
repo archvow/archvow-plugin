@@ -352,6 +352,145 @@ public final class WalksRegression {
             check("guided".equals(view.mode()) && !view.addButtonShown(), "guided mode hides + Add component on action bar");
             check(ArchvowFeatureView.resumePrompt("orders", false).contains("archvow prompt --feature orders"), "feature resume note EN");
             check(ArchvowFeatureView.resumePrompt("orders", true).contains("archvow prompt --feature orders"), "feature resume note FR");
+            // 0064: Option 2 guided Answer all (N) -> walk includes drift + package scope and hasWalkOpen
+            JsonObject wsWalk = JsonParser.parseString("{"
+                + "\"project\":{\"name\":\"acotr3\",\"mode\":\"free\"},"
+                + "\"features\":{\"shared\":{\"components\":[{\"id\":\"config\"}]},"
+                + "\"process_ohlcv\":{\"components\":[{\"id\":\"ohlcv_data_model\"},{\"id\":\"technical_indicators\"}]},"
+                + "\"export_csv\":{\"components\":[{\"id\":\"csv_writer\"}]}},"
+                + "\"next\":[{\"component\":\"config\",\"readiness\":\"ready\"},{\"component\":\"ohlcv_data_model\",\"readiness\":\"ready\"},"
+                + "{\"component\":\"technical_indicators\",\"readiness\":\"blocked: 2 decisions\"},{\"component\":\"csv_writer\",\"readiness\":\"blocked: 1 decision\"}],"
+                + "\"check\":{\"components\":[{\"component\":\"config\",\"open_questions\":1},"
+                + "{\"component\":\"ohlcv_data_model\",\"open_questions\":0},"
+                + "{\"component\":\"technical_indicators\",\"open_questions\":2},"
+                + "{\"component\":\"csv_writer\",\"open_questions\":1}]},"
+                + "\"components\":{\"ohlcv_data_model\":{\"drift\":[{\"code\":\"ARCH064\",\"text\":\"questioned\"}]}}"
+                + "}").getAsJsonObject();
+            var featQ = ArchvowWalks.specifyQueue(wsWalk, "feature", "process_ohlcv");
+            check(featQ.size() == 2 && "ohlcv_data_model".equals(featQ.get(0).component()) && featQ.get(0).open() == 1
+                && "technical_indicators".equals(featQ.get(1).component()) && featQ.get(1).open() == 2,
+                "0064: feature specifyQueue includes drift-only components: " + featQ);
+            var pkgQ = ArchvowWalks.specifyQueue(wsWalk, "package", "acotr3");
+            check(pkgQ.size() == 3 && "csv_writer".equals(pkgQ.get(2).component()),
+                "0064: package specifyQueue spans all non-shared features in build order: " + pkgQ);
+            check(ArchvowWalks.promptState(wsWalk, "process_ohlcv").open() == 2,
+                "0064: promptState.open still counts open_questions only");
+            check(ArchvowPanel.hasWalkOpen(JsonParser.parseString("{\"decisions\":[{\"answer\":\"ok\"}],\"drift\":[{\"code\":\"ARCH064\"}]}").getAsJsonObject()),
+                "0064: hasWalkOpen is true while drift remains");
+            check(!ArchvowPanel.hasWalkOpen(JsonParser.parseString("{\"decisions\":[{\"answer\":\"ok\"}],\"drift\":[]}").getAsJsonObject()),
+                "0064: hasWalkOpen is false when decisions answered and drift empty");
+            // 0065: Answering walk strip places bordered × inline beside Next open, stays compact 1-row, and never clips button height
+            strip.setLeaveVisible(true);
+            strip.show(ArchvowWalkStrip.Tone.INFO, "Answering process_ohlcv · 1 of 4", 0, 4, "calculate_indicators",
+                "What is still open is selected below; Save moves on to the next one.",
+                List.of(new ArchvowWalkStrip.Action("Next open: ohlcv_csv_repository_repository ▸", false, () -> { })));
+            strip.setSize(960, 120);
+            strip.doLayout();
+            JButton nextBtn = strip.button("Next open: ohlcv_csv_repository_repository ▸");
+            check(nextBtn != null && strip.leaveButton().isVisible()
+                && strip.leaveButton().isBorderPainted() && strip.leaveButton().isContentAreaFilled()
+                && nextBtn.getParent() == strip.leaveButton().getParent()
+                && nextBtn.getPreferredSize().height == strip.leaveButton().getPreferredSize().height
+                && strip.getPreferredSize().height <= 64,
+                "0065: compact 1-row Answering strip puts bordered × inline beside Next open with matching height: h="
+                + strip.getPreferredSize().height + " btn=" + (nextBtn == null ? 0 : nextBtn.getPreferredSize().height)
+                + " leave=" + strip.leaveButton().getPreferredSize().height);
+            // 0067: circular nextOpenAfter advances forward across components and wraps around to earlier open components
+            List<ArchvowWalks.Step> ring = List.of(
+                new ArchvowWalks.Step("c_first", 1),
+                new ArchvowWalks.Step("c_mid", 2),
+                new ArchvowWalks.Step("c_last", 1));
+            check("c_mid".equals(ArchvowWalks.nextOpenAfter(ring, "c_first", java.util.Set.of()).component()),
+                "0067: first -> mid");
+            check("c_last".equals(ArchvowWalks.nextOpenAfter(ring, "c_mid", java.util.Set.of()).component()),
+                "0067: mid -> last (advances forward, never bounces back to first)");
+            check("c_first".equals(ArchvowWalks.nextOpenAfter(ring, "c_last", java.util.Set.of()).component()),
+                "0067: last -> first (loops back to earlier open component)");
+            check("c_mid".equals(ArchvowWalks.nextOpenAfter(ring, "c_last", java.util.Set.of("c_first")).component()),
+                "0067: wrap skips already-done components");
+            check(ArchvowWalks.nextOpenAfter(ring, "c_last", java.util.Set.of("c_first", "c_mid")) == null,
+                "0067: returns null when no other open component remains");
+            // 0069: IntelliJ auto-attach handles free-mode package scope (even with empty val) and scopes × dismiss per component
+            try {
+                String panelSrc = Files.readString(Path.of("src/main/java/org/archvow/idea/ArchvowPanel.java"));
+                check(panelSrc.contains("\"package\".equals(scope) || \"foundations\".equals(scope)")
+                    && panelSrc.contains("walkDismissedFor"),
+                    "0069: IntelliJ auto-attach handles package scope in free mode and scopes × dismiss per component");
+                // 0081: person-answerable vs code/test drift, stale Ready pill cleared on show(), AI activity -> Resume AI
+                check(ArchvowWalks.isPersonDrift(JsonParser.parseString("{\"code\":\"ARCH064\",\"place\":\"safety\"}").getAsJsonObject()), "0081: ARCH064 is person drift");
+                check(ArchvowWalks.isPersonDrift(JsonParser.parseString("{\"code\":\"ARCH033\",\"place\":\"decisions\"}").getAsJsonObject()), "0081: ARCH033 is person drift");
+                check(ArchvowWalks.isPersonDrift(JsonParser.parseString("{\"code\":\"ARCH034\",\"place\":\"assumptions\"}").getAsJsonObject()), "0081: ARCH034 is person drift");
+                check(!ArchvowWalks.isPersonDrift(JsonParser.parseString("{\"code\":\"ARCH031\",\"place\":\"safety\"}").getAsJsonObject()), "0081: ARCH031 (no marked test) is code/test drift");
+                check(!ArchvowWalks.isPersonDrift(JsonParser.parseString("{\"code\":\"ARCH017\",\"place\":\"tests\"}").getAsJsonObject()), "0081: ARCH017 is code/test drift");
+                check(!ArchvowWalks.isPersonDrift(JsonParser.parseString("{\"code\":\"ARCH002\",\"place\":\"code\"}").getAsJsonObject()), "0081: code drift is not person drift");
+                JsonObject arch031Snap = JsonParser.parseString("{\"component\":\"ohlcv_files_repository\",\"decisions\":[{\"number\":\"D1\",\"answer\":\"CSV\"}],\"questions\":[],\"safety\":[{\"number\":2,\"status\":\"answered\",\"state\":\"not_verified\"}],\"drift\":[{\"code\":\"ARCH031\",\"place\":\"safety\",\"text\":\"INV2 not verified\"}]}").getAsJsonObject();
+                check(!ArchvowPanel.hasWalkOpen(arch031Snap) && ArchvowPanel.hasCodeDrift(arch031Snap),
+                    "0081: ARCH031 alone does not trap Answering walk");
+                JsonObject aiAskedOpen = JsonParser.parseString("{\"component\":\"technical_indicators\",\"decisions\":[{\"number\":\"D5\",\"answer\":\"\",\"added_by\":\"copilot\"}],\"assumptions\":[],\"safety\":[]}").getAsJsonObject();
+                JsonObject aiAskedAnswered = JsonParser.parseString("{\"component\":\"technical_indicators\",\"decisions\":[{\"number\":\"D5\",\"answer\":\"Yes\",\"added_by\":\"copilot\"}],\"assumptions\":[],\"safety\":[]}").getAsJsonObject();
+                check(ArchvowPanel.hasAiActivity(aiAskedOpen) && ArchvowPanel.hasOpenAiQuestion(aiAskedOpen),
+                    "0081: open AI-asked decision detected");
+                check(ArchvowPanel.hasAiActivity(aiAskedAnswered) && !ArchvowPanel.hasOpenAiQuestion(aiAskedAnswered),
+                    "0081: answered AI-asked decision keeps hasAiActivity true (shows Resume AI) while clearing hasOpenAiQuestion");
+                // 0081: ArchvowWalkStrip.show() clears stale Build statusPill so Ready never leaks onto Answering strips
+                strip.setStatusPill("Ready", ArchvowWalkStrip.Tone.DONE, "ready");
+                check(containsVisibleName(strip, "archvow.walk.pill"), "0081: statusPill visible after setStatusPill");
+                strip.show(ArchvowWalkStrip.Tone.INFO, "Answering acotr3 · 1 of 1", 0, 1, "ohlcv_files_repository",
+                    "What is still open is selected below.", List.of());
+                check(!containsVisibleName(strip, "archvow.walk.pill"), "0081: show() clears stale Ready pill before Answering strip");
+
+                // 0082: Option A visible AI stop status (budget dirty -> committed MR full -> budget reset, AI paused on question) + no-stop resume prompts
+                JsonObject wsBudgetDirty = JsonParser.parseString("{\"budget\":{\"files\":29,\"max_files\":30,\"added_lines\":940,\"max_added_lines\":1000,\"base\":\"develop\",\"branch\":\"feature/TI-001\",\"head\":\"91ab002\",\"uncommitted_files\":6,\"full\":true}}").getAsJsonObject();
+                JsonObject wsBudgetClean = JsonParser.parseString("{\"budget\":{\"files\":29,\"max_files\":30,\"added_lines\":940,\"max_added_lines\":1000,\"base\":\"develop\",\"branch\":\"feature/TI-001\",\"head\":\"a4f9c21\",\"uncommitted_files\":0,\"full\":true}}").getAsJsonObject();
+                JsonObject wsBudgetReset = JsonParser.parseString("{\"budget\":{\"files\":0,\"max_files\":30,\"added_lines\":0,\"max_added_lines\":1000,\"base\":\"develop\",\"branch\":\"feature/TI-002\",\"head\":\"a4f9c21\",\"uncommitted_files\":0,\"full\":false}}").getAsJsonObject();
+                var vDirty = ArchvowBuildStatus.resolve(wsBudgetDirty, null, false, false, true, 0, List.of(), List.of(), 0, false, true, true, false, "1 Code → 2 Check", "", false);
+                check("budget".equals(vDirty.kind()) && vDirty.pillLabel().contains("Budget full")
+                    && vDirty.stopStatus().contains("6 uncommitted") && vDirty.stopStatus().contains("click Check")
+                    && "1 Code → 2 Check".equals(vDirty.detail()), "0082: budget full with uncommitted files shows Budget full + uncommitted count");
+                var vClean = ArchvowBuildStatus.resolve(wsBudgetClean, null, false, false, true, 0, List.of(), List.of(), 0, false, true, true, false, "1 Code → 2 Check", "", false);
+                check("budget".equals(vClean.kind()) && vClean.pillLabel().contains("Committed · MR full")
+                    && vClean.stopStatus().contains("a4f9c21") && vClean.stopStatus().contains("working tree clean"),
+                    "0082: committed clean working tree on full branch shows Committed · MR full");
+                var vReset = ArchvowBuildStatus.resolve(wsBudgetReset, null, false, false, false, 0, List.of(), List.of(), 0, true, true, true, false, "1 Code → 2 Check", "", false);
+                check("budget-reset".equals(vReset.kind()) && vReset.pillLabel().contains("Budget reset")
+                    && vReset.stopStatus().contains("budget reset") && vReset.stopStatus().contains("Resume AI"),
+                    "0082: budget reset after commit/merge shows Budget reset + Resume AI guidance");
+                JsonObject wsAiQ = JsonParser.parseString("{\"components\":{\"technical_indicators\":{\"decisions\":[{\"number\":\"D5\",\"answer\":\"\",\"added_by\":\"copilot\"}]}}}").getAsJsonObject();
+                int qCount = ArchvowBuildStatus.targetOpenAiQuestions(wsAiQ, java.util.Set.of("technical_indicators"));
+                check(qCount == 1, "0082: targetOpenAiQuestions counts unanswered AI-asked decisions");
+                var vPaused = ArchvowBuildStatus.resolve(wsAiQ, null, false, false, false, 0, List.of(), List.of(), qCount, false, true, false, false, "1 Code → 2 Check → 3 Next", "", false);
+                check("question".equals(vPaused.kind()) && vPaused.pillLabel().contains("AI paused · 1 question")
+                    && vPaused.stopStatus().contains("AI stopped to ask 1 question"),
+                    "0082: AI paused on open question shows visible stop status");
+                strip.setStopStatus(vDirty.stopStatus());
+                check(containsVisibleName(strip, "archvow.walk.stopStatus") && strip.stopStatusText().contains("6 uncommitted"),
+                    "0082: ArchvowWalkStrip displays visible stopStatus line");
+                // 0083: long stopStatus (Budget full / Committed MR full) keeps action buttons docked on the right at normal widths
+                strip.show(ArchvowWalkStrip.Tone.WARN, "", 0, 0, "Build process_ohlcv", "1 Code → 2 Check", List.of(
+                    new ArchvowWalkStrip.Action("↻ Resume AI", false, true, false, () -> { }),
+                    new ArchvowWalkStrip.Action("Check", true, true, true, () -> { })));
+                strip.setStatusPill(vClean.pillLabel(), vClean.pillTone(), vClean.pillTooltip());
+                strip.setStopStatus(vClean.stopStatus());
+                strip.setSize(680, 90);
+                strip.doLayout();
+                check(!strip.isStacked(), "0083: long Committed/Budget stopStatus keeps buttons docked at right on normal width (680px)");
+                strip.setSize(320, 120);
+                strip.doLayout();
+                check(strip.isStacked(), "0083: narrow strip (320px) stacks buttons responsively underneath");
+                strip.show(ArchvowWalkStrip.Tone.INFO, "Answering acotr3 · 1 of 1", 0, 1, "ohlcv_files_repository", "detail", List.of());
+                check(!containsVisibleName(strip, "archvow.walk.stopStatus"), "0082: show() clears stale stopStatus on Answering strip");
+                check(ArchvowPanel.resumePrompt("technical_indicators", false).contains("Do NOT stop after one task")
+                    && ArchvowPanel.resumePrompt("technical_indicators", true).contains("Ne t'arrête pas après une seule tâche"),
+                    "0082: component resumePrompt forbids stopping after one task (EN+FR)");
+                check(ArchvowFeatureView.resumePrompt("orders", false).contains("Do NOT stop after one task or one component")
+                    && ArchvowFeatureView.resumePrompt("orders", true).contains("Ne t'arrête pas après une tâche ou un composant"),
+                    "0082: feature resumePrompt forbids stopping after one task/component (EN+FR)");
+                check(ArchvowPackageView.resumePrompt("acotr3", false).contains("Do NOT stop after one task or one component")
+                    && ArchvowPackageView.resumePrompt("acotr3", true).contains("Ne t'arrête pas après une tâche ou un composant"),
+                    "0082: package resumePrompt forbids stopping after one task/component (EN+FR)");
+            } catch (java.io.IOException ioe) {
+                throw new RuntimeException(ioe);
+            }
         });
         System.out.println("WalksRegression: " + count + " cases as VS Code's, the strip and the feature page OK");
     }

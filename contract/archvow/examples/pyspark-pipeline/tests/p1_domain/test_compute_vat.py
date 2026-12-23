@@ -26,13 +26,13 @@ def _vat(df: DataFrame) -> list[Decimal]:
     return [row.vat for row in compute_vat(df).orderBy("order_id").collect()]
 
 
-@pytest.mark.decision(1)
+@pytest.mark.decision("D1")
 @pytest.mark.invariant("compute_vat.INV2")
 def test_keeps_all_rows(spark: SparkSession) -> None:
     assert compute_vat(_orders(spark, "1.00", "0.00", "3.50")).count() == 3
 
 
-@pytest.mark.decision(2)
+@pytest.mark.decision("D2")
 def test_adds_vat_decimal_18_2_not_null(spark: SparkSession) -> None:
     result = compute_vat(_orders(spark, "12.50"))
     assert result.columns == [*ORDERS_SCHEMA.fieldNames(), "vat"]
@@ -40,12 +40,12 @@ def test_adds_vat_decimal_18_2_not_null(spark: SparkSession) -> None:
     assert _vat(_orders(spark, "12.50")) == [Decimal("2.50")]
 
 
-@pytest.mark.decision(3, 4)
+@pytest.mark.decision("D3", "D4")
 def test_no_grouping_and_no_join_one_row_in_one_row_out(spark: SparkSession) -> None:
     assert compute_vat(_orders(spark, "1.00", "1.00")).count() == 2
 
 
-@pytest.mark.decision(5)
+@pytest.mark.decision("D5")
 @pytest.mark.rule("R2")
 def test_empty_input_returns_empty_dataframe_with_the_output_schema(
     spark: SparkSession,
@@ -54,7 +54,7 @@ def test_empty_input_returns_empty_dataframe_with_the_output_schema(
     assert result.isEmpty() and "vat" in result.columns
 
 
-@pytest.mark.decision(6, 7, 8)
+@pytest.mark.decision("D6", "D7", "D8")
 def test_relies_on_clean_orders_for_keys_and_amounts(spark: SparkSession) -> None:
     # nulls, duplicates and negative amounts are removed by clean_orders first:
     # compute_vat changes no row, it only adds the column
@@ -62,7 +62,7 @@ def test_relies_on_clean_orders_for_keys_and_amounts(spark: SparkSession) -> Non
     assert compute_vat(df).drop("vat").collect() == df.collect()
 
 
-@pytest.mark.decision(9)
+@pytest.mark.decision("D9")
 def test_extra_columns_are_kept_unchanged(spark: SparkSession) -> None:
     df = _orders(spark, "5.00").withColumn("comment", F.lit("kept"))
     assert compute_vat(df).first().comment == "kept"
@@ -90,7 +90,7 @@ def test_vat_is_amount_times_0_2_for_every_row(
     )
 
 
-@pytest.mark.example("US-002-vat-20")
+@pytest.mark.example("EX1")
 def test_example_vat_20(example: Example) -> None:
-    actual, expected = example("compute_vat", "US-002-vat-20", compute_vat)
+    actual, expected = example("compute_vat", "EX1", compute_vat)
     assert actual == expected

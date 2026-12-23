@@ -95,7 +95,7 @@ public final class CoreTests {
     }
 
     static void headerAndTokens() {
-        String text = "vow 1 component clean_orders\n# hi\nuses [orders_schema, \"x y\"]\nhazard H1\n"
+        String text = "vow 2 component clean_orders\n# hi\nuses [orders_schema, \"x y\"]\nhazard H1\n"
                 + "  never \"A row is lost\"\n  by alice@acme.com\n  on 2026-10-21T10:00:00+00:00\n"
                 + "  prevents [clean_orders.H2]\nflags [true, null, 3.5]\nrules {}\nodd = [[1]]\n";
         List<VowTokenKind> kinds = new ArrayList<>();
@@ -124,7 +124,7 @@ public final class CoreTests {
                 VowTokenKind.KEY_0, VowTokenKind.JSON_MARK, VowTokenKind.JSON);
         check(kinds.equals(expected), "tokens: " + kinds);
         VowScanner quoted = new VowScanner();
-        String keys = "vow 1 project x\n\"a b\" 1\nrules\n  \"c d\" 2\n  scope\n    e 3\n      f 4\n        g 5\n";
+        String keys = "vow 2 project x\n\"a b\" 1\nrules\n  \"c d\" 2\n  scope\n    e 3\n      f 4\n        g 5\n";
         quoted.start(keys, 0, keys.length(), 0);
         List<VowTokenKind> keyKinds = new ArrayList<>();
         while (quoted.kind() != null) {
@@ -142,34 +142,35 @@ public final class CoreTests {
         String[][] cases = {
                 {"", "empty"},
                 {"version: 1\n", "not a vow"},
-                {"vow 2 project\n", "format version 2"},
-                {"vow 1 project\nrules\n   ARCH022 {}\n", "indented by 3 spaces"},
-                {"vow 1 project\nrules\n\tARCH022 {}\n", "a tab in the indentation"},
-                {"vow 1 project\nmode strict\nmode free\n", "`mode` appears twice (line 2)"},
-                {"vow 1 project\nsystem\n", "`system` needs a value"},
-                {"vow 1 project\ndescription two words\n", "`two words`: put text with spaces"},
-                {"vow 1 project\nmode \"strict\"\n  x 1\n", "`mode` has a value"},
-                {"vow 1 project\nai_tools [a b]\n", "list values are separated by commas"},
-                {"vow 1 project\nai_tools [a,]\n", "a comma with no value after it"},
-                {"vow 1 project\nai_tools [a\n", "a list starts with [ and ends with ]"},
-                {"vow 1 project\ndescription \"open\n", "text in quotes must be the whole value"},
-                {"vow 1 project\nsystem\n    name x\n", "indented more than the line above allows"},
-                {"vow 1 project\n-bad 1\n", "`-bad` is not a keyword"},
-                {"vow 1 project\n\"open 1\n", "a key in quotes with no closing quote"},
-                {"vow 1 project\nodd =\n", "`=` needs JSON after it"},
+                {"vow 1 project\n", "archvow upgrade"},
+                {"vow 3 project\n", "format version 3"},
+                {"vow 2 project\nrules\n   ARCH022 {}\n", "indented by 3 spaces"},
+                {"vow 2 project\nrules\n\tARCH022 {}\n", "a tab in the indentation"},
+                {"vow 2 project\nmode strict\nmode free\n", "`mode` appears twice (line 2)"},
+                {"vow 2 project\nsystem\n", "`system` needs a value"},
+                {"vow 2 project\ndescription two words\n", "`two words`: put text with spaces"},
+                {"vow 2 project\nmode \"strict\"\n  x 1\n", "`mode` has a value"},
+                {"vow 2 project\nai_tools [a b]\n", "list values are separated by commas"},
+                {"vow 2 project\nai_tools [a,]\n", "a comma with no value after it"},
+                {"vow 2 project\nai_tools [a\n", "a list starts with [ and ends with ]"},
+                {"vow 2 project\ndescription \"open\n", "text in quotes must be the whole value"},
+                {"vow 2 project\nsystem\n    name x\n", "indented more than the line above allows"},
+                {"vow 2 project\n-bad 1\n", "`-bad` is not a keyword"},
+                {"vow 2 project\n\"open 1\n", "a key in quotes with no closing quote"},
+                {"vow 2 project\nodd =\n", "`=` needs JSON after it"},
         };
         for (String[] c : cases) {
             List<VowDocument.Problem> found = VowDocument.parse(c[0]).problems();
             check(found.stream().anyMatch(p -> p.message().contains(c[1])),
                     "expected `" + c[1] + "` for " + c[0].replace("\n", "\\n") + ", got " + found);
         }
-        String ok = "vow 1 component c\nhazard H1\n  never \"x\"\nhazard H2\n  never \"y\"\nproposal\n  number 1\n"
-                + "proposal\n  number 2\n\"decision\" x\n";
+        String ok = "vow 2 component c\nhazard H1\n  never \"x\"\nhazard H2\n  never \"y\"\nproposal\n  number D1\n"
+                + "proposal\n  number D2\n\"decision\" x\n";
         check(VowDocument.parse(ok).problems().isEmpty(), "items repeat: " + VowDocument.parse(ok).problems());
     }
 
     static void links() {
-        String text = "vow 1 component c\nmodule acme.p1_domain.c\nuses [a, b]\ninvariant INV1\n  prevents [H1, d.H2]\n";
+        String text = "vow 2 component c\nmodule acme.p1_domain.c\nuses [a, b]\ninvariant INV1\n  prevents [H1, d.H2]\n";
         VowDocument doc = VowDocument.parse(text);
         List<VowLinks.Link> links = new ArrayList<>();
         doc.lines().forEach(l -> links.addAll(VowLinks.of(l)));
@@ -182,7 +183,7 @@ public final class CoreTests {
     }
 
     static void tree() {
-        String text = "vow 1 project\nsystem\n  name x\n  description \"d\"\n\n# --- rules\nrule R1\n  text \"t\"\n"
+        String text = "vow 2 project\nsystem\n  name x\n  description \"d\"\n\n# --- rules\nrule R1\n  text \"t\"\n"
                 + "  scope\n    components [a]\nmode strict\n";
         VowDocument doc = VowDocument.parse(text);
         check(doc.roots().size() == 3, "roots: " + doc.roots().size());

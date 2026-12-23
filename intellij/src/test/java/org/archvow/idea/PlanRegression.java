@@ -82,5 +82,34 @@ public final class PlanRegression {
         check(ArchvowPlanBox.nextOf("archvow-init:x|y") == null, "another link");
         ArchvowOverview.FirstStep plan = new ArchvowOverview.FirstStep("plan", "Plan the product", "", "archvow brief plan <name> -d \"what to build\"", false);
         check("Plan".equals(ArchvowOverviewCards.stepVerb(plan, false)) && "Planifier".equals(ArchvowOverviewCards.stepVerb(plan, true)), "the Plan button");
+        // 0084: Plan from existing brief (--from-file) — validation, slug derivation, and Imported / Using existing next-step parsing
+        ArchvowGrammar.Command planCmd = ArchvowGrammar.find("brief plan");
+        check(ArchvowForms.commandLine(planCmd, java.util.Map.of(), false).contains("Required field: name"),
+            "0084: brief plan without from_file still requires name");
+        check(ArchvowForms.commandLine(planCmd, java.util.Map.of("name", "orders"), false).contains("Required field: description"),
+            "0084: brief plan without from_file still requires description");
+        String existingCmd = ArchvowForms.commandLine(planCmd, java.util.Map.of("from_file", "briefs/orders.md"), false);
+        check("archvow brief plan --from-file briefs/orders.md".equals(existingCmd),
+            "0084: brief plan with --from-file needs neither name nor description: " + existingCmd);
+        check("product-spec".equals(ArchvowPlanBox.slugOfFile("/tmp/Product Spec.md")), "0084: slugOfFile derives slug from external .md");
+        check("notes".equals(ArchvowPlanBox.slugOfFile("docs/Notes.txt")), "0084: slugOfFile derives slug from .txt");
+        check("briefs/orders.md".equals(ArchvowPlanBox.written("Using existing briefs/orders.md (2 features: a, b).")), "0084: written() reads Using existing");
+        check("briefs/orders.md".equals(ArchvowPlanBox.written("Imported briefs/orders.md from /tmp/o.md (1 feature: a).")), "0084: written() reads Imported");
+        String existingNext = ArchvowPlanBox.nextHtml("brief plan --from-file briefs/orders.md",
+            "Using existing briefs/orders.md (2 features: a, b). then draft the features from it: archvow skill draft-spec briefs/orders.md", false);
+        check(existingNext.contains("Draft from a brief"), "0084: Using existing triggers Draft from a brief link: " + existingNext);
+        // 0085: loading an existing brief populates summaryOf() + The brief box without sending redundant --stdin until edited
+        String sampleBrief = "# Process ohlcv\n\nCompute RSI, MACD, Bollinger Bands, EMA, and ATR from OHLCV CSV.\n\n## Indicators\n";
+        check("Compute RSI, MACD, Bollinger Bands, EMA, and ATR from OHLCV CSV.".equals(ArchvowPlanBox.summaryOf(sampleBrief)),
+            "0085: summaryOf extracts first non-heading line");
+        check("Only Title".equals(ArchvowPlanBox.summaryOf("# Only Title\n")), "0085: summaryOf falls back to first heading");
+        box.loadExisting(sampleBrief);
+        check(box.text.getText().equals(sampleBrief) && box.brief().isEmpty(),
+            "0085: loadExisting shows full brief text while keeping brief() empty (no redundant --stdin) until edited");
+        box.text.setText(sampleBrief + "\nExtra note");
+        check(box.brief().contains("Extra note"), "0085: editing loaded brief sends updated text via --stdin");
+        // 0086: ArchvowPlanBox preserves multi-line minimum & preferred height so GridBagLayout never collapses it to 1 line
+        check(box.getMinimumSize().height >= 140 && box.getPreferredSize().height >= 180,
+            "0086: ArchvowPlanBox keeps multi-line height (min=" + box.getMinimumSize().height + ", pref=" + box.getPreferredSize().height + ")");
     }
 }

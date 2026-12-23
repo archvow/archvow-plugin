@@ -248,7 +248,7 @@ component_types:
       - {id: retries, question: "Si une exécution échoue, est-elle relancée automatiquement, combien de fois, et une relance après une exécution à moitié faite peut-elle se faire sans dupliquer les données - par ex. 2 relances à 10 minutes d'intervalle, la sortie est écrasée ?"}
       - {id: run_date, question: "Quelle date une exécution traite-t-elle (par ex. les données d'hier), et d'où vient cette date : un argument donné par l'ordonnanceur, ou calculée par le job ?", choices: ["L'argument --run-date donné par l'ordonnanceur", "Hier, calculé par le job"]}
     test_hints:
-      - "De bout en bout avec des fichiers de référence : les exemples métier de la spec (archvow example add : tests/examples/<composant>/<exemple>/input/ et expected/, verrouillés, avec un scenario.feature facultatif qui le dit en Given/When/Then), et un test par exemple dans tests/integration/ qui lance le job sur input/ et compare le résultat à expected/ (trié, mêmes colonnes et types). Lus tels quels, jamais modifiés : sans exemple, une personne en enregistre un d'abord."
+      - "De bout en bout avec des fichiers de référence : les exemples métier de la spec (archvow example add : tests/examples/<composant>/EX<n>/input/ et expected/, verrouillés, avec un scenario.feature facultatif qui le dit en Given/When/Then), et un test par exemple dans tests/integration/ qui lance le job sur input/ et compare le résultat à expected/ (trié, mêmes colonnes et types). Lus tels quels, jamais modifiés : sans exemple, une personne en enregistre un d'abord."
   entrypoint:
     safety_suggestions:
       wrong:

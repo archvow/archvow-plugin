@@ -5,7 +5,7 @@
 # Python), ci_java (CI needs Java), rules_label (how CI names its rules), ruff_select; install_command and
 # cov_option come from the engine.
 name: python-base
-version: 3.7.5                  # archvow's templates carry its version
+version: 3.7.6                  # archvow's templates carry its version
 archvow: ">=3.7,<4"
 languages: [en, fr]
 abstract: true
@@ -122,6 +122,18 @@ questions:
     default: ""
     pattern: "^([1-9][0-9]*)?$"
     pattern_hint: "a whole number, or empty for no limit"
+  - id: mr_max_files
+    prompt: >-
+      The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)
+    default: "30"
+    pattern: "^[1-9][0-9]*$"
+    pattern_hint: "a positive whole number (e.g. 30, or 12 for smaller merge requests)"
+  - id: mr_max_added_lines
+    prompt: >-
+      The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)
+    default: "1000"
+    pattern: "^[1-9][0-9]*$"
+    pattern_hint: "a positive whole number (e.g. 1000, or 400 for smaller merge requests)"
   - id: git_hooks
     prompt: Local checks before each commit (githooks = plain Git hook, no extra tool, no download)
     default: "githooks"
@@ -449,6 +461,19 @@ component_types:
       - {id: computes, question: "What exactly does it compute or decide (the formula, the rule) - e.g. total = sum(price * quantity) - discount?"}
       - {id: invalid_range, question: "Invalid or out-of-range input: which domain error, or which result - e.g. quantity <= 0 -> InvalidQuantity?"}
       - {id: rounding, question: "Rounding and precision (money: Decimal, how many decimals, which rounding) - e.g. Decimal, 2 decimals, ROUND_HALF_EVEN - or none?", choices: ["Decimal, 2 decimals, ROUND_HALF_EVEN", "No rounding: no money or decimals here"]}
+
+  protocol:
+    layer: p1_domain
+    test: none
+    description: A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.
+    module: "{name}_protocol"
+    name_pattern: "^[a-z][a-z0-9_]*$"
+    name_hint: "the port, e.g. invoice_store"
+    symbols:
+      - {kind: class, name: "{Name}Protocol"}
+    guide_words: [wrong]
+    edge_cases:
+      - {id: contract, question: "Which public methods does this protocol require, with their inputs, return types and errors - e.g. get(self, number: str) -> Invoice | None, save(self, invoice: Invoice) -> None?"}
 
 # ---------------------------------------------------------------------------------------
 # Safety analysis (HAZOP-style guide words). `archvow specify` asks every applicable question

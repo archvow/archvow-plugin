@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "settings",
   "type": "foundation",
   "layer": "p0_common",
@@ -14,15 +14,15 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": []
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": []
     }
   ],
@@ -32,7 +32,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Which settings, with which defaults (name: type = default), and which are required?",
       "answer": "app_name: str = 'orders'; nothing else yet",
       "template": false,
@@ -42,7 +42,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Which settings are secrets (never logged, never in a response), and where do they come from?",
       "answer": "No secret yet",
       "template": false,

@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { esc, initReport, renderResult } from '../formatter';
 import { Command, featurePromptCommand, findCommand, inline, isMutating, needsFullCard, planForm, prefill, promptCommand, taskNumber } from '../grammar';
 import { componentTypes, derive, readiness, ruleExplanation } from '../projectState';
-import { architectureRows, buildWork, issueFix, Json, needsFeatureBranch, objects, otherCategory, str, viewForItem } from '../workItems';
+import { architectureRows, buildWork, featureBranchCommand, issueFix, Json, needsFeatureBranch, objects, otherCategory, str, ticketExample, viewForItem } from '../workItems';
 
 const CLI = path.resolve(__dirname, '..', '..', '..', 'contract', 'cli');
 const read = (...parts: string[]): Json => JSON.parse(fs.readFileSync(path.join(CLI, ...parts), 'utf8'));
@@ -27,7 +27,7 @@ test('the grammar is archvow 3.7\'s, with every command the workspace offers', (
   assert.match(fs.readFileSync(path.join(CLI, 'version.txt'), 'utf8'), /3\.7\./);
   for (const name of ['init', 'check', 'next', 'show', 'decision make', 'decision propose', 'decision accept', 'question add',
     'question accept', 'hazard add', 'hazard dismiss', 'hazard edit', 'hazard accept', 'rule accept', 'brief show', 'invariant add', 'invariant edit', 'invariant remove', 'invariant question', 'invariant accept', 'hazard question', 'decision question', 'component accept', 'assumption accept', 'rule add', 'column set', 'prompt', 'doctor', 'audit', 'diff', 'review', 'version', 'workspace', 'template new', 'template rule', 'template question', 'template agent',
-    'template check', 'template update', 'feature add', 'feature accept', 'feature edit', 'feature rename', 'feature remove', 'component move', 'doc', 'try', 'draft', 'skill', 'renumber']) {
+    'template check', 'template update', 'feature add', 'feature accept', 'feature edit', 'feature rename', 'feature remove', 'component move', 'doc', 'try', 'draft', 'skill', 'renumber', 'upgrade']) {
     command(name);
   }
 });
@@ -61,7 +61,7 @@ test('a form becomes the command line archvow expects (the IntelliJ submitForm r
   assert.deepEqual(run('specify', { component: 'clean_orders' }), { kind: 'clarify', component: 'clean_orders' });
   assert.equal(run('prompt', { component: 'x', task: 'T0' }).kind, 'error');
   const prompt = run('prompt', { component: 'x', task: 'T2' });
-  assert.ok(prompt.kind === 'run' && prompt.args.join(' ') === 'prompt x --task 2');
+  assert.ok(prompt.kind === 'run' && prompt.args.join(' ') === 'prompt x --task T2');
   assert.equal(isMutating(command('doc'), ['doc', 'orders']), false, 'doc writes only the ignored .archvow/doc/');
   assert.equal(isMutating(command('try'), ['try', 'python-app', '--json']), false, 'try writes only a scratch folder (2.1)');
   assert.equal(isMutating(command('feature add'), ['feature', 'add', 'orders', '-d', 'x']), true);
@@ -90,7 +90,7 @@ test('in-place actions, task prompts', () => {
   // a hazard changed in place keeps its id and its invariants
   assert.deepEqual(inline.editHazard('c', 'H1', ' new words ', 'critical'), ['hazard', 'edit', 'c.H1', 'new words', '--severity', 'critical', '--json']);
   assert.deepEqual(inline.editHazard('c', 'c.H2', '', 'low'), ['hazard', 'edit', 'c.H2', '--severity', 'low', '--json']);
-  assert.equal(taskNumber('t3'), '3');
+  assert.equal(taskNumber('t3'), 'T3');
   assert.deepEqual(promptCommand('c', ''), ['prompt', 'c']);
   assert.deepEqual(featurePromptCommand('orders'), ['prompt', '--feature', 'orders']);
   assert.deepEqual(featurePromptCommand('orders', true), ['prompt', '--feature', 'orders', '--clarify']);  // archvow 2.8.0
@@ -237,4 +237,23 @@ test('1.7.5 + 0024: inline questionAdd builds archvow question add --json', () =
   assert.deepEqual(inline.questionAdd('process_circle', 'What is the formula for the area?'),
     ['question', 'add', 'process_circle', 'What is the formula for the area?', '--json']);
   assert.throws(() => inline.questionAdd('process_circle', '  '), /Missing question/);
+});
+
+test('1.7.5 + 0062: featureBranchCommand honors branch_naming, ticket_pattern, spec tickets, and develop base', () => {
+  const withTi = { init_answers: { branch_naming: 'gitflow', ticket_pattern: '[A-Z][A-Z0-9]*-[0-9]+' },
+    containers: [{ id: 'core', components: [{ id: 'cli', spec: 'TI-001' }] }] };
+  assert.equal(ticketExample(withTi), 'TI-001');
+  assert.equal(featureBranchCommand('main', withTi, ['main'], false), 'git switch -c feature/TI-001-<feature-name>');
+  assert.equal(featureBranchCommand('main', withTi, ['main', 'develop'], false), 'git switch -c feature/TI-001-<feature-name> develop');
+  assert.equal(featureBranchCommand('main', withTi, ['main', 'origin/develop'], false), 'git switch -c feature/TI-001-<feature-name> origin/develop');
+  assert.equal(featureBranchCommand('develop', withTi, ['main', 'develop'], false), 'git switch -c feature/TI-001-<feature-name>');
+  const withPattern = { init_answers: { branch_naming: 'gitflow', ticket_pattern: 'FATTRIB-[0-9]+' }, containers: [] };
+  assert.equal(ticketExample(withPattern), 'FATTRIB-001');
+  assert.equal(featureBranchCommand('main', withPattern, ['main'], false), 'git switch -c feature/FATTRIB-001-<feature-name>');
+  assert.equal(featureBranchCommand('main', { init_answers: { branch_naming: 'gitflow' }, containers: [] }, ['main'], false),
+    'git switch -c feature/US-001-<feature-name>');
+  assert.equal(featureBranchCommand('main', { init_answers: { branch_naming: 'none' }, containers: [] }, ['main', 'develop'], false),
+    'git switch -c feature/<feature-name>');
+  assert.equal(featureBranchCommand('main', { init_answers: { branch_naming: 'none' }, containers: [] }, ['main'], true),
+    'git switch -c feature/<nom-fonctionnalite>');
 });

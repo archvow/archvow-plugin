@@ -145,7 +145,7 @@ component_types:
       - {id: twice, question: "Un client envoie deux fois le même POST ou PUT (il réessaie) - par ex. le réseau coupe après \"créer la commande\" : le faire deux fois, ou reconnaître la répétition grâce à une clé envoyée par le client (clé d'idempotence) ?", choices: ["Le faire deux fois (pas de clé)", "Reconnaître la répétition avec un en-tête Idempotency-Key"]}
     test_hints:
       - "Tester via le TestClient de FastAPI avec l'app du composant app, un test par route et par code de statut ; pour qui peut appeler, un test Hypothesis qui génère deux utilisateurs et vérifie que l'un ne voit jamais les données de l'autre."
-      - "Contrat avec des fichiers de référence : les exemples métier de la spec (archvow example add : tests/examples/<composant>/<exemple>/input/request.json et expected/response.json, verrouillés, avec un scenario.feature facultatif en Given/When/Then), et un test qui envoie chaque requête via le TestClient et compare la réponse à celle attendue (identifiants et dates générés remplacés d'abord). Jamais modifiés : sans exemple, une personne en enregistre un d'abord."
+      - "Contrat avec des fichiers de référence : les exemples métier de la spec (archvow example add : tests/examples/<composant>/EX<n>/input/request.json et expected/response.json, verrouillés, avec un scenario.feature facultatif en Given/When/Then), et un test qui envoie chaque requête via le TestClient et compare la réponse à celle attendue (identifiants et dates générés remplacés d'abord). Jamais modifiés : sans exemple, une personne en enregistre un d'abord."
   app:
     description: L'app FastAPI - routeurs, préfixe, lifespan, traduction des erreurs. Lancée avec uvicorn --factory.
     edge_cases:

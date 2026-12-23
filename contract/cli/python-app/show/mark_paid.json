@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "mark_paid",
   "type": "service",
   "layer": "p3_services",
@@ -30,33 +30,33 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": [
         "tests/p3_services/test_mark_paid.py::test_a_sent_invoice_becomes_paid_and_a_draft_is_refused"
       ]
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": [
         "tests/p3_services/test_mark_paid.py::test_an_unknown_invoice_is_not_found"
       ]
     },
     {
-      "item": "decision 3",
+      "item": "decision D3",
       "kind": "decision",
-      "key": "3",
+      "key": "D3",
       "tests": [
         "tests/p3_services/test_mark_paid.py::test_paying_twice_is_paying_once"
       ]
     },
     {
-      "item": "decision 4",
+      "item": "decision D4",
       "kind": "decision",
-      "key": "4",
+      "key": "D4",
       "tests": [
         "tests/p3_services/test_mark_paid.py::test_paying_twice_is_paying_once"
       ]
@@ -76,7 +76,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "What does it do, step by step (read, check, change, save, call) - e.g. read the invoice, check it is a draft, send it, mark it sent?",
       "answer": "Read the invoice; refuse a draft (ValueError); set status paid; save; return it",
       "template": true,
@@ -86,7 +86,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Something it needs does not exist: which domain error - e.g. InvoiceNotFound?",
       "answer": "InvoiceNotFoundError",
       "template": true,
@@ -96,7 +96,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "Run twice with the same input (a retry, a re-run) - e.g. \"send invoice F-42\" twice: same result and no duplicate effect, or a domain error?",
       "answer": "The same result: an invoice already paid stays paid, saved again unchanged",
       "template": true,
@@ -106,7 +106,7 @@
       "proposed": null
     },
     {
-      "number": 4,
+      "number": "D4",
       "question": "What must be all or nothing, and what happens if a step fails in the middle - e.g. the e-mail is sent but marking it sent fails?",
       "answer": "Only one change, one save: nothing to undo",
       "template": true,
@@ -223,28 +223,28 @@
       "items": [
         {
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "text": "What does it do, step by step (read, check, change, save, call) - e.g. read the invoice, check it is a draft, send it, mark it sent?",
           "answer": "Read the invoice; refuse a draft (ValueError); set status paid; save; return it",
           "done": true
         },
         {
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "text": "Something it needs does not exist: which domain error - e.g. InvoiceNotFound?",
           "answer": "InvoiceNotFoundError",
           "done": true
         },
         {
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "text": "Run twice with the same input (a retry, a re-run) - e.g. \"send invoice F-42\" twice: same result and no duplicate effect, or a domain error?",
           "answer": "The same result: an invoice already paid stays paid, saved again unchanged",
           "done": true
         },
         {
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "text": "What must be all or nothing, and what happens if a step fails in the middle - e.g. the e-mail is sent but marking it sent fails?",
           "answer": "Only one change, one save: nothing to undo",
           "done": true
@@ -257,7 +257,7 @@
           "done": true
         }
       ],
-      "summary": "the file and its public API, decisions 1-4, mark_paid.INV1"
+      "summary": "the file and its public API, decisions D1-D4, mark_paid.INV1"
     },
     {
       "task": "T2",

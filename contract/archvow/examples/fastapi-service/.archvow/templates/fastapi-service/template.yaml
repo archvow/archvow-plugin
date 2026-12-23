@@ -1,5 +1,5 @@
 name: fastapi-service
-version: 3.7.5                  # archvow's templates carry its version
+version: 3.7.6                  # archvow's templates carry its version
 archvow: ">=3.7,<4"
 languages: [en, fr]
 extends: python-base
@@ -199,15 +199,15 @@ help_examples:
   component remove: |
     archvow component remove create_order   # with its decisions, hazards and invariants; then delete its files
   decision make: |
-    archvow decision make orders_router 1 "Authenticated customers, each only on their own orders"
-    archvow decision make orders_router 4,5 "No list route; a repeated POST creates two orders"
-    archvow decision make orders_router 3        # no answer: the suggested one ("show" prints it)
+    archvow decision make orders_router D1 "Authenticated customers, each only on their own orders"
+    archvow decision make orders_router D4,D5 "No list route; a repeated POST creates two orders"
+    archvow decision make orders_router D3        # no answer: the suggested one ("show" prints it)
   decision add: |
     archvow decision add create_order "May a customer have two pending orders?" "Yes, without limit"
   question add: |
     archvow question add orders_router "Do partners call this API too?"
   question remove: |
-    archvow question remove orders_router 7      # a question a person added (the template's questions stay)
+    archvow question remove orders_router D7      # a question a person added (the template's questions stay)
   rule add: |
     archvow rule add create_order "Given an idempotency key already used, when posted, then the first order is returned"
     archvow rule add create_order "When the stock service times out, create_order answers 503 and saves nothing"
@@ -458,7 +458,7 @@ component_types:
       - {id: twice, question: "A client sends the same POST or PUT twice (a retry) - e.g. the network drops after \"create order\": do it twice, or recognise the repeat with a key the client sends (idempotency key)?", choices: ["Do it twice (no key)", "Recognise the repeat with an Idempotency-Key header"]}
     test_hints:
       - "Test through FastAPI's TestClient with the app from the app component, one test per route and status code; for who may call it, a Hypothesis test that generates two users and checks one never sees the other's data."
-      - "Contract with golden files: the business examples of the spec (archvow example add: tests/examples/<component>/<example>/input/request.json and expected/response.json, locked, with an optional scenario.feature in Given/When/Then words), and one test that sends each request through the TestClient and compares the response with its expected one (generated ids and dates replaced first). Never change them: no example yet means a person records one first."
+      - "Contract with golden files: the business examples of the spec (archvow example add: tests/examples/<component>/EX<n>/input/request.json and expected/response.json, locked, with an optional scenario.feature in Given/When/Then words), and one test that sends each request through the TestClient and compares the response with its expected one (generated ids and dates replaced first). Never change them: no example yet means a person records one first."
 
   app:
     layer: p4_api

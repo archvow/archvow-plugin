@@ -28,6 +28,10 @@ final class ArchvowPackageView extends JPanel {
         void openDoc();
         void reviewChanges();
         void openBudget();
+        /** 0063: jump directly to a component's Drift tab (view 9). */
+        default void showComponentDrift(String component) { showComponent(component); }
+        /** 0064: start the guided Open/Drift walk across the whole package. */
+        default void specifyPackage(String pkg) { }
     }
 
     private static final Set<String> BUILT_STATES = Set.of("tested", "verified");
@@ -45,6 +49,7 @@ final class ArchvowPackageView extends JPanel {
 
     private String activeTab = "features";
     private boolean copiedOnce;
+    private boolean budgetWasFull;
     private ArchvowBuildStatus.Waiting waiting;
     private JsonObject lastWorkspace;
     private Map<String, Integer> lastPending = Map.of();
@@ -120,8 +125,10 @@ final class ArchvowPackageView extends JPanel {
             switch (kind) {
                 case "feature" -> actions.showFeature(value);
                 case "component" -> actions.showComponent(value);
+                case "drift" -> actions.showComponentDrift(value);
                 case "file" -> actions.openFile(value);
                 case "budget" -> actions.openBudget();
+                case "walk-open" -> actions.specifyPackage(value);
                 case "add-feature" -> actions.openCommand("feature add", Map.of());
                 case "accept-feature" -> actions.openCommand("feature accept", Map.of("feature", value));
                 case "accept-component" -> actions.openCommand("component accept", Map.of("component", value));
@@ -139,11 +146,11 @@ final class ArchvowPackageView extends JPanel {
             ? "La spec du package `" + pkg + "` a été mise à jour ou une nouvelle tranche est prête.\n"
               + "Ne te fie pas à ta copie précédente dans ce chat — relis d'abord le package et le budget :\n"
               + "  archvow prompt --package\n  archvow next --base main\n"
-              + "Puis poursuis la construction dans les limites du budget ARCH022. Termine toujours par `archvow check` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests."
+              + "Puis poursuis la construction des fonctionnalités et composants prêts dans l'ordre (et toutes les tâches de chaque composant via `archvow prompt <composant>`). Ne t'arrête pas après une tâche ou un composant — continue dans la même exécution jusqu'à finir tout ce qui est prêt, rencontrer une question/dérive bloquante ou atteindre le budget ARCH022. Termine toujours par `archvow check` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests."
             : "The spec for package `" + pkg + "` has been updated or the next slice is ready.\n"
               + "Do NOT rely on your earlier copy in this chat — re-read the package prompt and budget first:\n"
               + "  archvow prompt --package\n  archvow next --base main\n"
-              + "Then continue building within the ARCH022 change budget. Always finish by running `archvow check` (even when stopping on a question, drift or budget limit) + tests.";
+              + "Then continue building ready features and components in build order (and every task of each component via `archvow prompt <component>`). Do NOT stop after one task or one component — keep going in the same run until all ready work is done, you hit a question/drift you cannot resolve, or the ARCH022 change budget is full. Always finish by running `archvow check` (even when stopping on a question, drift or budget limit) + tests.";
     }
 
     String activeTab() { return activeTab; }
@@ -161,6 +168,7 @@ final class ArchvowPackageView extends JPanel {
 
     void markWaiting(String chatName) {
         copiedOnce = true;
+        budgetWasFull = false;
         waiting = new ArchvowBuildStatus.Waiting(ArchvowBuildStatus.lastCheckOn(lastWorkspace), chatName == null ? "" : chatName);
         renderCurrent();
     }
@@ -250,9 +258,13 @@ final class ArchvowPackageView extends JPanel {
             }
         }
 
+        List<ArchvowBuildStatus.DriftItem> pkgDrifts = ArchvowBuildStatus.targetDrifts(lastWorkspace, compIds.isEmpty() ? null : compIds);
+        Map<String, Integer> driftByComp = new LinkedHashMap<>();
+        for (ArchvowBuildStatus.DriftItem d : pkgDrifts) driftByComp.merge(d.component(), 1, Integer::sum);
+        int openAndDrift = openTotal + pkgDrifts.size();
         int toReview = featRows.size() + compRows.size() + propRows.size();
         boolean started = copiedOnce || !features.isEmpty() || compBuilt > 0;
-        boolean allBuilt = compTotal > 0 && compBuilt == compTotal && openTotal == 0;
+        boolean allBuilt = compTotal > 0 && compBuilt == compTotal && openTotal == 0 && pkgDrifts.isEmpty();
 
         aiMenuButton.setText(fr ? "✦ IA ▾" : "✦ AI ▾");
         briefButton.setText("+ Brief");
@@ -267,10 +279,15 @@ final class ArchvowPackageView extends JPanel {
                 : "Ready to commit (0 errors). " + toReview + " AI items remain optional for async review (ARCH043).")
             : (fr ? "Commit : les hooks lancent les mêmes contrôles que la CI ; ouvre ensuite une merge request."
                 : "Commit: the hooks run the same checks as CI; then open a merge request.");
+        boolean activeBudgetFull = budgetFull && compBuilt < compTotal;
+        if (activeBudgetFull) budgetWasFull = true;
+        else if (allBuilt && pkgErrs.isEmpty()) budgetWasFull = false;
+        boolean budgetReset = !activeBudgetFull && budgetWasFull;
+        int openAiQs = ArchvowBuildStatus.targetOpenAiQuestions(lastWorkspace, compIds.isEmpty() ? null : compIds);
         ArchvowBuildStatus.Verdict v = ArchvowBuildStatus.resolve(
-            lastWorkspace, waiting, false, allBuilt && pkgErrs.isEmpty(), budgetFull && compBuilt < compTotal,
+            lastWorkspace, waiting, false, allBuilt && pkgErrs.isEmpty(), activeBudgetFull,
             toReview,
-            pkgErrs, started || waiting != null, compBuilt > 0, false, readyDetail, doneDetail, fr);
+            pkgErrs, pkgDrifts, openAiQs, budgetReset, started || waiting != null, compBuilt > 0, false, readyDetail, doneDetail, fr);
         if (waiting != null && !v.waiting()) waiting = null;
         boolean checkPrimary = v.waiting() || "budget".equals(v.kind());
         boolean aiPrimary = !checkPrimary && !allBuilt;
@@ -285,6 +302,7 @@ final class ArchvowPackageView extends JPanel {
         acts.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", checkPrimary, true, true, () -> { clearWaiting(); actions.runCheck(); }));
         buildStrip.show(v.tone(), "", 0, 0, (fr ? "Construire " : "Build ") + pkg, v.detail(), acts);
         buildStrip.setStatusPill(v.pillLabel(), v.pillTone(), v.pillTooltip());
+        buildStrip.setStopStatus(v.stopStatus());
 
         // Tabs
         boolean showReview = toReview > 0;
@@ -292,7 +310,7 @@ final class ArchvowPackageView extends JPanel {
         tabButtons.removeAll();
         addTabButton("features", features.isEmpty() ? (fr ? "Fonctionnalités" : "Features") : (fr ? "Fonctionnalités · " : "Features · ") + features.size(), false);
         if (showReview) addTabButton("review", (fr ? "À relire · " : "To review · ") + toReview, true);
-        addTabButton("open", openTotal > 0 ? (fr ? "Ouvert · " : "Open · ") + openTotal : (features.isEmpty() ? (fr ? "Ouvert" : "Open") : (fr ? "Ouvert ✓" : "Open ✓")), openTotal > 0);
+        addTabButton("open", openAndDrift > 0 ? (fr ? "Ouvert · " : "Open · ") + openAndDrift : (features.isEmpty() ? (fr ? "Ouvert" : "Open") : (fr ? "Ouvert ✓" : "Open ✓")), openAndDrift > 0);
         addTabButton("map", fr ? "Briefs et Carte" : "Briefs & Map", false);
         tabBar.remove(quietAddFeature);
         if ("features".equals(activeTab) && !features.isEmpty()) {
@@ -310,7 +328,8 @@ final class ArchvowPackageView extends JPanel {
                 : allBuilt
                     ? " <span style='color:#3fb950; " + ArchvowHtml.size(.78) + "'>[" + esc(fr ? "construit" : "built") + "]</span>"
                     : " <span style='color:#58a6ff; " + ArchvowHtml.size(.78) + "'>[" + compBuilt + "/" + compTotal + (fr ? " construits" : " built") + "]</span>";
-        String modeBadge = " <span style='color:#3fb950; " + ArchvowHtml.size(.76) + "'>[" + esc(mode) + "]</span>";
+        String modeBadge = " <span style='color:#3fb950; " + ArchvowHtml.size(.76) + "'>[" + esc(mode) + "]</span>"
+            + (pkgDrifts.isEmpty() ? "" : " <span style='color:#e5a54b; " + ArchvowHtml.size(.76) + "'>[" + esc(fr ? "Dérive · " + pkgDrifts.size() : "Drift · " + pkgDrifts.size()) + "]</span>");
         StringBuilder head = new StringBuilder(ArchvowHtml.body(null, null));
         head.append(ArchvowHtml.heading(esc(pkg) + statusBadge + modeBadge, 1.5, "margin-top:0"));
         List<String> meta = new ArrayList<>();
@@ -320,12 +339,13 @@ final class ArchvowPackageView extends JPanel {
         String budgetHtml = ArchvowFeatureView.mrBudgetInlineHtml(budget, mode, "free", fr);
         if (!budgetHtml.isEmpty()) meta.add(budgetHtml);
         head.append("<p style='color:#8c8c8c; margin:2px 0 0 0'>").append(String.join(" · ", meta)).append("</p>");
-        int revTot = features.isEmpty() ? 0 : Math.max(features.size(), featRows.size() + compRows.size() + propRows.size());
+        int revTot = features.isEmpty() ? 0 : Math.max(features.size(), toReview);
         int revDone = Math.max(0, revTot - toReview);
-        head.append("<table width='100%' cellspacing='0' cellpadding='0' style='margin-top:6px'><tr>")
-            .append(meterCell(fr ? "Fonctionnalités construites" : "Features built", featBuilt, features.size(), false))
-            .append(meterCell(fr ? "Composants construits" : "Components built", compBuilt, compTotal, false))
-            .append(meterCell(fr ? "Éléments IA relus (optionnel)" : "AI items reviewed (optional)", revDone, revTot, toReview > 0))
+        boolean dark = ArchvowMotion.dark();
+        head.append("<table width='100%' cellspacing='0' cellpadding='0' border='0' style='margin-top:6px'><tr>")
+            .append(ArchvowProgress.meterCellHtml(fr ? "Fonctionnalités construites" : "Features built", featBuilt, features.size(), false, "", false, dark))
+            .append(ArchvowProgress.meterCellHtml(fr ? "Composants construits" : "Components built", compBuilt, compTotal, false, "", false, dark))
+            .append(ArchvowProgress.meterCellHtml(fr ? "Éléments IA relus (optionnel)" : "AI items reviewed (optional)", revDone, revTot, toReview > 0, "", true, dark))
             .append("</tr></table>");
         if (!desc.isBlank()) head.append("<p style='margin:6px 0 0 0'><b style='color:#58a6ff'>[CONTEXT]</b> ").append(esc(desc)).append("</p>");
         headerPane.setText(head.append("</body></html>").toString());
@@ -349,10 +369,12 @@ final class ArchvowPackageView extends JPanel {
                 for (JsonObject f : features) {
                     String fname = ArchvowGrammar.str(f, "feature");
                     List<JsonObject> comps = ArchvowFeatureView.components(f);
-                    int fb = 0, fo = 0;
+                    int fb = 0, fo = 0, fd = 0;
                     for (JsonObject c : comps) {
+                        String cid = ArchvowGrammar.str(c, "id");
                         if (BUILT_STATES.contains(ArchvowGrammar.str(c, "status").toLowerCase(Locale.ROOT))) fb++;
-                        fo += lastPending.getOrDefault(ArchvowGrammar.str(c, "id"), 0);
+                        fo += lastPending.getOrDefault(cid, 0);
+                        fd += driftByComp.getOrDefault(cid, 0);
                     }
                     boolean ai = "ai".equals(ArchvowGrammar.str(f, "origin"));
                     String brief = ArchvowGrammar.str(f, "brief");
@@ -364,6 +386,7 @@ final class ArchvowPackageView extends JPanel {
                     body.append("</td><td valign='top'>").append(fb).append("/").append(comps.size()).append(fr ? " construits" : " built").append("</td>")
                         .append("<td valign='top'>").append(brief.isBlank() ? "<span style='color:#8c8c8c'>-</span>" : "<a href='file:" + esc(brief) + "' style='color:#e9c46a; text-decoration:none'>" + esc(brief) + "</a>").append("</td>")
                         .append("<td valign='top'>").append(esc(st));
+                    if (fd > 0) body.append(" <span style='color:#d29922'>[").append(esc(fr ? "Dérive · " + fd : "Drift · " + fd)).append("]</span>");
                     if (ai) body.append(" &nbsp;<a href='accept-feature:").append(esc(fname)).append("' style='color:#3fb950; text-decoration:none'><b>").append(esc(fr ? "Accepter" : "Accept feature")).append("</b></a>");
                     body.append("</td></tr>");
                 }
@@ -383,17 +406,18 @@ final class ArchvowPackageView extends JPanel {
             if (!propRows.isEmpty()) body.append(reviewSection(fr ? "Réponses proposées · " + propRows.size() : "Proposed answers · " + propRows.size(),
                 fr ? "Ferme la question quand elle est acceptée" : "Moves proposal from proposals.vow into the component vow", propRows, fr));
         } else if ("open".equals(activeTab)) {
-            List<String> lines = new ArrayList<>();
+            Map<String, String> openByComp = new LinkedHashMap<>();
             for (String cid : compIds) {
-                int p = lastPending.getOrDefault(cid, 0);
-                if (p > 0) {
-                    String sample = lastOpenItems.getOrDefault(cid, "");
-                    lines.add("<p style='margin:4px 0'><a href='component:" + esc(cid) + "' style='color:#e9c46a; text-decoration:none'><b>" + esc(cid) + "</b></a>"
-                        + " · " + p + (fr ? " ouvert" + (p > 1 ? "s" : "") : " open") + (sample.isBlank() ? "" : " · <span style='color:#8c8c8c'>" + esc(sample) + "</span>") + "</p>");
-                }
+                if (lastPending.getOrDefault(cid, 0) > 0) openByComp.put(cid, lastOpenItems.getOrDefault(cid, ""));
             }
-            if (lines.isEmpty()) body.append("<p style='color:#3fb950'>✓ ").append(esc(fr ? "Rien d'ouvert : chaque décision est répondue ou proposée par l'IA." : "Nothing open: every decision across all features is answered or has an AI proposal.")).append("</p>");
-            else lines.forEach(body::append);
+            Set<String> openComps = new LinkedHashSet<>();
+            for (ArchvowBuildStatus.DriftItem d : pkgDrifts) openComps.add(d.component());
+            openComps.addAll(openByComp.keySet());
+            if (pkgDrifts.isEmpty() && openByComp.isEmpty()) body.append("<p style='color:#3fb950'>✓ ").append(esc(fr ? "Rien d'ouvert : chaque décision est répondue ou proposée par l'IA." : "Nothing open: every decision across all features is answered or has an AI proposal.")).append("</p>");
+            else {
+                body.append(ArchvowFeatureView.openWalkBannerHtml(openAndDrift, openComps.size(), pkg, fr));
+                body.append(ArchvowFeatureView.openRowsTableHtml(pkgDrifts, openByComp, lastPending, fr));
+            }
         } else {
             body.append("<p><b>").append(esc(fr ? "Briefs produit" : "Product briefs")).append("</b></p>");
             if (lastBriefs.isEmpty()) body.append("<p style='color:#8c8c8c'>").append(esc(fr ? "Pas encore de brief." : "No brief yet.")).append("</p>");
@@ -471,16 +495,6 @@ final class ArchvowPackageView extends JPanel {
                 .append(esc(r.actionLabel())).append("</b></a></td></tr>");
         }
         return out.append("</table>").toString();
-    }
-
-    private static String meterCell(String label, int done, int total, boolean warn) {
-        int pct = total <= 0 ? 0 : Math.min(100, Math.round(done * 100f / total));
-        String fill = warn ? "#e5a54b" : "#3fb950";
-        return "<td width='33%' style='padding-right:10px'><div style='margin-bottom:3px'><span style='color:#8c8c8c'>" + esc(label) + "</span> <b>" + done + "/" + total + "</b></div>"
-            + "<table width='100%' cellspacing='0' cellpadding='0' style='background:#32353d'><tr>"
-            + (pct > 0 ? "<td width='" + pct + "%' height='5' style='background:" + fill + "'></td>" : "")
-            + (pct < 100 ? "<td width='" + (100 - pct) + "%' height='5'></td>" : "")
-            + "</tr></table></td>";
     }
 
     private static String esc(String s) {

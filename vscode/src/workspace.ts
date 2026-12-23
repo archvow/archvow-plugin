@@ -23,7 +23,7 @@ import { addableByLayer, filePlan, undoRows } from './filePlan';
 import { componentVow, docPage, PROJECT_VOW } from './layout';
 import { isFrench, tr } from './i18n';
 import { installCommand, installPython, installSource, InstallOffer, InstallReason, offer } from './install';
-import { componentView, knownVersion, parseVersion, problemsOf, readWorkspace } from './model';
+import { componentView, knownVersion, parseVersion, problemsOf, readWorkspace, UpgradeInfo } from './model';
 import { ArchvowRange, compatibility, Compatibility, headerLine, parseRange, projectPin } from './compat';
 import { mergePythonPath, overview, Overview, reconcileQuestioned } from './overview';
 import { RunLog } from './runlog';
@@ -59,6 +59,8 @@ export interface State {
   install: InstallOffer;
   /** Which archvow runs and where it was found (0.26.1): the welcome page says it. */
   runs: { program: string; source: string; version: string };
+  /** 1.7.6: project requires `archvow upgrade` (e.g. vow 1 -> vow 2). */
+  upgrade?: UpgradeInfo | null;
   /** The installed archvow against the range the plugin works with (1.0.0): the header line, and what to do when it
    *  does not fit (install, upgrade the project, update the plugin). */
   compat: { state: Compatibility['state']; text: string; header: string };
@@ -152,6 +154,13 @@ export class ArchvowProject {
   private editorReady = false;
   /** What the editor tab must show once its page listens. */
   private editorQueue: Json[] = [];
+  /** 0071: detached live Prompt MD preview panel (pops out of the editor tab into its own window/split). */
+  private promptPanel: vscode.WebviewPanel | undefined;
+  private promptPanelReady = false;
+  private promptPanelPayload: Json | null = null;
+  private promptPanelDisposingProgrammatically = false;
+  /** 0077: sequence guard so cancelling an in-flight full prompt aborts opening its editor tab. */
+  private fullPromptSeq = 0;
   private readonly problems: vscode.DiagnosticCollection;
   private readonly changed = new vscode.EventEmitter<void>();
   /** Fired when the state changes: the sidebar tree follows it. */
@@ -341,8 +350,19 @@ export class ArchvowProject {
       this.publish();
       return;
     }
+    if (answer !== null && answer !== 'unchanged' && answer.needsUpgrade) {
+      this.answered = null;
+      s.upgrade = answer.needsUpgrade;
+      s.welcomeError = '';
+      s.spec = null;
+      s.loading = '';
+      this.recompute();
+      this.publish();
+      return;
+    }
     if (result.exitCode !== 0 || answer === null || answer === 'unchanged') {
       this.answered = null;
+      s.upgrade = null;
       s.welcomeError = failure(result)
         || tr(fr, 'archvow could not read the specification.', "archvow n'a pas pu lire la spécification.");
       s.spec = null;
@@ -352,6 +372,7 @@ export class ArchvowProject {
       this.publish();
       return;
     }
+    s.upgrade = null;
     this.answered = { digest: answer.digest, by };
     s.welcomeError = '';
     const spec = answer.spec;
@@ -753,6 +774,7 @@ export class ArchvowProject {
         this.panel = undefined;
         this.editorReady = false;
         this.editorQueue = [];
+        this.closePromptPopout(true);
         this.toNav({ type: 'selected', component: '' });
       }
     });
@@ -923,6 +945,19 @@ export class ArchvowProject {
           if (files && files[0]) this.reply(from, { type: 'browsed', field: m.field, path: files[0].fsPath, paths: files.map((f) => f.fsPath) });
           return;
         }
+        if (m.field === 'from_file') {  // 0084 + 0085: Plan from an existing .md/.txt brief (in briefs/ or anywhere on disk)
+          const pickedBrief = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+            defaultUri: vscode.Uri.file(this.root),
+            title: tr(fr, 'Choose an existing brief (.md or .txt)', 'Choisir un brief existant (.md ou .txt)'),
+            filters: { [tr(fr, 'Briefs', 'Briefs')]: ['md', 'txt'] } });
+          if (pickedBrief && pickedBrief[0]) {
+            const fsPath = pickedBrief[0].fsPath;
+            const rel = path.relative(this.root, fsPath).split(path.sep).join('/');
+            const chosen = rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : fsPath;
+            this.reply(from, { type: 'browsed', field: 'from_file', path: chosen, content: this.readBriefText(fsPath) });
+          }
+          return;
+        }
         if (m.field === 'file') {  // 1.7.4: Existing code - a file of the project, given from its root
           const code = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
             defaultUri: vscode.Uri.file(path.join(this.root, String(m.folder ?? ''))), title: tr(fr, 'Choose the existing code', 'Choisir le code existant') });
@@ -934,6 +969,12 @@ export class ArchvowProject {
           title: template ? tr(fr, 'Choose the folder of a company template', "Choisir le dossier d'un modèle d'entreprise")
             : tr(fr, 'Choose destination folder', 'Choisir le dossier de destination') });
         if (picked && picked[0]) this.reply(from, { type: 'browsed', field: String(m.field ?? 'dir'), path: picked[0].fsPath });
+        return;
+      }
+      case 'readPlanBrief': {  // 0085: read an existing brief chosen in the Plan form to fill Brief & The brief
+        const raw = String(m.path ?? '').trim();
+        const full = raw ? (path.isAbsolute(raw) ? raw : path.join(this.root, raw)) : '';
+        this.reply(from, { type: 'planBriefLoaded', path: raw, content: full ? this.readBriefText(full) : '' });
         return;
       }
       case 'explain':
@@ -987,6 +1028,22 @@ export class ArchvowProject {
         return this.reloadComponent(String(m.component));
       case 'vow':
         return this.readVow(String(m.component), from);
+      case 'promptPreview':
+        return this.readPromptPreview(String(m.scope ?? 'component'), String(m.target ?? ''), from);
+      case 'openFullPrompt':
+        return this.openFullPrompt(String(m.scope ?? 'component'), String(m.target ?? ''), String(m.titleName ?? ''),
+          String(m.comp ?? ''), (m.drafts && typeof m.drafts === 'object' ? m.drafts as Record<string, string> : {}));
+      case 'cancelFullPrompt':
+        this.fullPromptSeq++;
+        this.toOpenEditor({ type: 'fullPromptDone' });
+        return;
+      case 'promptPopout':
+        return this.openPromptPopout(m);
+      case 'promptPopoutSync':
+        return this.syncPromptPopout(m);
+      case 'promptPopoutClose':
+        this.closePromptPopout(true);
+        return;
       case 'taskPrompt':
         return this.taskPrompt(String(m.component), String(m.task ?? ''));
       case 'choose':
@@ -1087,6 +1144,13 @@ export class ArchvowProject {
         await this.context.workspaceState.update(`archvow.role:${this.root}`, String(m.value ?? '') || undefined);
         this.state.role = this.role();
         this.publish();
+        return;
+      case 'upgradeDryRun':
+        return this.execute('upgrade --dry-run', ['upgrade', '--dry-run'], 'welcome', undefined, false);
+      case 'upgradeRun':
+        this.confirm('upgrade', ['upgrade'], 'welcome',
+          tr(fr, 'Upgrade this project\'s .archvow/ files, example folders, and pytest marks to the current vow format? Review with git diff after.',
+            'Mettre à niveau les fichiers .archvow/, dossiers d\'exemples et marques pytest de ce projet vers le format vow actuel ? Relis avec git diff ensuite.'));
         return;
       case 'openSettings':  // 1.6.1: the Overview's Open settings - archvow's settings, as IntelliJ; Configure Python stays the chooser
         await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:archvow.archvow');
@@ -1305,7 +1369,8 @@ export class ArchvowProject {
   private async draft(m: Json): Promise<void> {
     const fr = this.state.fr;
     const key = String(m.key ?? '');
-    const args = ['draft', String(m.component ?? ''), String(m.ref ?? ''), ...(m.prompt === true ? ['--prompt'] : ['--with', String(m.tool ?? '')]), ...(m.suggest === true ? ['--suggest'] : []), '--json'];
+    const hint = typeof m.hint === 'string' ? m.hint.trim() : '';
+    const args = ['draft', String(m.component ?? ''), String(m.ref ?? ''), ...(m.prompt === true ? ['--prompt'] : ['--with', String(m.tool ?? '')]), ...(m.suggest === true ? ['--suggest'] : []), ...(hint ? ['--hint', hint] : []), '--json'];
     const result = await this.cli.run(args, undefined, true);
     let answer: Json | null = null;
     try { answer = JSON.parse(result.stdout) as Json; } catch { answer = null; }
@@ -1320,7 +1385,8 @@ export class ArchvowProject {
       void vscode.window.showInformationMessage(tr(fr, 'The prompt is copied: paste it in your AI chat.', 'Le prompt est copié : colle-le dans ton chat IA.'));
       return;
     }
-    this.toEditor({ type: 'drafted', key, draft: String(answer.draft ?? ''), tool: String(answer.tool ?? ''), title: String(answer.title ?? '') });
+    const source = typeof answer.source === 'string' ? answer.source : '';
+    this.toEditor({ type: 'drafted', key, draft: String(answer.draft ?? ''), tool: String(answer.tool ?? ''), title: String(answer.title ?? ''), source });
   }
 
   /** 1.1.0, the Build walk's second step: archvow check, its result for this component; then the workspace follows. */
@@ -1528,6 +1594,18 @@ export class ArchvowProject {
     this.toOpenEditor({ type: 'formPreview', command: name, text, missing: plan.kind === 'error' && !onlyFiles ? plan.message : '', files });
   }
 
+  /** 0085: safely read an existing .md/.txt brief (<= 10 MB, UTF-8) for the Plan form preview & description. */
+  private readBriefText(filePath: string): string {
+    try {
+      if (!/\.(md|txt)$/i.test(filePath)) return '';
+      const st = fs.statSync(filePath);
+      if (!st.isFile() || st.size > 10 * 1024 * 1024) return '';
+      return fs.readFileSync(filePath, 'utf8');
+    } catch {
+      return '';
+    }
+  }
+
   /** 1.7.5: the Plan form's ✦ Draft with AI - `brief plan --draft --json`, text only; the page fills its brief. */
   /** 1.7.5 + 0017: the AI completes the box's text (--stdin): with the AI chosen (--with), or its prompt copied. */
   private async planDraft(name: string, description: string, from: From, start = '', tool = '', prompt = false): Promise<void> {
@@ -1694,7 +1772,8 @@ export class ArchvowProject {
           if (action !== 'decision accept' && !answer) throw new Error(tr(fr, 'Enter an answer first.', "Saisis d'abord une réponse."));
           args = action === 'decision accept' ? inline.accept(component, number)
             : action === 'decision propose' ? inline.propose(component, number, answer) : inline.decide(component, number, answer);
-          summary = `D${number} — ${m.question ?? ''}\n\n` + (action === 'decision accept' ? tr(fr, 'Proposal: ', 'Proposition : ') + (m.proposed ?? '')
+          const dLabel = /^D\d+$/i.test(number) ? number.toUpperCase() : `D${number}`;
+          summary = `${dLabel} — ${m.question ?? ''}\n\n` + (action === 'decision accept' ? tr(fr, 'Proposal: ', 'Proposition : ') + (m.proposed ?? '')
             : tr(fr, 'Answer: ', 'Réponse : ') + answer) + '\n\n' + tr(fr, 'This changes the archvow specification. Confirm?',
             'Cette action modifie la spécification archvow. Confirmer ?');
           break;
@@ -1983,6 +2062,281 @@ export class ArchvowProject {
     this.reply(from, { type: 'vow', component, text: this.state.vows[component], card });
   }
 
+  /** 0070: read-only live prompt Markdown preview for a component, feature, or package (free mode). */
+  private async readPromptPreview(scope: string, target: string, from: From): Promise<void> {
+    let args: string[];
+    if (scope === 'package') args = ['prompt', '--package'];
+    else if (scope === 'feature' && target) args = ['prompt', '--feature', target];
+    else if (target) args = ['prompt', target];
+    else {
+      this.reply(from, { type: 'promptPreview', scope, target, ok: false, text: '' });
+      return;
+    }
+    const prompt = await this.cli.run(args, undefined, true);
+    const ok = prompt.exitCode === 0 && prompt.startError === undefined;
+    const text = ok ? prompt.stdout : (prompt.stderr || prompt.stdout || prompt.startError || '');
+    this.reply(from, { type: 'promptPreview', scope, target, ok, text });
+  }
+
+  /** 0072: collect component IDs in build order (`next` first, then remaining from spec), optionally filtered by feature. */
+  private orderedComponents(featureFilter: string): string[] {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    const allMeta = new Map<string, string>();
+    const containers = Array.isArray(this.state.spec?.containers) ? (this.state.spec.containers as Json[]) : [];
+    for (const c of containers) {
+      const comps = Array.isArray(c?.components) ? (c.components as Json[]) : [];
+      for (const comp of comps) {
+        const id = str(comp, 'id');
+        if (id) allMeta.set(id, str(comp, 'feature'));
+      }
+    }
+    const nextRows = Array.isArray(this.state.next) ? (this.state.next as Json[]) : [];
+    for (const row of nextRows) {
+      const id = str(row, 'component');
+      if (!id || seen.has(id)) continue;
+      if (featureFilter && allMeta.get(id) !== featureFilter) continue;
+      seen.add(id);
+      out.push(id);
+    }
+    for (const [id, feat] of allMeta.entries()) {
+      if (seen.has(id)) continue;
+      if (featureFilter && feat !== featureFilter) continue;
+      seen.add(id);
+      out.push(id);
+    }
+    return out;
+  }
+
+  /** 0072: detect multi-task numbering (`- **T1**`, `- **T2**`, ...) inside `archvow prompt <comp>`. */
+  private promptTaskNumbers(markdown: string): string[] {
+    const nums: string[] = [];
+    const seen = new Set<string>();
+    for (const line of String(markdown || '').split('\n')) {
+      const m = /^\s*[-*]\s+\*\*T(\d+)\*\*/.exec(line);
+      if (m && !seen.has(m[1])) { seen.add(m[1]); nums.push(m[1]); }
+    }
+    return nums;
+  }
+
+  /** 0072: fetch a component's full prompt (expanding all tasks T1..Tn if split). */
+  private async readFullComponentPrompt(component: string): Promise<string> {
+    const base = await this.cli.run(['prompt', component], undefined, true);
+    if (base.exitCode !== 0 || base.startError !== undefined) return base.stderr || base.stdout || '';
+    const tasks = this.promptTaskNumbers(base.stdout);
+    if (tasks.length <= 1) return base.stdout.trim();
+    const parts: string[] = [];
+    for (const n of tasks) {
+      const r = await this.cli.run(['prompt', component, '--task', n], undefined, true);
+      if (r.exitCode === 0 && r.startError === undefined && r.stdout.trim()) parts.push(r.stdout.trim());
+    }
+    return parts.length ? parts.join('\n\n---\n\n') : base.stdout.trim();
+  }
+
+  /** 0072 + 0077: fetch the full prompt (single-call `archvow prompt ... --all`, with fallback for older CLIs)
+   *  and open it as a read-only Markdown tab in VS Code Editor. Supports cancellation via {@link fullPromptSeq}. */
+  private async openFullPrompt(scope: string, target: string, titleName: string, comp: string, drafts: Record<string, string>): Promise<void> {
+    const fr = this.state.fr;
+    const seq = ++this.fullPromptSeq;
+    const id = target || comp;
+    try {
+      const fastArgs = scope === 'package'
+        ? ['prompt', '--package', '--all']
+        : (scope === 'feature' && target ? ['prompt', '--feature', target, '--all'] : (id ? ['prompt', id, '--all'] : []));
+      if (!fastArgs.length) return;
+
+      let content = '';
+      const fast = await this.cli.run(fastArgs, undefined, true);
+      if (seq !== this.fullPromptSeq) return;
+      if (fast.exitCode === 0 && fast.startError === undefined && fast.stdout.trim()) {
+        content = fast.stdout.trim();
+      } else {
+        // Fallback for older archvow CLIs that do not recognize `--all` yet
+        if (scope === 'package') {
+          const head = await this.cli.run(['prompt', '--package'], undefined, true);
+          if (seq !== this.fullPromptSeq) return;
+          const sections: string[] = [];
+          if (head.exitCode === 0 && head.stdout.trim()) sections.push(head.stdout.trim());
+          for (const cid of this.orderedComponents('')) {
+            if (seq !== this.fullPromptSeq) return;
+            const text = await this.readFullComponentPrompt(cid);
+            if (text) sections.push(text);
+          }
+          content = sections.join('\n\n---\n\n');
+        } else if (scope === 'feature' && target) {
+          const head = await this.cli.run(['prompt', '--feature', target], undefined, true);
+          if (seq !== this.fullPromptSeq) return;
+          const sections: string[] = [];
+          if (head.exitCode === 0 && head.stdout.trim()) {
+            const cut = head.stdout.search(/\n##\s+(?:Task|Tâche)\s*:/i);
+            sections.push((cut > 0 ? head.stdout.slice(0, cut) : head.stdout).trim());
+          }
+          for (const cid of this.orderedComponents(target)) {
+            if (seq !== this.fullPromptSeq) return;
+            const text = await this.readFullComponentPrompt(cid);
+            if (text) sections.push(text);
+          }
+          content = sections.join('\n\n---\n\n');
+        } else if (id) {
+          content = await this.readFullComponentPrompt(id);
+        }
+      }
+      if (seq !== this.fullPromptSeq) return;
+
+      if (scope === 'component' && content) {
+        const draftLines = Object.entries(drafts || {})
+          .filter(([, v]) => String(v ?? '').trim().length > 0)
+          .map(([k, v]) => `- **${k.split(':').slice(2).join(':')}.** ${String(v).trim()}`);
+        if (draftLines.length) {
+          content += `\n\n## ${tr(fr, 'Unsaved edits in form', 'Saisies non enregistrées')}\n\n${draftLines.join('\n')}`;
+        }
+      }
+      if (!content.trim()) {
+        void vscode.window.showInformationMessage(tr(fr, 'No prompt available yet.', 'Aucun prompt disponible pour le moment.'));
+        return;
+      }
+      const doc = await vscode.workspace.openTextDocument({ language: 'markdown', content: content + '\n' });
+      if (seq !== this.fullPromptSeq) return;
+      await vscode.window.showTextDocument(doc, { preview: true, preserveFocus: false });
+    } finally {
+      if (seq === this.fullPromptSeq) {
+        this.toOpenEditor({ type: 'fullPromptDone' });
+      }
+    }
+  }
+
+  /** 0071: detach the live Prompt preview into a real VS Code WebviewPanel (moves into a floating OS window when supported). */
+  private async openPromptPopout(payload: Json): Promise<void> {
+    this.promptPanelPayload = payload;
+    const title = str(payload, 'titleName') || 'Prompt';
+    if (this.promptPanel !== undefined) {
+      this.promptPanel.title = title;
+      if (this.promptPanelReady) void this.promptPanel.webview.postMessage({ type: 'render', payload });
+      this.promptPanel.reveal(undefined, true);
+      return;
+    }
+    const panel = vscode.window.createWebviewPanel('archvow.promptPreview', title,
+      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: false },
+      { enableScripts: true, retainContextWhenHidden: true,
+        localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'media')] });
+    panel.iconPath = { light: vscode.Uri.joinPath(this.context.extensionUri, 'media', 'vow.svg'),
+      dark: vscode.Uri.joinPath(this.context.extensionUri, 'media', 'vow_dark.svg') };
+    panel.webview.html = this.promptPopoutHtml(panel.webview);
+    this.promptPanel = panel;
+    this.promptPanelReady = false;
+    panel.webview.onDidReceiveMessage((msg: Json) => {
+      if (msg.type === 'ready') {
+        this.promptPanelReady = true;
+        if (this.promptPanelPayload) void panel.webview.postMessage({ type: 'render', payload: this.promptPanelPayload });
+        return;
+      }
+      if (msg.type === 'copy') {
+        void vscode.env.clipboard.writeText(String(msg.text ?? ''));
+        return;
+      }
+      if (msg.type === 'dock' || msg.type === 'close') {
+        this.closePromptPopout(true);
+        this.toOpenEditor({ type: 'promptPopoutAction', action: String(msg.type) });
+        return;
+      }
+      if (msg.type === 'scope' || msg.type === 'openFull' || msg.type === 'cancelFull') {
+        this.toOpenEditor({ type: 'promptPopoutAction', action: String(msg.type), value: String(msg.value ?? '') });
+      }
+    });
+    panel.onDidDispose(() => {
+      if (this.promptPanel === panel) {
+        this.promptPanel = undefined;
+        this.promptPanelReady = false;
+        const programmatic = this.promptPanelDisposingProgrammatically;
+        this.promptPanelDisposingProgrammatically = false;
+        if (!programmatic && this.panel !== undefined && this.editorReady) {
+          void this.panel.webview.postMessage({ type: 'promptPopoutClosed' });
+        }
+      }
+    });
+    // Pop into a native floating auxiliary window on VS Code 1.85+; gracefully stays in ViewColumn.Beside if unsupported
+    try {
+      await vscode.commands.executeCommand('workbench.action.moveEditorToNewWindow');
+    } catch {
+      /* stays in side editor column */
+    }
+  }
+
+  private syncPromptPopout(payload: Json): void {
+    this.promptPanelPayload = payload;
+    if (this.promptPanel === undefined) return;
+    const title = str(payload, 'titleName') || 'Prompt';
+    if (this.promptPanel.title !== title) this.promptPanel.title = title;
+    if (this.promptPanelReady) void this.promptPanel.webview.postMessage({ type: 'render', payload });
+  }
+
+  private closePromptPopout(programmatic: boolean): void {
+    if (this.promptPanel === undefined) return;
+    this.promptPanelDisposingProgrammatically = programmatic;
+    const old = this.promptPanel;
+    this.promptPanel = undefined;
+    this.promptPanelReady = false;
+    old.dispose();
+  }
+
+  private promptPopoutHtml(webview: vscode.Webview): string {
+    const nonce = crypto.randomBytes(16).toString('base64');
+    const media = (name: string): vscode.Uri => webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', name));
+    const csp = `default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';`;
+    const bust = encodeURIComponent(nonce);
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="${media('workspace.css')}?v=${bust}"><title>Prompt</title></head>
+<body class="editor prompt-popout-body"><div id="popout"></div>
+<script nonce="${nonce}">
+(function () {
+  const api = acquireVsCodeApi();
+  let lastPlain = '';
+  const esc = (v) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const copySvg = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="10" rx="1"/><path d="M11 14H3a1 1 0 0 1-1-1V5"/></svg>';
+  function draw(p) {
+    lastPlain = p.plain || '';
+    const root = document.getElementById('popout');
+    const prev = document.getElementById('pop-scroll');
+    const top = prev ? prev.scrollTop : 0;
+    const scopes = [];
+    if (p.showComp) scopes.push(['component', 'Comp']);
+    if (p.showFeat) scopes.push(['feature', p.fr ? 'Fonc' : 'Feat']);
+    if (p.showPkg) scopes.push(['package', 'Pkg']);
+    const loading = !!p.fullLoading;
+    const dis = loading ? ' disabled' : '';
+    const scopeSeg = scopes.length > 1
+      ? '<div class="md-seg" role="group">' + scopes.map(([id, l]) => '<button type="button" class="' + (p.scope === id ? 'active' : '') + '" data-a="scope" data-v="' + id + '"' + dis + '>' + esc(l) + '</button>').join('') + '</div>' : '';
+    const ctxStrip = loading
+      ? '<div class="md-ctx loading" aria-busy="true"><div class="md-ctx-row"><span class="md-ctx-body"><span class="md-ctx-title">' + esc(p.fr ? 'Ouverture du prompt complet…' : 'Opening full prompt…') + '</span></span><button type="button" class="md-ctx-cancel" data-a="cancelFull">' + esc(p.fr ? 'Annuler' : 'Cancel') + '</button></div><div class="md-ctx-track" role="progressbar"><div class="md-ctx-fill"></div></div></div>'
+      : (p.ctxHtml
+        ? '<div class="md-ctx" role="button" tabindex="0" data-a="openFull" title="' + esc(p.fr ? 'Cliquer pour ouvrir le prompt complet dans un onglet éditeur (lecture seule)' : 'Click to open the full prompt in an editor tab (read-only)') + '"><div class="md-ctx-row"><span class="md-ctx-body">' + p.ctxHtml + '</span><span class="md-ctx-arrow" aria-hidden="true">↗</span></div></div>' : '');
+    root.innerHTML = '<aside class="md-preview md-popout' + (loading ? ' is-loading' : '') + '"><div class="md-bar"><div class="md-bar-left"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="md-bar-label" title="' + esc(p.titleName) + '">' + esc(p.titleName) + '</span></div><div class="md-bar-actions">' + scopeSeg + '<button type="button" class="md-icon-btn" data-a="copy" title="' + esc(p.fr ? 'Copier le prompt Markdown' : 'Copy prompt Markdown') + '"' + dis + '>' + copySvg + '</button><button type="button" class="md-icon-btn" data-a="dock" title="' + esc(p.fr ? 'Ancrer à droite' : 'Dock preview to right side') + '"' + dis + '>◧</button><button type="button" class="md-icon-btn" data-a="close" title="' + esc(p.fr ? "Fermer l'aperçu" : 'Close preview') + '"' + dis + '>×</button></div></div>' + ctxStrip + '<div class="md-scroll" id="pop-scroll">' + (p.bodyHtml || '') + '</div></aside>';
+    const sc = document.getElementById('pop-scroll');
+    if (sc) {
+      const anchor = sc.querySelector('#md-live-anchor');
+      if (anchor && typeof anchor.scrollIntoView === 'function') {
+        try { anchor.scrollIntoView({ block: 'center' }); } catch (e) { /* ignore */ }
+      } else if (prev) {
+        sc.scrollTop = top;
+      }
+    }
+  }
+  window.addEventListener('message', (e) => { if (e.data && e.data.type === 'render' && e.data.payload) draw(e.data.payload); });
+  document.body.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest && e.target.closest('[data-a]');
+    if (!b) return;
+    const a = b.dataset.a;
+    if (a === 'copy') api.postMessage({ type: 'copy', text: lastPlain });
+    else if (a === 'dock' || a === 'close' || a === 'openFull' || a === 'cancelFull') api.postMessage({ type: a });
+    else if (a === 'scope') api.postMessage({ type: a, value: b.dataset.v });
+  });
+  api.postMessage({ type: 'ready' });
+}());
+</script></body></html>`;
+  }
+
   /** The template catalog for init: what archvow lists here (its templates, and the packages that declare some),
    *  else the bundled one. A company's template is given by its folder. */
   private async loadCatalog(_template: string, force: boolean, from: From): Promise<void> {
@@ -2115,7 +2469,10 @@ export class ArchvowProject {
       env[name] = at < 0 ? '' : raw.slice(at + 1);
     }
     const key = `archvow.try:${this.root}`;
-    await this.context.workspaceState.update(key, { ...this.context.workspaceState.get<Record<string, Json>>(key, {}), [component]: { command, parameters } });
+    const saved: Json = {};
+    if (command.trim()) saved.command = command;
+    if (parameters.trim()) saved.parameters = parameters;
+    await this.context.workspaceState.update(key, { ...this.context.workspaceState.get<Record<string, Json>>(key, {}), [component]: saved });
     const last = await this.tryLast();
     const envs: Record<string, string> = {};
     for (const [c, v] of Object.entries(last)) if (str(v, 'env')) envs[c] = str(v, 'env');

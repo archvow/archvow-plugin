@@ -1,5 +1,5 @@
 name: pyspark-pipeline
-version: 3.7.5                  # archvow's templates carry its version
+version: 3.7.6                  # archvow's templates carry its version
 archvow: ">=3.7,<4"
 languages: [en, fr]
 extends: python-base
@@ -237,21 +237,21 @@ help_examples:
   specify: |
     archvow specify clean_sales           # answers what is open, one question at a time (Enter: the suggestion)
   decision: |
-    archvow decision make clean_sales 1 "Rows with an id and amount >= 0"
+    archvow decision make clean_sales D1 "Rows with an id and amount >= 0"
     archvow decision add clean_sales "Which currency are amounts in?" "Euros, always"
   decision make: |
-    archvow decision make clean_sales 1 "Rows with an id and amount >= 0"
-    archvow decision make clean_sales 5          # no answer: the suggested one ("show" prints it)
-    archvow decision make compute_revenue 6,7,8 "Not possible here: clean_sales runs first"
+    archvow decision make clean_sales D1 "Rows with an id and amount >= 0"
+    archvow decision make clean_sales D5          # no answer: the suggested one ("show" prints it)
+    archvow decision make compute_revenue D6,D7,D8 "Not possible here: clean_sales runs first"
   decision add: |
     archvow decision add clean_sales "Which currency are amounts in?" "Euros, always"
   question: |
     archvow question add clean_sales "May amount be negative for refunds?"
-    archvow decision make clean_sales 10 "No: refunds come in another file"     # a person answers it
+    archvow decision make clean_sales D10 "No: refunds come in another file"     # a person answers it
   question add: |
     archvow question add clean_sales "May amount be negative for refunds?"
   question remove: |
-    archvow question remove clean_sales 10       # a question a person added (the template's questions stay)
+    archvow question remove clean_sales D10       # a question a person added (the template's questions stay)
   rule: |
     archvow rule add compute_revenue "revenue is rounded half-up to 2 decimals"
     archvow rule edit R2 "Given a row without an id, when it runs, then it is dropped and counted"
@@ -269,15 +269,15 @@ help_examples:
   assumption: |
     archvow assumption add clean_sales "Amounts are in euros"
     archvow show clean_sales              # lists the assumptions
-    archvow assumption accept clean_sales 1      # a person, never the AI (or: reject)
+    archvow assumption accept clean_sales A1      # a person, never the AI (or: reject)
   assumption add: |
     archvow assumption add clean_sales "Amounts are in euros"
   assumption accept: |
     archvow show clean_sales              # lists the assumptions
-    archvow assumption accept clean_sales 1
+    archvow assumption accept clean_sales A1
   assumption reject: |
     archvow show clean_sales              # lists the assumptions
-    archvow assumption reject clean_sales 1
+    archvow assumption reject clean_sales A1
   hazard: |
     archvow hazard add revenue_writer S1 critical "Downstream reads a half-written output"
     archvow hazard dismiss sales_schema S2 "the input holds no personal data"
@@ -640,7 +640,7 @@ component_types:
       - {id: retries, question: "If a run fails, is it retried automatically, how many times, and can a retry run after a half-finished run without duplicating data - e.g. 2 retries 10 minutes apart, the output is overwritten?"}
       - {id: run_date, question: "Which date does one run process (e.g. yesterday's data), and where does that date come from: an argument from the scheduler, or computed by the job?", choices: ["The --run-date argument from the scheduler", "Yesterday, computed by the job"]}
     test_hints:
-      - "End to end with golden files: the business examples of the spec (archvow example add: tests/examples/<component>/<example>/input/ and expected/, locked, with an optional scenario.feature saying it in Given/When/Then words), and one test per example in tests/integration/ that runs the job on input/ and compares the result with expected/ (sorted, same columns and types). Read them as they are, never change them: no example yet means a person records one first."
+      - "End to end with golden files: the business examples of the spec (archvow example add: tests/examples/<component>/EX<n>/input/ and expected/, locked, with an optional scenario.feature saying it in Given/When/Then words), and one test per example in tests/integration/ that runs the job on input/ and compares the result with expected/ (sorted, same columns and types). Read them as they are, never change them: no example yet means a person records one first."
 
   entrypoint:
     safety_suggestions:   # this type's own (3.7.1): the template's general ones do not fit it

@@ -105,9 +105,7 @@ final class ArchvowFormFiles extends JPanel {
             JLabel kind = new JLabel(kind(f));
             kind.setForeground(UIManager.getColor("Label.disabledForeground"));
             chip.add(kind);
-            JButton x = new JButton("×");
-            x.setBorderPainted(false);
-            x.setContentAreaFilled(false);
+            JButton x = ArchvowCompactButtons.iconButton("×", 18);
             x.setToolTipText((french ? "Retirer " : "Remove ") + name);
             x.addActionListener(e -> remove(f));
             chip.add(x);

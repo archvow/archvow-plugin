@@ -48,6 +48,8 @@ public final class WorkspaceTests {
         run("MotionRegression", () -> MotionRegression.main(NONE));
         run("NativeChecksAndRulesRegression", () -> NativeChecksAndRulesRegression.main(NONE));
         run("NavigationTabsRegression", () -> NavigationTabsRegression.main(NONE));
+        run("BackNavigationRegression", () -> BackNavigationRegression.main(NONE));
+        run("CompactButtonsRegression", () -> CompactButtonsRegression.main(NONE));
         run("ProgressRegression", () -> ProgressRegression.main(NONE));
         run("ProjectReadinessRegression", () -> ProjectReadinessRegression.main(NONE));
         run("ProjectFolderRevealRegression", () -> ProjectFolderRevealRegression.main(NONE));
@@ -93,6 +95,7 @@ public final class WorkspaceTests {
         run("VowWatcherRegression", () -> VowWatcherRegression.main(NONE));
         run("WslRegression", () -> WslRegression.main(NONE));
         run("DevContainerRegression", () -> DevContainerRegression.main(NONE));
+        run("PromptPreviewRegression", () -> PromptPreviewRegression.main(NONE));
         System.out.println("workspace tests: " + passed + " test classes passed");
         // 1.4.2: done - end the JVM now. Headless Swing stays up while its event queue gets events (a form's
         // running clock, an animation's timer): the JVM lingered minutes after this line, and CI waited on it.

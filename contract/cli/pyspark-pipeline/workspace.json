@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "digest": "<digest>",
   "project": {
     "schema_version": 2,
@@ -186,7 +186,7 @@
             "assumptions": [],
             "examples": [
               {
-                "name": "US-002-negative-amount",
+                "name": "EX1",
                 "ticket": "US-002",
                 "source": {
                   "file": "briefs/orders.md",
@@ -195,10 +195,11 @@
                 },
                 "fingerprint": "43a1e5b65fd8",
                 "by": "architect@example.com",
-                "on": "2026-11-11T19:07:05.861344+00:00"
+                "on": "2026-11-11T19:07:05.861344+00:00",
+                "title": "US-002-negative-amount"
               },
               {
-                "name": "US-002-zero-amount-kept",
+                "name": "EX2",
                 "ticket": "US-002",
                 "rule": "clean_orders.INV1",
                 "source": {
@@ -208,7 +209,8 @@
                 },
                 "fingerprint": "93f7590e39ff",
                 "by": "architect@example.com",
-                "on": "2026-11-11T19:07:06.082426+00:00"
+                "on": "2026-11-11T19:07:06.082426+00:00",
+                "title": "US-002-zero-amount-kept"
               }
             ]
           },
@@ -297,7 +299,7 @@
             "assumptions": [],
             "examples": [
               {
-                "name": "US-002-vat-20",
+                "name": "EX1",
                 "ticket": "US-002",
                 "rule": "compute_vat.INV1",
                 "source": {
@@ -307,7 +309,8 @@
                 },
                 "fingerprint": "e46d7bdbc884",
                 "by": "architect@example.com",
-                "on": "2026-11-11T19:07:06.314933+00:00"
+                "on": "2026-11-11T19:07:06.314933+00:00",
+                "title": "US-002-vat-20"
               }
             ]
           },
@@ -718,14 +721,14 @@
     ],
     "templates": {
       "pyspark-pipeline": {
-        "version": "3.7.5",
+        "version": "3.7.6",
         "source": "archvow",
-        "digest": "e6945d757ee1"
+        "digest": "1f4a3026bc68"
       },
       "python-base": {
-        "version": "3.7.5",
+        "version": "3.7.6",
         "source": "archvow",
-        "digest": "ed956dc5efcc"
+        "digest": "22c7627c81de"
       }
     },
     "features": [
@@ -930,10 +933,10 @@
           "clean_orders.H3"
         ],
         "verify": "example_test",
-        "from_decision": 7,
+        "from_decision": "D7",
         "by": "architect@example.com",
         "on": "2026-11-11T19:07:09.692746+00:00",
-        "statement": "Keep one row per order_id (decision 7)"
+        "statement": "Keep one row per order_id (decision D7)"
       },
       {
         "component": "clean_orders",
@@ -942,10 +945,10 @@
           "clean_orders.H4"
         ],
         "verify": "example_test",
-        "from_decision": 8,
+        "from_decision": "D8",
         "by": "architect@example.com",
         "on": "2026-11-11T19:07:09.944781+00:00",
-        "statement": "Drop rows where amount is negative (decision 8)"
+        "statement": "Drop rows where amount is negative (decision D8)"
       },
       {
         "component": "compute_vat",
@@ -965,10 +968,10 @@
           "compute_vat.H4"
         ],
         "verify": "example_test",
-        "from_decision": 1,
+        "from_decision": "D1",
         "by": "architect@example.com",
         "on": "2026-11-11T19:07:10.950748+00:00",
-        "statement": "All rows (decision 1)"
+        "statement": "All rows (decision D1)"
       },
       {
         "component": "my_pipeline_job",
@@ -977,10 +980,10 @@
           "my_pipeline_job.H1"
         ],
         "verify": "example_test",
-        "from_decision": 1,
+        "from_decision": "D1",
         "by": "architect@example.com",
         "on": "2026-11-11T19:07:11.975495+00:00",
-        "statement": "Fail (decision 1)"
+        "statement": "Fail (decision D1)"
       },
       {
         "component": "orders_reader",
@@ -989,10 +992,10 @@
           "orders_reader.H1"
         ],
         "verify": "example_test",
-        "from_decision": 1,
+        "from_decision": "D1",
         "by": "architect@example.com",
         "on": "2026-11-11T19:07:08.412944+00:00",
-        "statement": "Fail with a clear error: a missing input is an operations problem (decision 1)"
+        "statement": "Fail with a clear error: a missing input is an operations problem (decision D1)"
       },
       {
         "component": "orders_reader",
@@ -1001,10 +1004,10 @@
           "orders_reader.H2"
         ],
         "verify": "example_test",
-        "from_decision": 2,
+        "from_decision": "D2",
         "by": "architect@example.com",
         "on": "2026-11-11T19:07:08.892119+00:00",
-        "statement": "Fail the job (FAILFAST): a malformed file must be fixed upstream (decision 2)"
+        "statement": "Fail the job (FAILFAST): a malformed file must be fixed upstream (decision D2)"
       },
       {
         "component": "orders_schema",
@@ -1013,10 +1016,10 @@
           "orders_schema.H1"
         ],
         "verify": "example_test",
-        "from_decision": 1,
+        "from_decision": "D1",
         "by": "architect@example.com",
         "on": "2026-11-11T19:07:08.171783+00:00",
-        "statement": "order_id and amount are never null; customer_id may be null (decision 1)"
+        "statement": "order_id and amount are never null; customer_id may be null (decision D1)"
       },
       {
         "component": "vat_schema",
@@ -1025,10 +1028,10 @@
           "vat_schema.H1"
         ],
         "verify": "example_test",
-        "from_decision": 1,
+        "from_decision": "D1",
         "by": "architect@example.com",
         "on": "2026-11-11T19:07:07.956788+00:00",
-        "statement": "order_id, amount and vat are never null; customer_id may be null (decision 1)"
+        "statement": "order_id, amount and vat are never null; customer_id may be null (decision D1)"
       },
       {
         "component": "vat_writer",
@@ -1048,10 +1051,10 @@
           "vat_writer.H2"
         ],
         "verify": "example_test",
-        "from_decision": 3,
+        "from_decision": "D3",
         "by": "architect@example.com",
         "on": "2026-11-11T19:07:11.435294+00:00",
-        "statement": "Yes: the same input gives the same output (decision 3)"
+        "statement": "Yes: the same input gives the same output (decision D3)"
       }
     ],
     "dismissed": [
@@ -1274,15 +1277,15 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": []
         }
       ],
@@ -1292,7 +1295,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "The job's parameters, name: type = default separated by commas (no default = required) - e.g. input_path: str, run_date: date, output_format: str = \"parquet\" - or none?",
           "answer": "input_path: str, output_path: str",
           "template": true,
@@ -1302,7 +1305,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "What happens when a value is missing or invalid (which exception, raised where) - e.g. ConfigError(\"run_date is required\") raised in JobConfig, the entry point exits with code 2?",
           "answer": "ValueError raised in __post_init__, naming the field, for an empty or blank path",
           "template": true,
@@ -1343,9 +1346,9 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         }
       ],
@@ -1355,7 +1358,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Where do the logs go and in which format - e.g. stderr, one line per event with time, level, component and message?",
           "answer": "stderr, one line per event: time, level, component, message",
           "template": true,
@@ -1396,9 +1399,9 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         }
       ],
@@ -1408,7 +1411,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Spark settings every session sets, key=value separated by commas - e.g. spark.sql.session.timeZone=UTC, spark.sql.shuffle.partitions=200 - or none?",
           "answer": "spark.sql.session.timeZone=UTC, nothing else",
           "template": false,
@@ -1451,57 +1454,57 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": []
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": []
         },
         {
-          "item": "decision 4",
+          "item": "decision D4",
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "tests": []
         },
         {
-          "item": "decision 5",
+          "item": "decision D5",
           "kind": "decision",
-          "key": "5",
+          "key": "D5",
           "tests": []
         },
         {
-          "item": "decision 6",
+          "item": "decision D6",
           "kind": "decision",
-          "key": "6",
+          "key": "D6",
           "tests": []
         },
         {
-          "item": "decision 7",
+          "item": "decision D7",
           "kind": "decision",
-          "key": "7",
+          "key": "D7",
           "tests": []
         },
         {
-          "item": "decision 8",
+          "item": "decision D8",
           "kind": "decision",
-          "key": "8",
+          "key": "D8",
           "tests": []
         },
         {
-          "item": "decision 9",
+          "item": "decision D9",
           "kind": "decision",
-          "key": "9",
+          "key": "D9",
           "tests": []
         },
         {
@@ -1529,21 +1532,22 @@
           "tests": []
         },
         {
-          "item": "example US-002-negative-amount",
+          "item": "example EX1",
           "kind": "example",
-          "key": "US-002-NEGATIVE-AMOUNT",
+          "key": "EX1",
           "tests": []
         },
         {
-          "item": "example US-002-zero-amount-kept",
+          "item": "example EX2",
           "kind": "example",
-          "key": "US-002-ZERO-AMOUNT-KEPT",
+          "key": "EX2",
           "tests": []
         }
       ],
       "examples": [
         {
-          "name": "US-002-negative-amount",
+          "name": "EX1",
+          "title": "US-002-negative-amount",
           "ticket": "US-002",
           "source": {
             "file": "briefs/orders.md",
@@ -1551,7 +1555,7 @@
             "hash": "6b25cb7402c7"
           },
           "level": "unit",
-          "folder": "tests/examples/clean_orders/US-002-negative-amount",
+          "folder": "tests/examples/clean_orders/EX1",
           "tested": false,
           "unchanged": true,
           "result": "no_test",
@@ -1570,7 +1574,8 @@
           "on": "2026-11-11"
         },
         {
-          "name": "US-002-zero-amount-kept",
+          "name": "EX2",
+          "title": "US-002-zero-amount-kept",
           "ticket": "US-002",
           "rule": "clean_orders.INV1",
           "source": {
@@ -1579,7 +1584,7 @@
             "hash": "6b25cb7402c7"
           },
           "level": "unit",
-          "folder": "tests/examples/clean_orders/US-002-zero-amount-kept",
+          "folder": "tests/examples/clean_orders/EX2",
           "tested": false,
           "unchanged": true,
           "result": "no_test",
@@ -1605,7 +1610,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Which rows does it keep (filter conditions) - e.g. amount > 0 and status = 'PAID' - or all of them?",
           "answer": "Rows where order_id is not null and amount >= 0",
           "template": true,
@@ -1615,7 +1620,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Which output columns does it produce, and how is each one computed (type, nullable) - e.g. amount_eur double not null = amount * rate?",
           "answer": "The schema columns, unchanged",
           "template": true,
@@ -1625,7 +1630,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "Does it group rows? By which keys, with which aggregates - e.g. by customer_id, sum(amount) as total - or no grouping?",
           "answer": "No grouping",
           "template": true,
@@ -1639,7 +1644,7 @@
           "proposed": null
         },
         {
-          "number": 4,
+          "number": "D4",
           "question": "Does it join another dataset? Which one, on which keys, which join type, what if a key has no match - e.g. customers on customer_id, left join, no match keeps the row with empty customer columns - or no join? (a join needs a second input: archvow component edit <component> --signature \"(left: DataFrame, right: DataFrame) -> DataFrame\")",
           "answer": "No join",
           "template": true,
@@ -1653,7 +1658,7 @@
           "proposed": null
         },
         {
-          "number": 5,
+          "number": "D5",
           "question": "Empty input (e.g. no orders on a holiday): return an empty DataFrame with the output schema, or fail?",
           "answer": "Return an empty DataFrame with the output schema",
           "template": true,
@@ -1663,7 +1668,7 @@
           "proposed": null
         },
         {
-          "number": 6,
+          "number": "D6",
           "question": "Empty (null) values in the columns that identify a row (e.g. id is null): drop the row, keep it, or stop the job?",
           "answer": "Drop rows with a null order_id",
           "template": true,
@@ -1673,7 +1678,7 @@
           "proposed": null
         },
         {
-          "number": 7,
+          "number": "D7",
           "question": "Duplicate keys in the input (e.g. two rows with id 42): keep first, keep last, aggregate, or fail?",
           "answer": "Keep one row per order_id",
           "template": true,
@@ -1683,7 +1688,7 @@
           "proposed": null
         },
         {
-          "number": 8,
+          "number": "D8",
           "question": "Negative or out-of-range values (e.g. amount = -5): keep them, replace them by the nearest limit, drop the row, or stop the job?",
           "answer": "Drop rows where amount is negative",
           "template": true,
@@ -1699,7 +1704,7 @@
           "proposed": null
         },
         {
-          "number": 9,
+          "number": "D9",
           "question": "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?",
           "answer": "Drop them: output only the schema columns",
           "template": true,
@@ -1758,9 +1763,9 @@
               "prevented_by": [
                 {
                   "id": "clean_orders.INV2",
-                  "statement": "Keep one row per order_id (decision 7)",
+                  "statement": "Keep one row per order_id (decision D7)",
                   "verify": "example_test",
-                  "from_decision": 7,
+                  "from_decision": "D7",
                   "tested": false
                 }
               ]
@@ -1807,9 +1812,9 @@
               "prevented_by": [
                 {
                   "id": "clean_orders.INV3",
-                  "statement": "Drop rows where amount is negative (decision 8)",
+                  "statement": "Drop rows where amount is negative (decision D8)",
                   "verify": "example_test",
-                  "from_decision": 8,
+                  "from_decision": "D8",
                   "tested": false
                 }
               ]
@@ -1837,34 +1842,34 @@
           "items": [
             {
               "kind": "decision",
-              "key": "1",
+              "key": "D1",
               "text": "Which rows does it keep (filter conditions) - e.g. amount > 0 and status = 'PAID' - or all of them?",
               "answer": "Rows where order_id is not null and amount >= 0",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "2",
+              "key": "D2",
               "text": "Which output columns does it produce, and how is each one computed (type, nullable) - e.g. amount_eur double not null = amount * rate?",
               "answer": "The schema columns, unchanged",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "3",
+              "key": "D3",
               "text": "Does it group rows? By which keys, with which aggregates - e.g. by customer_id, sum(amount) as total - or no grouping?",
               "answer": "No grouping",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "4",
+              "key": "D4",
               "text": "Does it join another dataset? Which one, on which keys, which join type, what if a key has no match - e.g. customers on customer_id, left join, no match keeps the row with empty customer columns - or no join? (a join needs a second input: archvow component edit <component> --signature \"(left: DataFrame, right: DataFrame) -> DataFrame\")",
               "answer": "No join",
               "done": false
             }
           ],
-          "summary": "the file and its public API, decisions 1-4"
+          "summary": "the file and its public API, decisions D1-D4"
         },
         {
           "task": "T2",
@@ -1873,35 +1878,35 @@
           "items": [
             {
               "kind": "decision",
-              "key": "5",
+              "key": "D5",
               "text": "Empty input (e.g. no orders on a holiday): return an empty DataFrame with the output schema, or fail?",
               "answer": "Return an empty DataFrame with the output schema",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "6",
+              "key": "D6",
               "text": "Empty (null) values in the columns that identify a row (e.g. id is null): drop the row, keep it, or stop the job?",
               "answer": "Drop rows with a null order_id",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "7",
+              "key": "D7",
               "text": "Duplicate keys in the input (e.g. two rows with id 42): keep first, keep last, aggregate, or fail?",
               "answer": "Keep one row per order_id",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "8",
+              "key": "D8",
               "text": "Negative or out-of-range values (e.g. amount = -5): keep them, replace them by the nearest limit, drop the row, or stop the job?",
               "answer": "Drop rows where amount is negative",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "9",
+              "key": "D9",
               "text": "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?",
               "answer": "Drop them: output only the schema columns",
               "done": false
@@ -1914,7 +1919,7 @@
               "done": false
             }
           ],
-          "summary": "decisions 5-9, rule R2"
+          "summary": "decisions D5-D9, rule R2"
         },
         {
           "task": "T3",
@@ -1923,14 +1928,14 @@
           "items": [
             {
               "kind": "example",
-              "key": "US-002-negative-amount",
+              "key": "EX1",
               "text": "US-002",
               "answer": null,
               "done": false
             },
             {
               "kind": "example",
-              "key": "US-002-zero-amount-kept",
+              "key": "EX2",
               "text": "US-002",
               "answer": null,
               "done": false
@@ -1945,19 +1950,19 @@
             {
               "kind": "invariant",
               "key": "clean_orders.INV2",
-              "text": "Keep one row per order_id (decision 7)",
+              "text": "Keep one row per order_id (decision D7)",
               "answer": null,
               "done": false
             },
             {
               "kind": "invariant",
               "key": "clean_orders.INV3",
-              "text": "Drop rows where amount is negative (decision 8)",
+              "text": "Drop rows where amount is negative (decision D8)",
               "answer": null,
               "done": false
             }
           ],
-          "summary": "examples US-002-negative-amount, US-002-zero-amount-kept, clean_orders.INV1, clean_orders.INV2, clean_orders.INV3"
+          "summary": "examples EX1, EX2, clean_orders.INV1, clean_orders.INV2, clean_orders.INV3"
         }
       ],
       "to_review": []
@@ -1979,57 +1984,57 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": []
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": []
         },
         {
-          "item": "decision 4",
+          "item": "decision D4",
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "tests": []
         },
         {
-          "item": "decision 5",
+          "item": "decision D5",
           "kind": "decision",
-          "key": "5",
+          "key": "D5",
           "tests": []
         },
         {
-          "item": "decision 6",
+          "item": "decision D6",
           "kind": "decision",
-          "key": "6",
+          "key": "D6",
           "tests": []
         },
         {
-          "item": "decision 7",
+          "item": "decision D7",
           "kind": "decision",
-          "key": "7",
+          "key": "D7",
           "tests": []
         },
         {
-          "item": "decision 8",
+          "item": "decision D8",
           "kind": "decision",
-          "key": "8",
+          "key": "D8",
           "tests": []
         },
         {
-          "item": "decision 9",
+          "item": "decision D9",
           "kind": "decision",
-          "key": "9",
+          "key": "D9",
           "tests": []
         },
         {
@@ -2057,15 +2062,16 @@
           "tests": []
         },
         {
-          "item": "example US-002-vat-20",
+          "item": "example EX1",
           "kind": "example",
-          "key": "US-002-VAT-20",
+          "key": "EX1",
           "tests": []
         }
       ],
       "examples": [
         {
-          "name": "US-002-vat-20",
+          "name": "EX1",
+          "title": "US-002-vat-20",
           "ticket": "US-002",
           "rule": "compute_vat.INV1",
           "source": {
@@ -2074,7 +2080,7 @@
             "hash": "7cd02699bae2"
           },
           "level": "unit",
-          "folder": "tests/examples/compute_vat/US-002-vat-20",
+          "folder": "tests/examples/compute_vat/EX1",
           "tested": false,
           "unchanged": true,
           "result": "no_test",
@@ -2100,7 +2106,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Which rows does it keep (filter conditions) - e.g. amount > 0 and status = 'PAID' - or all of them?",
           "answer": "All rows",
           "template": true,
@@ -2110,7 +2116,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Which output columns does it produce, and how is each one computed (type, nullable) - e.g. amount_eur double not null = amount * rate?",
           "answer": "The input columns plus vat decimal(18,2) = amount * 0.2, not null",
           "template": true,
@@ -2120,7 +2126,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "Does it group rows? By which keys, with which aggregates - e.g. by customer_id, sum(amount) as total - or no grouping?",
           "answer": "No grouping",
           "template": true,
@@ -2134,7 +2140,7 @@
           "proposed": null
         },
         {
-          "number": 4,
+          "number": "D4",
           "question": "Does it join another dataset? Which one, on which keys, which join type, what if a key has no match - e.g. customers on customer_id, left join, no match keeps the row with empty customer columns - or no join? (a join needs a second input: archvow component edit <component> --signature \"(left: DataFrame, right: DataFrame) -> DataFrame\")",
           "answer": "No join",
           "template": true,
@@ -2148,7 +2154,7 @@
           "proposed": null
         },
         {
-          "number": 5,
+          "number": "D5",
           "question": "Empty input (e.g. no orders on a holiday): return an empty DataFrame with the output schema, or fail?",
           "answer": "Return an empty DataFrame with the output schema",
           "template": true,
@@ -2158,7 +2164,7 @@
           "proposed": null
         },
         {
-          "number": 6,
+          "number": "D6",
           "question": "Empty (null) values in the columns that identify a row (e.g. id is null): drop the row, keep it, or stop the job?",
           "answer": "Not possible here: clean_orders runs first",
           "template": true,
@@ -2168,7 +2174,7 @@
           "proposed": null
         },
         {
-          "number": 7,
+          "number": "D7",
           "question": "Duplicate keys in the input (e.g. two rows with id 42): keep first, keep last, aggregate, or fail?",
           "answer": "Not possible here: clean_orders runs first",
           "template": true,
@@ -2178,7 +2184,7 @@
           "proposed": null
         },
         {
-          "number": 8,
+          "number": "D8",
           "question": "Negative or out-of-range values (e.g. amount = -5): keep them, replace them by the nearest limit, drop the row, or stop the job?",
           "answer": "Not possible here: clean_orders runs first",
           "template": true,
@@ -2194,7 +2200,7 @@
           "proposed": null
         },
         {
-          "number": 9,
+          "number": "D9",
           "question": "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?",
           "answer": "Keep them unchanged",
           "template": true,
@@ -2275,9 +2281,9 @@
               "prevented_by": [
                 {
                   "id": "compute_vat.INV2",
-                  "statement": "All rows (decision 1)",
+                  "statement": "All rows (decision D1)",
                   "verify": "example_test",
-                  "from_decision": 1,
+                  "from_decision": "D1",
                   "tested": false
                 }
               ]
@@ -2329,34 +2335,34 @@
           "items": [
             {
               "kind": "decision",
-              "key": "1",
+              "key": "D1",
               "text": "Which rows does it keep (filter conditions) - e.g. amount > 0 and status = 'PAID' - or all of them?",
               "answer": "All rows",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "2",
+              "key": "D2",
               "text": "Which output columns does it produce, and how is each one computed (type, nullable) - e.g. amount_eur double not null = amount * rate?",
               "answer": "The input columns plus vat decimal(18,2) = amount * 0.2, not null",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "3",
+              "key": "D3",
               "text": "Does it group rows? By which keys, with which aggregates - e.g. by customer_id, sum(amount) as total - or no grouping?",
               "answer": "No grouping",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "4",
+              "key": "D4",
               "text": "Does it join another dataset? Which one, on which keys, which join type, what if a key has no match - e.g. customers on customer_id, left join, no match keeps the row with empty customer columns - or no join? (a join needs a second input: archvow component edit <component> --signature \"(left: DataFrame, right: DataFrame) -> DataFrame\")",
               "answer": "No join",
               "done": false
             }
           ],
-          "summary": "the file and its public API, decisions 1-4"
+          "summary": "the file and its public API, decisions D1-D4"
         },
         {
           "task": "T2",
@@ -2365,41 +2371,41 @@
           "items": [
             {
               "kind": "decision",
-              "key": "5",
+              "key": "D5",
               "text": "Empty input (e.g. no orders on a holiday): return an empty DataFrame with the output schema, or fail?",
               "answer": "Return an empty DataFrame with the output schema",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "6",
+              "key": "D6",
               "text": "Empty (null) values in the columns that identify a row (e.g. id is null): drop the row, keep it, or stop the job?",
               "answer": "Not possible here: clean_orders runs first",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "7",
+              "key": "D7",
               "text": "Duplicate keys in the input (e.g. two rows with id 42): keep first, keep last, aggregate, or fail?",
               "answer": "Not possible here: clean_orders runs first",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "8",
+              "key": "D8",
               "text": "Negative or out-of-range values (e.g. amount = -5): keep them, replace them by the nearest limit, drop the row, or stop the job?",
               "answer": "Not possible here: clean_orders runs first",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "9",
+              "key": "D9",
               "text": "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?",
               "answer": "Keep them unchanged",
               "done": false
             }
           ],
-          "summary": "decisions 5-9"
+          "summary": "decisions D5-D9"
         },
         {
           "task": "T3",
@@ -2422,7 +2428,7 @@
             },
             {
               "kind": "example",
-              "key": "US-002-vat-20",
+              "key": "EX1",
               "text": "US-002",
               "answer": null,
               "done": false
@@ -2437,12 +2443,12 @@
             {
               "kind": "invariant",
               "key": "compute_vat.INV2",
-              "text": "All rows (decision 1)",
+              "text": "All rows (decision D1)",
               "answer": null,
               "done": false
             }
           ],
-          "summary": "rules R1, R2, example US-002-vat-20, compute_vat.INV1, compute_vat.INV2"
+          "summary": "rules R1, R2, example EX1, compute_vat.INV1, compute_vat.INV2"
         }
       ],
       "to_review": []
@@ -2474,7 +2480,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Which rows does it keep (filter conditions) - e.g. amount > 0 and status = 'PAID' - or all of them?",
           "answer": null,
           "template": true,
@@ -2482,7 +2488,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Which output columns does it produce, and how is each one computed (type, nullable) - e.g. amount_eur double not null = amount * rate?",
           "answer": null,
           "template": true,
@@ -2490,7 +2496,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "Does it group rows? By which keys, with which aggregates - e.g. by customer_id, sum(amount) as total - or no grouping?",
           "answer": null,
           "template": true,
@@ -2502,7 +2508,7 @@
           "proposed": null
         },
         {
-          "number": 4,
+          "number": "D4",
           "question": "Does it join another dataset? Which one, on which keys, which join type, what if a key has no match - e.g. customers on customer_id, left join, no match keeps the row with empty customer columns - or no join? (a join needs a second input: archvow component edit <component> --signature \"(left: DataFrame, right: DataFrame) -> DataFrame\")",
           "answer": null,
           "template": true,
@@ -2514,7 +2520,7 @@
           "proposed": null
         },
         {
-          "number": 5,
+          "number": "D5",
           "question": "Empty input (e.g. no orders on a holiday): return an empty DataFrame with the output schema, or fail?",
           "answer": null,
           "template": true,
@@ -2522,7 +2528,7 @@
           "proposed": null
         },
         {
-          "number": 6,
+          "number": "D6",
           "question": "Empty (null) values in the columns that identify a row (e.g. id is null): drop the row, keep it, or stop the job?",
           "answer": null,
           "template": true,
@@ -2530,7 +2536,7 @@
           "proposed": null
         },
         {
-          "number": 7,
+          "number": "D7",
           "question": "Duplicate keys in the input (e.g. two rows with id 42): keep first, keep last, aggregate, or fail?",
           "answer": null,
           "template": true,
@@ -2538,7 +2544,7 @@
           "proposed": null
         },
         {
-          "number": 8,
+          "number": "D8",
           "question": "Negative or out-of-range values (e.g. amount = -5): keep them, replace them by the nearest limit, drop the row, or stop the job?",
           "answer": null,
           "template": true,
@@ -2552,7 +2558,7 @@
           "proposed": null
         },
         {
-          "number": 9,
+          "number": "D9",
           "question": "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?",
           "answer": null,
           "template": true,
@@ -2648,34 +2654,34 @@
           "items": [
             {
               "kind": "decision",
-              "key": "1",
+              "key": "D1",
               "text": "Which rows does it keep (filter conditions) - e.g. amount > 0 and status = 'PAID' - or all of them?",
               "answer": null,
               "done": false
             },
             {
               "kind": "decision",
-              "key": "2",
+              "key": "D2",
               "text": "Which output columns does it produce, and how is each one computed (type, nullable) - e.g. amount_eur double not null = amount * rate?",
               "answer": null,
               "done": false
             },
             {
               "kind": "decision",
-              "key": "3",
+              "key": "D3",
               "text": "Does it group rows? By which keys, with which aggregates - e.g. by customer_id, sum(amount) as total - or no grouping?",
               "answer": null,
               "done": false
             },
             {
               "kind": "decision",
-              "key": "4",
+              "key": "D4",
               "text": "Does it join another dataset? Which one, on which keys, which join type, what if a key has no match - e.g. customers on customer_id, left join, no match keeps the row with empty customer columns - or no join? (a join needs a second input: archvow component edit <component> --signature \"(left: DataFrame, right: DataFrame) -> DataFrame\")",
               "answer": null,
               "done": false
             }
           ],
-          "summary": "the file and its public API, decisions 1-4"
+          "summary": "the file and its public API, decisions D1-D4"
         },
         {
           "task": "T2",
@@ -2684,35 +2690,35 @@
           "items": [
             {
               "kind": "decision",
-              "key": "5",
+              "key": "D5",
               "text": "Empty input (e.g. no orders on a holiday): return an empty DataFrame with the output schema, or fail?",
               "answer": null,
               "done": false
             },
             {
               "kind": "decision",
-              "key": "6",
+              "key": "D6",
               "text": "Empty (null) values in the columns that identify a row (e.g. id is null): drop the row, keep it, or stop the job?",
               "answer": null,
               "done": false
             },
             {
               "kind": "decision",
-              "key": "7",
+              "key": "D7",
               "text": "Duplicate keys in the input (e.g. two rows with id 42): keep first, keep last, aggregate, or fail?",
               "answer": null,
               "done": false
             },
             {
               "kind": "decision",
-              "key": "8",
+              "key": "D8",
               "text": "Negative or out-of-range values (e.g. amount = -5): keep them, replace them by the nearest limit, drop the row, or stop the job?",
               "answer": null,
               "done": false
             },
             {
               "kind": "decision",
-              "key": "9",
+              "key": "D9",
               "text": "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?",
               "answer": null,
               "done": false
@@ -2725,7 +2731,7 @@
               "done": false
             }
           ],
-          "summary": "decisions 5-9, rule R2"
+          "summary": "decisions D5-D9, rule R2"
         }
       ],
       "to_review": []
@@ -2757,15 +2763,15 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": []
         },
         {
@@ -2781,7 +2787,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Which columns are nullable, and which must never be null - e.g. id and effective_date never null, comment nullable?",
           "answer": "order_id and amount are never null; customer_id may be null",
           "template": true,
@@ -2791,7 +2797,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Which columns hold personal data (name, email, account number...), and which outputs may receive them - e.g. email, only the internal output - or none?",
           "answer": "None: the input holds no personal data",
           "template": true,
@@ -2848,9 +2854,9 @@
               "prevented_by": [
                 {
                   "id": "orders_schema.INV1",
-                  "statement": "order_id and amount are never null; customer_id may be null (decision 1)",
+                  "statement": "order_id and amount are never null; customer_id may be null (decision D1)",
                   "verify": "example_test",
-                  "from_decision": 1,
+                  "from_decision": "D1",
                   "tested": false
                 }
               ]
@@ -2901,15 +2907,15 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": []
         },
         {
@@ -2925,7 +2931,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Which columns are nullable, and which must never be null - e.g. id and effective_date never null, comment nullable?",
           "answer": "order_id, amount and vat are never null; customer_id may be null",
           "template": true,
@@ -2935,7 +2941,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Which columns hold personal data (name, email, account number...), and which outputs may receive them - e.g. email, only the internal output - or none?",
           "answer": "None: the output holds no personal data",
           "template": true,
@@ -2997,9 +3003,9 @@
               "prevented_by": [
                 {
                   "id": "vat_schema.INV1",
-                  "statement": "order_id, amount and vat are never null; customer_id may be null (decision 1)",
+                  "statement": "order_id, amount and vat are never null; customer_id may be null (decision D1)",
                   "verify": "example_test",
-                  "from_decision": 1,
+                  "from_decision": "D1",
                   "tested": false
                 }
               ]
@@ -3052,27 +3058,27 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": []
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": []
         },
         {
-          "item": "decision 4",
+          "item": "decision D4",
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "tests": []
         },
         {
@@ -3094,7 +3100,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "The path does not exist or is empty (e.g. today's file was not delivered): fail or return an empty DataFrame?",
           "answer": "Fail with a clear error: a missing input is an operations problem",
           "template": true,
@@ -3104,7 +3110,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Rows that do not match the schema (wrong type, missing column) - e.g. amount = \"abc\": stop the job, drop them, or set them aside in a reject file (where)?",
           "answer": "Fail the job (FAILFAST): a malformed file must be fixed upstream",
           "template": true,
@@ -3114,7 +3120,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "On each run, what does it read: everything at the path, or only one date (e.g. the folder date=2026-10-12)? If that date's data is not there yet: fail, wait, or read the previous date?",
           "answer": "Everything under the given path, no partitions",
           "template": true,
@@ -3130,7 +3136,7 @@
           "proposed": null
         },
         {
-          "number": 4,
+          "number": "D4",
           "question": "Does an approved shared library already read these files (e.g. acme_io.read_csv, listed in requirements.txt)? Then the code calls it - which function - instead of reading them with Spark.",
           "answer": "No: Spark reads it itself",
           "template": true,
@@ -3170,9 +3176,9 @@
               "prevented_by": [
                 {
                   "id": "orders_reader.INV1",
-                  "statement": "Fail with a clear error: a missing input is an operations problem (decision 1)",
+                  "statement": "Fail with a clear error: a missing input is an operations problem (decision D1)",
                   "verify": "example_test",
-                  "from_decision": 1,
+                  "from_decision": "D1",
                   "tested": false
                 }
               ]
@@ -3204,9 +3210,9 @@
               "prevented_by": [
                 {
                   "id": "orders_reader.INV2",
-                  "statement": "Fail the job (FAILFAST): a malformed file must be fixed upstream (decision 2)",
+                  "statement": "Fail the job (FAILFAST): a malformed file must be fixed upstream (decision D2)",
                   "verify": "example_test",
-                  "from_decision": 2,
+                  "from_decision": "D2",
                   "tested": false
                 }
               ]
@@ -3268,33 +3274,33 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": []
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": []
         },
         {
-          "item": "decision 4",
+          "item": "decision D4",
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "tests": []
         },
         {
-          "item": "decision 5",
+          "item": "decision D5",
           "kind": "decision",
-          "key": "5",
+          "key": "D5",
           "tests": []
         },
         {
@@ -3316,7 +3322,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Output already exists (e.g. the job runs twice for the same date): overwrite, append, or fail?",
           "answer": "Overwrite",
           "template": true,
@@ -3331,7 +3337,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "If the job fails while writing (e.g. it stops after 3 of 10 files), how do readers avoid a half-written output: write to a temporary folder then rename, a _SUCCESS file, or a table transaction?",
           "answer": "Write to a temporary folder next to the output, then rename it",
           "template": true,
@@ -3346,7 +3352,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "If the job runs again on the same input (e.g. a re-run after a failure), must the output be exactly the same, with no duplicated rows?",
           "answer": "Yes: the same input gives the same output",
           "template": true,
@@ -3356,7 +3362,7 @@
           "proposed": null
         },
         {
-          "number": 4,
+          "number": "D4",
           "question": "How is the output stored: which file format (parquet, csv...), and is it split into folders by a column (e.g. date=2026-10-12) or not?",
           "answer": "Parquet, not partitioned",
           "template": true,
@@ -3371,7 +3377,7 @@
           "proposed": null
         },
         {
-          "number": 5,
+          "number": "D5",
           "question": "Does an approved shared library already write these files (e.g. acme_io.write_parquet, listed in requirements.txt)? Then the code calls it - which function - instead of writing them with Spark.",
           "answer": "No: Spark writes them itself",
           "template": true,
@@ -3435,9 +3441,9 @@
               "prevented_by": [
                 {
                   "id": "vat_writer.INV2",
-                  "statement": "Yes: the same input gives the same output (decision 3)",
+                  "statement": "Yes: the same input gives the same output (decision D3)",
                   "verify": "example_test",
-                  "from_decision": 3,
+                  "from_decision": "D3",
                   "tested": false
                 }
               ]
@@ -3465,41 +3471,41 @@
           "items": [
             {
               "kind": "decision",
-              "key": "1",
+              "key": "D1",
               "text": "Output already exists (e.g. the job runs twice for the same date): overwrite, append, or fail?",
               "answer": "Overwrite",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "2",
+              "key": "D2",
               "text": "If the job fails while writing (e.g. it stops after 3 of 10 files), how do readers avoid a half-written output: write to a temporary folder then rename, a _SUCCESS file, or a table transaction?",
               "answer": "Write to a temporary folder next to the output, then rename it",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "3",
+              "key": "D3",
               "text": "If the job runs again on the same input (e.g. a re-run after a failure), must the output be exactly the same, with no duplicated rows?",
               "answer": "Yes: the same input gives the same output",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "4",
+              "key": "D4",
               "text": "How is the output stored: which file format (parquet, csv...), and is it split into folders by a column (e.g. date=2026-10-12) or not?",
               "answer": "Parquet, not partitioned",
               "done": false
             },
             {
               "kind": "decision",
-              "key": "5",
+              "key": "D5",
               "text": "Does an approved shared library already write these files (e.g. acme_io.write_parquet, listed in requirements.txt)? Then the code calls it - which function - instead of writing them with Spark.",
               "answer": "No: Spark writes them itself",
               "done": false
             }
           ],
-          "summary": "the file and its public API, decisions 1-5"
+          "summary": "the file and its public API, decisions D1-D5"
         },
         {
           "task": "T2",
@@ -3516,7 +3522,7 @@
             {
               "kind": "invariant",
               "key": "vat_writer.INV2",
-              "text": "Yes: the same input gives the same output (decision 3)",
+              "text": "Yes: the same input gives the same output (decision D3)",
               "answer": null,
               "done": false
             }
@@ -3548,21 +3554,21 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": []
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": []
         },
         {
@@ -3578,7 +3584,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "If one of its inputs is missing (e.g. the refunds file was not delivered): stop with an error, skip this run (nothing written), or continue without it?",
           "answer": "Fail",
           "template": true,
@@ -3588,7 +3594,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "If a run fails, is it retried automatically, how many times, and can a retry run after a half-finished run without duplicating data - e.g. 2 retries 10 minutes apart, the output is overwritten?",
           "answer": "No automatic retry; a re-run is safe (the writer overwrites)",
           "template": true,
@@ -3598,7 +3604,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "Which date does one run process (e.g. yesterday's data), and where does that date come from: an argument from the scheduler, or computed by the job?",
           "answer": "No run date: the job processes the input it is given",
           "template": true,
@@ -3638,9 +3644,9 @@
               "prevented_by": [
                 {
                   "id": "my_pipeline_job.INV1",
-                  "statement": "Fail (decision 1)",
+                  "statement": "Fail (decision D1)",
                   "verify": "example_test",
-                  "from_decision": 1,
+                  "from_decision": "D1",
                   "tested": false
                 }
               ]
@@ -3705,15 +3711,15 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": []
         }
       ],
@@ -3723,7 +3729,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Invalid arguments (e.g. --run-date 2026-13-01): which exit code and message?",
           "answer": "Exit code 2 with a usage message",
           "template": true,
@@ -3733,7 +3739,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Which exit code for which problem, so the scheduler knows what happened (e.g. 0 ok, 1 error, 2 bad arguments, 3 input not ready)?",
           "answer": "0 success, 1 job failure, 2 invalid arguments",
           "template": true,
@@ -3789,21 +3795,21 @@
       "type": "foundation",
       "readiness": "ready",
       "invariants": 0,
-      "tokens": 809
+      "tokens": 807
     },
     {
       "component": "logging_setup",
       "type": "foundation",
       "readiness": "ready",
       "invariants": 0,
-      "tokens": 868
+      "tokens": 866
     },
     {
       "component": "spark",
       "type": "foundation",
       "readiness": "ready",
       "invariants": 0,
-      "tokens": 788
+      "tokens": 786
     },
     {
       "component": "clean_orders",
@@ -3815,7 +3821,7 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 2222
+      "tokens": 2248
     },
     {
       "component": "compute_vat",
@@ -3827,7 +3833,7 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 1975
+      "tokens": 2021
     },
     {
       "component": "order_totals",
@@ -3840,7 +3846,7 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 1531
+      "tokens": 1583
     },
     {
       "component": "orders_schema",
@@ -3873,21 +3879,21 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 1300
+      "tokens": 1350
     },
     {
       "component": "my_pipeline_job",
       "type": "job",
       "readiness": "waiting for orders_reader, clean_orders, compute_vat, vat_writer",
       "invariants": 1,
-      "tokens": 1345
+      "tokens": 1343
     },
     {
       "component": "my_pipeline_main",
       "type": "entrypoint",
       "readiness": "waiting for my_pipeline_job",
       "invariants": 0,
-      "tokens": 1030
+      "tokens": 1029
     }
   ],
   "budget": {
@@ -4343,7 +4349,7 @@
       {
         "id": "clean_orders.INV2",
         "component": "clean_orders",
-        "statement": "Keep one row per order_id (decision 7)",
+        "statement": "Keep one row per order_id (decision D7)",
         "verify": "example_test",
         "verified": false,
         "evidence": [],
@@ -4352,7 +4358,7 @@
       {
         "id": "clean_orders.INV3",
         "component": "clean_orders",
-        "statement": "Drop rows where amount is negative (decision 8)",
+        "statement": "Drop rows where amount is negative (decision D8)",
         "verify": "example_test",
         "verified": false,
         "evidence": [],
@@ -4370,7 +4376,7 @@
       {
         "id": "compute_vat.INV2",
         "component": "compute_vat",
-        "statement": "All rows (decision 1)",
+        "statement": "All rows (decision D1)",
         "verify": "example_test",
         "verified": false,
         "evidence": [],
@@ -4379,7 +4385,7 @@
       {
         "id": "my_pipeline_job.INV1",
         "component": "my_pipeline_job",
-        "statement": "Fail (decision 1)",
+        "statement": "Fail (decision D1)",
         "verify": "example_test",
         "verified": false,
         "evidence": [],
@@ -4388,7 +4394,7 @@
       {
         "id": "orders_reader.INV1",
         "component": "orders_reader",
-        "statement": "Fail with a clear error: a missing input is an operations problem (decision 1)",
+        "statement": "Fail with a clear error: a missing input is an operations problem (decision D1)",
         "verify": "example_test",
         "verified": false,
         "evidence": [],
@@ -4397,7 +4403,7 @@
       {
         "id": "orders_reader.INV2",
         "component": "orders_reader",
-        "statement": "Fail the job (FAILFAST): a malformed file must be fixed upstream (decision 2)",
+        "statement": "Fail the job (FAILFAST): a malformed file must be fixed upstream (decision D2)",
         "verify": "example_test",
         "verified": false,
         "evidence": [],
@@ -4406,7 +4412,7 @@
       {
         "id": "orders_schema.INV1",
         "component": "orders_schema",
-        "statement": "order_id and amount are never null; customer_id may be null (decision 1)",
+        "statement": "order_id and amount are never null; customer_id may be null (decision D1)",
         "verify": "example_test",
         "verified": false,
         "evidence": [],
@@ -4415,7 +4421,7 @@
       {
         "id": "vat_schema.INV1",
         "component": "vat_schema",
-        "statement": "order_id, amount and vat are never null; customer_id may be null (decision 1)",
+        "statement": "order_id, amount and vat are never null; customer_id may be null (decision D1)",
         "verify": "example_test",
         "verified": false,
         "evidence": [],
@@ -4433,7 +4439,7 @@
       {
         "id": "vat_writer.INV2",
         "component": "vat_writer",
-        "statement": "Yes: the same input gives the same output (decision 3)",
+        "statement": "Yes: the same input gives the same output (decision D3)",
         "verify": "example_test",
         "verified": false,
         "evidence": [],
@@ -4468,8 +4474,8 @@
           {
             "section": "cleaning",
             "items": [
-              "clean_orders example US-002-negative-amount",
-              "clean_orders example US-002-zero-amount-kept"
+              "clean_orders example EX1",
+              "clean_orders example EX2"
             ],
             "changed": false,
             "files": []
@@ -4477,7 +4483,7 @@
           {
             "section": "vat",
             "items": [
-              "compute_vat example US-002-vat-20"
+              "compute_vat example EX1"
             ],
             "changed": false,
             "files": []
@@ -4492,7 +4498,7 @@
     "templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "default": false,
         "chain": [
           "python-base",
@@ -4789,6 +4795,24 @@
             "multiple": false
           },
           {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
             "id": "git_hooks",
             "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
             "default": "githooks",
@@ -4933,6 +4957,23 @@
             ],
             "implicit_dependency": true,
             "signature_overridable": true,
+            "kinds": []
+          },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
             "kinds": []
           },
           "schema": {
@@ -5104,7 +5145,7 @@
       },
       {
         "name": "fastapi-service",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "default": false,
         "chain": [
           "python-base",
@@ -5725,7 +5766,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "default": false,
         "chain": [
           "python-base",
@@ -6476,7 +6517,7 @@
       },
       {
         "name": "python-app",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "default": true,
         "chain": [
           "python-base",
@@ -7054,7 +7095,7 @@
     "project_templates": [
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -7069,11 +7110,11 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "e6945d757ee1"
+        "digest": "1f4a3026bc68"
       },
       {
         "name": "python-base",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "description": "Shared answers, guards and CI of the Python templates.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -7091,7 +7132,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "ed956dc5efcc"
+        "digest": "22c7627c81de"
       }
     ],
     "agents": [
@@ -7692,7 +7733,7 @@
   "templates": [
     {
       "name": "pyspark-pipeline",
-      "version": "3.7.5",
+      "version": "3.7.6",
       "description": "Batch PySpark pipeline. Pure, lazy DataFrame transformations are isolated from I/O, sessions and orchestration so each piece is testable on its own.",
       "archvow": ">=3.7,<4",
       "languages": [
@@ -7712,7 +7753,7 @@
     },
     {
       "name": "python-base",
-      "version": "3.7.5",
+      "version": "3.7.6",
       "description": "Shared answers, guards and CI of the Python templates.",
       "archvow": ">=3.7,<4",
       "languages": [

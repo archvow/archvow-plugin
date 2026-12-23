@@ -10,7 +10,7 @@ from my_pipeline.p0_common.config import JobConfig
 from my_pipeline.p3_jobs.my_pipeline_job import run_my_pipeline
 
 pytestmark = pytest.mark.integration
-EXAMPLE = Path(__file__).parents[1] / "examples/compute_vat/US-002-vat-20"
+EXAMPLE = Path(__file__).parents[1] / "examples/compute_vat/EX1"
 
 
 def test_the_job_gives_the_vat_example(spark: SparkSession, tmp_path: Path) -> None:

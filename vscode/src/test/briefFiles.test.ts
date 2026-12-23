@@ -149,7 +149,7 @@ test('1.7.5 + 0017: The brief starts as # Name and the description, follows them
   assert.match(page, /\$\{planCorner\(!!ready\)\}<\/div>/, 'the ✦ sits in the box, as an answer\'s');
   assert.match(page, /data-a="planDraftPrompt"><span class="check"><\/span>\$\{esc\(t\('Copy the prompt instead'/, 'the same menu');
   assert.doesNotMatch(page, /t\('✦ Draft with AI', "✦ Rédiger avec l'IA"\), 'planDraft'/, 'no button under the box any more');
-  assert.match(page, /function planSent\(\) \{ return ui\.planTouched \|\| ui\.planDraftBy \? ui\.planText : ''; \}/, 'the start alone: no --stdin');
+  assert.match(page, /function planSent\(\) \{[\s\S]*?if \(!ui\.planTouched\) return '';[\s\S]*?ui\.planLoadedText/, 'the start or unmodified --from-file alone: no --stdin');
   const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
   assert.match(host, /'--draft', \.\.\.\(tool \? \['--with', tool\] : \[\]\), \.\.\.given, '--json'\], start \|\| undefined\)/, 'the box goes to the AI (--stdin), with the AI chosen');
   assert.match(host, /'--prompt', \.\.\.given\], start \|\| undefined\)/, 'Copy the prompt: the same beginning');

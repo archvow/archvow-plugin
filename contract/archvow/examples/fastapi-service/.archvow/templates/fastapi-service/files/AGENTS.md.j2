@@ -102,7 +102,7 @@ report: files written, tests, anything you had to assume. Commit only when asked
 report: a person answers before any code.
 **A big spec is cut into tasks** (`archvow show <component>` lists T1, T2...): do one task at a
 time, in order. `archvow prompt <component>` prints the next open one; mark each test with what
-it tests (`@pytest.mark.decision(3)`, `@pytest.mark.rule("R2")`), which is how archvow sees a task
+it tests (`@pytest.mark.decision("D3")`, `@pytest.mark.rule("R2")`), which is how archvow sees a task
 done; after each task `archvow check` and `pytest` pass, then go on with the next task, until none
 is left or the change budget is full.
 **Check the branch first** (gitflow; developers create branches, you never do): run
@@ -163,9 +163,9 @@ When asked to draft the spec from a brief (a Markdown or text file in a briefs f
    briefs folders is refused by archvow: say so, and give the `archvow init ... --force -a briefs=...` it prints
    for an architect to run.
 5. A section that gives an example (these rows or this document in, this result out): list it, and give
-   the command a person runs once they have copied it into `tests/examples/<component>/<example>/input/`
+   the command a person runs once they have copied it into `tests/examples/<component>/EX<n>/input/`
    and `expected/` (CSV for rows, JSON or YAML for a document, text otherwise):
-   `archvow example add <component> <example> --ticket <ticket> --from <brief>#<section>`. Never write those
+   `archvow example add <component> EX<n> --ticket <ticket> --from <brief>#<section>`. Never write those
    files yourself: the expected result is the business team's.
 6. A brief with one `##` section per feature (a plan: `archvow brief plan`), when given whole: each such section
    is one feature - `feature add <name from its heading>` when it is new, then its components with
@@ -251,18 +251,19 @@ apply in every case, with or without a skill.
    call - never chained with `&&`, `;` or `|`: each one alone is what the assistants approve without asking.
 {% if mode == 'strict' -%}
 2. If it lists **decisions still to make**, stop: write nothing, and give the developer the
-   command that records each one: `archvow decision make <component> <n> ["answer"]` (`archvow show
+   command that records each one: `archvow decision make <component> D<n> ["answer"]` (`archvow show
    <component>` shows the suggested answers). Never pick a "reasonable default" yourself (return
    0 for negatives, retry on timeout, drop nulls...): that is a design decision only a human may take.
    When the component's description, a brief or what the developer told you already gives the
-   answer, put it in the command (`archvow decision make clean_sales 3 "rows without sale_id are
+   answer, put it in the command (`archvow decision make clean_sales D3 "rows without sale_id are
    dropped"`) and give all the commands in one block, to check and run; ask only what nothing says.
 {% elif mode == 'guided' -%}
 2. This project is in mode **guided**: if the task lists **decisions to propose**, do not choose
    silently. For each one, take its suggested answer (`archvow show <component>` shows them) or
-   choose yours, and record it before coding: `archvow decision propose <component> <n> "<answer>"`.
-   Then go on. Stop and ask only when a question has no suggestion and the answer changes the data
-   or the results. List what you proposed in your report: a person reviews each one
+   choose yours, and record it before coding: `archvow decision propose <component> D<n> "<answer>"`.
+   Then go on. Stop only when a question has no suggestion and the answer changes the data
+   or the results: leave it open (or record any new gap with `archvow question add`), never ask
+   only in chat or via an Ask User dialog. List what you proposed in your report: a person reviews each one
    (`archvow decision accept`) before the release.
    A component the task needs and the spec lacks: first reuse one (`archvow next` lists them); else
    add it yourself - `archvow component add <type> <name> -d "<what it must do>" --ticket <ticket> -u <uses>`,
@@ -270,7 +271,7 @@ apply in every case, with or without a skill.
    list each component you created in your report: a person accepts it (`archvow component accept`).
 {% else -%}
 2. This project is in mode **free**: if the task lists **decisions to propose**, choose each answer
-   and record it before coding: `archvow decision propose <component> <n> "<answer>"`, then go on.
+   and record it before coding: `archvow decision propose <component> D<n> "<answer>"`, then go on.
    Never choose silently: what is not recorded fails the build (ARCH033). List what you proposed in
    your report; a person reviews it later. Safety is never yours to relax: a critical or high hazard
    still needs its tested invariant.
@@ -285,10 +286,10 @@ apply in every case, with or without a skill.
    `archvow question add <component> "<question>"` yourself.
    A change you are asked for that contradicts a decision or a rule of the task is a gap too: write
    nothing, say which one, and give the command that changes it for a person to run
-   (`archvow decision make <component> <n> "..."`, `archvow rule edit R<n> "..."`).
+   (`archvow decision make <component> D<n> "..."`, `archvow rule edit R<n> "..."`).
    An answer the developer gives in the chat never stays only in the chat - {% if mode == 'strict' %}write nothing and
-   give the `archvow decision make <component> <n> "<answer>"` commands in one block for them to run first{% else %}record
-   it first with `archvow decision propose <component> <n> "<answer>"` (or give `archvow decision make` if the question
+   give the `archvow decision make <component> D<n> "<answer>"` commands in one block for them to run first{% else %}record
+   it first with `archvow decision propose <component> D<n> "<answer>"` (or give `archvow decision make` if the question
    already has an answer){% endif %}. A recorded decision whose answer says something is missing, unknown or not specified
    is not a decision: run `archvow decision question <component> <n> "<what is missing>"` and stop.
 

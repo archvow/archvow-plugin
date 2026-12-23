@@ -19,7 +19,7 @@ def _write(folder: Path, name: str, text: str) -> None:
     (folder / name).write_text(text, encoding="utf-8")
 
 
-@pytest.mark.decision(1)
+@pytest.mark.decision("D1")
 def test_a_missing_or_empty_input_fails_with_a_clear_error(
     spark: SparkSession, tmp_path: Path
 ) -> None:
@@ -30,7 +30,7 @@ def test_a_missing_or_empty_input_fails_with_a_clear_error(
         read_orders(spark, str(tmp_path / "empty"))
 
 
-@pytest.mark.decision(2)
+@pytest.mark.decision("D2")
 def test_a_malformed_row_fails_the_job(spark: SparkSession, tmp_path: Path) -> None:
     _write(
         tmp_path / "in",
@@ -41,7 +41,7 @@ def test_a_malformed_row_fails_the_job(spark: SparkSession, tmp_path: Path) -> N
         read_orders(spark, str(tmp_path / "in")).collect()
 
 
-@pytest.mark.decision(3)
+@pytest.mark.decision("D3")
 def test_reads_everything_under_the_path(spark: SparkSession, tmp_path: Path) -> None:
     _write(tmp_path / "in", "a.csv", HEADER + "A1,C1,5.00,2026-10-01\n")
     _write(tmp_path / "in", "b.csv", HEADER + "A2,,0.00,2026-10-02\n")
@@ -52,7 +52,7 @@ def test_reads_everything_under_the_path(spark: SparkSession, tmp_path: Path) ->
     ]
 
 
-@pytest.mark.decision(4)
+@pytest.mark.decision("D4")
 def test_spark_reads_it_with_the_schema(spark: SparkSession, tmp_path: Path) -> None:
     _write(tmp_path / "in", "a.csv", HEADER + "A1,C1,5.00,2026-10-01\n")
     orders = read_orders(spark, str(tmp_path / "in"))

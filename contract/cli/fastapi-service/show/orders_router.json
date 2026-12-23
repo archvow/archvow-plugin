@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "orders_router",
   "type": "router",
   "layer": "p4_api",
@@ -37,41 +37,41 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": [
         "tests/p4_api/test_orders_router.py::test_a_customer_only_reads_their_own_orders"
       ]
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": [
         "tests/p4_api/test_orders_router.py::test_create_then_read"
       ]
     },
     {
-      "item": "decision 3",
+      "item": "decision D3",
       "kind": "decision",
-      "key": "3",
+      "key": "D3",
       "tests": [
         "tests/p4_api/test_orders_router.py::test_errors"
       ]
     },
     {
-      "item": "decision 4",
+      "item": "decision D4",
       "kind": "decision",
-      "key": "4",
+      "key": "D4",
       "tests": [
         "tests/p4_api/test_orders_router.py::test_create_then_read"
       ]
     },
     {
-      "item": "decision 5",
+      "item": "decision D5",
       "kind": "decision",
-      "key": "5",
+      "key": "D5",
       "tests": [
         "tests/p4_api/test_orders_router.py::test_create_then_read"
       ]
@@ -91,9 +91,9 @@
       "tests": []
     },
     {
-      "item": "example US-001-another-customers-order",
+      "item": "example EX1",
       "kind": "example",
-      "key": "US-001-ANOTHER-CUSTOMERS-ORDER",
+      "key": "EX1",
       "tests": [
         "tests/p4_api/test_orders_router.py::test_example_another_customers_order"
       ]
@@ -101,7 +101,8 @@
   ],
   "examples": [
     {
-      "name": "US-001-another-customers-order",
+      "name": "EX1",
+      "title": "US-001-another-customers-order",
       "ticket": "US-001",
       "rule": "orders_router.INV1",
       "source": {
@@ -110,7 +111,7 @@
         "hash": "a70f6aed477a"
       },
       "level": "integration",
-      "folder": "tests/examples/orders_router/US-001-another-customers-order",
+      "folder": "tests/examples/orders_router/EX1",
       "tested": true,
       "unchanged": true,
       "result": "not_run",
@@ -136,7 +137,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Who may call each route: anyone, an authenticated user, the owner of the resource, which role?",
       "answer": "Authenticated customers (get_current_user), each only on their own orders",
       "template": false,
@@ -146,7 +147,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Status codes: success, not found, conflict, forbidden - and the error body format?",
       "answer": "201 created, 200 read, 404 not found; errors as {\"detail\": \"...\"}",
       "template": false,
@@ -156,7 +157,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "Invalid input: FastAPI's 422, or 400 with your own error format?",
       "answer": "FastAPI's 422",
       "template": false,
@@ -166,7 +167,7 @@
       "proposed": null
     },
     {
-      "number": 4,
+      "number": "D4",
       "question": "Lists: pagination, default and maximum page size - or no list route?",
       "answer": "No list route; POST repeated: two orders (no idempotency key yet)",
       "template": false,
@@ -176,7 +177,7 @@
       "proposed": null
     },
     {
-      "number": 5,
+      "number": "D5",
       "question": "A POST or PUT repeated by a client retry: an idempotency key, or duplicates accepted?",
       "answer": "No list route; POST repeated: two orders (no idempotency key yet)",
       "template": false,
@@ -270,9 +271,9 @@
           "prevented_by": [
             {
               "id": "orders_router.INV2",
-              "statement": "FastAPI's 422 (decision 3)",
+              "statement": "FastAPI's 422 (decision D3)",
               "verify": "example_test",
-              "from_decision": 3,
+              "from_decision": "D3",
               "tested": true
             }
           ]
@@ -308,48 +309,48 @@
       "items": [
         {
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "text": "Who may call each route: anyone, an authenticated user, the owner of the resource, which role?",
           "answer": "Authenticated customers (get_current_user), each only on their own orders",
           "done": true
         },
         {
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "text": "Status codes: success, not found, conflict, forbidden - and the error body format?",
           "answer": "201 created, 200 read, 404 not found; errors as {\"detail\": \"...\"}",
           "done": true
         },
         {
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "text": "Invalid input: FastAPI's 422, or 400 with your own error format?",
           "answer": "FastAPI's 422",
           "done": true
         },
         {
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "text": "Lists: pagination, default and maximum page size - or no list route?",
           "answer": "No list route; POST repeated: two orders (no idempotency key yet)",
           "done": true
         },
         {
           "kind": "decision",
-          "key": "5",
+          "key": "D5",
           "text": "A POST or PUT repeated by a client retry: an idempotency key, or duplicates accepted?",
           "answer": "No list route; POST repeated: two orders (no idempotency key yet)",
           "done": true
         },
         {
           "kind": "example",
-          "key": "US-001-another-customers-order",
+          "key": "EX1",
           "text": "US-001",
           "answer": null,
           "done": true
         }
       ],
-      "summary": "the file and its public API, decisions 1-5, example US-001-another-customers-order"
+      "summary": "the file and its public API, decisions D1-D5, example EX1"
     },
     {
       "task": "T2",
@@ -366,7 +367,7 @@
         {
           "kind": "invariant",
           "key": "orders_router.INV2",
-          "text": "FastAPI's 422 (decision 3)",
+          "text": "FastAPI's 422 (decision D3)",
           "answer": null,
           "done": true
         },

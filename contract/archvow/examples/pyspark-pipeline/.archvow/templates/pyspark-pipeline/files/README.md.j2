@@ -207,7 +207,7 @@ ends with *Not ready to run yet* and what is missing; then with *Try it locally*
 
 ```bash
 archvow show sales_reader
-archvow decision make sales_reader 3 "Every file under the given path, no partitions"
+archvow decision make sales_reader D3 "Every file under the given path, no partitions"
 archvow rule add sales_reader "Given a file with a malformed line, when it is read, then the job fails"
 ```
 
@@ -297,7 +297,7 @@ SPARK_MASTER="local[*]" ./entrypoint.sh {{ package }} <its arguments>   # that l
 | remove a hazard, an invariant or a rule | `archvow hazard remove sales_reader.H1`, `archvow invariant remove sales_reader.INV1`, `archvow rule remove R1` (each says what goes, asks first) |
 | see one hazard, invariant or rule | `archvow show sales_reader.INV1` |
 | add a rule for every component of a type | `archvow rule add --type reader "Given an empty input, when it runs, then it fails"` |
-| say what a transformation computes | answer its questions 1-4: `archvow decision make clean_sales 1 "Rows with an id and an amount >= 0"` |
+| say what a transformation computes | answer its questions 1-4: `archvow decision make clean_sales D1 "Rows with an id and an amount >= 0"` |
 | join two datasets | `archvow component add transformation add_reference -d "..." --signature "(df: DataFrame, reference: DataFrame) -> DataFrame"` |
 | ask a question, as a developer | `archvow question add clean_sales "May amount be negative for refunds?"` |
 | let the AI find what is unclear | `archvow prompt clean_sales --clarify` (in the chat: `/archvow-clarify clean_sales`) |
@@ -308,7 +308,7 @@ SPARK_MASTER="local[*]" ./entrypoint.sh {{ package }} <its arguments>   # that l
 | find a name everywhere (a function, a column, a ticket, an example) | `archvow show <name>`: the spec, the code, the tests, the briefs, the problems naming it |
 | answer what is open, one question at a time | `archvow specify sales_reader` (in a terminal) |
 | let the AI propose the risks of a component | in the chat: `/archvow-analyze sales_reader` |
-| build a big component one task at a time | `archvow show clean_sales` lists its tasks T1, T2...; `archvow prompt clean_sales` gives the next one; mark each test: `@pytest.mark.decision(3)` |
+| build a big component one task at a time | `archvow show clean_sales` lists its tasks T1, T2...; `archvow prompt clean_sales` gives the next one; mark each test: `@pytest.mark.decision("D3")` |
 | draw the spec from a brief ({% for f in briefs %}`{{ f }}/`{{ ', ' if not loop.last }}{% endfor %}, Markdown; another folder: `archvow init {{ package }} --force -a briefs=...`) | in the chat: `/archvow-draft-spec briefs/sales.md`; after the brief changes (ARCH039): `archvow brief accept briefs/sales.md#cleaning` |
 {% if privacy -%}
 | classify columns (personal data) | `archvow column set sales_schema email,phone personal` |

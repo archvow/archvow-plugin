@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "digest": "<digest>",
   "project": {
     "schema_version": 2,
@@ -556,7 +556,7 @@
             },
             "examples": [
               {
-                "name": "US-001-another-customers-order",
+                "name": "EX1",
                 "ticket": "US-001",
                 "rule": "orders_router.INV1",
                 "source": {
@@ -566,7 +566,8 @@
                 },
                 "fingerprint": "6c402b9415ce",
                 "by": "architect@example.com",
-                "on": "2026-11-05T12:00:00+00:00"
+                "on": "2026-11-05T12:00:00+00:00",
+                "title": "US-001-another-customers-order"
               }
             ]
           }
@@ -610,14 +611,14 @@
     ],
     "templates": {
       "fastapi-service": {
-        "version": "3.7.5",
+        "version": "3.7.6",
         "source": "archvow",
-        "digest": "b8ac9dda9036"
+        "digest": "55c39385598c"
       },
       "python-base": {
-        "version": "3.7.5",
+        "version": "3.7.6",
         "source": "archvow",
-        "digest": "ed956dc5efcc"
+        "digest": "22c7627c81de"
       }
     },
     "features": [
@@ -777,10 +778,10 @@
           "create_order.H3"
         ],
         "verify": "example_test",
-        "from_decision": 4,
+        "from_decision": "D4",
         "by": "architect@example.com",
         "on": "2026-11-11T18:53:55.872136+00:00",
-        "statement": "Any authenticated customer, for themselves; checked by the router (decision 4)"
+        "statement": "Any authenticated customer, for themselves; checked by the router (decision D4)"
       },
       {
         "component": "create_order",
@@ -800,10 +801,10 @@
           "get_order.H2"
         ],
         "verify": "property_test",
-        "from_decision": 4,
+        "from_decision": "D4",
         "by": "architect@example.com",
         "on": "2026-11-11T18:53:56.586224+00:00",
-        "statement": "The owner only; checked here (decision 4)"
+        "statement": "The owner only; checked here (decision D4)"
       },
       {
         "component": "main",
@@ -823,10 +824,10 @@
           "new_order_model.H1"
         ],
         "verify": "example_test",
-        "from_decision": 2,
+        "from_decision": "D2",
         "by": "architect@example.com",
         "on": "2026-11-11T18:53:56.826638+00:00",
-        "statement": "amount > 0 with at most 2 decimals (decision 2)"
+        "statement": "amount > 0 with at most 2 decimals (decision D2)"
       },
       {
         "component": "order_model",
@@ -835,10 +836,10 @@
           "order_model.H1"
         ],
         "verify": "example_test",
-        "from_decision": 2,
+        "from_decision": "D2",
         "by": "architect@example.com",
         "on": "2026-11-11T18:53:57.354302+00:00",
-        "statement": "amount >= 0 with 2 decimals; status pending, paid or cancelled (decision 2)"
+        "statement": "amount >= 0 with 2 decimals; status pending, paid or cancelled (decision D2)"
       },
       {
         "component": "orders_repository",
@@ -869,10 +870,10 @@
           "orders_router.H2"
         ],
         "verify": "example_test",
-        "from_decision": 3,
+        "from_decision": "D3",
         "by": "architect@example.com",
         "on": "2026-11-11T18:54:15.009793+00:00",
-        "statement": "FastAPI's 422 (decision 3)"
+        "statement": "FastAPI's 422 (decision D3)"
       }
     ],
     "dismissed": [
@@ -1171,17 +1172,17 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p0_common/test_get_current_user.py::test_the_header_gives_the_customer"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p0_common/test_get_current_user.py::test_a_missing_header_is_401"
           ]
@@ -1193,7 +1194,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "What does it provide, and for how long (one request, the whole app)?",
           "answer": "The customer id (str) from the X-Customer header, for one request",
           "template": false,
@@ -1203,7 +1204,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "What happens when it cannot (no token, the database is down): which error, which HTTP status in the end?",
           "answer": "Header missing or empty: 401 Unauthorized",
           "template": false,
@@ -1263,9 +1264,9 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         }
       ],
@@ -1275,7 +1276,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Where do the logs go and in which format - e.g. stderr, one line per event with time, level, request id and message?",
           "answer": "stderr, one line per event: time, level, request id, message",
           "template": true,
@@ -1316,15 +1317,15 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": []
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": []
         }
       ],
@@ -1334,7 +1335,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Which settings, with which defaults (name: type = default), and which are required?",
           "answer": "app_name: str = 'orders'; nothing else yet",
           "template": false,
@@ -1344,7 +1345,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Which settings are secrets (never logged, never in a response), and where do they come from?",
           "answer": "No secret yet",
           "template": false,
@@ -1395,25 +1396,25 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p1_domain/test_new_order_model.py::test_a_positive_amount"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p1_domain/test_new_order_model.py::test_other_amounts_are_refused"
           ]
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": [
             "tests/p1_domain/test_new_order_model.py::test_a_positive_amount"
           ]
@@ -1431,7 +1432,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Which fields are required, and which are optional (with which default)?",
           "answer": "amount required",
           "template": false,
@@ -1441,7 +1442,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Which values are valid for each field (ranges, formats, lengths, allowed states)?",
           "answer": "amount > 0 with at most 2 decimals",
           "template": false,
@@ -1451,7 +1452,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "Which fields must never appear in a response or a log (passwords, internal ids, personal data)?",
           "answer": "None",
           "template": false,
@@ -1493,9 +1494,9 @@
               "prevented_by": [
                 {
                   "id": "new_order_model.INV1",
-                  "statement": "amount > 0 with at most 2 decimals (decision 2)",
+                  "statement": "amount > 0 with at most 2 decimals (decision D2)",
                   "verify": "example_test",
-                  "from_decision": 2,
+                  "from_decision": "D2",
                   "tested": true
                 }
               ]
@@ -1548,25 +1549,25 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p1_domain/test_order_model.py::test_a_valid_order"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p1_domain/test_order_model.py::test_invalid_values_are_refused"
           ]
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": [
             "tests/p1_domain/test_order_model.py::test_a_valid_order"
           ]
@@ -1584,7 +1585,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Which fields are required, and which are optional (with which default)?",
           "answer": "All fields required",
           "template": false,
@@ -1594,7 +1595,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Which values are valid for each field (ranges, formats, lengths, allowed states)?",
           "answer": "amount >= 0 with 2 decimals; status pending, paid or cancelled",
           "template": false,
@@ -1604,7 +1605,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "Which fields must never appear in a response or a log (passwords, internal ids, personal data)?",
           "answer": "None: the customer id is returned only to its owner",
           "template": false,
@@ -1663,9 +1664,9 @@
               "prevented_by": [
                 {
                   "id": "order_model.INV1",
-                  "statement": "amount >= 0 with 2 decimals; status pending, paid or cancelled (decision 2)",
+                  "statement": "amount >= 0 with 2 decimals; status pending, paid or cancelled (decision D2)",
                   "verify": "example_test",
-                  "from_decision": 2,
+                  "from_decision": "D2",
                   "tested": true
                 }
               ]
@@ -1706,17 +1707,17 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p1_domain/test_order_not_found_error.py::test_it_is_an_exception_with_a_plain_message"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p1_domain/test_order_not_found_error.py::test_it_is_an_exception_with_a_plain_message"
           ]
@@ -1728,7 +1729,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Which HTTP status does the app answer with it (404, 409, 422...)?",
           "answer": "404 Not Found",
           "template": false,
@@ -1738,7 +1739,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "What does its message say - and never say (internal ids, personal data, whether the resource exists)?",
           "answer": "\"Order not found\" - never the id's owner, never whether it exists",
           "template": false,
@@ -1804,33 +1805,33 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p2_io/test_orders_repository.py::test_store_and_find"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p2_io/test_orders_repository.py::test_store_and_find"
           ]
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": [
             "tests/p2_io/test_orders_repository.py::test_store_and_find"
           ]
         },
         {
-          "item": "decision 4",
+          "item": "decision D4",
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "tests": [
             "tests/p2_io/test_orders_repository.py::test_store_and_find"
           ]
@@ -1850,7 +1851,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Not found: return None, or raise which domain error?",
           "answer": "Return None",
           "template": false,
@@ -1860,7 +1861,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Who opens and commits the transaction (the service, never the repository)?",
           "answer": "No transaction: memory; the service decides what is saved",
           "template": false,
@@ -1870,7 +1871,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "Two updates of the same record at the same time: last write wins, a version check, or a lock?",
           "answer": "Last write wins: an order is only created, never updated yet",
           "template": false,
@@ -1880,7 +1881,7 @@
           "proposed": null
         },
         {
-          "number": 4,
+          "number": "D4",
           "question": "Which queries can return many rows, and what is their maximum?",
           "answer": "None: no list query yet",
           "template": false,
@@ -2016,28 +2017,28 @@
           "items": [
             {
               "kind": "decision",
-              "key": "1",
+              "key": "D1",
               "text": "Not found: return None, or raise which domain error?",
               "answer": "Return None",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "2",
+              "key": "D2",
               "text": "Who opens and commits the transaction (the service, never the repository)?",
               "answer": "No transaction: memory; the service decides what is saved",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "3",
+              "key": "D3",
               "text": "Two updates of the same record at the same time: last write wins, a version check, or a lock?",
               "answer": "Last write wins: an order is only created, never updated yet",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "4",
+              "key": "D4",
               "text": "Which queries can return many rows, and what is their maximum?",
               "answer": "None: no list query yet",
               "done": true
@@ -2050,7 +2051,7 @@
               "done": true
             }
           ],
-          "summary": "the file and its public API, decisions 1-4, orders_repository.INV1"
+          "summary": "the file and its public API, decisions D1-D4, orders_repository.INV1"
         },
         {
           "task": "T2",
@@ -2114,41 +2115,41 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p3_services/test_create_order.py::test_a_pending_order_is_saved"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p3_services/test_create_order.py::test_a_pending_order_is_saved"
           ]
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": [
             "tests/p3_services/test_create_order.py::test_a_retry_is_a_new_order"
           ]
         },
         {
-          "item": "decision 4",
+          "item": "decision D4",
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "tests": [
             "tests/p3_services/test_create_order.py::test_a_pending_order_is_saved"
           ]
         },
         {
-          "item": "decision 5",
+          "item": "decision D5",
           "kind": "decision",
-          "key": "5",
+          "key": "D5",
           "tests": [
             "tests/p3_services/test_create_order.py::test_a_pending_order_is_saved"
           ]
@@ -2182,7 +2183,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "What does it do, step by step (read, check, change, save, call)?",
           "answer": "Build a pending order with the next id, save it, return it",
           "template": false,
@@ -2192,7 +2193,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Something it needs does not exist: which domain error?",
           "answer": "Not applicable: it needs nothing that may be missing",
           "template": false,
@@ -2202,7 +2203,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "Called twice with the same input (a client retry): same result and no duplicate effect (idempotent), or a duplicate error?",
           "answer": "Two orders: a retry is a new order (customers cancel the extra one)",
           "template": false,
@@ -2212,7 +2213,7 @@
           "proposed": null
         },
         {
-          "number": 4,
+          "number": "D4",
           "question": "Who may perform it, and is that checked here or in the router?",
           "answer": "Any authenticated customer, for themselves; checked by the router",
           "template": false,
@@ -2222,7 +2223,7 @@
           "proposed": null
         },
         {
-          "number": 5,
+          "number": "D5",
           "question": "What must be all or nothing (one transaction), and what happens if a call to another service fails in the middle?",
           "answer": "One save, nothing else to undo",
           "template": false,
@@ -2319,9 +2320,9 @@
               "prevented_by": [
                 {
                   "id": "create_order.INV2",
-                  "statement": "Any authenticated customer, for themselves; checked by the router (decision 4)",
+                  "statement": "Any authenticated customer, for themselves; checked by the router (decision D4)",
                   "verify": "example_test",
-                  "from_decision": 4,
+                  "from_decision": "D4",
                   "tested": true
                 }
               ]
@@ -2340,41 +2341,41 @@
           "items": [
             {
               "kind": "decision",
-              "key": "1",
+              "key": "D1",
               "text": "What does it do, step by step (read, check, change, save, call)?",
               "answer": "Build a pending order with the next id, save it, return it",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "2",
+              "key": "D2",
               "text": "Something it needs does not exist: which domain error?",
               "answer": "Not applicable: it needs nothing that may be missing",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "3",
+              "key": "D3",
               "text": "Called twice with the same input (a client retry): same result and no duplicate effect (idempotent), or a duplicate error?",
               "answer": "Two orders: a retry is a new order (customers cancel the extra one)",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "4",
+              "key": "D4",
               "text": "Who may perform it, and is that checked here or in the router?",
               "answer": "Any authenticated customer, for themselves; checked by the router",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "5",
+              "key": "D5",
               "text": "What must be all or nothing (one transaction), and what happens if a call to another service fails in the middle?",
               "answer": "One save, nothing else to undo",
               "done": true
             }
           ],
-          "summary": "the file and its public API, decisions 1-5"
+          "summary": "the file and its public API, decisions D1-D5"
         },
         {
           "task": "T2",
@@ -2391,7 +2392,7 @@
             {
               "kind": "invariant",
               "key": "create_order.INV2",
-              "text": "Any authenticated customer, for themselves; checked by the router (decision 4)",
+              "text": "Any authenticated customer, for themselves; checked by the router (decision D4)",
               "answer": null,
               "done": true
             },
@@ -2439,41 +2440,41 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p3_services/test_get_order.py::test_own_order_and_others"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p3_services/test_get_order.py::test_own_order_and_others"
           ]
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": [
             "tests/p3_services/test_get_order.py::test_own_order_and_others"
           ]
         },
         {
-          "item": "decision 4",
+          "item": "decision D4",
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "tests": [
             "tests/p3_services/test_get_order.py::test_only_the_owner_gets_the_order"
           ]
         },
         {
-          "item": "decision 5",
+          "item": "decision D5",
           "kind": "decision",
-          "key": "5",
+          "key": "D5",
           "tests": [
             "tests/p3_services/test_get_order.py::test_own_order_and_others"
           ]
@@ -2491,7 +2492,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "What does it do, step by step (read, check, change, save, call)?",
           "answer": "Find the order; check it belongs to the customer; return it",
           "template": false,
@@ -2501,7 +2502,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Something it needs does not exist: which domain error?",
           "answer": "OrderNotFoundError - also when it belongs to someone else, so ids reveal nothing",
           "template": false,
@@ -2511,7 +2512,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "Called twice with the same input (a client retry): same result and no duplicate effect (idempotent), or a duplicate error?",
           "answer": "Same result: it only reads",
           "template": false,
@@ -2521,7 +2522,7 @@
           "proposed": null
         },
         {
-          "number": 4,
+          "number": "D4",
           "question": "Who may perform it, and is that checked here or in the router?",
           "answer": "The owner only; checked here",
           "template": false,
@@ -2531,7 +2532,7 @@
           "proposed": null
         },
         {
-          "number": 5,
+          "number": "D5",
           "question": "What must be all or nothing (one transaction), and what happens if a call to another service fails in the middle?",
           "answer": "Nothing to undo: it only reads",
           "template": false,
@@ -2613,9 +2614,9 @@
               "prevented_by": [
                 {
                   "id": "get_order.INV1",
-                  "statement": "The owner only; checked here (decision 4)",
+                  "statement": "The owner only; checked here (decision D4)",
                   "verify": "property_test",
-                  "from_decision": 4,
+                  "from_decision": "D4",
                   "tested": true
                 }
               ]
@@ -2647,33 +2648,33 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p4_api/test_main.py::test_routes_under_v1"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p4_api/test_main.py::test_routes_under_v1"
           ]
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": [
             "tests/p4_api/test_main.py::test_routes_under_v1"
           ]
         },
         {
-          "item": "decision 4",
+          "item": "decision D4",
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "tests": [
             "tests/p4_api/test_main.py::test_routes_under_v1"
           ]
@@ -2693,7 +2694,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Which routers, under which prefix (e.g. /v1)?",
           "answer": "orders_router under /v1",
           "template": true,
@@ -2703,7 +2704,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Which domain errors map to which HTTP status (not found -> 404, conflict -> 409...)?",
           "answer": "OrderNotFoundError -> 404, as decided by the error",
           "template": false,
@@ -2713,7 +2714,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "What happens at startup and shutdown (lifespan: connections, warm-up), and what if startup fails?",
           "answer": "Nothing to start or stop yet",
           "template": false,
@@ -2723,7 +2724,7 @@
           "proposed": null
         },
         {
-          "number": 4,
+          "number": "D4",
           "question": "CORS: which origins may call it from a browser - or none?",
           "answer": "No CORS: not called from browsers",
           "template": false,
@@ -2832,41 +2833,41 @@
       "extends": "",
       "evidence": [
         {
-          "item": "decision 1",
+          "item": "decision D1",
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "tests": [
             "tests/p4_api/test_orders_router.py::test_a_customer_only_reads_their_own_orders"
           ]
         },
         {
-          "item": "decision 2",
+          "item": "decision D2",
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "tests": [
             "tests/p4_api/test_orders_router.py::test_create_then_read"
           ]
         },
         {
-          "item": "decision 3",
+          "item": "decision D3",
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "tests": [
             "tests/p4_api/test_orders_router.py::test_errors"
           ]
         },
         {
-          "item": "decision 4",
+          "item": "decision D4",
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "tests": [
             "tests/p4_api/test_orders_router.py::test_create_then_read"
           ]
         },
         {
-          "item": "decision 5",
+          "item": "decision D5",
           "kind": "decision",
-          "key": "5",
+          "key": "D5",
           "tests": [
             "tests/p4_api/test_orders_router.py::test_create_then_read"
           ]
@@ -2886,9 +2887,9 @@
           "tests": []
         },
         {
-          "item": "example US-001-another-customers-order",
+          "item": "example EX1",
           "kind": "example",
-          "key": "US-001-ANOTHER-CUSTOMERS-ORDER",
+          "key": "EX1",
           "tests": [
             "tests/p4_api/test_orders_router.py::test_example_another_customers_order"
           ]
@@ -2896,7 +2897,8 @@
       ],
       "examples": [
         {
-          "name": "US-001-another-customers-order",
+          "name": "EX1",
+          "title": "US-001-another-customers-order",
           "ticket": "US-001",
           "rule": "orders_router.INV1",
           "source": {
@@ -2905,7 +2907,7 @@
             "hash": "a70f6aed477a"
           },
           "level": "integration",
-          "folder": "tests/examples/orders_router/US-001-another-customers-order",
+          "folder": "tests/examples/orders_router/EX1",
           "tested": true,
           "unchanged": true,
           "result": "not_run",
@@ -2931,7 +2933,7 @@
       "drift": [],
       "decisions": [
         {
-          "number": 1,
+          "number": "D1",
           "question": "Who may call each route: anyone, an authenticated user, the owner of the resource, which role?",
           "answer": "Authenticated customers (get_current_user), each only on their own orders",
           "template": false,
@@ -2941,7 +2943,7 @@
           "proposed": null
         },
         {
-          "number": 2,
+          "number": "D2",
           "question": "Status codes: success, not found, conflict, forbidden - and the error body format?",
           "answer": "201 created, 200 read, 404 not found; errors as {\"detail\": \"...\"}",
           "template": false,
@@ -2951,7 +2953,7 @@
           "proposed": null
         },
         {
-          "number": 3,
+          "number": "D3",
           "question": "Invalid input: FastAPI's 422, or 400 with your own error format?",
           "answer": "FastAPI's 422",
           "template": false,
@@ -2961,7 +2963,7 @@
           "proposed": null
         },
         {
-          "number": 4,
+          "number": "D4",
           "question": "Lists: pagination, default and maximum page size - or no list route?",
           "answer": "No list route; POST repeated: two orders (no idempotency key yet)",
           "template": false,
@@ -2971,7 +2973,7 @@
           "proposed": null
         },
         {
-          "number": 5,
+          "number": "D5",
           "question": "A POST or PUT repeated by a client retry: an idempotency key, or duplicates accepted?",
           "answer": "No list route; POST repeated: two orders (no idempotency key yet)",
           "template": false,
@@ -3065,9 +3067,9 @@
               "prevented_by": [
                 {
                   "id": "orders_router.INV2",
-                  "statement": "FastAPI's 422 (decision 3)",
+                  "statement": "FastAPI's 422 (decision D3)",
                   "verify": "example_test",
-                  "from_decision": 3,
+                  "from_decision": "D3",
                   "tested": true
                 }
               ]
@@ -3103,48 +3105,48 @@
           "items": [
             {
               "kind": "decision",
-              "key": "1",
+              "key": "D1",
               "text": "Who may call each route: anyone, an authenticated user, the owner of the resource, which role?",
               "answer": "Authenticated customers (get_current_user), each only on their own orders",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "2",
+              "key": "D2",
               "text": "Status codes: success, not found, conflict, forbidden - and the error body format?",
               "answer": "201 created, 200 read, 404 not found; errors as {\"detail\": \"...\"}",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "3",
+              "key": "D3",
               "text": "Invalid input: FastAPI's 422, or 400 with your own error format?",
               "answer": "FastAPI's 422",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "4",
+              "key": "D4",
               "text": "Lists: pagination, default and maximum page size - or no list route?",
               "answer": "No list route; POST repeated: two orders (no idempotency key yet)",
               "done": true
             },
             {
               "kind": "decision",
-              "key": "5",
+              "key": "D5",
               "text": "A POST or PUT repeated by a client retry: an idempotency key, or duplicates accepted?",
               "answer": "No list route; POST repeated: two orders (no idempotency key yet)",
               "done": true
             },
             {
               "kind": "example",
-              "key": "US-001-another-customers-order",
+              "key": "EX1",
               "text": "US-001",
               "answer": null,
               "done": true
             }
           ],
-          "summary": "the file and its public API, decisions 1-5, example US-001-another-customers-order"
+          "summary": "the file and its public API, decisions D1-D5, example EX1"
         },
         {
           "task": "T2",
@@ -3161,7 +3163,7 @@
             {
               "kind": "invariant",
               "key": "orders_router.INV2",
-              "text": "FastAPI's 422 (decision 3)",
+              "text": "FastAPI's 422 (decision D3)",
               "answer": null,
               "done": true
             },
@@ -3504,7 +3506,7 @@
       {
         "id": "create_order.INV2",
         "component": "create_order",
-        "statement": "Any authenticated customer, for themselves; checked by the router (decision 4)",
+        "statement": "Any authenticated customer, for themselves; checked by the router (decision D4)",
         "verify": "example_test",
         "verified": true,
         "evidence": [
@@ -3526,7 +3528,7 @@
       {
         "id": "get_order.INV1",
         "component": "get_order",
-        "statement": "The owner only; checked here (decision 4)",
+        "statement": "The owner only; checked here (decision D4)",
         "verify": "property_test",
         "verified": true,
         "evidence": [
@@ -3548,7 +3550,7 @@
       {
         "id": "new_order_model.INV1",
         "component": "new_order_model",
-        "statement": "amount > 0 with at most 2 decimals (decision 2)",
+        "statement": "amount > 0 with at most 2 decimals (decision D2)",
         "verify": "example_test",
         "verified": true,
         "evidence": [
@@ -3559,7 +3561,7 @@
       {
         "id": "order_model.INV1",
         "component": "order_model",
-        "statement": "amount >= 0 with 2 decimals; status pending, paid or cancelled (decision 2)",
+        "statement": "amount >= 0 with 2 decimals; status pending, paid or cancelled (decision D2)",
         "verify": "example_test",
         "verified": true,
         "evidence": [
@@ -3592,7 +3594,7 @@
       {
         "id": "orders_router.INV2",
         "component": "orders_router",
-        "statement": "FastAPI's 422 (decision 3)",
+        "statement": "FastAPI's 422 (decision D3)",
         "verify": "example_test",
         "verified": true,
         "evidence": [
@@ -3627,7 +3629,7 @@
           {
             "section": "reading-an-order",
             "items": [
-              "orders_router example US-001-another-customers-order"
+              "orders_router example EX1"
             ],
             "changed": false,
             "files": []
@@ -3642,7 +3644,7 @@
     "templates": [
       {
         "name": "fastapi-service",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "default": false,
         "chain": [
           "python-base",
@@ -3934,6 +3936,24 @@
             "multiple": false
           },
           {
+            "id": "mr_max_files",
+            "prompt": "The most files changed in one merge request, excluding .archvow/ (ARCH022; default: 30)",
+            "default": "30",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 30, or 12 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
+            "id": "mr_max_added_lines",
+            "prompt": "The most lines added in one merge request, excluding .archvow/ (ARCH022; default: 1000)",
+            "default": "1000",
+            "pattern": "^[1-9][0-9]*$",
+            "pattern_hint": "a positive whole number (e.g. 1000, or 400 for smaller merge requests)",
+            "required": false,
+            "multiple": false
+          },
+          {
             "id": "git_hooks",
             "prompt": "Local checks before each commit (githooks = plain Git hook, no extra tool, no download)",
             "default": "githooks",
@@ -4115,6 +4135,23 @@
             "signature_overridable": true,
             "kinds": []
           },
+          "protocol": {
+            "layer": "p1_domain",
+            "description": "A domain interface (typing.Protocol) - method contracts implemented by repositories, clients or services.",
+            "addable": true,
+            "name_pattern": "^[a-z][a-z0-9_]*$",
+            "name_hint": "the port, e.g. invoice_store",
+            "module": "{name}_protocol",
+            "symbols": [
+              {
+                "kind": "class",
+                "name": "{Name}Protocol"
+              }
+            ],
+            "implicit_dependency": false,
+            "signature_overridable": false,
+            "kinds": []
+          },
           "dependency": {
             "layer": "p0_common",
             "description": "Something routes receive through Depends (the database session, the current user...).",
@@ -4228,7 +4265,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "default": false,
         "chain": [
           "python-base",
@@ -4979,7 +5016,7 @@
       },
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "default": false,
         "chain": [
           "python-base",
@@ -5626,7 +5663,7 @@
       },
       {
         "name": "python-app",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "default": true,
         "chain": [
           "python-base",
@@ -6204,7 +6241,7 @@
     "project_templates": [
       {
         "name": "fastapi-service",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "description": "FastAPI web service. Business rules live in a pure domain, the database and other services behind repositories and clients, each operation in a service, and HTTP only in the API layer.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -6219,11 +6256,11 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "b8ac9dda9036"
+        "digest": "55c39385598c"
       },
       {
         "name": "python-base",
-        "version": "3.7.5",
+        "version": "3.7.6",
         "description": "Shared answers, guards and CI of the Python templates.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -6241,7 +6278,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "ed956dc5efcc"
+        "digest": "22c7627c81de"
       }
     ],
     "agents": [
@@ -6842,7 +6879,7 @@
   "templates": [
     {
       "name": "fastapi-service",
-      "version": "3.7.5",
+      "version": "3.7.6",
       "description": "FastAPI web service. Business rules live in a pure domain, the database and other services behind repositories and clients, each operation in a service, and HTTP only in the API layer.",
       "archvow": ">=3.7,<4",
       "languages": [
@@ -6862,7 +6899,7 @@
     },
     {
       "name": "python-base",
-      "version": "3.7.5",
+      "version": "3.7.6",
       "description": "Shared answers, guards and CI of the Python templates.",
       "archvow": ">=3.7,<4",
       "languages": [

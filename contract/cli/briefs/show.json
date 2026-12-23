@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "schema_version": 2,
   "system": {
     "name": "invoicing",
@@ -343,7 +343,7 @@
           "assumptions": [],
           "examples": [
             {
-              "name": "US-001-pay-a-sent-invoice",
+              "name": "EX1",
               "ticket": "US-001",
               "source": {
                 "file": "briefs/invoices.md",
@@ -352,14 +352,20 @@
               },
               "fingerprint": "d1fe7f61cfa6",
               "by": "architect@example.com",
-              "on": "2026-11-05T12:00:00+00:00"
+              "on": "2026-11-05T12:00:00+00:00",
+              "title": "US-001-pay-a-sent-invoice"
             }
           ]
         }
       ]
     }
   ],
-  "rules": {},
+  "rules": {
+    "ARCH022": {
+      "max_files": 30,
+      "max_added_lines": 1000
+    }
+  },
   "language": "en",
   "ai_tools": [
     "claude-code"
@@ -388,6 +394,8 @@
     "briefs": "briefs,specs",
     "max_components": "",
     "max_code_lines": "",
+    "mr_max_files": "30",
+    "mr_max_added_lines": "1000",
     "git_hooks": "githooks",
     "branch_naming": "gitflow",
     "pip_index_url": "",
@@ -395,14 +403,14 @@
   },
   "templates": {
     "python-app": {
-      "version": "3.7.5",
+      "version": "3.7.6",
       "source": "archvow",
-      "digest": "f5bd149f9cce"
+      "digest": "aa926668b291"
     },
     "python-base": {
-      "version": "3.7.5",
+      "version": "3.7.6",
       "source": "archvow",
-      "digest": "ed956dc5efcc"
+      "digest": "22c7627c81de"
     }
   },
   "features": [

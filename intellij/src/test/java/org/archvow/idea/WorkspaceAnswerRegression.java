@@ -65,6 +65,9 @@ public final class WorkspaceAnswerRegression {
         }
         WorkspaceAnswer same = WorkspaceAnswer.read("{\"contract\": \"1.2\", \"unchanged\": true, \"digest\": \"4f2a\"}");
         check(same != null && same.unchanged && "4f2a".equals(same.digest), "unchanged");
+        WorkspaceAnswer legacy = WorkspaceAnswer.read("{\"contract\": \"3.5\", \"needs_upgrade\": true, \"vow_format\": 1, \"expected_vow_format\": 2, \"upgrade\": {\"command\": \"archvow upgrade\", \"dry_run_command\": \"archvow upgrade --dry-run\"}}");
+        check(legacy != null && legacy.needsUpgrade && legacy.vowFormat == 1 && legacy.expectedVowFormat == 2
+            && legacy.upgrade != null && "archvow upgrade".equals(ArchvowGrammar.str(legacy.upgrade, "command")), "needs_upgrade");
         String failure = JsonParser.parseString(text(CLI.resolve("errors").resolve("no-spec.json"))).getAsJsonObject().get("stdout").getAsString();
         check(WorkspaceAnswer.read(failure) == null, "the error envelope read as an answer");
         check(WorkspaceAnswer.read("{\"digest\": \"4f2a\", \"project\": {}}") == null, "a part missing");

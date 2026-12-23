@@ -11,7 +11,7 @@ from orders_api.p2_io.orders_repository import OrdersRepository
 
 
 @pytest.mark.integration
-@pytest.mark.decision(1, 2, 3, 4, "P1", "P2")
+@pytest.mark.decision("D1", "D2", "D3", "D4", "P1", "P2")
 def test_store_and_find() -> None:
     repository = OrdersRepository()
     order = Order(

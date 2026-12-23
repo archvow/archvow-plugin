@@ -7,7 +7,7 @@ import java.util.List;
 /** Small, non-modal human confirmation anchored to the action that caused it (0036: warm amber tint; 0038: collapsible CLI command preview). */
 final class ArchvowConfirmPanel extends JPanel {
     private final JLabel heading = new JLabel();
-    private final JToggleButton commandToggle = new JToggleButton();
+    private final JToggleButton commandToggle = ArchvowCompactButtons.pillToggle("", 7, ArchvowCompactButtons.RESULT_HEIGHT);
     private final JTextArea summary = new JTextArea(2, 30);
     private final JTextArea inlineTerminalText = new JTextArea(2, 30);
     private final JPanel inlineTerminalWrap = new JPanel(new BorderLayout());
@@ -15,8 +15,8 @@ final class ArchvowConfirmPanel extends JPanel {
     private final JLabel footerNote = new JLabel();
     private final CardLayout previewLayout = new CardLayout();
     private final JPanel previewCards = new JPanel(previewLayout);
-    private final JButton approve = new JButton();
-    private final JButton cancel = new JButton();
+    private final JButton approve = ArchvowCompactButtons.pillButton("", 10, ArchvowCompactButtons.CONFIRM_HEIGHT, true);
+    private final JButton cancel = ArchvowCompactButtons.pillButton("", 9, ArchvowCompactButtons.CONFIRM_HEIGHT, false);
     private Runnable action;
     private Runnable cancelled;
     private boolean french;
@@ -33,8 +33,6 @@ final class ArchvowConfirmPanel extends JPanel {
 
         commandToggle.setName("archvow.confirm.commandToggle");
         commandToggle.setFont(commandToggle.getFont().deriveFont(Font.BOLD, 11f));
-        commandToggle.setMargin(new Insets(1, 7, 1, 7));
-        commandToggle.setFocusPainted(false);
         commandToggle.setHorizontalTextPosition(SwingConstants.LEADING);
         commandToggle.setIconTextGap(5);
         commandToggle.setVisible(false);
@@ -80,10 +78,6 @@ final class ArchvowConfirmPanel extends JPanel {
         footer.add(footerNote, BorderLayout.CENTER);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
         buttons.setOpaque(false);
-        cancel.setMargin(new Insets(2, 8, 2, 8));
-        approve.setMargin(new Insets(2, 9, 2, 9));
-        cancel.setFont(cancel.getFont().deriveFont(11.5f));
-        approve.setFont(approve.getFont().deriveFont(Font.BOLD, 11.5f));
         buttons.add(cancel);
         buttons.add(approve);
         footer.add(buttons, BorderLayout.EAST);

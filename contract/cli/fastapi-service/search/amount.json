@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "name": "amount",
   "summary": "a column of new_order_model",
   "total": 28,
@@ -37,7 +37,7 @@
           "file": ".archvow/features/orders/components/new_order_model.vow",
           "line": 20,
           "component": "new_order_model",
-          "part": "decision 1 answer",
+          "part": "decision D1 answer",
           "text": "answer \"amount required\""
         },
         {
@@ -45,7 +45,7 @@
           "file": ".archvow/features/orders/components/new_order_model.vow",
           "line": 27,
           "component": "new_order_model",
-          "part": "decision 2 answer",
+          "part": "decision D2 answer",
           "text": "answer \"amount > 0 with at most 2 decimals\""
         },
         {
@@ -77,7 +77,7 @@
           "file": ".archvow/features/orders/components/order_model.vow",
           "line": 27,
           "component": "order_model",
-          "part": "decision 2 answer",
+          "part": "decision D2 answer",
           "text": "answer \"amount >= 0 with 2 decimals; status pending, paid or cancelled\""
         },
         {
@@ -116,7 +116,7 @@
           "component": "new_order_model",
           "part": "test_a_positive_amount",
           "text": "assert NewOrder(amount=Decimal(\"0.01\")).amount == Decimal(\"0.01\")",
-          "marks": "decision 1, decision 3"
+          "marks": "decision D1, decision D3"
         },
         {
           "group": "tests",
@@ -125,7 +125,7 @@
           "component": "new_order_model",
           "part": "test_other_amounts_are_refused",
           "text": "@pytest.mark.parametrize(\"amount\", [\"0\", \"-5\", \"1.234\"])",
-          "marks": "decision 2"
+          "marks": "decision D2"
         },
         {
           "group": "tests",
@@ -134,7 +134,7 @@
           "component": "order_model",
           "part": "test_a_valid_order",
           "text": "order = Order(id=1, customer=\"alice\", amount=Decimal(\"9.99\"), status=\"pending\")",
-          "marks": "decision 1, decision 3"
+          "marks": "decision D1, decision D3"
         },
         {
           "group": "tests",
@@ -143,7 +143,7 @@
           "component": "order_model",
           "part": "test_invalid_values_are_refused",
           "text": "[{\"amount\": Decimal(\"-1\")}, {\"status\": \"lost\"}, {\"amount\": Decimal(\"1.001\")}],",
-          "marks": "decision 2"
+          "marks": "decision D2"
         },
         {
           "group": "tests",
@@ -152,7 +152,7 @@
           "component": "orders_repository",
           "part": "test_store_and_find",
           "text": "id=repository.next_id(), customer=\"bob\", amount=Decimal(\"3\"), status=\"pending\"",
-          "marks": "decision 1, decision 2, decision 3, decision 4, decision P1, decision P2"
+          "marks": "decision D1, decision D2, decision D3, decision D4, decision P1, decision P2"
         },
         {
           "group": "tests",
@@ -161,7 +161,7 @@
           "component": "create_order",
           "part": "test_a_pending_order_is_saved",
           "text": "order = create_order(\"carol\", NewOrder(amount=Decimal(\"12.50\")))",
-          "marks": "decision 1, decision 2, decision 4, decision 5"
+          "marks": "decision D1, decision D2, decision D4, decision D5"
         },
         {
           "group": "tests",
@@ -170,7 +170,7 @@
           "component": "create_order",
           "part": "test_a_retry_is_a_new_order",
           "text": "new = NewOrder(amount=Decimal(\"1\"))",
-          "marks": "decision 3"
+          "marks": "decision D3"
         },
         {
           "group": "tests",
@@ -197,7 +197,7 @@
           "component": "get_order",
           "part": "test_own_order_and_others",
           "text": "order = create_order(\"erin\", NewOrder(amount=Decimal(\"2\")))",
-          "marks": "decision 1, decision 2, decision 3, decision 5"
+          "marks": "decision D1, decision D2, decision D3, decision D5"
         },
         {
           "group": "tests",
@@ -206,7 +206,7 @@
           "component": "get_order",
           "part": "test_only_the_owner_gets_the_order",
           "text": "order = create_order(owner, NewOrder(amount=Decimal(\"5\")))",
-          "marks": "decision 4"
+          "marks": "decision D4"
         },
         {
           "group": "tests",
@@ -224,7 +224,7 @@
           "component": "orders_router",
           "part": "test_create_then_read",
           "text": "\"/v1/orders\", json={\"amount\": \"10.00\"}, headers={\"X-Customer\": \"gina\"}",
-          "marks": "decision 2, decision 4, decision 5"
+          "marks": "decision D2, decision D4, decision D5"
         },
         {
           "group": "tests",
@@ -233,7 +233,7 @@
           "component": "orders_router",
           "part": "test_errors",
           "text": "assert client.post(\"/v1/orders\", json={\"amount\": \"10\"}).status_code == 401",
-          "marks": "decision 3"
+          "marks": "decision D3"
         },
         {
           "group": "tests",
@@ -242,7 +242,7 @@
           "component": "orders_router",
           "part": "test_a_customer_only_reads_their_own_orders",
           "text": "\"/v1/orders\", json={\"amount\": \"1.00\"}, headers={\"X-Customer\": owner}",
-          "marks": "orders_router.INV1, decision 1, decision P1, decision P2"
+          "marks": "orders_router.INV1, decision D1, decision P1, decision P2"
         },
         {
           "group": "tests",
@@ -251,7 +251,7 @@
           "component": "orders_router",
           "part": "test_example_another_customers_order",
           "text": "json={\"amount\": given[\"amount\"]},",
-          "marks": "example US-001-another-customers-order"
+          "marks": "example EX1"
         }
       ]
     },
@@ -261,12 +261,12 @@
       "hits": [
         {
           "group": "examples",
-          "file": "tests/examples/orders_router/US-001-another-customers-order/input/request.json",
+          "file": "tests/examples/orders_router/EX1/input/request.json",
           "line": 1,
           "component": "orders_router",
           "part": "input/request.json",
           "text": "{\"owner\": \"ann\", \"reader\": \"bob\", \"amount\": \"5.00\"}",
-          "example": "US-001-another-customers-order"
+          "example": "EX1"
         }
       ]
     }

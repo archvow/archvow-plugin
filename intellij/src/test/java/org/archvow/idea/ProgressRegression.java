@@ -75,6 +75,16 @@ public final class ProgressRegression {
         List<ArchvowProgress.Part> ddp = ArchvowProgress.parts(decDrift, false);
         check(said(ddp).equals("decisions 1/1-;safety 1/1+;") && ArchvowProgress.tooltip(ddp).equals("Decisions made: 1/1 · drift · Safety answered: 1/1"),
             "0046: decisions-place drift turns only Decisions amber: " + ArchvowProgress.tooltip(ddp));
+        // 0083: Feature & Package 3-column meter cells use slim 6 px font-size:1pt &nbsp; cells with light/dark tracks (matching Component bar & VS Code)
+        String mLight = ArchvowProgress.meterCellHtml("Components built", 5, 6, false, "", false, false);
+        check(mLight.contains("height='6' bgcolor='#388A34' style='font-size:1pt'>&nbsp;</td>")
+            && mLight.contains("height='6' bgcolor='#E3E5E8' style='font-size:1pt'>&nbsp;</td>")
+            && !mLight.contains("#32353d") && !mLight.contains("#3c3f41"),
+            "0083: light-mode meter cell uses slim 6px 1pt cells and light track: " + mLight);
+        String mDark = ArchvowProgress.meterCellHtml("AI items reviewed (optional)", 1, 1, true, "", true, true);
+        check(mDark.contains("width='100%' height='6' bgcolor='#E0A33A' style='font-size:1pt'>&nbsp;</td>")
+            && mDark.contains("padding-right:0px"),
+            "0083: dark-mode amber full meter cell uses slim 6px 1pt cell: " + mDark);
         System.out.println("OK: progress bar (decisions, safety, tasks, examples, questioned & drift)");
     }
 }

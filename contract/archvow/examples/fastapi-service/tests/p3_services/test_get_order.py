@@ -13,7 +13,7 @@ from orders_api.p3_services.get_order import get_order
 
 
 @pytest.mark.integration
-@pytest.mark.decision(1, 2, 3, 5)
+@pytest.mark.decision("D1", "D2", "D3", "D5")
 def test_own_order_and_others() -> None:
     order = create_order("erin", NewOrder(amount=Decimal("2")))
     assert get_order("erin", order.id).id == order.id
@@ -26,7 +26,7 @@ _customers = st.text(alphabet="abcdefghij", min_size=1, max_size=6)
 
 
 @pytest.mark.integration
-@pytest.mark.decision(4)
+@pytest.mark.decision("D4")
 @settings(max_examples=50, deadline=None)
 @given(owner=_customers, other=_customers)
 def test_only_the_owner_gets_the_order(owner: str, other: str) -> None:

@@ -1,4 +1,4 @@
-vow 1 component compute_vat
+vow 2 component compute_vat
 # archvow vow of compute_vat - what it must be and do; archvow check holds the code to it.
 # Read: archvow show compute_vat. Change: archvow specify compute_vat. Never edit by hand.
 name compute_vat
@@ -15,63 +15,63 @@ symbol compute_vat
   signature "(df: DataFrame) -> DataFrame"
 
 # --- decisions
-decision 1
+decision D1
   id rows_kept
   question "Which rows does it keep (filter conditions) - e.g. amount > 0 and status = 'PAID' - or all of them?"
   answer "All rows"
   by architect@example.com
   on 2026-11-11T19:06:59.639864+00:00
 
-decision 2
+decision D2
   id output_columns
   question "Which output columns does it produce, and how is each one computed (type, nullable) - e.g. amount_eur double not null = amount * rate?"
   answer "The input columns plus vat decimal(18,2) = amount * 0.2, not null"
   by architect@example.com
   on 2026-11-11T19:06:59.880187+00:00
 
-decision 3
+decision D3
   id grouping
   question "Does it group rows? By which keys, with which aggregates - e.g. by customer_id, sum(amount) as total - or no grouping?"
   answer "No grouping"
   by architect@example.com
   on 2026-11-11T19:07:00.099733+00:00
 
-decision 4
+decision D4
   id join
   question "Does it join another dataset? Which one, on which keys, which join type, what if a key has no match - e.g. customers on customer_id, left join, no match keeps the row with empty customer columns - or no join? (a join needs a second input: archvow component edit <component> --signature \"(left: DataFrame, right: DataFrame) -> DataFrame\")"
   answer "No join"
   by architect@example.com
   on 2026-11-11T19:07:00.326719+00:00
 
-decision 5
+decision D5
   id empty_input
   question "Empty input (e.g. no orders on a holiday): return an empty DataFrame with the output schema, or fail?"
   answer "Return an empty DataFrame with the output schema"
   by architect@example.com
   on 2026-11-11T19:07:00.523733+00:00
 
-decision 6
+decision D6
   id null_keys
   question "Empty (null) values in the columns that identify a row (e.g. id is null): drop the row, keep it, or stop the job?"
   answer "Not possible here: clean_orders runs first"
   by architect@example.com
   on 2026-11-11T19:07:00.760615+00:00
 
-decision 7
+decision D7
   id duplicate_keys
   question "Duplicate keys in the input (e.g. two rows with id 42): keep first, keep last, aggregate, or fail?"
   answer "Not possible here: clean_orders runs first"
   by architect@example.com
   on 2026-11-11T19:07:00.776642+00:00
 
-decision 8
+decision D8
   id out_of_range
   question "Negative or out-of-range values (e.g. amount = -5): keep them, replace them by the nearest limit, drop the row, or stop the job?"
   answer "Not possible here: clean_orders runs first"
   by architect@example.com
   on 2026-11-11T19:07:00.792858+00:00
 
-decision 9
+decision D9
   id extra_columns
   question "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?"
   answer "Keep them unchanged"
@@ -81,7 +81,7 @@ decision 9
 assumptions []
 
 # --- examples
-example US-002-vat-20
+example EX1
   ticket US-002
   rule compute_vat.INV1
   source
@@ -91,6 +91,7 @@ example US-002-vat-20
   fingerprint e46d7bdbc884
   by architect@example.com
   on 2026-11-11T19:07:06.314933+00:00
+  title US-002-vat-20
 
 # --- hazards
 hazard H1
@@ -132,7 +133,7 @@ invariant INV1
 invariant INV2
   prevents [H4]
   verified_by example_test
-  from_decision 1
+  from_decision D1
   by architect@example.com
   on 2026-11-11T19:07:10.950748+00:00
 

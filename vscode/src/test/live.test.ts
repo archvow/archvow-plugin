@@ -213,7 +213,7 @@ test('live: a change goes through the CLI, and the reread shows it (question add
   const { data: view } = await cli.json<Record<string, unknown>>(['show', component, '--json']);
   assert.ok(JSON.stringify(view).includes(text), 'the question is not in show <component> --json');
   // a removal: the IDE has no terminal, so archvow refuses it without --yes (DESTRUCTIVE adds it)
-  const number = /question (\d+)/i.exec(added.stdout)?.[1];
+  const number = /(?:decision|question) (D?\d+)/i.exec(added.stdout)?.[1];
   assert.ok(number, `question add did not say the question's number: ${added.stdout}`);
   const refused = await cli.run(['question', 'remove', component, number]);
   assert.notEqual(refused.exitCode, 0, 'question remove without --yes ran without a terminal');

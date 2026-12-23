@@ -62,9 +62,7 @@ final class ArchvowExposePicker extends JPanel {
         top.setAlignmentX(Component.LEFT_ALIGNMENT);
         chipsPanel = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 4, 3));
         chipsPanel.setOpaque(false);
-        clearAllBtn = new JButton(french ? "Tout retirer" : "Clear all");
-        clearAllBtn.setMargin(new Insets(1, 6, 1, 6));
-        clearAllBtn.setFont(clearAllBtn.getFont().deriveFont(11.5f));
+        clearAllBtn = ArchvowCompactButtons.pillButton(french ? "Tout retirer" : "Clear all", 7, ArchvowCompactButtons.RESULT_HEIGHT, false);
         clearAllBtn.addActionListener(e -> { items.clear(); rebuild(); this.onChange.run(); });
         JPanel rightTop = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         rightTop.setOpaque(false);
@@ -101,8 +99,7 @@ final class ArchvowExposePicker extends JPanel {
             : "class: error, dataclass, enum · def: function · const: constant");
         nameField = new ArchvowHintField("", 12, "");
         extraField = new ArchvowHintField("", 11, "");
-        JButton addBtn = new JButton(french ? "+ Ajouter" : "+ Add");
-        addBtn.setMargin(new Insets(2, 8, 2, 8));
+        JButton addBtn = ArchvowCompactButtons.pillButton(french ? "+ Ajouter" : "+ Add", 8, ArchvowCompactButtons.CONFIRM_HEIGHT, false);
         addBtn.addActionListener(e -> addManual());
         nameField.addActionListener(e -> addManual());
         extraField.addActionListener(e -> addManual());
@@ -212,8 +209,7 @@ final class ArchvowExposePicker extends JPanel {
                 final int idx = i;
                 String item = items.get(i);
                 String name = symbolName(item);
-                JButton chip = new JButton(item + "  ×");
-                chip.setMargin(new Insets(1, 7, 1, 7));
+                JButton chip = ArchvowCompactButtons.pillButton(item + "  ×", 7, ArchvowCompactButtons.RESULT_HEIGHT, false);
                 chip.setToolTipText(french ? "Ne plus exposer « " + name + " »" : "Unexpose '" + name + "'");
                 chip.addActionListener(e -> { items.remove(idx); rebuild(); onChange.run(); });
                 chipsPanel.add(chip);
@@ -251,10 +247,9 @@ final class ArchvowExposePicker extends JPanel {
             title.setForeground(amber);
             head.add(title, BorderLayout.CENTER);
             if (remaining.size() >= 2) {
-                JButton exposeAll = new JButton(french
+                JButton exposeAll = ArchvowCompactButtons.pillButton(french
                     ? "+ Tout exposer (" + remaining.size() + ")"
-                    : "+ Expose all (" + remaining.size() + ")");
-                exposeAll.setMargin(new Insets(1, 6, 1, 6));
+                    : "+ Expose all (" + remaining.size() + ")", 7, ArchvowCompactButtons.RESULT_HEIGHT, false);
                 exposeAll.setFont(exposeAll.getFont().deriveFont(11f));
                 exposeAll.addActionListener(e -> {
                     for (Map.Entry<String, String> entry : remaining) addFormattedQuiet(entry.getValue());
@@ -271,9 +266,7 @@ final class ArchvowExposePicker extends JPanel {
                 quickRow.setAlignmentX(Component.LEFT_ALIGNMENT);
                 for (Map.Entry<String, String> entry : remaining) {
                     String spec = entry.getValue();
-                    JButton btn = new JButton("+ " + spec);
-                    btn.setMargin(new Insets(1, 7, 1, 7));
-                    btn.setFont(btn.getFont().deriveFont(11.5f));
+                    JButton btn = ArchvowCompactButtons.pillButton("+ " + spec, 7, ArchvowCompactButtons.RESULT_HEIGHT, false);
                     btn.addActionListener(e -> addFormatted(spec));
                     quickRow.add(btn);
                 }
