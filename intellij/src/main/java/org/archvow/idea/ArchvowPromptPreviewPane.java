@@ -640,7 +640,8 @@ final class ArchvowPromptPreviewPane extends JPanel {
         for (Map.Entry<String, String> entry : drafts.entrySet()) {
             String k = entry.getKey();
             String v = entry.getValue() == null ? "" : entry.getValue().trim();
-            if (k == null || v.isEmpty()) continue;
+            // 0088: never overlay unsavable `Missing:` text into the live spec preview
+            if (k == null || v.isEmpty() || ArchvowDraftBox.isMissingDraft(v)) continue;
             if (k.startsWith(dPrefix)) decDrafts.put(k.substring(dPrefix.length()), v);
             else if (k.startsWith(qPrefix)) decDrafts.put(k.substring(qPrefix.length()), v);
             else if (k.startsWith(ePrefix)) decDrafts.put(k.substring(ePrefix.length()), v);

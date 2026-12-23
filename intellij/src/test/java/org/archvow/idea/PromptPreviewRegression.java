@@ -163,5 +163,13 @@ final class PromptPreviewRegression {
         split.setDockVisible(false);
         split.doLayout();
         check(main.getWidth() == 1000 && dock.getWidth() == 0, "Closing/floating preview restores 100% main width");
+        // 0088: unsavable `Missing:` text must never leak into Live Prompt Preview
+        String basePrompt = "Decisions to propose before coding\nD2. Which values are valid for each field?\n";
+        String filtered = ArchvowPromptPreviewPane.applyLiveDrafts(
+            basePrompt, "processed_row_model", java.util.Map.of("d:processed_row_model:D2", "Missing: ranges not specified"), false);
+        check(!filtered.contains("Missing:"), "0088: Missing: draft must never appear in Live Prompt Preview: " + filtered);
+        String real = ArchvowPromptPreviewPane.applyLiveDrafts(
+            basePrompt, "processed_row_model", java.util.Map.of("d:processed_row_model:D2", "OHLC prices > 0"), false);
+        check(real.contains("OHLC prices > 0"), "0088: concrete draft still previews live: " + real);
     }
 }

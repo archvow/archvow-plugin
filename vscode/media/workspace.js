@@ -385,7 +385,7 @@
         if (m.error) { ui.aiError[key] = m.error; break; }
         if (m.copied) break;
         const prev = ui.aiDraft[key];
-        ui.aiDraft[key] = { tool: m.tool, title: m.title || m.tool, text: m.draft, before: prev ? prev.before : ui.drafts[key] };
+        ui.aiDraft[key] = { tool: m.tool, title: m.title || m.tool, text: m.draft, source: m.source || '', before: prev ? prev.before : ui.drafts[key] };
         ui.drafts[key] = m.draft;
         break;
       }
@@ -971,7 +971,8 @@
     const safDrafts = {};
     for (const [k, raw] of Object.entries(ui.drafts || {})) {
       const val = String(raw ?? '').trim();
-      if (!val) continue;
+      // 0088: never overlay unsavable `Missing:` text into the live spec preview
+      if (!val || isMissingDraft(val)) continue;
       if (k.startsWith(`d:${compId}:`)) decDrafts[k.slice(`d:${compId}:`.length)] = val;
       else if (k.startsWith(`q:${compId}:`)) decDrafts[k.slice(`q:${compId}:`.length)] = val;
       else if (k.startsWith(`e:${compId}:`)) decDrafts[k.slice(`e:${compId}:`.length)] = val;
@@ -4144,14 +4145,15 @@ ${tabBar}
     const d = ui.aiDraft[key];
     return d ? { tool: d.tool, title: d.title, unchanged: String(text).trim() === String(d.text).trim() } : null;
   }
-  function askDraft(key, tool, suggest = false, hint = '') {
+  function askDraft(key, tool, suggest = true, hint = '') {
     const at = draftRef(key);
     ui.aiMenuKey = '';
     delete ui.aiError[key];
     if (!at || !tool) return;
     ui.aiDrafting[key] = tool;
     const h = String(hint || '').trim();
-    post({ type: 'draft', key, component: at.component, ref: at.ref, tool, ...(suggest ? { suggest: true } : {}), ...(h ? { hint: h } : {}) });
+    const useSuggest = !h && suggest !== false;
+    post({ type: 'draft', key, component: at.component, ref: at.ref, tool, ...(useSuggest ? { suggest: true } : {}), ...(h ? { hint: h } : {}) });
   }
   function keepAiTool() {
     keep({ aiTool: ui.aiTool });
@@ -4211,19 +4213,36 @@ ${tabBar}
     return !disabled && !!draftRef(key) && !!S && !!S.aiDrafts && S.aiDrafts.on !== false && !S.aiDrafts.why_not && !!draftTool();
   }
 
+  /** 0088: origin pill, note, and box class for a brief-first AI draft ('brief' vs 'suggested'). */
+  function draftOriginPill(ai) {
+    if (!ai || !ai.source) return '';
+    if (ai.source === 'brief') return ` <span class="ai-draft-src brief">${esc(t('✓ From brief', '✓ Issu du brief'))}</span>`;
+    if (ai.source === 'suggested') return ` <span class="ai-draft-src suggested">${esc(t('✦ Proposed default', '✦ Proposition par défaut'))}</span>`;
+    return '';
+  }
+  function draftOriginNote(ai) {
+    if (ai && ai.source === 'brief') return t('Matches your brief — review and Save as your decision.', 'Correspond à ton brief — relis et enregistre comme ta décision.');
+    if (ai && ai.source === 'suggested') return t('Not specified in your brief — review or edit before saving.', "Non précisé dans ton brief — relis ou modifie avant d'enregistrer.");
+    return t('Read it and change what is wrong: when you save, it is your answer.', "Relis-le et corrige ce qui ne va pas : quand tu enregistres, c'est ta réponse.");
+  }
+  function draftOriginClass(ai) {
+    if (!ai || !ai.source) return '';
+    return ai.source === 'brief' ? ' draft-brief' : ai.source === 'suggested' ? ' draft-suggested' : '';
+  }
+
   function answerEditor(key, initial, placeholder, secondary, save, target, disabled = false, boxCls = '', below = '') {
     const edited = key in ui.drafts && ui.drafts[key] !== initial;
     const value = draft(key, initial);
     const missing = !disabled && isMissingDraft(value);
     const canSuggest = missing && canSuggestDraft(key, disabled);
     const ai = ui.aiDraft[key];
-    const tag = ai ? ` <span class="ai-draft-tag">${esc(t('AI draft · ', 'Brouillon IA · ') + ai.title)}</span>` : '';
+    const tag = ai ? ` <span class="ai-draft-tag">${esc(t('AI draft · ', 'Brouillon IA · ') + ai.title)}</span>${missing ? '' : draftOriginPill(ai)}` : '';
     const problem = ui.aiError[key] ? `<p class="tone-bad small">${esc(ui.aiError[key])}</p>` : '';
     const note = missing
       ? `<p class="ai-draft-note small">${esc(canSuggest
         ? t('The draft says what is missing — write your own answer, keep this decision open, or ask the AI to suggest a concrete answer to review.', 'Le brouillon dit ce qui manque — écris ta réponse, laisse cette décision ouverte ou demande à l\'IA de proposer une réponse concrète à relire.')
         : t('The draft says what is missing — write the answer itself or keep this decision open.', 'Le brouillon dit ce qui manque — écris la réponse elle-même ou laisse cette décision ouverte.'))}</p>`
-      : ai ? `<p class="ai-draft-note small">${esc(t('Read it and change what is wrong: when you save, it is your answer.', "Relis-le et corrige ce qui ne va pas : quand tu enregistres, c'est ta réponse."))}</p>` : '';
+      : ai ? `<p class="ai-draft-note${ai.source === 'brief' ? ' brief' : ''} small">${esc(draftOriginNote(ai))}</p>` : '';
     const r = ui.results[target];
     const refusal = r && r.refusal ? `<p class="tone-bad small answer-refusal" role="alert">${esc(r.refusal)}</p>` : '';
     const suggestBtn = canSuggest ? btn(t('✦ Suggest a concrete answer', '✦ Proposer une réponse concrète'), 'suggestMissing', attrs({ key, target }) + ` title="${esc(t('Ask the AI for a concrete default answer you can review, edit and save (archvow draft --suggest)', 'Demander à l\'IA une réponse concrète par défaut que tu pourras relire, modifier et enregistrer (archvow draft --suggest)'))}"`, !!ui.aiDrafting[key], 'secondary') : '';
@@ -4231,7 +4250,7 @@ ${tabBar}
     const actionsRow = missing
       ? `<span class="row wrap"></span><span class="row">${suggestBtn}${keepBtn}</span>`
       : `<span class="row wrap">${secondary}</span><span class="row">${btn(t('Undo', 'Annuler'), 'cancelDraft', attrs({ key, target }) + ` title="${esc(undoTip(edited))}"`, disabled || !edited, 'link undo')}${save}</span>`;
-    return `${tag ? `<div class="ai-draft-line">${tag}</div>` : ''}<div class="answer-box${ai ? ' has-draft' : ''}${ui.aiDrafting[key] ? ' drafting' : ''}${boxCls ? ' ' + boxCls : ''}"><textarea class="answer-field" rows="5" data-input="draft" data-key="${esc(key)}" data-keep="${esc(key)}" data-initial="${esc(initial)}" data-missing="${missing ? '1' : '0'}" placeholder="${esc(placeholder)}" ${disabled ? 'disabled' : ''}>${esc(value)}</textarea>${draftCorner(key, disabled, value)}</div>${problem}${note}${below}
+    return `${tag ? `<div class="ai-draft-line">${tag}</div>` : ''}<div class="answer-box${ai ? ' has-draft' + (missing ? '' : draftOriginClass(ai)) : ''}${ui.aiDrafting[key] ? ' drafting' : ''}${boxCls ? ' ' + boxCls : ''}"><textarea class="answer-field" rows="5" data-input="draft" data-key="${esc(key)}" data-keep="${esc(key)}" data-initial="${esc(initial)}" data-missing="${missing ? '1' : '0'}" placeholder="${esc(placeholder)}" ${disabled ? 'disabled' : ''}>${esc(value)}</textarea>${draftCorner(key, disabled, value)}</div>${problem}${note}${below}
   <div class="answer-actions">${actionsRow}</div>${refusal}`;
   }
 
@@ -4571,11 +4590,11 @@ ${tabBar}
     if (!withAi) return `<div class="safety-field ${cls}"><div class="row answer-label"><span>${esc(label)}</span>${right}</div>${field}${below}</div>`;
     // Draft with AI: ✦ drafts with the project's assistant, ▾ another one
     const ai = ui.aiDraft[key];
-    const tag = ai ? ` <span class="ai-draft-tag">${esc(t('AI draft · ', 'Brouillon IA · ') + ai.title)}</span>` : '';
+    const tag = ai ? ` <span class="ai-draft-tag">${esc(t('AI draft · ', 'Brouillon IA · ') + ai.title)}</span>${draftOriginPill(ai)}` : '';
     const problem = ui.aiError[key] ? `<p class="tone-bad small">${esc(ui.aiError[key])}</p>` : '';
-    const note = ai ? `<p class="ai-draft-note small">${esc(t('Read it and change what is wrong: when you save, it is your answer.', "Relis-le et corrige ce qui ne va pas : quand tu enregistres, c'est ta réponse."))}</p>` : '';
+    const note = ai ? `<p class="ai-draft-note${ai.source === 'brief' ? ' brief' : ''} small">${esc(draftOriginNote(ai))}</p>` : '';
     return `<div class="safety-field ${cls}"><div class="row answer-label"><span>${esc(label)}${tag}</span>${right}</div>`
-      + `<div class="answer-box${ai ? ' has-draft' : ''}${ui.aiDrafting[key] ? ' drafting' : ''}">${field}${draftCorner(key, false, draft(key, initial))}</div>${problem}${note}${below}</div>`;
+      + `<div class="answer-box${ai ? ' has-draft' + draftOriginClass(ai) : ''}${ui.aiDrafting[key] ? ' drafting' : ''}">${field}${draftCorner(key, false, draft(key, initial))}</div>${problem}${note}${below}</div>`;
   }
 
   function safetyView(view, d) {

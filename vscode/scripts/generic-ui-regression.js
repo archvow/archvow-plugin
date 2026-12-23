@@ -199,10 +199,12 @@ assert.match(drafting.app.innerHTML, /<span class="src">no codex command<\/span>
 assert.match(drafting.app.innerHTML, /data-a="draftImprove"[^>]*disabled/, '0063: installed AI tool shows Improve / develop my text (disabled when box is empty)');
 assert.doesNotMatch(drafting.app.innerHTML, /Copy the prompt instead/, '0063: Copy the prompt instead hidden when an AI CLI is installed');
 drafting.click('draftRun', { key: 'd:schema:1' });
-assert.equal(JSON.stringify(drafting.posted.at(-1)), JSON.stringify({ type: 'draft', key: 'd:schema:1', component: 'schema', ref: '1', tool: 'claude-code' }));
+assert.equal(JSON.stringify(drafting.posted.at(-1)), JSON.stringify({ type: 'draft', key: 'd:schema:1', component: 'schema', ref: '1', tool: 'claude-code', suggest: true }));
 assert.match(drafting.app.innerHTML, /draft-spin/, 'drafting: the icon spins');
-drafting.message({ type: 'drafted', key: 'd:schema:1', draft: 'id: not null', tool: 'claude-code', title: 'Claude Code' });
+drafting.message({ type: 'drafted', key: 'd:schema:1', draft: 'id: not null', tool: 'claude-code', title: 'Claude Code', source: 'brief' });
 assert.match(drafting.app.innerHTML, /AI draft · Claude Code/, 'the draft is marked');
+assert.match(drafting.app.innerHTML, /ai-draft-src brief[^>]*>✓ From brief</, '0088: brief source renders From brief pill');
+assert.match(drafting.app.innerHTML, /Matches your brief/, '0088: brief source renders brief note');
 assert.match(drafting.app.innerHTML, />id: not null<\/textarea>/, 'the draft in the box');
 assert.equal(drafting.posted.filter(m => m.type === 'inline').length, 0, 'nothing saved by a draft');
 drafting.click('decide', { action: 'decision make' });
@@ -222,9 +224,12 @@ assert.equal(JSON.stringify(drafting.posted.at(-1)), JSON.stringify({
 drafting.click('draftStop', { key: 'd:schema:1' });
 drafting.click('draftRun', { key: 'd:schema:1' });
 assert.equal(JSON.stringify(drafting.posted.at(-1)), JSON.stringify({
-  type: 'draft', key: 'd:schema:1', component: 'schema', ref: '1', tool: 'claude-code',
-}), '0063: default ✦ click ignores box text (no hint)');
-drafting.click('draftStop', { key: 'd:schema:1' });
+  type: 'draft', key: 'd:schema:1', component: 'schema', ref: '1', tool: 'claude-code', suggest: true,
+}), '0063 + 0088: default ✦ click uses brief-first --suggest and ignores box text (no hint)');
+drafting.message({ type: 'drafted', key: 'd:schema:1', draft: 'OHLC prices > 0', tool: 'claude-code', title: 'Claude Code', source: 'suggested' });
+assert.match(drafting.app.innerHTML, /ai-draft-src suggested[^>]*>✦ Proposed default</, '0088: suggested source renders Proposed default pill');
+assert.match(drafting.app.innerHTML, /Not specified in your brief/, '0088: suggested source renders proposed-default note');
+drafting.click('draftDrop', { key: 'd:schema:1' });
 // 0063: Copy the prompt instead appears ONLY when drafts are enabled and NO AI CLI is installed
 drafting.message({ type: 'state', state: { ...state, aiDrafts: { on: true, why_not: null, tools: [{ name: 'codex', title: 'OpenAI Codex', program: 'codex', installed: false }] } } });
 drafting.message({ type: 'select', component: 'schema' });
@@ -253,6 +258,9 @@ missingDraft.message({ type: 'state', state: { ...state, aiTools: ['claude-code'
 missingDraft.message({ type: 'select', component: 'schema' });
 missingDraft.click('draftRun', { key: 'd:schema:1' });
 missingDraft.message({ type: 'drafted', key: 'd:schema:1', draft: 'Missing: the formula for the area', tool: 'claude-code', title: 'Claude Code' });
+// 0088: Missing: draft must never leak into the Live Prompt Preview
+missingDraft.message({ type: 'promptPreview', key: 'component:schema', ok: true, text: 'Decisions to propose before coding\nD1. Which columns are nullable?\n' });
+assert.doesNotMatch(missingDraft.app.innerHTML, /pp-live-block[^>]*>[\s\S]*Missing: the formula/, '0088: Missing: draft never leaks into Live Prompt Preview');
 assert.match(missingDraft.app.innerHTML, /<button class="" data-a="keepOpen"[^>]*>Keep it open</, 'Missing draft offers Keep it open as primary');
 assert.match(missingDraft.app.innerHTML, /<button class="secondary" data-a="suggestMissing"[^>]*>✦ Suggest a concrete answer</, 'Missing draft offers Suggest a concrete answer as secondary');
 assert.doesNotMatch(missingDraft.app.innerHTML, /data-a="askMissing"/, 'Missing draft no longer creates duplicate questions with Ask it');

@@ -112,9 +112,9 @@ public final class DraftBoxRegression {
         box.refresh();
         check("claude-code".equals(ArchvowGrammar.str(box.tool(), "name")), "the first installed tool: " + box.tool());
         check(box.tip().startsWith("Draft an answer with Claude Code"), "the hover: " + box.tip());
-        // the draft lands in the field, marked; nothing saved
+        // 0088: default ✦ draft uses brief-first --suggest; lands in the field, marked; nothing saved
         box.ask("claude-code");
-        check(page.ran.get(0).equals(List.of("draft", "orders_schema", "2", "--with", "claude-code", "--json")), "archvow draft: " + page.ran);
+        check(page.ran.get(0).equals(List.of("draft", "orders_schema", "2", "--with", "claude-code", "--json", "--suggest")), "archvow draft --suggest: " + page.ran);
         check(field.getText().startsWith("amount: not personal") && box.draft() != null && !box.drafting(), "the draft in the field");
         // saved as it is: --drafted-with and --unchanged; changed: --drafted-with alone
         check(box.savedWith(field.getText()).equals(List.of("--drafted-with", "claude-code", "--unchanged")), "unchanged: " + box.savedWith(field.getText()));
@@ -232,6 +232,20 @@ public final class DraftBoxRegression {
         check(suggestCmd.equals(List.of("draft", "orders_schema", "2", "--with", "claude-code", "--json", "--suggest")),
             "suggest passes --suggest: " + suggestCmd);
         check(!missingBox.isMissing() && "area = pi * r**2".equals(mf.getText()), "concrete suggestion clears missing state");
+        // 0088: origin pill (`✓ From brief` vs `✦ Proposed default`) parsed from additive `source` field
+        page.answer = "{\"component\": \"orders_schema\", \"question\": \"2\", \"tool\": \"claude-code\", \"title\": \"Claude Code\", "
+            + "\"source\": \"brief\", \"draft\": \"Require open, high, low, close, volume.\"}";
+        box.ask("claude-code");
+        check("brief".equals(box.draft().source()), "0088: brief source kept on Draft");
+        check("✓ From brief".equals(findSourceTag(box)), "0088: brief pill shown: " + findSourceTag(box));
+        check(findNote(box).contains("Matches your brief"), "0088: brief note shown: " + findNote(box));
+        page.answer = "{\"component\": \"orders_schema\", \"question\": \"2\", \"tool\": \"claude-code\", \"title\": \"Claude Code\", "
+            + "\"source\": \"suggested\", \"draft\": \"OHLC prices > 0; volume >= 0.\"}";
+        box.ask("claude-code");
+        check("suggested".equals(box.draft().source()), "0088: suggested source kept on Draft");
+        check("✦ Proposed default".equals(findSourceTag(box)), "0088: suggested pill shown: " + findSourceTag(box));
+        check(findNote(box).contains("Not specified in your brief"), "0088: suggested note shown: " + findNote(box));
+        box.drop();
         // When AI drafts are off, canSuggest() is false
         Page offPage = new Page() {
             @Override public boolean missingActions() { return true; }
@@ -250,6 +264,17 @@ public final class DraftBoxRegression {
             if (child instanceof ArchvowWrapLabel l && l.isVisible()) return l.getText();
             if (child instanceof java.awt.Container inner) {
                 String found = findNote(inner);
+                if (!found.isEmpty()) return found;
+            }
+        }
+        return "";
+    }
+
+    private static String findSourceTag(java.awt.Container c) {
+        for (java.awt.Component child : c.getComponents()) {
+            if (child instanceof JLabel l && "archvow.draft.source".equals(l.getName()) && l.isVisible()) return l.getText();
+            if (child instanceof java.awt.Container inner) {
+                String found = findSourceTag(inner);
                 if (!found.isEmpty()) return found;
             }
         }

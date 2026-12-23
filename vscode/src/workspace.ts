@@ -1385,7 +1385,8 @@ export class ArchvowProject {
       void vscode.window.showInformationMessage(tr(fr, 'The prompt is copied: paste it in your AI chat.', 'Le prompt est copié : colle-le dans ton chat IA.'));
       return;
     }
-    this.toEditor({ type: 'drafted', key, draft: String(answer.draft ?? ''), tool: String(answer.tool ?? ''), title: String(answer.title ?? '') });
+    const source = typeof answer.source === 'string' ? answer.source : '';
+    this.toEditor({ type: 'drafted', key, draft: String(answer.draft ?? ''), tool: String(answer.tool ?? ''), title: String(answer.title ?? ''), source });
   }
 
   /** 1.1.0, the Build walk's second step: archvow check, its result for this component; then the workspace follows. */
