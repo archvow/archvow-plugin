@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "get_current_user",
   "type": "dependency",
   "layer": "p0_common",
@@ -14,17 +14,17 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": [
         "tests/p0_common/test_get_current_user.py::test_the_header_gives_the_customer"
       ]
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": [
         "tests/p0_common/test_get_current_user.py::test_a_missing_header_is_401"
       ]
@@ -36,7 +36,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "What does it provide, and for how long (one request, the whole app)?",
       "answer": "The customer id (str) from the X-Customer header, for one request",
       "template": false,
@@ -46,7 +46,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "What happens when it cannot (no token, the database is down): which error, which HTTP status in the end?",
       "answer": "Header missing or empty: 401 Unauthorized",
       "template": false,

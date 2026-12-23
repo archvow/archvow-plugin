@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "schema_version": 2,
   "system": {
     "name": "my_pipeline",
@@ -184,7 +184,7 @@
           "assumptions": [],
           "examples": [
             {
-              "name": "US-002-negative-amount",
+              "name": "EX1",
               "ticket": "US-002",
               "source": {
                 "file": "briefs/orders.md",
@@ -193,10 +193,11 @@
               },
               "fingerprint": "43a1e5b65fd8",
               "by": "architect@example.com",
-              "on": "2026-11-11T19:07:05.861344+00:00"
+              "on": "2026-11-11T19:07:05.861344+00:00",
+              "title": "US-002-negative-amount"
             },
             {
-              "name": "US-002-zero-amount-kept",
+              "name": "EX2",
               "ticket": "US-002",
               "rule": "clean_orders.INV1",
               "source": {
@@ -206,7 +207,8 @@
               },
               "fingerprint": "93f7590e39ff",
               "by": "architect@example.com",
-              "on": "2026-11-11T19:07:06.082426+00:00"
+              "on": "2026-11-11T19:07:06.082426+00:00",
+              "title": "US-002-zero-amount-kept"
             }
           ]
         },
@@ -295,7 +297,7 @@
           "assumptions": [],
           "examples": [
             {
-              "name": "US-002-vat-20",
+              "name": "EX1",
               "ticket": "US-002",
               "rule": "compute_vat.INV1",
               "source": {
@@ -305,7 +307,8 @@
               },
               "fingerprint": "e46d7bdbc884",
               "by": "architect@example.com",
-              "on": "2026-11-11T19:07:06.314933+00:00"
+              "on": "2026-11-11T19:07:06.314933+00:00",
+              "title": "US-002-vat-20"
             }
           ]
         },
@@ -716,14 +719,14 @@
   ],
   "templates": {
     "pyspark-pipeline": {
-      "version": "3.7.5",
+      "version": "3.7.6",
       "source": "archvow",
-      "digest": "e6945d757ee1"
+      "digest": "1f4a3026bc68"
     },
     "python-base": {
-      "version": "3.7.5",
+      "version": "3.7.6",
       "source": "archvow",
-      "digest": "ed956dc5efcc"
+      "digest": "22c7627c81de"
     }
   },
   "features": [
@@ -928,10 +931,10 @@
         "clean_orders.H3"
       ],
       "verify": "example_test",
-      "from_decision": 7,
+      "from_decision": "D7",
       "by": "architect@example.com",
       "on": "2026-11-11T19:07:09.692746+00:00",
-      "statement": "Keep one row per order_id (decision 7)"
+      "statement": "Keep one row per order_id (decision D7)"
     },
     {
       "component": "clean_orders",
@@ -940,10 +943,10 @@
         "clean_orders.H4"
       ],
       "verify": "example_test",
-      "from_decision": 8,
+      "from_decision": "D8",
       "by": "architect@example.com",
       "on": "2026-11-11T19:07:09.944781+00:00",
-      "statement": "Drop rows where amount is negative (decision 8)"
+      "statement": "Drop rows where amount is negative (decision D8)"
     },
     {
       "component": "compute_vat",
@@ -963,10 +966,10 @@
         "compute_vat.H4"
       ],
       "verify": "example_test",
-      "from_decision": 1,
+      "from_decision": "D1",
       "by": "architect@example.com",
       "on": "2026-11-11T19:07:10.950748+00:00",
-      "statement": "All rows (decision 1)"
+      "statement": "All rows (decision D1)"
     },
     {
       "component": "my_pipeline_job",
@@ -975,10 +978,10 @@
         "my_pipeline_job.H1"
       ],
       "verify": "example_test",
-      "from_decision": 1,
+      "from_decision": "D1",
       "by": "architect@example.com",
       "on": "2026-11-11T19:07:11.975495+00:00",
-      "statement": "Fail (decision 1)"
+      "statement": "Fail (decision D1)"
     },
     {
       "component": "orders_reader",
@@ -987,10 +990,10 @@
         "orders_reader.H1"
       ],
       "verify": "example_test",
-      "from_decision": 1,
+      "from_decision": "D1",
       "by": "architect@example.com",
       "on": "2026-11-11T19:07:08.412944+00:00",
-      "statement": "Fail with a clear error: a missing input is an operations problem (decision 1)"
+      "statement": "Fail with a clear error: a missing input is an operations problem (decision D1)"
     },
     {
       "component": "orders_reader",
@@ -999,10 +1002,10 @@
         "orders_reader.H2"
       ],
       "verify": "example_test",
-      "from_decision": 2,
+      "from_decision": "D2",
       "by": "architect@example.com",
       "on": "2026-11-11T19:07:08.892119+00:00",
-      "statement": "Fail the job (FAILFAST): a malformed file must be fixed upstream (decision 2)"
+      "statement": "Fail the job (FAILFAST): a malformed file must be fixed upstream (decision D2)"
     },
     {
       "component": "orders_schema",
@@ -1011,10 +1014,10 @@
         "orders_schema.H1"
       ],
       "verify": "example_test",
-      "from_decision": 1,
+      "from_decision": "D1",
       "by": "architect@example.com",
       "on": "2026-11-11T19:07:08.171783+00:00",
-      "statement": "order_id and amount are never null; customer_id may be null (decision 1)"
+      "statement": "order_id and amount are never null; customer_id may be null (decision D1)"
     },
     {
       "component": "vat_schema",
@@ -1023,10 +1026,10 @@
         "vat_schema.H1"
       ],
       "verify": "example_test",
-      "from_decision": 1,
+      "from_decision": "D1",
       "by": "architect@example.com",
       "on": "2026-11-11T19:07:07.956788+00:00",
-      "statement": "order_id, amount and vat are never null; customer_id may be null (decision 1)"
+      "statement": "order_id, amount and vat are never null; customer_id may be null (decision D1)"
     },
     {
       "component": "vat_writer",
@@ -1046,10 +1049,10 @@
         "vat_writer.H2"
       ],
       "verify": "example_test",
-      "from_decision": 3,
+      "from_decision": "D3",
       "by": "architect@example.com",
       "on": "2026-11-11T19:07:11.435294+00:00",
-      "statement": "Yes: the same input gives the same output (decision 3)"
+      "statement": "Yes: the same input gives the same output (decision D3)"
     }
   ],
   "dismissed": [

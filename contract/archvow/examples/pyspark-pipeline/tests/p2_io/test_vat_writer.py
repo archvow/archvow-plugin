@@ -26,7 +26,7 @@ def _read(spark: SparkSession, path: Path) -> list[tuple]:
     return sorted(tuple(r) for r in spark.read.parquet(str(path)).collect())
 
 
-@pytest.mark.decision(1)
+@pytest.mark.decision("D1")
 def test_an_existing_output_is_overwritten(spark: SparkSession, tmp_path: Path) -> None:
     out = tmp_path / "out"
     write_vat(_rows(spark, "5.00", "1.00"), str(out))
@@ -34,7 +34,7 @@ def test_an_existing_output_is_overwritten(spark: SparkSession, tmp_path: Path) 
     assert _read(spark, out) == sorted(tuple(r) for r in _rows(spark, "2.00").collect())
 
 
-@pytest.mark.decision(2)
+@pytest.mark.decision("D2")
 def test_a_failure_while_writing_leaves_no_half_written_output(
     spark: SparkSession, tmp_path: Path
 ) -> None:
@@ -47,7 +47,7 @@ def test_a_failure_while_writing_leaves_no_half_written_output(
     assert not out.exists()  # absent, never half there
 
 
-@pytest.mark.decision(3)
+@pytest.mark.decision("D3")
 def test_the_same_input_gives_the_same_output(
     spark: SparkSession, tmp_path: Path
 ) -> None:
@@ -58,7 +58,7 @@ def test_the_same_input_gives_the_same_output(
     assert _read(spark, out) == first and len(first) == 2
 
 
-@pytest.mark.decision(4, 5)
+@pytest.mark.decision("D4", "D5")
 def test_parquet_files_not_partitioned_no_temporary_folder_left(
     spark: SparkSession, tmp_path: Path
 ) -> None:

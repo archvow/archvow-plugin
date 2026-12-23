@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "orders_reader",
   "type": "reader",
   "kind": "files",
@@ -29,27 +29,27 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": []
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": []
     },
     {
-      "item": "decision 3",
+      "item": "decision D3",
       "kind": "decision",
-      "key": "3",
+      "key": "D3",
       "tests": []
     },
     {
-      "item": "decision 4",
+      "item": "decision D4",
       "kind": "decision",
-      "key": "4",
+      "key": "D4",
       "tests": []
     },
     {
@@ -71,7 +71,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "The path does not exist or is empty (e.g. today's file was not delivered): fail or return an empty DataFrame?",
       "answer": "Fail with a clear error: a missing input is an operations problem",
       "template": true,
@@ -81,7 +81,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Rows that do not match the schema (wrong type, missing column) - e.g. amount = \"abc\": stop the job, drop them, or set them aside in a reject file (where)?",
       "answer": "Fail the job (FAILFAST): a malformed file must be fixed upstream",
       "template": true,
@@ -91,7 +91,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "On each run, what does it read: everything at the path, or only one date (e.g. the folder date=2026-10-12)? If that date's data is not there yet: fail, wait, or read the previous date?",
       "answer": "Everything under the given path, no partitions",
       "template": true,
@@ -107,7 +107,7 @@
       "proposed": null
     },
     {
-      "number": 4,
+      "number": "D4",
       "question": "Does an approved shared library already read these files (e.g. acme_io.read_csv, listed in requirements.txt)? Then the code calls it - which function - instead of reading them with Spark.",
       "answer": "No: Spark reads it itself",
       "template": true,
@@ -147,9 +147,9 @@
           "prevented_by": [
             {
               "id": "orders_reader.INV1",
-              "statement": "Fail with a clear error: a missing input is an operations problem (decision 1)",
+              "statement": "Fail with a clear error: a missing input is an operations problem (decision D1)",
               "verify": "example_test",
-              "from_decision": 1,
+              "from_decision": "D1",
               "tested": false
             }
           ]
@@ -181,9 +181,9 @@
           "prevented_by": [
             {
               "id": "orders_reader.INV2",
-              "statement": "Fail the job (FAILFAST): a malformed file must be fixed upstream (decision 2)",
+              "statement": "Fail the job (FAILFAST): a malformed file must be fixed upstream (decision D2)",
               "verify": "example_test",
-              "from_decision": 2,
+              "from_decision": "D2",
               "tested": false
             }
           ]

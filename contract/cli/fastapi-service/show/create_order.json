@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "create_order",
   "type": "service",
   "layer": "p3_services",
@@ -36,41 +36,41 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": [
         "tests/p3_services/test_create_order.py::test_a_pending_order_is_saved"
       ]
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": [
         "tests/p3_services/test_create_order.py::test_a_pending_order_is_saved"
       ]
     },
     {
-      "item": "decision 3",
+      "item": "decision D3",
       "kind": "decision",
-      "key": "3",
+      "key": "D3",
       "tests": [
         "tests/p3_services/test_create_order.py::test_a_retry_is_a_new_order"
       ]
     },
     {
-      "item": "decision 4",
+      "item": "decision D4",
       "kind": "decision",
-      "key": "4",
+      "key": "D4",
       "tests": [
         "tests/p3_services/test_create_order.py::test_a_pending_order_is_saved"
       ]
     },
     {
-      "item": "decision 5",
+      "item": "decision D5",
       "kind": "decision",
-      "key": "5",
+      "key": "D5",
       "tests": [
         "tests/p3_services/test_create_order.py::test_a_pending_order_is_saved"
       ]
@@ -104,7 +104,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "What does it do, step by step (read, check, change, save, call)?",
       "answer": "Build a pending order with the next id, save it, return it",
       "template": false,
@@ -114,7 +114,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Something it needs does not exist: which domain error?",
       "answer": "Not applicable: it needs nothing that may be missing",
       "template": false,
@@ -124,7 +124,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "Called twice with the same input (a client retry): same result and no duplicate effect (idempotent), or a duplicate error?",
       "answer": "Two orders: a retry is a new order (customers cancel the extra one)",
       "template": false,
@@ -134,7 +134,7 @@
       "proposed": null
     },
     {
-      "number": 4,
+      "number": "D4",
       "question": "Who may perform it, and is that checked here or in the router?",
       "answer": "Any authenticated customer, for themselves; checked by the router",
       "template": false,
@@ -144,7 +144,7 @@
       "proposed": null
     },
     {
-      "number": 5,
+      "number": "D5",
       "question": "What must be all or nothing (one transaction), and what happens if a call to another service fails in the middle?",
       "answer": "One save, nothing else to undo",
       "template": false,
@@ -241,9 +241,9 @@
           "prevented_by": [
             {
               "id": "create_order.INV2",
-              "statement": "Any authenticated customer, for themselves; checked by the router (decision 4)",
+              "statement": "Any authenticated customer, for themselves; checked by the router (decision D4)",
               "verify": "example_test",
-              "from_decision": 4,
+              "from_decision": "D4",
               "tested": true
             }
           ]
@@ -262,41 +262,41 @@
       "items": [
         {
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "text": "What does it do, step by step (read, check, change, save, call)?",
           "answer": "Build a pending order with the next id, save it, return it",
           "done": true
         },
         {
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "text": "Something it needs does not exist: which domain error?",
           "answer": "Not applicable: it needs nothing that may be missing",
           "done": true
         },
         {
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "text": "Called twice with the same input (a client retry): same result and no duplicate effect (idempotent), or a duplicate error?",
           "answer": "Two orders: a retry is a new order (customers cancel the extra one)",
           "done": true
         },
         {
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "text": "Who may perform it, and is that checked here or in the router?",
           "answer": "Any authenticated customer, for themselves; checked by the router",
           "done": true
         },
         {
           "kind": "decision",
-          "key": "5",
+          "key": "D5",
           "text": "What must be all or nothing (one transaction), and what happens if a call to another service fails in the middle?",
           "answer": "One save, nothing else to undo",
           "done": true
         }
       ],
-      "summary": "the file and its public API, decisions 1-5"
+      "summary": "the file and its public API, decisions D1-D5"
     },
     {
       "task": "T2",
@@ -313,7 +313,7 @@
         {
           "kind": "invariant",
           "key": "create_order.INV2",
-          "text": "Any authenticated customer, for themselves; checked by the router (decision 4)",
+          "text": "Any authenticated customer, for themselves; checked by the router (decision D4)",
           "answer": null,
           "done": true
         },

@@ -13,7 +13,7 @@ from orders_api.p3_services.get_order import get_order
 
 
 @pytest.mark.integration
-@pytest.mark.decision(1, 2, 4, 5)
+@pytest.mark.decision("D1", "D2", "D4", "D5")
 def test_a_pending_order_is_saved() -> None:
     order = create_order("carol", NewOrder(amount=Decimal("12.50")))
     assert order.status == "pending" and order.customer == "carol"
@@ -21,7 +21,7 @@ def test_a_pending_order_is_saved() -> None:
 
 
 @pytest.mark.integration
-@pytest.mark.decision(3)
+@pytest.mark.decision("D3")
 def test_a_retry_is_a_new_order() -> None:
     new = NewOrder(amount=Decimal("1"))
     assert create_order("dan", new).id != create_order("dan", new).id

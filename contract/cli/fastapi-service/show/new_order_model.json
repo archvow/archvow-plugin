@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "new_order_model",
   "type": "model",
   "layer": "p1_domain",
@@ -24,25 +24,25 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": [
         "tests/p1_domain/test_new_order_model.py::test_a_positive_amount"
       ]
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": [
         "tests/p1_domain/test_new_order_model.py::test_other_amounts_are_refused"
       ]
     },
     {
-      "item": "decision 3",
+      "item": "decision D3",
       "kind": "decision",
-      "key": "3",
+      "key": "D3",
       "tests": [
         "tests/p1_domain/test_new_order_model.py::test_a_positive_amount"
       ]
@@ -60,7 +60,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Which fields are required, and which are optional (with which default)?",
       "answer": "amount required",
       "template": false,
@@ -70,7 +70,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Which values are valid for each field (ranges, formats, lengths, allowed states)?",
       "answer": "amount > 0 with at most 2 decimals",
       "template": false,
@@ -80,7 +80,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "Which fields must never appear in a response or a log (passwords, internal ids, personal data)?",
       "answer": "None",
       "template": false,
@@ -122,9 +122,9 @@
           "prevented_by": [
             {
               "id": "new_order_model.INV1",
-              "statement": "amount > 0 with at most 2 decimals (decision 2)",
+              "statement": "amount > 0 with at most 2 decimals (decision D2)",
               "verify": "example_test",
-              "from_decision": 2,
+              "from_decision": "D2",
               "tested": true
             }
           ]

@@ -167,7 +167,7 @@ def main():
 
 
 ERRORS = {"no-spec": (None, ["show", "--json"]),
-          "refused": ("python-app", ["decision", "make", "invoices_cli", "99", "x", "--json"]),
+          "refused": ("python-app", ["decision", "make", "invoices_cli", "D99", "x", "--json"]),
           "usage": ("python-app", ["component", "add", "bad-id", "--json"])}
 
 
@@ -199,7 +199,7 @@ PASTED_ERRORS = {"python-app": "Traceback (most recent call last):\n  File \"src
                                "line 28, in mark_paid\nValueError: invoice F-1 is a draft: send it before it is paid"}
 SEARCHES = {"python-app": ("InvoiceNotFoundError", "US-001", "mark_payd"),
             "fastapi-service": ("get_current_user", "amount"), "pyspark-pipeline": ("US-002-zero-amount-kept",)}
-EXAMPLE = "tests/examples/invoices_cli/US-001-pay-a-sent-invoice"
+EXAMPLE = "tests/examples/invoices_cli/EX1"
 TEST = ("tests.p4_entrypoints.test_invoices_cli", "test_example_pay_a_sent_invoice")
 
 
@@ -244,7 +244,7 @@ def examples(source, archvow, out):
         shutil.rmtree(actual)
         report.unlink()
         test = project / "tests" / "p4_entrypoints" / "test_invoices_cli.py"
-        test.write_text(test.read_text(encoding="utf-8").replace('@pytest.mark.example("US-001-pay-a-sent-invoice")\n', ""),
+        test.write_text(test.read_text(encoding="utf-8").replace('@pytest.mark.example("EX1")\n', ""),
                         encoding="utf-8")
         write(out / "no-test.json", run([*archvow, "show", "invoices_cli", "--json"], project))
 

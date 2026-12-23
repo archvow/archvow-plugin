@@ -148,6 +148,10 @@ final class ArchvowForms {
     /** 1.7.5 + 0046: also accepts component edit baseline so clearing `expose` previews `--expose ""`. */
     static String commandLine(ArchvowGrammar.Command command, Map<String, String> values, boolean fr,
                               List<String> wizardAnswers, Map<String, String> baseline) {
+        if ("brief plan".equals(command.label) && values.getOrDefault("from_file", "").trim().isEmpty()) {
+            if (values.getOrDefault("name", "").trim().isEmpty()) return (fr ? "Champ obligatoire : " : "Required field: ") + "name";
+            if (values.getOrDefault("description", "").trim().isEmpty()) return (fr ? "Champ obligatoire : " : "Required field: ") + "description";
+        }
         List<String> args = new ArrayList<>(command.path);
         String output = output(command, values);
         boolean edit = "component edit".equals(command.label);

@@ -1,4 +1,4 @@
-vow 1 component orders_schema
+vow 2 component orders_schema
 # archvow vow of orders_schema - what it must be and do; archvow check holds the code to it.
 # Read: archvow show orders_schema. Change: archvow specify orders_schema. Never edit by hand.
 name orders
@@ -15,14 +15,14 @@ symbol ORDERS_SCHEMA
   annotation T.StructType
 
 # --- decisions
-decision 1
+decision D1
   id nullable
   question "Which columns are nullable, and which must never be null - e.g. id and effective_date never null, comment nullable?"
   answer "order_id and amount are never null; customer_id may be null"
   by architect@example.com
   on 2026-11-11T19:06:55.893812+00:00
 
-decision 2
+decision D2
   id personal_columns
   question "Which columns hold personal data (name, email, account number...), and which outputs may receive them - e.g. email, only the internal output - or none?"
   answer "None: the input holds no personal data"
@@ -48,7 +48,7 @@ hazard H1
 invariant INV1
   prevents [H1]
   verified_by example_test
-  from_decision 1
+  from_decision D1
   by architect@example.com
   on 2026-11-11T19:07:08.171783+00:00
 

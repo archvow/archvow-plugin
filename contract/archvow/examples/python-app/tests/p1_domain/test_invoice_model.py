@@ -21,13 +21,13 @@ def _invoice(**changes: object) -> Invoice:
     return Invoice(**values)
 
 
-@pytest.mark.decision(1)
+@pytest.mark.decision("D1")
 def test_all_fields_are_required() -> None:
     with pytest.raises(TypeError):
         Invoice("F-1", "Ada", Decimal(1))
 
 
-@pytest.mark.decision(2)
+@pytest.mark.decision("D2")
 def test_values_follow_the_rules() -> None:
     for bad in (
         {"amount": Decimal("1.001")},
@@ -39,12 +39,12 @@ def test_values_follow_the_rules() -> None:
             _invoice(**bad)
 
 
-@pytest.mark.decision(3)
+@pytest.mark.decision("D3")
 def test_no_field_is_secret() -> None:
     assert "Ada" in repr(_invoice())
 
 
-@pytest.mark.decision(4)
+@pytest.mark.decision("D4")
 def test_an_invoice_is_frozen() -> None:
     invoice = _invoice()
     with pytest.raises(FrozenInstanceError):

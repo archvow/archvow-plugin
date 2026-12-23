@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "config",
   "type": "foundation",
   "layer": "p0_common",
@@ -14,15 +14,15 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": []
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": []
     }
   ],
@@ -32,7 +32,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "The job's parameters, name: type = default separated by commas (no default = required) - e.g. input_path: str, run_date: date, output_format: str = \"parquet\" - or none?",
       "answer": "input_path: str, output_path: str",
       "template": true,
@@ -42,7 +42,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "What happens when a value is missing or invalid (which exception, raised where) - e.g. ConfigError(\"run_date is required\") raised in JobConfig, the entry point exits with code 2?",
       "answer": "ValueError raised in __post_init__, naming the field, for an empty or blank path",
       "template": true,

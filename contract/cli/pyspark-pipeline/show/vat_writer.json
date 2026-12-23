@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "vat_writer",
   "type": "writer",
   "kind": "files",
@@ -30,33 +30,33 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": []
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": []
     },
     {
-      "item": "decision 3",
+      "item": "decision D3",
       "kind": "decision",
-      "key": "3",
+      "key": "D3",
       "tests": []
     },
     {
-      "item": "decision 4",
+      "item": "decision D4",
       "kind": "decision",
-      "key": "4",
+      "key": "D4",
       "tests": []
     },
     {
-      "item": "decision 5",
+      "item": "decision D5",
       "kind": "decision",
-      "key": "5",
+      "key": "D5",
       "tests": []
     },
     {
@@ -78,7 +78,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Output already exists (e.g. the job runs twice for the same date): overwrite, append, or fail?",
       "answer": "Overwrite",
       "template": true,
@@ -93,7 +93,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "If the job fails while writing (e.g. it stops after 3 of 10 files), how do readers avoid a half-written output: write to a temporary folder then rename, a _SUCCESS file, or a table transaction?",
       "answer": "Write to a temporary folder next to the output, then rename it",
       "template": true,
@@ -108,7 +108,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "If the job runs again on the same input (e.g. a re-run after a failure), must the output be exactly the same, with no duplicated rows?",
       "answer": "Yes: the same input gives the same output",
       "template": true,
@@ -118,7 +118,7 @@
       "proposed": null
     },
     {
-      "number": 4,
+      "number": "D4",
       "question": "How is the output stored: which file format (parquet, csv...), and is it split into folders by a column (e.g. date=2026-10-12) or not?",
       "answer": "Parquet, not partitioned",
       "template": true,
@@ -133,7 +133,7 @@
       "proposed": null
     },
     {
-      "number": 5,
+      "number": "D5",
       "question": "Does an approved shared library already write these files (e.g. acme_io.write_parquet, listed in requirements.txt)? Then the code calls it - which function - instead of writing them with Spark.",
       "answer": "No: Spark writes them itself",
       "template": true,
@@ -197,9 +197,9 @@
           "prevented_by": [
             {
               "id": "vat_writer.INV2",
-              "statement": "Yes: the same input gives the same output (decision 3)",
+              "statement": "Yes: the same input gives the same output (decision D3)",
               "verify": "example_test",
-              "from_decision": 3,
+              "from_decision": "D3",
               "tested": false
             }
           ]
@@ -227,41 +227,41 @@
       "items": [
         {
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "text": "Output already exists (e.g. the job runs twice for the same date): overwrite, append, or fail?",
           "answer": "Overwrite",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "text": "If the job fails while writing (e.g. it stops after 3 of 10 files), how do readers avoid a half-written output: write to a temporary folder then rename, a _SUCCESS file, or a table transaction?",
           "answer": "Write to a temporary folder next to the output, then rename it",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "text": "If the job runs again on the same input (e.g. a re-run after a failure), must the output be exactly the same, with no duplicated rows?",
           "answer": "Yes: the same input gives the same output",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "text": "How is the output stored: which file format (parquet, csv...), and is it split into folders by a column (e.g. date=2026-10-12) or not?",
           "answer": "Parquet, not partitioned",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "5",
+          "key": "D5",
           "text": "Does an approved shared library already write these files (e.g. acme_io.write_parquet, listed in requirements.txt)? Then the code calls it - which function - instead of writing them with Spark.",
           "answer": "No: Spark writes them itself",
           "done": false
         }
       ],
-      "summary": "the file and its public API, decisions 1-5"
+      "summary": "the file and its public API, decisions D1-D5"
     },
     {
       "task": "T2",
@@ -278,7 +278,7 @@
         {
           "kind": "invariant",
           "key": "vat_writer.INV2",
-          "text": "Yes: the same input gives the same output (decision 3)",
+          "text": "Yes: the same input gives the same output (decision D3)",
           "answer": null,
           "done": false
         }

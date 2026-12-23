@@ -1,8 +1,8 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "name": "US-002-zero-amount-kept",
-  "summary": "a business example of clean_orders",
-  "total": 2,
+  "summary": "",
+  "total": 1,
   "groups": [
     {
       "group": "spec",
@@ -11,24 +11,10 @@
         {
           "group": "spec",
           "file": ".archvow/features/vat_report/components/clean_orders.vow",
-          "line": 94,
+          "line": 105,
           "component": "clean_orders",
-          "part": "example US-002-zero-amount-kept",
-          "text": "example US-002-zero-amount-kept"
-        }
-      ]
-    },
-    {
-      "group": "examples",
-      "title": "Examples",
-      "hits": [
-        {
-          "group": "examples",
-          "file": "tests/examples/clean_orders/US-002-zero-amount-kept/",
-          "line": 0,
-          "component": "clean_orders",
-          "part": "example",
-          "text": "the folder of example US-002-zero-amount-kept"
+          "part": "example EX2 title",
+          "text": "title US-002-zero-amount-kept"
         }
       ]
     }

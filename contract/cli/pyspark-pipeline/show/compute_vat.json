@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "compute_vat",
   "type": "transformation",
   "layer": "p1_domain",
@@ -16,57 +16,57 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": []
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": []
     },
     {
-      "item": "decision 3",
+      "item": "decision D3",
       "kind": "decision",
-      "key": "3",
+      "key": "D3",
       "tests": []
     },
     {
-      "item": "decision 4",
+      "item": "decision D4",
       "kind": "decision",
-      "key": "4",
+      "key": "D4",
       "tests": []
     },
     {
-      "item": "decision 5",
+      "item": "decision D5",
       "kind": "decision",
-      "key": "5",
+      "key": "D5",
       "tests": []
     },
     {
-      "item": "decision 6",
+      "item": "decision D6",
       "kind": "decision",
-      "key": "6",
+      "key": "D6",
       "tests": []
     },
     {
-      "item": "decision 7",
+      "item": "decision D7",
       "kind": "decision",
-      "key": "7",
+      "key": "D7",
       "tests": []
     },
     {
-      "item": "decision 8",
+      "item": "decision D8",
       "kind": "decision",
-      "key": "8",
+      "key": "D8",
       "tests": []
     },
     {
-      "item": "decision 9",
+      "item": "decision D9",
       "kind": "decision",
-      "key": "9",
+      "key": "D9",
       "tests": []
     },
     {
@@ -94,15 +94,16 @@
       "tests": []
     },
     {
-      "item": "example US-002-vat-20",
+      "item": "example EX1",
       "kind": "example",
-      "key": "US-002-VAT-20",
+      "key": "EX1",
       "tests": []
     }
   ],
   "examples": [
     {
-      "name": "US-002-vat-20",
+      "name": "EX1",
+      "title": "US-002-vat-20",
       "ticket": "US-002",
       "rule": "compute_vat.INV1",
       "source": {
@@ -111,7 +112,7 @@
         "hash": "7cd02699bae2"
       },
       "level": "unit",
-      "folder": "tests/examples/compute_vat/US-002-vat-20",
+      "folder": "tests/examples/compute_vat/EX1",
       "tested": false,
       "unchanged": true,
       "result": "no_test",
@@ -137,7 +138,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Which rows does it keep (filter conditions) - e.g. amount > 0 and status = 'PAID' - or all of them?",
       "answer": "All rows",
       "template": true,
@@ -147,7 +148,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Which output columns does it produce, and how is each one computed (type, nullable) - e.g. amount_eur double not null = amount * rate?",
       "answer": "The input columns plus vat decimal(18,2) = amount * 0.2, not null",
       "template": true,
@@ -157,7 +158,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "Does it group rows? By which keys, with which aggregates - e.g. by customer_id, sum(amount) as total - or no grouping?",
       "answer": "No grouping",
       "template": true,
@@ -171,7 +172,7 @@
       "proposed": null
     },
     {
-      "number": 4,
+      "number": "D4",
       "question": "Does it join another dataset? Which one, on which keys, which join type, what if a key has no match - e.g. customers on customer_id, left join, no match keeps the row with empty customer columns - or no join? (a join needs a second input: archvow component edit <component> --signature \"(left: DataFrame, right: DataFrame) -> DataFrame\")",
       "answer": "No join",
       "template": true,
@@ -185,7 +186,7 @@
       "proposed": null
     },
     {
-      "number": 5,
+      "number": "D5",
       "question": "Empty input (e.g. no orders on a holiday): return an empty DataFrame with the output schema, or fail?",
       "answer": "Return an empty DataFrame with the output schema",
       "template": true,
@@ -195,7 +196,7 @@
       "proposed": null
     },
     {
-      "number": 6,
+      "number": "D6",
       "question": "Empty (null) values in the columns that identify a row (e.g. id is null): drop the row, keep it, or stop the job?",
       "answer": "Not possible here: clean_orders runs first",
       "template": true,
@@ -205,7 +206,7 @@
       "proposed": null
     },
     {
-      "number": 7,
+      "number": "D7",
       "question": "Duplicate keys in the input (e.g. two rows with id 42): keep first, keep last, aggregate, or fail?",
       "answer": "Not possible here: clean_orders runs first",
       "template": true,
@@ -215,7 +216,7 @@
       "proposed": null
     },
     {
-      "number": 8,
+      "number": "D8",
       "question": "Negative or out-of-range values (e.g. amount = -5): keep them, replace them by the nearest limit, drop the row, or stop the job?",
       "answer": "Not possible here: clean_orders runs first",
       "template": true,
@@ -231,7 +232,7 @@
       "proposed": null
     },
     {
-      "number": 9,
+      "number": "D9",
       "question": "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?",
       "answer": "Keep them unchanged",
       "template": true,
@@ -312,9 +313,9 @@
           "prevented_by": [
             {
               "id": "compute_vat.INV2",
-              "statement": "All rows (decision 1)",
+              "statement": "All rows (decision D1)",
               "verify": "example_test",
-              "from_decision": 1,
+              "from_decision": "D1",
               "tested": false
             }
           ]
@@ -366,34 +367,34 @@
       "items": [
         {
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "text": "Which rows does it keep (filter conditions) - e.g. amount > 0 and status = 'PAID' - or all of them?",
           "answer": "All rows",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "text": "Which output columns does it produce, and how is each one computed (type, nullable) - e.g. amount_eur double not null = amount * rate?",
           "answer": "The input columns plus vat decimal(18,2) = amount * 0.2, not null",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "text": "Does it group rows? By which keys, with which aggregates - e.g. by customer_id, sum(amount) as total - or no grouping?",
           "answer": "No grouping",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "text": "Does it join another dataset? Which one, on which keys, which join type, what if a key has no match - e.g. customers on customer_id, left join, no match keeps the row with empty customer columns - or no join? (a join needs a second input: archvow component edit <component> --signature \"(left: DataFrame, right: DataFrame) -> DataFrame\")",
           "answer": "No join",
           "done": false
         }
       ],
-      "summary": "the file and its public API, decisions 1-4"
+      "summary": "the file and its public API, decisions D1-D4"
     },
     {
       "task": "T2",
@@ -402,41 +403,41 @@
       "items": [
         {
           "kind": "decision",
-          "key": "5",
+          "key": "D5",
           "text": "Empty input (e.g. no orders on a holiday): return an empty DataFrame with the output schema, or fail?",
           "answer": "Return an empty DataFrame with the output schema",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "6",
+          "key": "D6",
           "text": "Empty (null) values in the columns that identify a row (e.g. id is null): drop the row, keep it, or stop the job?",
           "answer": "Not possible here: clean_orders runs first",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "7",
+          "key": "D7",
           "text": "Duplicate keys in the input (e.g. two rows with id 42): keep first, keep last, aggregate, or fail?",
           "answer": "Not possible here: clean_orders runs first",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "8",
+          "key": "D8",
           "text": "Negative or out-of-range values (e.g. amount = -5): keep them, replace them by the nearest limit, drop the row, or stop the job?",
           "answer": "Not possible here: clean_orders runs first",
           "done": false
         },
         {
           "kind": "decision",
-          "key": "9",
+          "key": "D9",
           "text": "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?",
           "answer": "Keep them unchanged",
           "done": false
         }
       ],
-      "summary": "decisions 5-9"
+      "summary": "decisions D5-D9"
     },
     {
       "task": "T3",
@@ -459,7 +460,7 @@
         },
         {
           "kind": "example",
-          "key": "US-002-vat-20",
+          "key": "EX1",
           "text": "US-002",
           "answer": null,
           "done": false
@@ -474,12 +475,12 @@
         {
           "kind": "invariant",
           "key": "compute_vat.INV2",
-          "text": "All rows (decision 1)",
+          "text": "All rows (decision D1)",
           "answer": null,
           "done": false
         }
       ],
-      "summary": "rules R1, R2, example US-002-vat-20, compute_vat.INV1, compute_vat.INV2"
+      "summary": "rules R1, R2, example EX1, compute_vat.INV1, compute_vat.INV2"
     }
   ],
   "to_review": []

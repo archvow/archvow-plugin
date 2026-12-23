@@ -127,6 +127,11 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
   if (name === 'init' && value('undo') === 'true') return undoInit(value('dir'), value('dry_run') === 'true');
   // the package is optional to archvow only for --undo (3.5.0): an init form needs it
   if (name === 'init' && !value('package')) return { kind: 'error', message: tr(fr, 'Required field: ', 'Champ obligatoire : ') + 'package' };
+  // 0084 (archvow 0032): brief plan requires name + description only when creating a new brief (not when --from-file is chosen)
+  if (name === 'brief plan' && !value('from_file')) {
+    if (!value('name')) return { kind: 'error', message: tr(fr, 'Required field: ', 'Champ obligatoire : ') + 'name' };
+    if (!value('description')) return { kind: 'error', message: tr(fr, 'Required field: ', 'Champ obligatoire : ') + 'description' };
+  }
   const args = [...command.path];
   // Edit spec opens with what the component has: only what the person changed is sent, so archvow
   // records no change (and nothing to review) for a field left as it was
@@ -366,12 +371,12 @@ export const inline = {
 
 // ------------------------------------------------------------------ task prompts
 
-/** T2 or 2 -> "2" (archvow prompt --task takes a number); '' when it is not one. */
+/** T2 or 2 -> "T2" (archvow 3.7.6 prompt --task takes T1, T2...); '' when it is not one. */
 export function taskNumber(identifier: string): string {
   const m = /^T?([0-9]+)$/i.exec((identifier ?? '').trim());
   if (!m) return '';
   const n = parseInt(m[1], 10);
-  return n > 0 ? String(n) : '';
+  return n > 0 ? 'T' + String(n) : '';
 }
 
 /** `prompt <component> [--task n]`; throws on a task id that is not a number. */

@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "schema_version": 2,
   "system": {
     "name": "orders_api",
@@ -554,7 +554,7 @@
           },
           "examples": [
             {
-              "name": "US-001-another-customers-order",
+              "name": "EX1",
               "ticket": "US-001",
               "rule": "orders_router.INV1",
               "source": {
@@ -564,7 +564,8 @@
               },
               "fingerprint": "6c402b9415ce",
               "by": "architect@example.com",
-              "on": "2026-11-05T12:00:00+00:00"
+              "on": "2026-11-05T12:00:00+00:00",
+              "title": "US-001-another-customers-order"
             }
           ]
         }
@@ -608,14 +609,14 @@
   ],
   "templates": {
     "fastapi-service": {
-      "version": "3.7.5",
+      "version": "3.7.6",
       "source": "archvow",
-      "digest": "b8ac9dda9036"
+      "digest": "55c39385598c"
     },
     "python-base": {
-      "version": "3.7.5",
+      "version": "3.7.6",
       "source": "archvow",
-      "digest": "ed956dc5efcc"
+      "digest": "22c7627c81de"
     }
   },
   "features": [
@@ -775,10 +776,10 @@
         "create_order.H3"
       ],
       "verify": "example_test",
-      "from_decision": 4,
+      "from_decision": "D4",
       "by": "architect@example.com",
       "on": "2026-11-11T18:53:55.872136+00:00",
-      "statement": "Any authenticated customer, for themselves; checked by the router (decision 4)"
+      "statement": "Any authenticated customer, for themselves; checked by the router (decision D4)"
     },
     {
       "component": "create_order",
@@ -798,10 +799,10 @@
         "get_order.H2"
       ],
       "verify": "property_test",
-      "from_decision": 4,
+      "from_decision": "D4",
       "by": "architect@example.com",
       "on": "2026-11-11T18:53:56.586224+00:00",
-      "statement": "The owner only; checked here (decision 4)"
+      "statement": "The owner only; checked here (decision D4)"
     },
     {
       "component": "main",
@@ -821,10 +822,10 @@
         "new_order_model.H1"
       ],
       "verify": "example_test",
-      "from_decision": 2,
+      "from_decision": "D2",
       "by": "architect@example.com",
       "on": "2026-11-11T18:53:56.826638+00:00",
-      "statement": "amount > 0 with at most 2 decimals (decision 2)"
+      "statement": "amount > 0 with at most 2 decimals (decision D2)"
     },
     {
       "component": "order_model",
@@ -833,10 +834,10 @@
         "order_model.H1"
       ],
       "verify": "example_test",
-      "from_decision": 2,
+      "from_decision": "D2",
       "by": "architect@example.com",
       "on": "2026-11-11T18:53:57.354302+00:00",
-      "statement": "amount >= 0 with 2 decimals; status pending, paid or cancelled (decision 2)"
+      "statement": "amount >= 0 with 2 decimals; status pending, paid or cancelled (decision D2)"
     },
     {
       "component": "orders_repository",
@@ -867,10 +868,10 @@
         "orders_router.H2"
       ],
       "verify": "example_test",
-      "from_decision": 3,
+      "from_decision": "D3",
       "by": "architect@example.com",
       "on": "2026-11-11T18:54:15.009793+00:00",
-      "statement": "FastAPI's 422 (decision 3)"
+      "statement": "FastAPI's 422 (decision D3)"
     }
   ],
   "dismissed": [

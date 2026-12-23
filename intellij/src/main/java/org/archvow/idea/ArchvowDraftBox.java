@@ -36,14 +36,27 @@ final class ArchvowDraftBox extends JPanel {
         default List<String> draftArguments(String component, String ref, String tool) {
             return List.of("draft", component, ref, "--with", tool, "--json");
         }
-        /** 1.7.5 + 0029: with {@code suggest == true}, passes {@code --suggest} to propose a concrete default answer. */
+        /** 1.7.5 + 0029 & 0088: with {@code suggest == true}, passes {@code --suggest} on {@code archvow draft} (never on {@code brief plan}). */
         default List<String> draftArguments(String component, String ref, String tool, boolean suggest) {
             List<String> base = draftArguments(component, ref, tool);
-            if (!suggest) return base;
+            if (!suggest || base.isEmpty() || !"draft".equals(base.get(0))) return base;
             List<String> out = new ArrayList<>(base);
             out.add("--suggest");
             return List.copyOf(out);
         }
+        /** 0088: default ✦ click on answer boxes uses brief-first {@code --suggest}; Plan brief box overrides {@code supportsHint() == false}. */
+        default boolean defaultSuggest() { return supportsHint(); }
+        /** 1.7.5 + 0063: with non-blank {@code hint}, passes {@code --hint <text>} to develop/refine the developer's text. */
+        default List<String> draftArguments(String component, String ref, String tool, boolean suggest, String hint) {
+            List<String> base = draftArguments(component, ref, tool, suggest);
+            if (hint == null || hint.isBlank()) return base;
+            List<String> out = new ArrayList<>(base);
+            out.add("--hint");
+            out.add(hint.trim());
+            return List.copyOf(out);
+        }
+        /** 1.7.5 + 0063: whether this host supports {@code --hint} (answers: true; Plan brief box: false). */
+        default boolean supportsHint() { return true; }
         /** The archvow call that prints the prompt (Copy the prompt instead): its JSON's prompt, or its text. */
         default List<String> promptArguments(String component, String ref) {
             return List.of("draft", component, ref, "--prompt", "--json");
@@ -80,8 +93,19 @@ final class ArchvowDraftBox extends JPanel {
         return text.stripLeading().substring("missing:".length()).trim();
     }
 
-    /** A draft in the field: the tool, its title, the draft's text, the field's text before it. */
-    record Draft(String component, String ref, String tool, String title, String text, String before) { }
+    /** A draft in the field: the tool, its title, the draft's text, the field's text before it, and origin ('brief', 'suggested', or ''). */
+    record Draft(String component, String ref, String tool, String title, String text, String before, String source) {
+        Draft(String component, String ref, String tool, String title, String text, String before) {
+            this(component, ref, tool, title, text, before, "");
+        }
+    }
+
+    /** 0088: normalize additive CLI `source` field ('brief' | 'suggested' | ''). */
+    static String normalizeSource(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        return "brief".equals(s) || "suggested".equals(s) ? s : "";
+    }
 
     private static String chosenTool = kept();
 
@@ -89,6 +113,7 @@ final class ArchvowDraftBox extends JPanel {
     private final javax.swing.text.JTextComponent field;
     private final JPanel corner = new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0));
     private final JLabel tag = new JLabel();
+    private final JLabel sourceTag = new JLabel();
     private final ArchvowWrapLabel note = new ArchvowWrapLabel();
     private final JLabel problem = new JLabel();
     private final JComponent fieldScroll;
@@ -112,6 +137,11 @@ final class ArchvowDraftBox extends JPanel {
         tag.setBackground(new Color(0xE5, 0xA5, 0x4B, 46));
         tag.setBorder(BorderFactory.createEmptyBorder(1, 6, 1, 6));
         tag.setVisible(false);
+        sourceTag.setName("archvow.draft.source");
+        sourceTag.setOpaque(true);
+        sourceTag.setFont(sourceTag.getFont().deriveFont(Font.BOLD, 10.5f));
+        sourceTag.setBorder(BorderFactory.createEmptyBorder(1, 7, 1, 7));
+        sourceTag.setVisible(false);
         note.setForeground(new Color(0xE5, 0xC0, 0x7B));
         note.setVisible(false);
         problem.setForeground(new Color(0xE0, 0x6C, 0x75));
@@ -129,9 +159,10 @@ final class ArchvowDraftBox extends JPanel {
         };
         layers.add(fieldScroll, JLayeredPane.DEFAULT_LAYER);
         layers.add(corner, JLayeredPane.PALETTE_LAYER);
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         top.setOpaque(false);
         top.add(tag);
+        top.add(sourceTag);
         JPanel under = new JPanel(new BorderLayout());
         under.setOpaque(false);
         under.add(note, BorderLayout.NORTH);
@@ -167,6 +198,7 @@ final class ArchvowDraftBox extends JPanel {
 
     private void updateNote(boolean missing) {
         if (missing) {
+            note.setForeground(new Color(0xB4, 0x53, 0x09));
             note.setText(canSuggest()
                 ? t("The draft says what is missing — write your own answer, keep this decision open, or ask the AI to suggest a concrete answer to review.",
                     "Le brouillon dit ce qui manque — écris ta réponse, laisse cette décision ouverte ou demande à l'IA de proposer une réponse concrète à relire.")
@@ -174,7 +206,19 @@ final class ArchvowDraftBox extends JPanel {
                     "Le brouillon dit ce qui manque — écris la réponse elle-même ou laisse cette décision ouverte."));
             note.setVisible(true);
         } else {
-            note.setText(host.afterDraft(host.french()));
+            String src = draft == null ? "" : draft.source();
+            if ("brief".equals(src)) {
+                note.setForeground(new Color(0x1A, 0x7F, 0x37));
+                note.setText(t("Matches your brief — review and Save as your decision.",
+                    "Correspond à ton brief — relis et enregistre comme ta décision."));
+            } else if ("suggested".equals(src)) {
+                note.setForeground(new Color(0xB4, 0x53, 0x09));
+                note.setText(t("Not specified in your brief — review or edit before saving.",
+                    "Non précisé dans ton brief — relis ou modifie avant d'enregistrer."));
+            } else {
+                note.setForeground(new Color(0xB4, 0x53, 0x09));
+                note.setText(host.afterDraft(host.french()));
+            }
             note.setVisible(draft != null);
         }
     }
@@ -258,25 +302,34 @@ final class ArchvowDraftBox extends JPanel {
     Draft draft() { return draft; }
     boolean drafting() { return drafting; }
 
-    void ask(String toolName) { ask(toolName, false); }
+    void ask(String toolName) { ask(toolName, host.defaultSuggest(), null); }
 
     /** 1.7.5 + 0029: re-draft with {@code --suggest} so the AI proposes a concrete default answer to review. */
     void suggest() {
         String toolName = draft != null ? draft.tool() : ArchvowGrammar.str(tool(), "name");
-        if (toolName != null && !toolName.isBlank()) ask(toolName, true);
+        if (toolName != null && !toolName.isBlank()) ask(toolName, true, null);
     }
 
-    void ask(String toolName, boolean suggest) {
+    /** 1.7.5 + 0063: improve/develop the text currently in the box via {@code --hint} with the active AI tool. */
+    void improve() {
+        String text = field.getText() == null ? "" : field.getText().trim();
+        String toolName = draft != null ? draft.tool() : ArchvowGrammar.str(tool(), "name");
+        if (!text.isEmpty() && toolName != null && !toolName.isBlank()) ask(toolName, false, text);
+    }
+
+    void ask(String toolName, boolean suggest) { ask(toolName, suggest, null); }
+
+    void ask(String toolName, boolean suggest, String hint) {
         String component = host.component();
         String ref = host.ref();
         if (component == null || ref == null || toolName == null || toolName.isBlank() || !host.waiting().isBlank()) return;
-        String start = draft != null ? draft.before() : field.getText();  // again: from the same beginning
+        String start = hint != null && !hint.isBlank() ? field.getText() : (draft != null ? draft.before() : field.getText());
         int token = ++asked;
         drafting = true;
         problem.setVisible(false);
         spin.start();
         refresh();
-        host.run(host.draftArguments(component, ref, toolName, suggest), host.input(start), result -> {
+        host.run(host.draftArguments(component, ref, toolName, suggest, hint), host.input(start), result -> {
             if (token != asked || !drafting) return;  // stopped, or asked again meanwhile
             stopDrafting();
             JsonObject answer = ArchvowGrammar.parseObject(result.stdout);
@@ -289,8 +342,9 @@ final class ArchvowDraftBox extends JPanel {
                 return;
             }
             String before = draft != null ? draft.before() : field.getText();
+            String source = normalizeSource(ArchvowGrammar.str(answer, "source"));
             draft = new Draft(component, ref, ArchvowGrammar.str(answer, "tool"), ArchvowGrammar.str(answer, "title"),
-                ArchvowGrammar.str(answer, "draft"), before);
+                ArchvowGrammar.str(answer, "draft"), before, source);
             field.setText(draft.text());
             field.setCaretPosition(0);
             refresh();
@@ -379,17 +433,34 @@ final class ArchvowDraftBox extends JPanel {
         tag.setText(draft == null ? "" : t("AI draft · ", "Brouillon IA · ") + draft.title());
         tag.setVisible(draft != null);
         boolean missing = isMissing();
+        String src = draft == null || missing ? "" : draft.source();
+        if ("brief".equals(src)) {
+            sourceTag.setText(t("✓ From brief", "✓ Issu du brief"));
+            sourceTag.setForeground(new Color(0x1A, 0x7F, 0x37));
+            sourceTag.setBackground(new Color(0x1A, 0x7F, 0x37, 36));
+            sourceTag.setVisible(true);
+        } else if ("suggested".equals(src)) {
+            sourceTag.setText(t("✦ Proposed default", "✦ Proposition par défaut"));
+            sourceTag.setForeground(new Color(0xB4, 0x53, 0x09));
+            sourceTag.setBackground(new Color(0xD9, 0x77, 0x06, 36));
+            sourceTag.setVisible(true);
+        } else {
+            sourceTag.setText("");
+            sourceTag.setVisible(false);
+        }
         updateNote(missing);
         if (host.missingActions()) host.onMissingChanged(missing, missing ? missingQuestion(field.getText()) : "");
+        Color accent = "brief".equals(src) ? new Color(0x1A, 0x7F, 0x37) : new Color(0xE5, 0xA5, 0x4B);
         fieldScroll.setBorder(draft != null || drafting
-            ? BorderFactory.createMatteBorder(0, 3, 0, 0, new Color(0xE5, 0xA5, 0x4B)) : UIManager.getBorder("ScrollPane.border"));
+            ? BorderFactory.createMatteBorder(0, 3, 0, 0, accent) : UIManager.getBorder("ScrollPane.border"));
         corner.revalidate();
         corner.repaint();
         revalidate();
         repaint();
     }
 
-    /** ▾: the project's AI assistants (those not installed greyed), then Copy the prompt instead. */
+    /** ▾: the project's AI assistants; when an AI CLI is installed offers Improve/develop my text (--hint) and hides
+     *  Copy the prompt instead (kept only as a fallback when no AI CLI is installed, or for non-hint hosts like Plan). */
     JPopupMenu menu() {
         JPopupMenu menu = new JPopupMenu();
         menu.setName("archvow.draft.popup");
@@ -399,10 +470,12 @@ final class ArchvowDraftBox extends JPanel {
             why.setName("archvow.draft.why");
             why.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
             menu.add(why);
-            menu.addSeparator();
-            JMenuItem prompt = new JMenuItem(t("Copy the prompt instead", "Copier le prompt à la place"));
-            prompt.addActionListener(e -> copyPrompt());
-            menu.add(prompt);
+            if (!host.supportsHint()) {
+                menu.addSeparator();
+                JMenuItem prompt = new JMenuItem(t("Copy the prompt instead", "Copier le prompt à la place"));
+                prompt.addActionListener(e -> copyPrompt());
+                menu.add(prompt);
+            }
             return menu;
         }
         JLabel head = new JLabel(t("THIS PROJECT'S AI ASSISTANTS", "LES ASSISTANTS IA DE CE PROJET"));
@@ -423,10 +496,25 @@ final class ArchvowDraftBox extends JPanel {
             item.addActionListener(e -> { keep(name); ask(name); });
             menu.add(item);
         }
-        menu.addSeparator();
-        JMenuItem prompt = new JMenuItem("     " + t("Copy the prompt instead", "Copier le prompt à la place"));
-        prompt.addActionListener(e -> copyPrompt());
-        menu.add(prompt);
+        if (host.supportsHint() && current != null) {
+            menu.addSeparator();
+            boolean hasText = field.getText() != null && !field.getText().trim().isEmpty();
+            JMenuItem improve = new JMenuItem("✦  " + t("Improve / develop my text", "Améliorer / développer mon texte"));
+            improve.setName("archvow.draft.improve");
+            improve.setEnabled(hasText);
+            String toolTitle = ArchvowGrammar.str(current, "title");
+            improve.setToolTipText(hasText
+                ? t("Develop and refine the text in this box with " + toolTitle + " (archvow draft --hint)",
+                    "Développer et affiner le texte de cette case avec " + toolTitle + " (archvow draft --hint)")
+                : t("Type a rough note or answer in the box first", "Saisis d'abord une note ou une ébauche dans la case"));
+            improve.addActionListener(e -> improve());
+            menu.add(improve);
+        } else {
+            menu.addSeparator();
+            JMenuItem prompt = new JMenuItem("     " + t("Copy the prompt instead", "Copier le prompt à la place"));
+            prompt.addActionListener(e -> copyPrompt());
+            menu.add(prompt);
+        }
         return menu;
     }
 

@@ -197,7 +197,7 @@ commande.
 
 ```bash
 archvow show order_model
-archvow decision make order_model 2 "amount >= 0 avec 2 décimales ; status pending, paid ou cancelled"
+archvow decision make order_model D2 "amount >= 0 avec 2 décimales ; status pending, paid ou cancelled"
 archvow rule add order_model "Étant donné un montant à 3 décimales, quand une commande est construite, alors elle est refusée"
 ```
 
@@ -300,7 +300,7 @@ make run                                             # http://127.0.0.1:8000/doc
 | trouver un nom partout (une fonction, une colonne, un ticket, un exemple) | `archvow show <nom>` : la spec, le code, les tests, les briefs, les problèmes qui le nomment |
 | répondre à ce qui est ouvert, une question à la fois | `archvow specify order_model` (dans un terminal) |
 | laisser l'IA proposer les risques d'un composant | dans le chat : `/archvow-analyze order_model` |
-| construire un gros composant une tâche à la fois | `archvow show orders_router` liste ses tâches T1, T2... ; `archvow prompt orders_router` donne la suivante ; marquer chaque test : `@pytest.mark.decision(3)` |
+| construire un gros composant une tâche à la fois | `archvow show orders_router` liste ses tâches T1, T2... ; `archvow prompt orders_router` donne la suivante ; marquer chaque test : `@pytest.mark.decision("D3")` |
 | tirer la spec d'un brief ({% for f in briefs %}`{{ f }}/`{{ ', ' if not loop.last }}{% endfor %}, Markdown ; un autre dossier : `archvow init {{ package }} --force -a briefs=...`) | dans le chat : `/archvow-draft-spec briefs/commandes.md` ; après un changement du brief (ARCH039) : `archvow brief accept briefs/commandes.md#paiement` |
 {% if privacy -%}
 | classer des colonnes (données personnelles) | `archvow column set order_model email,phone personal` |

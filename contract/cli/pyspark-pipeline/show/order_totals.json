@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "order_totals",
   "type": "transformation",
   "layer": "p1_domain",
@@ -26,7 +26,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Which rows does it keep (filter conditions) - e.g. amount > 0 and status = 'PAID' - or all of them?",
       "answer": null,
       "template": true,
@@ -34,7 +34,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Which output columns does it produce, and how is each one computed (type, nullable) - e.g. amount_eur double not null = amount * rate?",
       "answer": null,
       "template": true,
@@ -42,7 +42,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "Does it group rows? By which keys, with which aggregates - e.g. by customer_id, sum(amount) as total - or no grouping?",
       "answer": null,
       "template": true,
@@ -54,7 +54,7 @@
       "proposed": null
     },
     {
-      "number": 4,
+      "number": "D4",
       "question": "Does it join another dataset? Which one, on which keys, which join type, what if a key has no match - e.g. customers on customer_id, left join, no match keeps the row with empty customer columns - or no join? (a join needs a second input: archvow component edit <component> --signature \"(left: DataFrame, right: DataFrame) -> DataFrame\")",
       "answer": null,
       "template": true,
@@ -66,7 +66,7 @@
       "proposed": null
     },
     {
-      "number": 5,
+      "number": "D5",
       "question": "Empty input (e.g. no orders on a holiday): return an empty DataFrame with the output schema, or fail?",
       "answer": null,
       "template": true,
@@ -74,7 +74,7 @@
       "proposed": null
     },
     {
-      "number": 6,
+      "number": "D6",
       "question": "Empty (null) values in the columns that identify a row (e.g. id is null): drop the row, keep it, or stop the job?",
       "answer": null,
       "template": true,
@@ -82,7 +82,7 @@
       "proposed": null
     },
     {
-      "number": 7,
+      "number": "D7",
       "question": "Duplicate keys in the input (e.g. two rows with id 42): keep first, keep last, aggregate, or fail?",
       "answer": null,
       "template": true,
@@ -90,7 +90,7 @@
       "proposed": null
     },
     {
-      "number": 8,
+      "number": "D8",
       "question": "Negative or out-of-range values (e.g. amount = -5): keep them, replace them by the nearest limit, drop the row, or stop the job?",
       "answer": null,
       "template": true,
@@ -104,7 +104,7 @@
       "proposed": null
     },
     {
-      "number": 9,
+      "number": "D9",
       "question": "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?",
       "answer": null,
       "template": true,
@@ -200,34 +200,34 @@
       "items": [
         {
           "kind": "decision",
-          "key": "1",
+          "key": "D1",
           "text": "Which rows does it keep (filter conditions) - e.g. amount > 0 and status = 'PAID' - or all of them?",
           "answer": null,
           "done": false
         },
         {
           "kind": "decision",
-          "key": "2",
+          "key": "D2",
           "text": "Which output columns does it produce, and how is each one computed (type, nullable) - e.g. amount_eur double not null = amount * rate?",
           "answer": null,
           "done": false
         },
         {
           "kind": "decision",
-          "key": "3",
+          "key": "D3",
           "text": "Does it group rows? By which keys, with which aggregates - e.g. by customer_id, sum(amount) as total - or no grouping?",
           "answer": null,
           "done": false
         },
         {
           "kind": "decision",
-          "key": "4",
+          "key": "D4",
           "text": "Does it join another dataset? Which one, on which keys, which join type, what if a key has no match - e.g. customers on customer_id, left join, no match keeps the row with empty customer columns - or no join? (a join needs a second input: archvow component edit <component> --signature \"(left: DataFrame, right: DataFrame) -> DataFrame\")",
           "answer": null,
           "done": false
         }
       ],
-      "summary": "the file and its public API, decisions 1-4"
+      "summary": "the file and its public API, decisions D1-D4"
     },
     {
       "task": "T2",
@@ -236,35 +236,35 @@
       "items": [
         {
           "kind": "decision",
-          "key": "5",
+          "key": "D5",
           "text": "Empty input (e.g. no orders on a holiday): return an empty DataFrame with the output schema, or fail?",
           "answer": null,
           "done": false
         },
         {
           "kind": "decision",
-          "key": "6",
+          "key": "D6",
           "text": "Empty (null) values in the columns that identify a row (e.g. id is null): drop the row, keep it, or stop the job?",
           "answer": null,
           "done": false
         },
         {
           "kind": "decision",
-          "key": "7",
+          "key": "D7",
           "text": "Duplicate keys in the input (e.g. two rows with id 42): keep first, keep last, aggregate, or fail?",
           "answer": null,
           "done": false
         },
         {
           "kind": "decision",
-          "key": "8",
+          "key": "D8",
           "text": "Negative or out-of-range values (e.g. amount = -5): keep them, replace them by the nearest limit, drop the row, or stop the job?",
           "answer": null,
           "done": false
         },
         {
           "kind": "decision",
-          "key": "9",
+          "key": "D9",
           "text": "Extra input columns not in the schema (e.g. a column added upstream): drop silently or fail?",
           "answer": null,
           "done": false
@@ -277,7 +277,7 @@
           "done": false
         }
       ],
-      "summary": "decisions 5-9, rule R2"
+      "summary": "decisions D5-D9, rule R2"
     }
   ],
   "to_review": []

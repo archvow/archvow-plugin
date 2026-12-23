@@ -22,11 +22,18 @@ final class ArchvowWalkStrip extends JPanel {
     private final JLabel progress = new JLabel();
     private final JLabel count = new JLabel();
     private final Steps steps = new Steps();
-    private final JButton leave = new JButton("×");
+    private final JButton leave = new JButton("×") {
+        @Override public Dimension getPreferredSize() {
+            return isPreferredSizeSet() ? super.getPreferredSize()
+                : ArchvowCompactButtons.measure(this, 5, ArchvowCompactButtons.ICON_SIZE);
+        }
+        @Override public Dimension getMinimumSize() { return getPreferredSize(); }
+    };
     private Runnable onLeave = () -> { };
     private boolean leaveVisible = true;
     private final JLabel title = new JLabel();
     private final JLabel statusPill = new JLabel();
+    private final ArchvowWrapLabel stopStatus = new ArchvowWrapLabel();
     private final ArchvowWrapLabel detail = new ArchvowWrapLabel();
     private final JLabel inlineDetail = new JLabel();
     private final JPanel topLine = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
@@ -49,6 +56,10 @@ final class ArchvowWalkStrip extends JPanel {
         statusPill.setFont(progress.getFont().deriveFont(Font.BOLD, 11f));
         statusPill.setOpaque(true);
         statusPill.setVisible(false);
+        stopStatus.setName("archvow.walk.stopStatus");
+        stopStatus.setOpaque(false);
+        stopStatus.setFont(detail.getFont().deriveFont(11.5f));
+        stopStatus.setVisible(false);
         detail.setOpaque(false);
         inlineDetail.setFont(detail.getFont().deriveFont(11.5f));
         topLine.setOpaque(false);
@@ -62,19 +73,12 @@ final class ArchvowWalkStrip extends JPanel {
         topLine.add(steps);
         topLine.add(count);
         leave.setName("archvow.walk.leave");
-        leave.setFont(leave.getFont().deriveFont(14f));
-        leave.setBorderPainted(false);
-        leave.setContentAreaFilled(false);
-        leave.setFocusPainted(false);
+        leave.setFont(leave.getFont().deriveFont(Font.PLAIN, 13f));
         leave.setMargin(new Insets(0, 4, 0, 4));
+        leave.setFocusPainted(false);
         leave.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         leave.addActionListener(e -> onLeave.run());
-        leave.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mouseEntered(java.awt.event.MouseEvent e) { leave.setContentAreaFilled(true); }
-            @Override public void mouseExited(java.awt.event.MouseEvent e) { leave.setContentAreaFilled(false); }
-        });
         topRow.add(topLine, BorderLayout.CENTER);
-        topRow.add(leave, BorderLayout.EAST);
         add(topRow, BorderLayout.NORTH);
         add(body, BorderLayout.CENTER);
         applyRowLayout(false, false);
@@ -104,6 +108,18 @@ final class ArchvowWalkStrip extends JPanel {
         topLine.removeAll();
         if (oneRow && !stack) {
             topRow.setVisible(false);
+            leave.setVisible(leaveVisible);
+            boolean showProg = progress.isVisible() && progress.getText() != null && !progress.getText().isBlank()
+                && !progress.getText().equals(title.getText());
+            if (showProg) {
+                wordsInline.add(progress);
+                JLabel dot = new JLabel("·");
+                dot.setFont(progress.getFont());
+                dot.setForeground(progress.getForeground());
+                wordsInline.add(Box.createHorizontalStrut(5));
+                wordsInline.add(dot);
+                wordsInline.add(Box.createHorizontalStrut(5));
+            }
             wordsInline.add(title);
             if (statusPill.isVisible()) {
                 wordsInline.add(Box.createHorizontalStrut(6));
@@ -118,8 +134,8 @@ final class ArchvowWalkStrip extends JPanel {
                 wordsInline.add(count);
             }
             wordsStacked.add(wordsInline, BorderLayout.NORTH);
-            if (inlineDetail.isVisible()) wordsStacked.add(inlineDetail, BorderLayout.CENTER);
-            buttons.setLayout(new FlowLayout(FlowLayout.RIGHT, 3, 0));
+            addStopAndDetail(wordsStacked, inlineDetail);
+            buttons.setLayout(new FlowLayout(FlowLayout.RIGHT, 4, 2));
             JPanel wordsHolder = new JPanel(new GridBagLayout());
             wordsHolder.setOpaque(false);
             GridBagConstraints gc = new GridBagConstraints();
@@ -133,7 +149,7 @@ final class ArchvowWalkStrip extends JPanel {
             body.add(wordsHolder, BorderLayout.CENTER);
             body.add(btnHolder, BorderLayout.EAST);
         } else {
-            topRow.setVisible(progress.isVisible() || leaveVisible);
+            topRow.setVisible(progress.isVisible());
             leave.setVisible(leaveVisible);
             // 0046 & 0058: when row 1 already displays the exact same title ("Build <comp>"), omit the duplicate on row 2
             // and place statusPill right beside it on topLine so it never disappears in stacked or wrapped mode.
@@ -154,8 +170,8 @@ final class ArchvowWalkStrip extends JPanel {
                     }
                     wordsStacked.add(wordsInline, BorderLayout.NORTH);
                 }
-                wordsStacked.add(detail, BorderLayout.CENTER);
-                buttons.setLayout(new ArchvowWrapLayout(FlowLayout.LEFT, 4, 2));
+                addStopAndDetail(wordsStacked, detail);
+                buttons.setLayout(new ArchvowWrapLayout(FlowLayout.RIGHT, 4, 2));
                 body.add(wordsStacked, BorderLayout.CENTER);
                 body.add(buttons, BorderLayout.SOUTH);
             } else {
@@ -167,8 +183,8 @@ final class ArchvowWalkStrip extends JPanel {
                     }
                     wordsStacked.add(wordsInline, BorderLayout.NORTH);
                 }
-                if (inlineDetail.isVisible()) wordsStacked.add(inlineDetail, BorderLayout.CENTER);
-                buttons.setLayout(new FlowLayout(FlowLayout.RIGHT, 3, 0));
+                addStopAndDetail(wordsStacked, inlineDetail);
+                buttons.setLayout(new FlowLayout(FlowLayout.RIGHT, 4, 2));
                 JPanel wordsHolder = new JPanel(new GridBagLayout());
                 wordsHolder.setOpaque(false);
                 GridBagConstraints gc = new GridBagConstraints();
@@ -209,19 +225,26 @@ final class ArchvowWalkStrip extends JPanel {
         if (getParent() != null && getParent().getWidth() > 0) rawW = Math.min(rawW > 0 ? rawW : getParent().getWidth(), getParent().getWidth());
         int width = rawW - getInsets().left - getInsets().right;
         String text = detail.getText() == null ? "" : detail.getText();
+        // 0083: stopStatus is an ArchvowWrapLabel that wraps cleanly inside BorderLayout.CENTER alongside right-aligned buttons;
+        // never force buttons underneath just because stopStatus text is long — only stack when the strip is genuinely narrow.
         boolean longDetail = text.contains("\n") || text.length() > 80;
+        int progW = (progress.isVisible() && progress.getText() != null && !progress.getText().equals(title.getText()))
+            ? progress.getPreferredSize().width + 16 : 0;
         int pillW = statusPill.isVisible() ? 6 + statusPill.getPreferredSize().width : 0;
         int stepsW = (steps.isVisible() ? 6 + steps.getPreferredSize().width : 0)
             + (count.isVisible() ? 4 + count.getPreferredSize().width : 0);
-        int titleRowW = title.getPreferredSize().width + pillW + stepsW;
+        int titleRowW = progW + title.getPreferredSize().width + pillW + stepsW;
         int detailRowW = inlineDetail.isVisible() ? inlineDetail.getPreferredSize().width : 0;
-        int leftW = Math.max(titleRowW, detailRowW);
+        int leftW = Math.max(titleRowW, Math.max(detailRowW, stopStatus.isVisible() ? 220 : 0));
         int buttonsW = 0;
-        for (Component c : buttons.getComponents()) buttonsW += c.getPreferredSize().width + 4;
-        boolean canOneRow = !leaveVisible && !longDetail && width > 0 && width >= leftW + buttonsW + 28;
-        boolean needStack = longDetail || (width > 0 && width < leftW + buttonsW + 28);
+        for (Component c : buttons.getComponents()) if (c.isVisible()) buttonsW += c.getPreferredSize().width + 5;
+        boolean canOneRow = !longDetail && width > 0 && width >= leftW + buttonsW + 24;
+        boolean needStack = longDetail || (width > 0 && width < leftW + buttonsW + 24);
         if (needStack != stacked || canOneRow != compactOneRow) applyRowLayout(needStack, canOneRow);
     }
+
+    /** For tests: true when buttons are stacked below the text (narrow strip), false when docked at right. */
+    boolean isStacked() { return stacked; }
 
     /** What × does (leave the walk), and the ×'s hover text. */
     void onLeave(String tip, Runnable action) {
@@ -240,6 +263,12 @@ final class ArchvowWalkStrip extends JPanel {
      */
     void show(Tone tone, String progressText, int done, int total, String titleText, String detailText, List<Action> actions) {
         this.tone = tone;
+        // 0081 & 0082: clear any previous Build status pill & stop reason so stale badges never leak onto Answering strips.
+        statusPill.setText("");
+        statusPill.setToolTipText(null);
+        statusPill.setVisible(false);
+        stopStatus.setText("");
+        stopStatus.setVisible(false);
         String text = progressText == null ? "" : progressText;
         int cut = text.lastIndexOf(" · ");
         boolean drawn = total > 0 && cut > 0;
@@ -257,11 +286,13 @@ final class ArchvowWalkStrip extends JPanel {
         inlineDetail.setVisible(!cleanDetail.isBlank());
         Color[] c = colors(tone);
         buttons.removeAll();
-        // 0042: measure one compact secondary button so the blue active step button matches sibling height exactly
+        // 0042 & 0065: measure all strip buttons first and use the maximum natural height so no button's bottom
+        // border is ever clipped (e.g. Unicode ▸ glyph or Islands/Light LAF button shadow) while keeping equal height.
         JButton sample = new JButton("Check");
         sample.setMargin(new Insets(2, 8, 2, 8));
         sample.setFont(sample.getFont().deriveFont(11.5f));
         int btnHeight = sample.getPreferredSize().height;
+        List<JButton> created = new java.util.ArrayList<>();
         for (Action a : actions) {
             if (a.arrowBefore()) {
                 JLabel arrow = new JLabel("→");
@@ -277,20 +308,36 @@ final class ArchvowWalkStrip extends JPanel {
             } else {
                 b.setMargin(new Insets(2, 8, 2, 8));
             }
+            btnHeight = Math.max(btnHeight, b.getPreferredSize().height);
+            b.setEnabled(a.enabled());
+            b.addActionListener(e -> a.run().run());
+            created.add(b);
+            buttons.add(b);
+        }
+        leave.setPreferredSize(null);
+        leave.setMinimumSize(null);
+        leave.setMaximumSize(null);
+        Dimension leavePref = leave.getPreferredSize();
+        btnHeight = Math.max(btnHeight, leavePref.height);
+        for (JButton b : created) {
             Dimension pref = b.getPreferredSize();
             b.setPreferredSize(new Dimension(pref.width, btnHeight));
             b.setMinimumSize(new Dimension(pref.width, btnHeight));
             b.setMaximumSize(new Dimension(pref.width, btnHeight));
-            b.setEnabled(a.enabled());
-            b.addActionListener(e -> a.run().run());
-            buttons.add(b);
         }
+        int leaveW = Math.max(btnHeight, ArchvowCompactButtons.measure(leave, 5, btnHeight).width);
+        leave.setPreferredSize(new Dimension(leaveW, btnHeight));
+        leave.setMinimumSize(new Dimension(leaveW, btnHeight));
+        leave.setMaximumSize(new Dimension(leaveW, btnHeight));
+        leave.setVisible(leaveVisible);
+        buttons.add(leave);
         title.setForeground(c[2]);
         progress.setForeground(c[3]);
         count.setForeground(c[3]);
         leave.setForeground(c[3]);
         detail.setForeground(c[3]);
         inlineDetail.setForeground(c[3]);
+        stopStatus.setForeground(c[2]);
         applyRowLayout(stacked, compactOneRow);
         adaptLayout();
         setVisible(true);
@@ -329,6 +376,35 @@ final class ArchvowWalkStrip extends JPanel {
         repaint();
     }
 
+    /** 0082: show the visible 1-line AI stop status directly below the Build title (above the flow steps). */
+    void setStopStatus(String text) {
+        String clean = text == null ? "" : text.trim();
+        stopStatus.setText(clean);
+        stopStatus.setVisible(!clean.isBlank());
+        applyRowLayout(stacked, compactOneRow);
+        adaptLayout();
+        revalidate();
+        repaint();
+    }
+
+    String stopStatusText() { return stopStatus.isVisible() ? stopStatus.getText() : ""; }
+
+    private void addStopAndDetail(JPanel target, JComponent detailComp) {
+        boolean hasStop = stopStatus.isVisible() && stopStatus.getText() != null && !stopStatus.getText().isBlank();
+        boolean hasDetail = detailComp.isVisible();
+        if (hasStop && hasDetail) {
+            JPanel box = new JPanel(new BorderLayout(0, 1));
+            box.setOpaque(false);
+            box.add(stopStatus, BorderLayout.NORTH);
+            box.add(detailComp, BorderLayout.CENTER);
+            target.add(box, BorderLayout.CENTER);
+        } else if (hasStop) {
+            target.add(stopStatus, BorderLayout.CENTER);
+        } else if (hasDetail) {
+            target.add(detailComp, BorderLayout.CENTER);
+        }
+    }
+
     String statusPillText() { return statusPill.isVisible() ? statusPill.getText() : ""; }
     String statusPillTooltip() { return statusPill.getToolTipText() == null ? "" : statusPill.getToolTipText(); }
 
@@ -342,7 +418,7 @@ final class ArchvowWalkStrip extends JPanel {
     int stepsTotal() { return steps.total; }
     JButton leaveButton() { return leave; }
     List<String> buttonLabels() {
-        return java.util.Arrays.stream(buttons.getComponents()).filter(JButton.class::isInstance)
+        return java.util.Arrays.stream(buttons.getComponents()).filter(b -> b instanceof JButton && b != leave)
             .map(b -> ((JButton) b).getText()).toList();
     }
     JButton button(String label) {

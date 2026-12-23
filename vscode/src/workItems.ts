@@ -200,7 +200,7 @@ export function viewForItem(item: WorkItem): number {
   }
   switch (item.command) {
     case 'decision accept': case 'decision propose': return 0;
-    case 'decision make': return /^[0-9]+$/.test(item.preset.question ?? '') ? 0 : 1;
+    case 'decision make': return /^D?[0-9]+$/i.test(item.preset.question ?? '') ? 0 : 1;
     case 'hazard add': case 'hazard dismiss': case 'invariant add': return 2;
     case 'assumption accept': case 'assumption reject': return 3;
     case 'column set': case 'prompt': return 5;
@@ -420,4 +420,56 @@ export function architectureRows(spec: Json | null, check: Json | null, snapshot
 /** main, master, develop: the workspace advises a feature branch (advice only). */
 export function needsFeatureBranch(branch: string): boolean {
   return ['main', 'master', 'develop', 'development'].includes((branch ?? '').trim().toLowerCase());
+}
+
+const DEFAULT_TICKET_PATTERN = '[A-Z][A-Z0-9]*-[0-9]+';
+
+/** 1.7.5 + 0062: derive an example ticket from init_answers.ticket_pattern (like archvow branches.py),
+ *  falling back to an existing component ticket prefix in the spec (e.g. TI-001), else US-001. */
+export function ticketExample(spec: Json | null | undefined): string {
+  const answers = spec && typeof spec.init_answers === 'object' && spec.init_answers ? (spec.init_answers as Json) : null;
+  const pattern = str(answers, 'ticket_pattern').trim();
+  const matches = (candidate: string): boolean => {
+    if (!pattern) return true;
+    try { return new RegExp(`^(?:${pattern})$`).test(candidate); } catch { return true; }
+  };
+  if (pattern && pattern !== DEFAULT_TICKET_PATTERN) {
+    const pref = /^\^?([A-Z][A-Z0-9_]*-)/.exec(pattern);
+    if (pref) {
+      for (const width of [3, 1, 2, 4, 5, 6]) {
+        const candidate = pref[1] + String(1).padStart(width, '0');
+        if (matches(candidate)) return candidate;
+      }
+    }
+  }
+  for (const cont of objects(spec, 'containers')) {
+    for (const c of objects(cont, 'components')) {
+      const t = str(c, 'spec').trim();
+      const m = /^([A-Z][A-Z0-9_]*-)([0-9]+)$/.exec(t);
+      if (!m) continue;
+      for (const width of [...new Set([3, m[2].length, 1, 2, 4, 5, 6])]) {
+        const candidate = m[1] + String(1).padStart(width, '0');
+        if (matches(candidate)) return candidate;
+      }
+      if (matches(t)) return t;
+    }
+  }
+  return 'US-001';
+}
+
+/** 1.7.5 + 0062: ready-to-copy git command to create a feature branch matching project.vow branch_naming & ticket_pattern. */
+export function featureBranchCommand(branch: string, spec: Json | null | undefined, refs: string[] | undefined, fr: boolean): string {
+  const placeholder = fr ? '<nom-fonctionnalite>' : '<feature-name>';
+  const answers = spec && typeof spec.init_answers === 'object' && spec.init_answers ? (spec.init_answers as Json) : null;
+  const naming = (str(answers, 'branch_naming').trim().toLowerCase() || 'gitflow');
+  if (naming === 'none') return `git switch -c feature/${placeholder}`;
+  const ticket = ticketExample(spec);
+  const cur = (branch ?? '').trim().toLowerCase();
+  const list = Array.isArray(refs) ? refs : [];
+  let base = '';
+  if (cur !== 'develop' && cur !== 'development') {
+    if (list.includes('develop')) base = ' develop';
+    else if (list.includes('origin/develop')) base = ' origin/develop';
+  }
+  return `git switch -c feature/${ticket}-${placeholder}${base}`;
 }

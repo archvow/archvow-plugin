@@ -11,8 +11,8 @@ export interface Step {
   open: number;
 }
 
-/** Where a walk starts: the foundations (the shared components), a feature, or a component and the rest of its feature. */
-export type Scope = { kind: 'foundations' } | { kind: 'feature'; name: string } | { kind: 'component'; id: string };
+/** Where a walk starts: the foundations (the shared components), a feature, the package (free mode), or a component and the rest of its feature. */
+export type Scope = { kind: 'foundations' } | { kind: 'feature'; name: string } | { kind: 'package' } | { kind: 'component'; id: string };
 
 /** What the Copy AI prompt of a feature does now (1.1.0). */
 export interface PromptState {
@@ -31,6 +31,47 @@ export function openOf(w: Json): Map<string, number> {
   const out = new Map<string, number>();
   const check = (w.check ?? {}) as Json;
   for (const c of objects(check, 'components')) out.set(str(c, 'component'), Number(c.open_questions) || 0);
+  return out;
+}
+
+/** 0081: true only for drifts a person resolves in the spec UI (ARCH064 questioned, ARCH033/ARCH034, decisions/assumptions),
+ *  never for code/test drifts (ARCH031 no marked test, ARCH017 no test yet, place=code/tests) that the AI resolves by coding. */
+export function isPersonDrift(d: Json | null | undefined): boolean {
+  if (!d) return false;
+  const code = str(d, 'code').toUpperCase();
+  const place = str(d, 'place').toLowerCase();
+  if (code === 'ARCH064' || code === 'ARCH033' || code === 'ARCH034') return true;
+  if (code === 'ARCH031' || code === 'ARCH017') return false;
+  return place === 'decisions' || place === 'assumptions';
+}
+
+/** 0081: count of person-answerable drifts on a component snapshot (excludes code/test drifts like ARCH031). */
+export function personDriftCount(snap: Json | undefined): number {
+  return objects(snap, 'drift').filter((d) => isPersonDrift(d)).length;
+}
+
+/** 0064 & 0081: number of person-answerable drift entries on each component snapshot (0 when none). */
+export function driftOf(w: Json): Map<string, number> {
+  const out = new Map<string, number>();
+  const comps = (w.components ?? {}) as Json;
+  for (const id of Object.keys(comps)) {
+    const snap = comps[id] as Json | undefined;
+    const n = personDriftCount(snap);
+    if (n > 0) out.set(id, n);
+  }
+  return out;
+}
+
+/** 0064: all component ids across all non-shared features (free-mode package scope). */
+export function packageMembers(w: Json): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const name of Object.keys((w.features ?? {}) as Json)) {
+    if (name === SHARED) continue;
+    for (const id of membersOf(w, name)) {
+      if (!seen.has(id)) { seen.add(id); out.push(id); }
+    }
+  }
   return out;
 }
 
@@ -58,17 +99,21 @@ export function inBuildOrder(w: Json, ids: string[]): string[] {
   return [...known, ...ids.filter((id) => !known.includes(id))];
 }
 
-/** The components a Specify walk goes through: those of the scope with something open, in build order. */
+/** The components a Specify / Open walk goes through: those of the scope with open items or drift, in build order. */
 export function specifyQueue(w: Json, scope: Scope): Step[] {
   const open = openOf(w);
+  const drift = driftOf(w);
   let ids: string[];
   if (scope.kind === 'foundations') ids = inBuildOrder(w, membersOf(w, SHARED));
   else if (scope.kind === 'feature') ids = inBuildOrder(w, membersOf(w, scope.name));
+  else if (scope.kind === 'package') ids = inBuildOrder(w, packageMembers(w));
   else {
     const rest = inBuildOrder(w, membersOf(w, featureOf(w, scope.id))).filter((id) => id !== scope.id);
     ids = [scope.id, ...rest];
   }
-  return ids.filter((id) => (open.get(id) ?? 0) > 0).map((id) => ({ component: id, open: open.get(id) ?? 0 }));
+  return ids
+    .map((id) => ({ component: id, open: (open.get(id) ?? 0) + (drift.get(id) ?? 0) }))
+    .filter((s) => s.open > 0);
 }
 
 /** The components a Build walk goes through: the feature's ready ones (nothing left to decide), in build order. */
@@ -110,11 +155,14 @@ export interface WalkState {
   featureOf: Record<string, string>;
   /** What is still open in each component. */
   open: Record<string, number>;
+  /** 0064: open drift count in each component. */
+  drift: Record<string, number>;
   /** Each feature's Copy AI prompt. */
   prompt: Record<string, PromptState>;
-  /** The Specify walk of the foundations, and of each feature (build order, open ones only). */
+  /** The Specify / Open walk of the foundations, each feature, and the package (build order, open or drifting only). */
   foundations: Step[];
   features: Record<string, Step[]>;
+  package: Step[];
   /** Each feature's components in build order (a component's walk: it, then the rest of these). */
   order: Record<string, string[]>;
   /** Each feature's Build walk: its ready components, in build order. */
@@ -133,9 +181,11 @@ export function walkState(w: Json): WalkState {
   return {
     featureOf: featureOfId,
     open: Object.fromEntries(openOf(w)),
+    drift: Object.fromEntries(driftOf(w)),
     prompt: Object.fromEntries(names.map((n) => [n, promptState(w, n)])),
     foundations: specifyQueue(w, { kind: 'foundations' }),
     features: Object.fromEntries(names.map((n) => [n, specifyQueue(w, { kind: 'feature', name: n })])),
+    package: specifyQueue(w, { kind: 'package' }),
     order: Object.fromEntries(names.map((n) => [n, inBuildOrder(w, membersOf(w, n))])),
     build: Object.fromEntries(names.map((n) => [n, buildQueue(w, n)])),
     planned: Object.fromEntries(names.map((n) => [n, membersOf(w, n).filter((id) => (status.get(id) || 'planned') === 'planned')])),

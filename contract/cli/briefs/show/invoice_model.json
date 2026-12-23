@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "invoice_model",
   "type": "model",
   "layer": "p1_domain",
@@ -27,33 +27,33 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": [
         "tests/p1_domain/test_invoice_model.py::test_all_fields_are_required"
       ]
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": [
         "tests/p1_domain/test_invoice_model.py::test_values_follow_the_rules"
       ]
     },
     {
-      "item": "decision 3",
+      "item": "decision D3",
       "kind": "decision",
-      "key": "3",
+      "key": "D3",
       "tests": [
         "tests/p1_domain/test_invoice_model.py::test_no_field_is_secret"
       ]
     },
     {
-      "item": "decision 4",
+      "item": "decision D4",
       "kind": "decision",
-      "key": "4",
+      "key": "D4",
       "tests": [
         "tests/p1_domain/test_invoice_model.py::test_an_invoice_is_frozen"
       ]
@@ -73,7 +73,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Which fields are required, and which are optional (with which default) - e.g. number: str required, note: str = \"\"?",
       "answer": "All fields required",
       "template": true,
@@ -83,7 +83,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Which values are valid for each field (ranges, formats, lengths, allowed states) - e.g. amount >= 0 with 2 decimals, status draft, sent or paid?",
       "answer": "amount >= 0 with at most 2 decimals; status draft, sent or paid; number and customer not empty",
       "template": true,
@@ -93,7 +93,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "Which fields must never appear in a log, an output or an error message (passwords, internal ids, personal data) - e.g. iban - or none?",
       "answer": "None",
       "template": true,
@@ -103,7 +103,7 @@
       "proposed": null
     },
     {
-      "number": 4,
+      "number": "D4",
       "question": "Is it changed after it is built, or frozen (a new one for every change) - e.g. frozen dataclass?",
       "answer": "Frozen: a change builds a new one (dataclasses.replace)",
       "template": true,

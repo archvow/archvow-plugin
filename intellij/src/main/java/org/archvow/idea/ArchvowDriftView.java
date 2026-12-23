@@ -364,10 +364,13 @@ final class ArchvowDriftView {
 
     /** The question an ARCH064 reason is about, from the component's items. */
     private JsonObject asked(String item) {
-        java.util.regex.Matcher decision = java.util.regex.Pattern.compile("^\\S+ decision (\\d+)$").matcher(item);
+        java.util.regex.Matcher decision = java.util.regex.Pattern.compile("(?i)^\\S+(?: decision |\\.)D?(\\d+)$").matcher(item);
         if (decision.matches()) {
-            for (JsonObject d : ArchvowGrammar.objects(view, "decisions"))
-                if (ArchvowGrammar.str(d, "number").equals(decision.group(1))) return questioned(d);
+            String n = decision.group(1);
+            for (JsonObject d : ArchvowGrammar.objects(view, "decisions")) {
+                String dn = ArchvowGrammar.str(d, "number");
+                if (dn.equals(n) || dn.equalsIgnoreCase("D" + n)) return questioned(d);
+            }
             return null;
         }
         for (JsonObject q : ArchvowGrammar.objects(view, "safety")) {

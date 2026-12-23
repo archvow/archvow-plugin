@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "ok": true,
   "errors": 0,
   "warnings": 0,
@@ -288,7 +288,7 @@
     {
       "id": "create_order.INV2",
       "component": "create_order",
-      "statement": "Any authenticated customer, for themselves; checked by the router (decision 4)",
+      "statement": "Any authenticated customer, for themselves; checked by the router (decision D4)",
       "verify": "example_test",
       "verified": true,
       "evidence": [
@@ -310,7 +310,7 @@
     {
       "id": "get_order.INV1",
       "component": "get_order",
-      "statement": "The owner only; checked here (decision 4)",
+      "statement": "The owner only; checked here (decision D4)",
       "verify": "property_test",
       "verified": true,
       "evidence": [
@@ -332,7 +332,7 @@
     {
       "id": "new_order_model.INV1",
       "component": "new_order_model",
-      "statement": "amount > 0 with at most 2 decimals (decision 2)",
+      "statement": "amount > 0 with at most 2 decimals (decision D2)",
       "verify": "example_test",
       "verified": true,
       "evidence": [
@@ -343,7 +343,7 @@
     {
       "id": "order_model.INV1",
       "component": "order_model",
-      "statement": "amount >= 0 with 2 decimals; status pending, paid or cancelled (decision 2)",
+      "statement": "amount >= 0 with 2 decimals; status pending, paid or cancelled (decision D2)",
       "verify": "example_test",
       "verified": true,
       "evidence": [
@@ -376,7 +376,7 @@
     {
       "id": "orders_router.INV2",
       "component": "orders_router",
-      "statement": "FastAPI's 422 (decision 3)",
+      "statement": "FastAPI's 422 (decision D3)",
       "verify": "example_test",
       "verified": true,
       "evidence": [

@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "my_pipeline_job",
   "type": "job",
   "layer": "p3_jobs",
@@ -21,21 +21,21 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": []
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": []
     },
     {
-      "item": "decision 3",
+      "item": "decision D3",
       "kind": "decision",
-      "key": "3",
+      "key": "D3",
       "tests": []
     },
     {
@@ -51,7 +51,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "If one of its inputs is missing (e.g. the refunds file was not delivered): stop with an error, skip this run (nothing written), or continue without it?",
       "answer": "Fail",
       "template": true,
@@ -61,7 +61,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "If a run fails, is it retried automatically, how many times, and can a retry run after a half-finished run without duplicating data - e.g. 2 retries 10 minutes apart, the output is overwritten?",
       "answer": "No automatic retry; a re-run is safe (the writer overwrites)",
       "template": true,
@@ -71,7 +71,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "Which date does one run process (e.g. yesterday's data), and where does that date come from: an argument from the scheduler, or computed by the job?",
       "answer": "No run date: the job processes the input it is given",
       "template": true,
@@ -111,9 +111,9 @@
           "prevented_by": [
             {
               "id": "my_pipeline_job.INV1",
-              "statement": "Fail (decision 1)",
+              "statement": "Fail (decision D1)",
               "verify": "example_test",
-              "from_decision": 1,
+              "from_decision": "D1",
               "tested": false
             }
           ]

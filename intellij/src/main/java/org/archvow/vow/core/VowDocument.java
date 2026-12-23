@@ -16,7 +16,7 @@ import java.util.Map;
  */
 public final class VowDocument {
     /** The version of the format this reader knows. */
-    public static final int FORMAT_VERSION = 1;
+    public static final int FORMAT_VERSION = 2;
 
     /** One line of the file. */
     public static final class Line {
@@ -193,15 +193,17 @@ public final class VowDocument {
         String[] words = text.subSequence(from, line.end).toString().trim().split("\\s+");
         if (words.length < 3 || words.length > 4 || !words[0].equals("vow")) {
             problems.add(new Problem(line.number, from, line.end, "not a vow - the first line is `vow "
-                    + FORMAT_VERSION + " <kind> [<name>]`, e.g. `vow 1 component clean_orders`"));
+                    + FORMAT_VERSION + " <kind> [<name>]`, e.g. `vow 2 component clean_orders`"));
             return;
         }
         version = words[1];
         kind = words[2];
         name = words.length == 4 ? words[3] : null;
         if (!version.equals(String.valueOf(FORMAT_VERSION))) {
-            problems.add(new Problem(line.number, from, line.end, "format version " + version
-                    + " - this editor support reads version " + FORMAT_VERSION + " (update the plugin)"));
+            String hint = version.equals("1")
+                    ? " - run `archvow upgrade` to upgrade this project to format version " + FORMAT_VERSION
+                    : " - this editor support reads version " + FORMAT_VERSION + " (update the plugin)";
+            problems.add(new Problem(line.number, from, line.end, "format version " + version + hint));
         }
     }
 

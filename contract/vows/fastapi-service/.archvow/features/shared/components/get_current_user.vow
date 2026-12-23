@@ -1,4 +1,4 @@
-vow 1 component get_current_user
+vow 2 component get_current_user
 # archvow vow of get_current_user - what it must be and do; archvow check holds the code to it.
 # Read: archvow show get_current_user. Change: archvow specify get_current_user. Never edit by hand.
 name get_current_user
@@ -14,14 +14,14 @@ symbol get_current_user
   kind function
 
 # --- decisions
-decision 1
+decision D1
   id provides
   question "What does it provide, and for how long (one request, the whole app)?"
   answer "The customer id (str) from the X-Customer header, for one request"
   by architect@example.com
   on 2026-10-09T12:00:00+00:00
 
-decision 2
+decision D2
   id cannot
   question "What happens when it cannot (no token, the database is down): which error, which HTTP status in the end?"
   answer "Header missing or empty: 401 Unauthorized"

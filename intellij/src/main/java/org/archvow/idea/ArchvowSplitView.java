@@ -57,7 +57,7 @@ final class ArchvowSplitView {
         box.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(ArchvowMotion.blend(UIManager.getColor("Panel.background"),
                 UIManager.getColor("Label.foreground"), .18), 1, true),
-            BorderFactory.createEmptyBorder(6, 9, 6, 9)));
+            BorderFactory.createEmptyBorder(6, 9, 8, 9)));
         box.add(answer, BorderLayout.CENTER);
         if (pinned != null) {
             JPanel bottom = new JPanel(new BorderLayout());
@@ -66,7 +66,7 @@ final class ArchvowSplitView {
             bottom.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, ArchvowMotion.blend(UIManager.getColor("Panel.background"),
                     UIManager.getColor("Label.foreground"), .14)),
-                BorderFactory.createEmptyBorder(4, 0, 0, 0)));
+                BorderFactory.createEmptyBorder(5, 0, 2, 0)));
             bottom.add(pinned, BorderLayout.CENTER);
             box.add(bottom, BorderLayout.SOUTH);
         }
@@ -277,8 +277,8 @@ final class ArchvowSplitView {
      * Hidden buttons take no room.
      */
     static JPanel actions(java.util.List<? extends JComponent> others, java.util.List<? extends JComponent> main) {
-        JPanel left = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 5, 1));
-        JPanel right = new JPanel(new ArchvowWrapLayout(FlowLayout.RIGHT, 5, 1));
+        JPanel left = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 5, 3));
+        JPanel right = new JPanel(new ArchvowWrapLayout(FlowLayout.RIGHT, 5, 3));
         left.setOpaque(false);
         right.setOpaque(false);
         for (JComponent c : others) left.add(c);

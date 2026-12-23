@@ -1,5 +1,5 @@
 {
-  "contract": "3.4",
+  "contract": "3.5",
   "component": "invoices_cli",
   "type": "cli",
   "layer": "p4_entrypoints",
@@ -17,33 +17,33 @@
   "extends": "",
   "evidence": [
     {
-      "item": "decision 1",
+      "item": "decision D1",
       "kind": "decision",
-      "key": "1",
+      "key": "D1",
       "tests": [
         "tests/p4_entrypoints/test_invoices_cli.py::test_bad_arguments_exit_with_2"
       ]
     },
     {
-      "item": "decision 2",
+      "item": "decision D2",
       "kind": "decision",
-      "key": "2",
+      "key": "D2",
       "tests": [
         "tests/p4_entrypoints/test_invoices_cli.py::test_exit_codes"
       ]
     },
     {
-      "item": "decision 3",
+      "item": "decision D3",
       "kind": "decision",
-      "key": "3",
+      "key": "D3",
       "tests": [
         "tests/p4_entrypoints/test_invoices_cli.py::test_the_invoice_on_stdout_errors_on_stderr"
       ]
     },
     {
-      "item": "example US-001-pay-a-sent-invoice",
+      "item": "example EX1",
       "kind": "example",
-      "key": "US-001-PAY-A-SENT-INVOICE",
+      "key": "EX1",
       "tests": [
         "tests/p4_entrypoints/test_invoices_cli.py::test_example_pay_a_sent_invoice"
       ]
@@ -51,7 +51,8 @@
   ],
   "examples": [
     {
-      "name": "US-001-pay-a-sent-invoice",
+      "name": "EX1",
+      "title": "US-001-pay-a-sent-invoice",
       "ticket": "US-001",
       "source": {
         "file": "briefs/invoices.md",
@@ -59,7 +60,7 @@
         "hash": "9652dc816ffb"
       },
       "level": "unit",
-      "folder": "tests/examples/invoices_cli/US-001-pay-a-sent-invoice",
+      "folder": "tests/examples/invoices_cli/EX1",
       "tested": true,
       "unchanged": true,
       "result": "passing",
@@ -129,7 +130,7 @@
   "drift": [],
   "decisions": [
     {
-      "number": 1,
+      "number": "D1",
       "question": "Invalid arguments (e.g. an unknown option, a wrong date): which exit code and message?",
       "answer": "Exit code 2 with the usage message (argparse)",
       "template": true,
@@ -139,7 +140,7 @@
       "proposed": null
     },
     {
-      "number": 2,
+      "number": "D2",
       "question": "Which exit code for which problem, so a script or a scheduler knows what happened - e.g. 0 ok, 1 error, 2 bad arguments, 3 not found?",
       "answer": "0 ok, 1 error, 2 bad arguments, 3 not found",
       "template": true,
@@ -149,7 +150,7 @@
       "proposed": null
     },
     {
-      "number": 3,
+      "number": "D3",
       "question": "What does it print on success, and where do errors go - e.g. one line per invoice on stdout, errors on stderr?",
       "answer": "The invoice on one line on stdout; errors on stderr",
       "template": true,

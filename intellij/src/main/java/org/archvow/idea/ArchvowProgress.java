@@ -111,6 +111,26 @@ final class ArchvowProgress {
         return out.append("</tr></table>").toString();
     }
 
+    /** 0083: shared slim 6 px HTML progress meter cell for Feature and Package pages (matches Component bar & VS Code, Light & Dark). */
+    static String meterCellHtml(String label, int done, int total, boolean warn, String extra, boolean last, boolean dark) {
+        int pct = total <= 0 ? 0 : done >= total ? 100 : Math.min(90, Math.max(done > 0 ? 10 : 0, Math.round(10f * done / total) * 10));
+        String track = dark ? "#3C3F41" : "#E3E5E8";
+        String amber = dark ? "#E0A33A" : "#D18616";
+        String fill = warn ? amber : (dark ? "#5FB865" : "#388A34");
+        String labelColor = dark ? "#B4B8BF" : "#5A5F66";
+        String suffix = extra == null || extra.isBlank() ? "" : " <span style='color:" + amber + "'><b>" + escape(extra) + "</b></span>";
+        StringBuilder out = new StringBuilder("<td valign='top' width='33%' style='padding-right:")
+            .append(last ? 0 : 14).append("px'>")
+            .append("<table width='100%' cellspacing='0' cellpadding='0' border='0' style='margin-bottom:3px'><tr>")
+            .append("<td style='color:").append(labelColor).append("'>").append(escape(label)).append(suffix).append("</td>")
+            .append("<td align='right' nowrap><b>").append(done).append("/").append(total).append("</b></td>")
+            .append("</tr></table>")
+            .append("<table width='100%' cellspacing='0' cellpadding='0' border='0'><tr>");
+        if (pct > 0) out.append(cell(pct, fill));
+        if (pct < 100) out.append(cell(100 - pct, track));
+        return out.append("</tr></table></td>").toString();
+    }
+
     private static String cell(int percent, String color) {
         return "<td width='" + percent + "%' height='6' bgcolor='" + color + "' style='font-size:1pt'>&nbsp;</td>";
     }

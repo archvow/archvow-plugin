@@ -1,4 +1,4 @@
-vow 1 component logging_setup
+vow 2 component logging_setup
 # archvow vow of logging_setup - what it must be and do; archvow check holds the code to it.
 # Read: archvow show logging_setup. Change: archvow specify logging_setup. Never edit by hand.
 name logging_setup
@@ -14,7 +14,7 @@ symbol setup_logging
   signature "(level: str = \"INFO\") -> None"
 
 # --- decisions
-decision 1
+decision D1
   id destination
   question "Where do the logs go and in which format - e.g. stderr, one line per event with time, level and message?"
   answer "stderr, one line per event: time, level, message"

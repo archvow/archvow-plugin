@@ -1,4 +1,4 @@
-vow 1 component invoice_not_found_error
+vow 2 component invoice_not_found_error
 # archvow vow of invoice_not_found_error - what it must be and do; archvow check holds the code to it.
 # Read: archvow show invoice_not_found_error. Change: archvow specify invoice_not_found_error. Never edit by hand.
 name invoice_not_found
@@ -14,14 +14,14 @@ symbol InvoiceNotFoundError
   kind class
 
 # --- decisions
-decision 1
+decision D1
   id code
   question "Which exit code does the command line give for it - e.g. InvoiceNotFound -> 3?"
   answer "Exit code 3"
   by noreply@anthropic.com
   on 2026-10-21T16:20:50.822682+00:00
 
-decision 2
+decision D2
   id message
   question "What does its message say - and never say (internal ids, personal data, secrets) - e.g. \"Invoice not found\", without the customer?"
   answer "A short fixed message, without personal data or secrets"

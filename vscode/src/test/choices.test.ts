@@ -47,8 +47,8 @@ test('question add: no number to give - archvow numbers it, and the form says wh
   const view = read('cli', 'pyspark-pipeline', 'show', 'clean_orders.json');
   const n = (view.decisions as Json[]).length;
   assert.equal(b['question add'].question.kind, 'note');
-  assert.match(b['question add'].question.notes!.clean_orders, new RegExp(`becomes question ${n + 1} of clean_orders`));
-  assert.match(book('pyspark-pipeline', true)['question add'].question.notes!.clean_orders, new RegExp(`devient la question ${n + 1} de clean_orders`));
+  assert.match(b['question add'].question.notes!.clean_orders, new RegExp(`becomes decision D${n + 1} of clean_orders`));
+  assert.match(book('pyspark-pipeline', true)['question add'].question.notes!.clean_orders, new RegExp(`devient la décision D${n + 1} de clean_orders`));
   const remove = b['question remove'].number;
   assert.equal(remove.by, 'component');
   // only the questions a person added: the example's are all the template's (archvow 2.0.1)
@@ -61,10 +61,10 @@ test('question remove: with archvow 1.18 (template: true on its questions), only
   const data = input('pyspark-pipeline');
   const view = JSON.parse(JSON.stringify(data.snapshots.clean_orders)) as Json;
   (view.decisions as Json[]).forEach((d, i) => { d.template = i < 2; });
-  (view.decisions as Json[]).push({ number: 9, question: 'Is the currency checked?', answer: null, template: false });
+  (view.decisions as Json[]).push({ number: 'D9', question: 'Is the currency checked?', answer: null, template: false });
   const field = choiceBook(COMMANDS, { ...data, snapshots: { ...data.snapshots, clean_orders: view } })['question remove'].number;
   assert.deepEqual(values(field, { component: 'clean_orders' }), [...(view.decisions as Json[]).slice(2).map((d) => String(d.number))]);
-  assert.match(choicesNow(field, { component: 'clean_orders' }).at(-1)!.label, /^9 — Is the currency checked\?/);
+  assert.match(choicesNow(field, { component: 'clean_orders' }).at(-1)!.label, /^D9 — Is the currency checked\?/);
   (view.decisions as Json[]).splice(2);
   const none = choiceBook(COMMANDS, { ...data, snapshots: { ...data.snapshots, clean_orders: view } })['question remove'].number;
   assert.deepEqual(values(none, { component: 'clean_orders' }), []);

@@ -192,7 +192,7 @@ it uses are coded, `archvow next` ends with *Not ready to run yet* and what is m
 
 ```bash
 archvow show invoice_model
-archvow decision make invoice_model 2 "amount >= 0 with 2 decimals; status draft, sent or paid"
+archvow decision make invoice_model D2 "amount >= 0 with 2 decimals; status draft, sent or paid"
 archvow rule add invoice_model "Given an amount with 3 decimals, when an invoice is built, then it is refused"
 ```
 
@@ -290,7 +290,7 @@ make run CLI=invoices ARGS="--help"                   # the command line of the 
 | find a name everywhere (a function, a column, a ticket, an example) | `archvow show <name>`: the spec, the code, the tests, the briefs, the problems naming it |
 | answer what is open, one question at a time | `archvow specify invoice_model` (in a terminal) |
 | let the AI propose the risks of a component | in the chat: `/archvow-analyze invoice_model` |
-| build a big component one task at a time | `archvow show send_invoice` lists its tasks T1, T2...; `archvow prompt send_invoice` gives the next one; mark each test: `@pytest.mark.decision(3)` |
+| build a big component one task at a time | `archvow show send_invoice` lists its tasks T1, T2...; `archvow prompt send_invoice` gives the next one; mark each test: `@pytest.mark.decision("D3")` |
 | draw the spec from a brief ({% for f in briefs %}`{{ f }}/`{{ ', ' if not loop.last }}{% endfor %}, Markdown; another folder: `archvow init {{ package }} --force -a briefs=...`) | in the chat: `/archvow-draft-spec briefs/invoices.md`; after the brief changes (ARCH039): `archvow brief accept briefs/invoices.md#sending` |
 {% if privacy -%}
 | classify columns (personal data) | `archvow column set invoice_model email,phone personal` |

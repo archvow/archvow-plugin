@@ -13,7 +13,7 @@ pytestmark = pytest.mark.integration
 INVOICE = Invoice("F-1", "Ada", Decimal("12.50"), "sent")
 
 
-@pytest.mark.decision(1)
+@pytest.mark.decision("D1")
 def test_one_json_file_per_invoice(tmp_path: Path) -> None:
     InvoicesRepository(tmp_path).save(INVOICE)
     assert (
@@ -22,12 +22,12 @@ def test_one_json_file_per_invoice(tmp_path: Path) -> None:
     )
 
 
-@pytest.mark.decision(2)
+@pytest.mark.decision("D2")
 def test_a_missing_invoice_is_none(tmp_path: Path) -> None:
     assert InvoicesRepository(tmp_path).get("F-404") is None
 
 
-@pytest.mark.decision(3)
+@pytest.mark.decision("D3")
 @pytest.mark.invariant("invoices_repository.INV1")
 def test_a_failed_write_leaves_the_old_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -45,7 +45,7 @@ def test_a_failed_write_leaves_the_old_file(
     assert [p.name for p in tmp_path.iterdir()] == ["F-1.json"]
 
 
-@pytest.mark.decision(4)
+@pytest.mark.decision("D4")
 def test_the_last_write_wins(tmp_path: Path) -> None:
     repository = InvoicesRepository(tmp_path)
     repository.save(INVOICE)

@@ -12086,7 +12086,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "an invariant of an implemented component is not tested yet",
-   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision N`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(N)` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
+   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision D<n>`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(\"D<n>\")` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -12101,7 +12101,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "un invariant d'un composant implémenté n'est pas encore testé",
-   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision N`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(N)` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
+   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision D<n>`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(\"D<n>\")` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -12116,7 +12116,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "an invariant of an implemented component is not tested yet",
-   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision N`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(N)` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
+   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision D<n>`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(\"D<n>\")` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -12131,7 +12131,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "un invariant d'un composant implémenté n'est pas encore testé",
-   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision N`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(N)` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
+   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision D<n>`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(\"D<n>\")` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -12146,7 +12146,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "an invariant of an implemented component is not tested yet",
-   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision N`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(N)` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
+   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision D<n>`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(\"D<n>\")` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -12161,7 +12161,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "un invariant d'un composant implémenté n'est pas encore testé",
-   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision N`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(N)` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
+   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision D<n>`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(\"D<n>\")` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -12176,7 +12176,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "an invariant of an implemented component is not tested yet",
-   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision N`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(N)` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
+   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision D<n>`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(\"D<n>\")` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -12191,7 +12191,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "un invariant d'un composant implémenté n'est pas encore testé",
-   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision N`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(N)` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
+   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision D<n>`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(\"D<n>\")` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -12206,7 +12206,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "an invariant of an implemented component is not tested yet",
-   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision N`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(N)` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
+   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision D<n>`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(\"D<n>\")` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -12221,7 +12221,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "un invariant d'un composant implémenté n'est pas encore testé",
-   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision N`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(N)` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
+   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision D<n>`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(\"D<n>\")` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -12236,7 +12236,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "an invariant of an implemented component is not tested yet",
-   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision N`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(N)` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
+   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision D<n>`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(\"D<n>\")` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -12251,7 +12251,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "un invariant d'un composant implémenté n'est pas encore testé",
-   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision N`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(N)` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
+   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision D<n>`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(\"D<n>\")` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -12266,7 +12266,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "an invariant of an implemented component is not tested yet",
-   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision N`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(N)` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
+   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision D<n>`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(\"D<n>\")` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -12281,7 +12281,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "un invariant d'un composant implémenté n'est pas encore testé",
-   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision N`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(N)` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
+   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision D<n>`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(\"D<n>\")` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -12296,7 +12296,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "an invariant of an implemented component is not tested yet",
-   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision N`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(N)` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
+   "todo": "write the test marked `@pytest.mark.invariant(\"<component>.INV<n>\")` - for an invariant that is a decision (`from_decision D<n>`, recorded when the decision covers the safety question), the test marked `@pytest.mark.decision(\"D<n>\")` proves it (the message says which kind and in which file, and names a mark that almost matches - `INV1` for `clean_orders.INV1`, and a test file that is not UTF-8, whose marks cannot be read)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Blocks: archvow check fails until it is fixed - the Git hook refuses the commit and CI fails.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -12311,7 +12311,7 @@
   "guide": {
    "code": "ARCH031",
    "meaning": "un invariant d'un composant implémenté n'est pas encore testé",
-   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision N`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(N)` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
+   "todo": "écrire le test marqué `@pytest.mark.invariant(\"<composant>.INV<n>\")` - pour un invariant qui est une décision (`from_decision D<n>`, enregistré quand la décision couvre la question de sûreté), le test marqué `@pytest.mark.decision(\"D<n>\")` le prouve (le message dit de quel type et dans quel fichier, et nomme une marque presque juste - `INV1` pour `clean_orders.INV1` -, et un fichier de test qui n'est pas en UTF-8, dont les marques ne peuvent pas être lues)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Bloquant : archvow check échoue tant que ce n'est pas corrigé - le hook Git refuse le commit et la CI échoue.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -26448,7 +26448,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "a decision made or a rule of a coded component has no test marked with it (`check` counts them on one line; `--all` lists them)",
-   "todo": "mark the test: `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
+   "todo": "mark the test: `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -26466,7 +26466,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "une décision prise ou une règle d'un composant codé n'a aucun test marqué avec elle (`check` les compte sur une ligne ; `--all` les liste)",
-   "todo": "marquer le test : `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
+   "todo": "marquer le test : `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -26484,7 +26484,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "a decision made or a rule of a coded component has no test marked with it (`check` counts them on one line; `--all` lists them)",
-   "todo": "mark the test: `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
+   "todo": "mark the test: `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -26502,7 +26502,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "une décision prise ou une règle d'un composant codé n'a aucun test marqué avec elle (`check` les compte sur une ligne ; `--all` les liste)",
-   "todo": "marquer le test : `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
+   "todo": "marquer le test : `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -26520,7 +26520,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "a decision made or a rule of a coded component has no test marked with it (`check` counts them on one line; `--all` lists them)",
-   "todo": "mark the test: `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
+   "todo": "mark the test: `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -26538,7 +26538,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "une décision prise ou une règle d'un composant codé n'a aucun test marqué avec elle (`check` les compte sur une ligne ; `--all` les liste)",
-   "todo": "marquer le test : `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
+   "todo": "marquer le test : `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -26556,7 +26556,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "a decision made or a rule of a coded component has no test marked with it (`check` counts them on one line; `--all` lists them)",
-   "todo": "mark the test: `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
+   "todo": "mark the test: `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -26574,7 +26574,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "une décision prise ou une règle d'un composant codé n'a aucun test marqué avec elle (`check` les compte sur une ligne ; `--all` les liste)",
-   "todo": "marquer le test : `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
+   "todo": "marquer le test : `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -26592,7 +26592,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "a decision made or a rule of a coded component has no test marked with it (`check` counts them on one line; `--all` lists them)",
-   "todo": "mark the test: `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
+   "todo": "mark the test: `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -26610,7 +26610,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "une décision prise ou une règle d'un composant codé n'a aucun test marqué avec elle (`check` les compte sur une ligne ; `--all` les liste)",
-   "todo": "marquer le test : `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
+   "todo": "marquer le test : `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -26628,7 +26628,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "a decision made or a rule of a coded component has no test marked with it (`check` counts them on one line; `--all` lists them)",
-   "todo": "mark the test: `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
+   "todo": "mark the test: `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -26646,7 +26646,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "une décision prise ou une règle d'un composant codé n'a aucun test marqué avec elle (`check` les compte sur une ligne ; `--all` les liste)",
-   "todo": "marquer le test : `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
+   "todo": "marquer le test : `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -26664,7 +26664,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "a decision made or a rule of a coded component has no test marked with it (`check` counts them on one line; `--all` lists them)",
-   "todo": "mark the test: `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
+   "todo": "mark the test: `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (one test may carry several)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -26682,7 +26682,7 @@
   "guide": {
    "code": "ARCH038",
    "meaning": "une décision prise ou une règle d'un composant codé n'a aucun test marqué avec elle (`check` les compte sur une ligne ; `--all` les liste)",
-   "todo": "marquer le test : `@pytest.mark.decision(3)`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
+   "todo": "marquer le test : `@pytest.mark.decision(\"D3\")`, `@pytest.mark.rule(\"R2\")` (un test peut en porter plusieurs)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -28172,7 +28172,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "the task an AI reads for a component - `archvow prompt <component>` - is over 4000 tokens (about 16 000 characters; `archvow next` and `archvow prompt` show each size): a long task gets followed less well",
-   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task 1`)",
+   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task T1`)",
    "who": "Anyone: the command changes nothing.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -28196,7 +28196,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "la tâche qu'une IA lit pour un composant - `archvow prompt <composant>` - dépasse 4000 tokens (environ 16 000 caractères ; `archvow next` et `archvow prompt` affichent chaque taille) : une tâche longue est moins bien suivie",
-   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task 1`)",
+   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task T1`)",
    "who": "Tout le monde : la commande ne change rien.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -28220,7 +28220,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "the task an AI reads for a component - `archvow prompt <component>` - is over 4000 tokens (about 16 000 characters; `archvow next` and `archvow prompt` show each size): a long task gets followed less well",
-   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task 1`)",
+   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task T1`)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -28235,7 +28235,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "la tâche qu'une IA lit pour un composant - `archvow prompt <composant>` - dépasse 4000 tokens (environ 16 000 caractères ; `archvow next` et `archvow prompt` affichent chaque taille) : une tâche longue est moins bien suivie",
-   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task 1`)",
+   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task T1`)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -28250,7 +28250,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "the task an AI reads for a component - `archvow prompt <component>` - is over 4000 tokens (about 16 000 characters; `archvow next` and `archvow prompt` show each size): a long task gets followed less well",
-   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task 1`)",
+   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task T1`)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -28265,7 +28265,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "la tâche qu'une IA lit pour un composant - `archvow prompt <composant>` - dépasse 4000 tokens (environ 16 000 caractères ; `archvow next` et `archvow prompt` affichent chaque taille) : une tâche longue est moins bien suivie",
-   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task 1`)",
+   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task T1`)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -28280,7 +28280,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "the task an AI reads for a component - `archvow prompt <component>` - is over 4000 tokens (about 16 000 characters; `archvow next` and `archvow prompt` show each size): a long task gets followed less well",
-   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task 1`)",
+   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task T1`)",
    "who": "Anyone: the command changes nothing.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -28304,7 +28304,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "la tâche qu'une IA lit pour un composant - `archvow prompt <composant>` - dépasse 4000 tokens (environ 16 000 caractères ; `archvow next` et `archvow prompt` affichent chaque taille) : une tâche longue est moins bien suivie",
-   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task 1`)",
+   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task T1`)",
    "who": "Tout le monde : la commande ne change rien.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -28328,7 +28328,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "the task an AI reads for a component - `archvow prompt <component>` - is over 4000 tokens (about 16 000 characters; `archvow next` and `archvow prompt` show each size): a long task gets followed less well",
-   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task 1`)",
+   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task T1`)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -28343,7 +28343,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "la tâche qu'une IA lit pour un composant - `archvow prompt <composant>` - dépasse 4000 tokens (environ 16 000 caractères ; `archvow next` et `archvow prompt` affichent chaque taille) : une tâche longue est moins bien suivie",
-   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task 1`)",
+   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task T1`)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -28358,7 +28358,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "the task an AI reads for a component - `archvow prompt <component>` - is over 4000 tokens (about 16 000 characters; `archvow next` and `archvow prompt` show each size): a long task gets followed less well",
-   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task 1`)",
+   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task T1`)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -28373,7 +28373,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "la tâche qu'une IA lit pour un composant - `archvow prompt <composant>` - dépasse 4000 tokens (environ 16 000 caractères ; `archvow next` et `archvow prompt` affichent chaque taille) : une tâche longue est moins bien suivie",
-   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task 1`)",
+   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task T1`)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -28388,7 +28388,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "the task an AI reads for a component - `archvow prompt <component>` - is over 4000 tokens (about 16 000 characters; `archvow next` and `archvow prompt` show each size): a long task gets followed less well",
-   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task 1`)",
+   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task T1`)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -28403,7 +28403,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "la tâche qu'une IA lit pour un composant - `archvow prompt <composant>` - dépasse 4000 tokens (environ 16 000 caractères ; `archvow next` et `archvow prompt` affichent chaque taille) : une tâche longue est moins bien suivie",
-   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task 1`)",
+   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task T1`)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",
@@ -28418,7 +28418,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "the task an AI reads for a component - `archvow prompt <component>` - is over 4000 tokens (about 16 000 characters; `archvow next` and `archvow prompt` show each size): a long task gets followed less well",
-   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task 1`)",
+   "todo": "split the component into smaller ones, or let the AI take one task at a time (`archvow prompt <component> --task T1`)",
    "who": "Whoever writes the code: you, or the AI with your review.",
    "blocking": "Does not block: a warning - the commit and CI pass. Some warnings become errors in mode strict or with check --complete.",
    "then": "Then click Check (↻): the item disappears once it is fixed.",
@@ -28433,7 +28433,7 @@
   "guide": {
    "code": "ARCH044",
    "meaning": "la tâche qu'une IA lit pour un composant - `archvow prompt <composant>` - dépasse 4000 tokens (environ 16 000 caractères ; `archvow next` et `archvow prompt` affichent chaque taille) : une tâche longue est moins bien suivie",
-   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task 1`)",
+   "todo": "découper le composant en plus petits, ou donner à l'IA une tâche à la fois (`archvow prompt <composant> --task T1`)",
    "who": "Celui qui écrit le code : vous, ou l'IA sous votre relecture.",
    "blocking": "Non bloquant : un avertissement - le commit et la CI passent. Certains avertissements deviennent des erreurs en mode strict ou avec check --complete.",
    "then": "Ensuite cliquez sur Vérifier (↻) : l'élément disparaît une fois corrigé.",

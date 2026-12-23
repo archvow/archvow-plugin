@@ -1,4 +1,4 @@
-vow 1 component spark
+vow 2 component spark
 # archvow vow of spark - what it must be and do; archvow check holds the code to it.
 # Read: archvow show spark. Change: archvow specify spark. Never edit by hand.
 name spark
@@ -14,7 +14,7 @@ symbol get_spark_session
   signature "(app_name: str, master: str | None = None) -> SparkSession"
 
 # --- decisions
-decision 1
+decision D1
   id spark_settings
   question "Spark settings every session sets, key=value separated by commas - e.g. spark.sql.session.timeZone=UTC, spark.sql.shuffle.partitions=200 - or none?"
   answer "spark.sql.session.timeZone=UTC, nothing else"

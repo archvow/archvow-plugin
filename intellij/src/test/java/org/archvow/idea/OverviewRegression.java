@@ -533,7 +533,59 @@ public final class OverviewRegression {
             check(goBtn != null, "0050 saved card shows Go to <component> to answer →");
             goBtn.doClick();
             check(openedComps.equals(List.of("process_circle")), "0050 Go button opens component: " + openedComps);
+            // 0062: blank saved parameters and stale --help never shadow detected required arguments in Try it locally
+            ArchvowTryForm blankSaved = new ArchvowTryForm(new ArchvowTryForm.Store() {
+                @Override public String[] last(String c) { return new String[] { "python -m acotr.p4_entrypoints.circle_cli", "", "" }; }
+                @Override public void keep(String c, String cmd, String p, String e) {}
+            }, new ArchvowTryForm.Runner() {
+                @Override public void run(String c, String l, Map<String, String> env) {}
+                @Override public void copy(String t) {}
+                @Override public void cancel() {}
+                @Override public void problem(String m) {}
+            });
+            blankSaved.show(eLines, false);
+            check("--radius <radius>".equals(blankSaved.parameters.getText()), "0062 blank saved parameters falls back to required args: " + blankSaved.parameters.getText());
+            check("ACOTR_TOKEN=".equals(blankSaved.env.getText()), "0062 blank saved env falls back to detected env: " + blankSaved.env.getText());
+            ArchvowTryForm staleHelpSaved = new ArchvowTryForm(new ArchvowTryForm.Store() {
+                @Override public String[] last(String c) { return new String[] { "python -m acotr.p4_entrypoints.circle_cli", "--help", null }; }
+                @Override public void keep(String c, String cmd, String p, String e) {}
+            }, new ArchvowTryForm.Runner() {
+                @Override public void run(String c, String l, Map<String, String> env) {}
+                @Override public void copy(String t) {}
+                @Override public void cancel() {}
+                @Override public void problem(String m) {}
+            });
+            staleHelpSaved.show(eLines, false);
+            check("--radius <radius>".equals(staleHelpSaved.parameters.getText()), "0062 stale --help falls back to required args: " + staleHelpSaved.parameters.getText());
+            // 0062: Terminal label overload for Overview git branch command
+            javax.swing.JTextArea gitArea = new javax.swing.JTextArea("git switch -c feature/TI-001-<feature-name>");
+            javax.swing.JPanel gitTerm = ArchvowTerminal.wrap(gitArea, "Terminal — git");
+            check(gitTerm.getName().equals("archvow.terminal.command"), "0062 ArchvowTerminal.wrap(area, label) preserves terminal shell");
         });
+        // 0062: ArchvowBranchAdvice.featureBranchCommand honors branch_naming, ticket_pattern, spec tickets, and develop base
+        JsonObject withTi = JsonParser.parseString(
+            "{\"init_answers\":{\"branch_naming\":\"gitflow\",\"ticket_pattern\":\"[A-Z][A-Z0-9]*-[0-9]+\"},"
+            + "\"containers\":[{\"id\":\"core\",\"components\":[{\"id\":\"cli\",\"spec\":\"TI-001\"}]}]}"
+        ).getAsJsonObject();
+        check("TI-001".equals(ArchvowBranchAdvice.ticketExample(withTi)), "0062 ticket from spec: " + ArchvowBranchAdvice.ticketExample(withTi));
+        check("git switch -c feature/TI-001-<feature-name>".equals(
+            ArchvowBranchAdvice.featureBranchCommand("main", withTi, List.of("main"), false)), "0062 gitflow main without develop");
+        check("git switch -c feature/TI-001-<feature-name> develop".equals(
+            ArchvowBranchAdvice.featureBranchCommand("main", withTi, List.of("main", "develop"), false)), "0062 gitflow main with develop");
+        check("git switch -c feature/TI-001-<feature-name> origin/develop".equals(
+            ArchvowBranchAdvice.featureBranchCommand("main", withTi, List.of("main", "origin/develop"), false)), "0062 gitflow main with origin/develop");
+        check("git switch -c feature/TI-001-<feature-name>".equals(
+            ArchvowBranchAdvice.featureBranchCommand("develop", withTi, List.of("main", "develop"), false)), "0062 gitflow on develop omits base");
+        JsonObject withPat = JsonParser.parseString(
+            "{\"init_answers\":{\"branch_naming\":\"gitflow\",\"ticket_pattern\":\"FATTRIB-[0-9]+\"},\"containers\":[]}"
+        ).getAsJsonObject();
+        check("git switch -c feature/FATTRIB-001-<feature-name>".equals(
+            ArchvowBranchAdvice.featureBranchCommand("main", withPat, List.of("main"), false)), "0062 ticket_pattern prefix");
+        JsonObject noneNaming = JsonParser.parseString("{\"init_answers\":{\"branch_naming\":\"none\"},\"containers\":[]}").getAsJsonObject();
+        check("git switch -c feature/<feature-name>".equals(
+            ArchvowBranchAdvice.featureBranchCommand("main", noneNaming, List.of("main", "develop"), false)), "0062 branch_naming=none");
+        check("git switch -c feature/<nom-fonctionnalite>".equals(
+            ArchvowBranchAdvice.featureBranchCommand("main", noneNaming, List.of("main"), true)), "0062 branch_naming=none FR");
         System.out.println("OverviewRegression OK");
     }
 

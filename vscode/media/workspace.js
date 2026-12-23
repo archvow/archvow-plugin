@@ -51,7 +51,7 @@
     /** 0.18.0: the output file shown per example (Examples view); the search (show <name> --json), its
      *  group filter and selected hit, and the text typed in the sidebar's find field. */
     exampleFile: {}, search: null, searchName: '', searchGroup: '', searchSel: 0, findText: '',
-    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, copiedComponents: {}, resumeNeeded: {}, hadDrift: {}, copiedFeatures: {}, resumeNeededFeatures: {}, waiting: {}, driftNotes: {},
+    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, copiedComponents: {}, resumeNeeded: {}, hadDrift: {}, copiedFeatures: {}, resumeNeededFeatures: {}, budgetWasFull: {}, waiting: {}, driftNotes: {},
     /** The Spec view: the task the AI implements (archvow prompt) or the vow, and the tasks read. */
     specPart: 'card', cards: {},
     /** The editor tab: the component (and its view) a command was opened from, for Back; 0044: backStack for in-page links. */
@@ -73,6 +73,15 @@
     /** 0.16.0: the cards shown (all, open, or what the AI added that waits for a person), the "All AI skills"
      *  menu, and the AI skill whose launch form is open with its values. */
     originFilter: 'all', aiMenu: false, addMenu: false, featureAiMenu: false, featureTab: 'components', packageAiMenu: false, packageTab: 'features', packageCopied: false, exposeKind: 'class', exposeName: '', exposeExtra: '', advance: '', skill: '', skillValues: {},
+    /** 0070: closable default-open live prompt Markdown preview (docked by default, floatable). */
+    promptOpen: (vscode.getState && typeof (vscode.getState() || {}).promptOpen === 'boolean') ? (vscode.getState() || {}).promptOpen : true,
+    promptFloating: false,
+    promptFullLoading: false,
+    promptWidth: Math.min(540, Math.max(220, Number((vscode.getState && (vscode.getState() || {}).promptWidth) || 300))),
+    promptScope: '',
+    promptCache: {},
+    promptPending: {},
+    promptActiveKey: '',
   };
 
   // ---------------------------------------------------------------- helpers
@@ -129,9 +138,10 @@
     const id = options.id ? ` id="${esc(options.id)}"` : '';
     const copyTitle = pending ? t('Copy preview text (not a runnable command)', 'Copier le texte de prévisualisation (commande non exécutable)')
       : t('Copy command', 'Copier la commande');
+    const label = options.label || t('Terminal — archvow', 'Terminal — archvow');
     const copyControl = copy ? `<button type="button" class="terminal-copy" data-a="copyText" data-text="${esc(shown)}" title="${esc(copyTitle)}" aria-label="${esc(copyTitle)}"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="10" rx="1"/><path d="M11 14H3a1 1 0 0 1-1-1V5"/></svg></button>` : '';
     return `<div class="terminal-command" role="group" aria-label="${esc(t('Command', 'Commande'))}">
-      <div class="terminal-bar"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="terminal-label">${esc(t('Terminal — archvow', 'Terminal — archvow'))}</span>${copyControl}</div>
+      <div class="terminal-bar"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="terminal-label">${esc(label)}</span>${copyControl}</div>
       <pre class="terminal-content"><span class="terminal-prompt" aria-hidden="true">$</span> <span${id} class="terminal-text${pending ? ' missing' : ''}">${esc(shown)}</span></pre>
     </div>`;
   }
@@ -207,6 +217,52 @@
   const derived = () => (S && ui.component ? S.derived[ui.component] : null);
   const chip = (text, cls) => `<span class="chip ${cls}">${esc(text)}</span>`;
   const needsFeatureBranch = (b) => ['main', 'master', 'develop', 'development'].includes((b || '').trim().toLowerCase());
+  const DEFAULT_TICKET_PATTERN = '[A-Z][A-Z0-9]*-[0-9]+';
+  function ticketExample(spec) {
+    const answers = spec && typeof spec.init_answers === 'object' ? spec.init_answers : null;
+    const pattern = str(answers, 'ticket_pattern').trim();
+    const matches = (candidate) => {
+      if (!pattern) return true;
+      try { return new RegExp(`^(?:${pattern})$`).test(candidate); } catch { return true; }
+    };
+    if (pattern && pattern !== DEFAULT_TICKET_PATTERN) {
+      const pref = /^\^?([A-Z][A-Z0-9_]*-)/.exec(pattern);
+      if (pref) {
+        for (const width of [3, 1, 2, 4, 5, 6]) {
+          const candidate = pref[1] + String(1).padStart(width, '0');
+          if (matches(candidate)) return candidate;
+        }
+      }
+    }
+    for (const cont of list(spec, 'containers')) {
+      for (const c of list(cont, 'components')) {
+        const tk = str(c, 'spec').trim();
+        const m = /^([A-Z][A-Z0-9_]*-)([0-9]+)$/.exec(tk);
+        if (!m) continue;
+        for (const width of [...new Set([3, m[2].length, 1, 2, 4, 5, 6])]) {
+          const candidate = m[1] + String(1).padStart(width, '0');
+          if (matches(candidate)) return candidate;
+        }
+        if (matches(tk)) return tk;
+      }
+    }
+    return 'US-001';
+  }
+  function featureBranchCommand(branch, spec, refs, fr) {
+    const placeholder = fr ? '<nom-fonctionnalite>' : '<feature-name>';
+    const answers = spec && typeof spec.init_answers === 'object' ? spec.init_answers : null;
+    const naming = (str(answers, 'branch_naming').trim().toLowerCase() || 'gitflow');
+    if (naming === 'none') return `git switch -c feature/${placeholder}`;
+    const ticket = ticketExample(spec);
+    const cur = (branch || '').trim().toLowerCase();
+    const known = Array.isArray(refs) ? refs : [];
+    let base = '';
+    if (cur !== 'develop' && cur !== 'development') {
+      if (known.includes('develop')) base = ' develop';
+      else if (known.includes('origin/develop')) base = ' origin/develop';
+    }
+    return `git switch -c feature/${ticket}-${placeholder}${base}`;
+  }
   const localizedState = (raw) => {
     if (!raw) return t('Not evaluated', 'Non évalué');
     const key = raw.trim().toLowerCase();
@@ -235,10 +291,14 @@
         if (m.kept && m.kept.split) Object.assign(splitSize, m.kept.split);  // where the person left it, in any tab
         if (m.kept && m.kept.aiTool && !ui.aiTool) ui.aiTool = m.kept.aiTool;
         if (m.kept && m.kept.runTool && !ui.runTool) ui.runTool = m.kept.runTool;
+        if (m.kept && typeof m.kept.promptOpen === 'boolean') ui.promptOpen = m.kept.promptOpen;
+        if (m.kept && Number(m.kept.promptWidth) >= 220) ui.promptWidth = Math.min(540, Math.max(220, Number(m.kept.promptWidth)));
         ICONS.clear();
         break;
       case 'state':
         S = m.state;
+        ui.promptCache = {};
+        ui.promptPending = {};
         if (ui.component && !(ui.component in (S.snapshots || {})) && S.spec && !componentIds().includes(ui.component)) ui.component = '';
         walkAfterState();
         break;
@@ -246,6 +306,8 @@
         ui.forceWorkspace = true;
         ui.mode = 'component';
         ui.back = null;
+        ui.promptScope = '';
+        ui.promptActiveKey = '';
         if (ui.goingBack) {
           ui.goingBack = false;
         } else if (ui.backArmed) {
@@ -257,6 +319,7 @@
         } else {
           pushBack({ component: m.component }, prevHere);
         }
+        if (prevHere && (prevHere.mode !== 'component' || prevHere.component !== m.component)) ui.walkDismissedFor = '';
         if (typeof m.view === 'number' && m.view >= 0) ui.view = m.view;
         else if (ui.view === 7) ui.view = 0;
         selectComponent(m.component, false);
@@ -269,6 +332,7 @@
         // a feature's page (0.24.0): its components, its map, what to do next
         if (NAV) return;
         ui.forceWorkspace = true; ui.mode = 'feature'; ui.feature = m.feature || ''; ui.back = null;
+        ui.promptScope = ''; ui.promptActiveKey = '';
         if (m.tab) ui.featureTab = m.tab;
         if (ui.goingBack) {
           ui.goingBack = false;
@@ -285,6 +349,7 @@
       case 'package':
         if (NAV) return;
         ui.forceWorkspace = true; ui.mode = 'package'; ui.back = null;
+        ui.promptScope = ''; ui.promptActiveKey = '';
         if (m.tab) ui.packageTab = m.tab;
         if (ui.goingBack) {
           ui.goingBack = false;
@@ -320,13 +385,14 @@
         if (m.error) { ui.aiError[key] = m.error; break; }
         if (m.copied) break;
         const prev = ui.aiDraft[key];
-        ui.aiDraft[key] = { tool: m.tool, title: m.title || m.tool, text: m.draft, before: prev ? prev.before : ui.drafts[key] };
+        ui.aiDraft[key] = { tool: m.tool, title: m.title || m.tool, text: m.draft, source: m.source || '', before: prev ? prev.before : ui.drafts[key] };
         ui.drafts[key] = m.draft;
         break;
       }
       case 'promptDelivered': {
         const key = m.scope === 'package' ? 'package' : `${m.scope}:${m.target || ''}`;
         const curOn = (S && S.lastCheck && str(S.lastCheck, 'on')) || '';
+        delete ui.budgetWasFull[key];
         ui.waiting[key] = { checkOn: curOn, mode: m.mode || 'clipboard', chat: m.chat || '' };
         break;
       }
@@ -410,9 +476,11 @@
         if (m.ok && ['decision', 'question', 'safety', 'assumption', 'component'].includes(m.target) && ui.component) {
           const cid = ui.component;
           const v = snapshot();
-          const active = !!ui.copiedComponents[cid] || !!ui.hadDrift[cid] || hasDriftOrQuestioned(v)
+          const active = !!ui.copiedComponents[cid] || !!ui.waiting[`component:${cid}`] || !!ui.hadDrift[cid]
+            || hasDriftOrQuestioned(v) || hasAiActivity(v)
             || (v && ['started', 'drift', 'implemented', 'tested', 'verified'].includes(str(v, 'status').toLowerCase()));
           if (active) {
+            delete ui.waiting[`component:${cid}`];
             ui.copiedComponents[cid] = true;
             ui.resumeNeeded[cid] = true;
             if (ui.walk && ui.walk.current === cid) { ui.walk.copied = false; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
@@ -493,7 +561,48 @@
       case 'vow':
         if (S) S.vows[m.component] = m.text;
         ui.cards[m.component] = m.card || '';
+        if (m.card) ui.promptCache['component:' + m.component] = { ok: true, text: m.card };
         break;
+      case 'promptPreview': {  // 0070: live prompt Markdown preview payload (updates preview pane or detached panel in place)
+        const key = `${m.scope || 'component'}:${m.target || ''}`;
+        ui.promptCache[key] = { ok: !!m.ok, text: String(m.text || '') };
+        delete ui.promptPending[key];
+        if (!refreshPromptPreviewPane(false)) render();
+        return;
+      }
+      case 'fullPromptDone': {  // 0077: full prompt finished opening (or was cancelled); unlock inline progress strip
+        ui.promptFullLoading = false;
+        if (ui.promptFloating) syncPromptPopoutIfOpen();
+        break;
+      }
+      case 'promptPopoutAction': {  // 0071 + 0072 + 0077: action triggered inside the detached VS Code preview window
+        if (m.action === 'dock') { ui.promptFloating = false; ui.promptOpen = true; keep({ promptOpen: true }); }
+        else if (m.action === 'close') { ui.promptFloating = false; ui.promptOpen = false; keep({ promptOpen: false }); }
+        else if (m.action === 'scope') { ui.promptScope = String(m.value || ''); }
+        else if (m.action === 'openFull') {
+          if (ui.promptFullLoading) return;
+          const spec = activePromptSpec();
+          if (spec) {
+            ui.promptFullLoading = true;
+            syncPromptPopoutIfOpen();
+            post({ type: 'openFullPrompt', scope: spec.scope, target: spec.target, titleName: spec.titleName, comp: spec.comp, drafts: activeComponentDrafts(spec.comp) });
+          }
+          return;
+        }
+        else if (m.action === 'cancelFull') {
+          ui.promptFullLoading = false;
+          syncPromptPopoutIfOpen();
+          post({ type: 'cancelFullPrompt' });
+          return;
+        }
+        break;
+      }
+      case 'promptPopoutClosed': {  // 0071: user closed the detached VS Code preview window directly
+        ui.promptFloating = false;
+        ui.promptOpen = false;
+        keep({ promptOpen: false });
+        break;
+      }
       case 'catalog':
         ui.catalog = m.data;
         ui.catalogSource = m.source || '';
@@ -525,8 +634,16 @@
         if (m.field === 'attach') { if (ui.attach) ui.attach.file = m.path; break; }
         if (m.field === 'formFiles') { ui.formFiles = [...(ui.formFiles || []), ...(m.paths || [m.path])].filter((x, i, all) => x && all.indexOf(x) === i); askPreview(0); break; }
         ui.form[m.field] = m.path;
+        if (ui.command === 'brief plan' && m.field === 'from_file') {
+          applyLoadedPlanBrief(m.path, typeof m.content === 'string' ? m.content : '');
+        }
         if (ui.command === 'init' && m.field === 'dir') followFolder();
         if (ui.command === 'init' && m.field === 'template') post({ type: 'catalog', template: m.path });  // as typed (focusout)
+        break;
+      case 'planBriefLoaded':
+        if (ui.command === 'brief plan' && String(ui.form.from_file || '').trim() === String(m.path || '').trim()) {
+          applyLoadedPlanBrief(m.path, typeof m.content === 'string' ? m.content : '');
+        }
         break;
       case 'formPreview': {
         // the command line as it is typed: written in place, no redraw (the cursor stays where it is)
@@ -594,6 +711,7 @@
         ui.title = title;
         post({ type: 'title', text: title });
       }
+      syncPromptPopoutIfOpen();
     }
     document.querySelectorAll('[data-scroll]').forEach((e) => { if (scrolls[e.dataset.scroll]) e.scrollTop = scrolls[e.dataset.scroll]; });
     const steps = document.querySelector('.guided-command-column .guided-steps');
@@ -632,7 +750,7 @@
 
   function page() {
     if (!S) return `<div class="loading">${esc('Loading archvow…')}</div>`;
-    const welcome = !ui.forceWorkspace && (S.readiness !== 'READY' || (!S.spec && S.welcomeError));
+    const welcome = !ui.forceWorkspace && (S.readiness !== 'READY' || !!S.upgrade || (!S.spec && S.welcomeError));
     if (NAV) return header() + (welcome ? welcomeView() : tabs());
     if (welcome && ui.mode !== 'command') return header() + welcomeView();
     return header() + `<main>${editorBody()}</main>`;
@@ -701,11 +819,14 @@
         ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + backTarget.feature)}">← ${esc(backTarget.feature)}</button>`
         : `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + backTarget.component)}">← ${esc(backTarget.component)}</button>`
       : '';
+    const promptToggle = !NAV && isPromptPreviewPage()
+      ? `<button type="button" class="secondary small prompt-toggle${ui.promptOpen ? ' active' : ''}" data-a="togglePromptPreview" title="${esc(t('Show or close live prompt preview', "Afficher ou fermer l'aperçu du prompt"))}">◧ Prompt</button>`
+      : '';
     return `<header class="top ${named ? 'slim' : ''}">
   <div class="brand">${back}<img src="${esc(window.ARCHVOW_LOGO)}" alt="" class="logo">
     <div><div class="kind">${esc(kind ? 'Archvow · ' + kind : 'Archvow')}</div>${named ? '' : `<div class="title">${esc(what || t('Specifications → understandable components', 'Des specs aux composants compréhensibles'))}</div>`}
     <div class="project" title="${esc(S.project.root)}">⌂ ${esc(S.project.name)}</div></div></div>
-  <div class="right">${reload}${log}</div></header>${progress}${noticeBanner()}`;
+  <div class="right">${promptToggle}${reload}${log}</div></header>${progress}${noticeBanner()}`;
   }
 
   /** 0036: non-blocking colour-coded inline notice (replaces modal popups, e.g. rule explanations). */
@@ -721,9 +842,9 @@
 
   /** The editor tab: the component, the command or the result chosen in the sidebar. */
   function editorBody() {
-    if (ui.mode === 'component') return `<section class="detail-only">${componentDetail()}</section>`;
-    if (ui.mode === 'feature') return `<section class="detail-only feature-page">${featureDetail()}</section>`;
-    if (ui.mode === 'package') return `<section class="detail-only feature-page package-page">${packageDetail()}</section>`;
+    if (ui.mode === 'component') return wrapWithPromptPreview(`<section class="detail-only">${componentDetail()}</section>`);
+    if (ui.mode === 'feature') return wrapWithPromptPreview(`<section class="detail-only feature-page">${featureDetail()}</section>`);
+    if (ui.mode === 'package') return wrapWithPromptPreview(`<section class="detail-only feature-page package-page">${packageDetail()}</section>`);
     if (ui.mode === 'briefs') return `<section class="detail-only briefs-editor">${briefsView()}</section>`;
     if (ui.mode === 'templates') return `<section class="detail-only">${templatesView()}</section>`;
     if (ui.mode === 'try') return `<section class="detail-only">${tryView()}</section>`;
@@ -742,6 +863,403 @@
     }
     return `<section class="detail-only empty"><p class="muted">${esc(t('Choose a component or a command in the Archvow sidebar: it opens here, in this one tab.',
       'Choisis un composant ou une commande dans le panneau Archvow : il s\'ouvre ici, dans cet unique onglet.'))}</p></section>`;
+  }
+
+  // ---------------------------------------------------------------- 0070: Live prompt Markdown preview
+
+  const PROMPT_LIVE_MARK = '\uE001LIVE\uE002';
+
+  function componentFeatureName(compId) {
+    if (!compId || !S || !S.spec) return '';
+    const entry = list(S.spec, 'containers').flatMap((c) => list(c, 'components')).find((x) => str(x, 'id') === compId);
+    return entry ? str(entry, 'feature') : '';
+  }
+
+  function isPromptPreviewPage() {
+    if (NAV || !S || !S.spec) return false;
+    if (ui.mode === 'component') return !!ui.component;
+    if (ui.mode === 'feature') return !!ui.feature;
+    return ui.mode === 'package';
+  }
+
+  function activePromptSpec() {
+    if (!isPromptPreviewPage()) return null;
+    const isFree = projectMode() === 'free';
+    const pkgName = (S && S.project && S.project.name) || 'package';
+    const comp = ui.mode === 'component' ? ui.component : '';
+    const feat = ui.mode === 'feature' ? ui.feature : (comp ? componentFeatureName(comp) : '');
+    const showComp = !!comp;
+    const showFeat = !!feat;
+    const showPkg = isFree || ui.mode === 'package';
+    let scope = ui.promptScope || (ui.mode === 'package' ? 'package' : (ui.mode === 'feature' ? 'feature' : 'component'));
+    if (scope === 'component' && !showComp) scope = showFeat ? 'feature' : 'package';
+    if (scope === 'feature' && !showFeat) scope = showComp ? 'component' : 'package';
+    if (scope === 'package' && !showPkg) scope = showComp ? 'component' : 'feature';
+    const target = scope === 'package' ? '' : (scope === 'feature' ? feat : comp);
+    const titleName = scope === 'package' ? pkgName : (scope === 'feature' ? feat : comp);
+    return { scope, target, key: `${scope}:${target}`, titleName, showComp, showFeat, showPkg, comp };
+  }
+
+  function requestPromptPreview(spec) {
+    if (!spec || ui.promptCache[spec.key] || ui.promptPending[spec.key]) return;
+    if (spec.scope === 'component' && ui.cards && ui.cards[spec.target]) {
+      ui.promptCache[spec.key] = { ok: true, text: ui.cards[spec.target] };
+      return;
+    }
+    ui.promptPending[spec.key] = true;
+    post({ type: 'promptPreview', scope: spec.scope, target: spec.target });
+  }
+
+  function activeComponentDrafts(compId) {
+    if (!compId) return {};
+    const out = {};
+    const prefixes = [`d:${compId}:`, `q:${compId}:`, `e:${compId}:`, `s:${compId}:`, `h:${compId}:`, `i:${compId}:`];
+    for (const [k, raw] of Object.entries(ui.drafts || {})) {
+      const val = String(raw ?? '').trim();
+      if (val && prefixes.some((p) => k.startsWith(p))) out[k] = val;
+    }
+    return out;
+  }
+
+  function promptHasMultipleTasks(markdown) {
+    if (!markdown) return false;
+    const matches = String(markdown).match(/^\s*[-*]\s+\*\*T(\d+)\*\*/gm);
+    return !!(matches && matches.length > 1);
+  }
+
+  /** 0072: Readable prose description of how the full prompt is composed (shown in clickable top strip, excluded from Copy). */
+  function promptContextBodyHtml(spec) {
+    const lead = `<span class="md-ctx-title">${esc(t('Full prompt:', 'Prompt complet :'))}</span>`;
+    if (spec.scope === 'package') {
+      return lead + esc(t(
+        "this preview + each component's full spec one by one in build order.",
+        "cet aperçu + la spec complète de chaque composant un par un dans l'ordre."
+      ));
+    }
+    if (spec.scope === 'feature') {
+      return lead + esc(t(
+        'this preview (feature overview, past decisions, and next component) + repeated for each remaining component.',
+        'cet aperçu (vue de la fonctionnalité, décisions déjà prises et prochain composant) + répété pour chaque composant restant.'
+      ));
+    }
+    const entry = ui.promptCache[spec.key];
+    const multi = entry && entry.ok && promptHasMultipleTasks(entry.text);
+    if (multi) {
+      return lead + esc(t(
+        'this preview (active task) + each remaining task one by one.',
+        'cet aperçu (tâche active) + chaque tâche suivante une par une.'
+      ));
+    }
+    return lead + esc(t(
+      `this preview (complete spec for ${spec.titleName}).`,
+      `cet aperçu (spec complète de ${spec.titleName}).`
+    ));
+  }
+
+  function promptContextStripHtml(spec) {
+    if (ui.promptFullLoading) {
+      return `<div class="md-ctx loading" id="md-preview-ctx" aria-busy="true"><div class="md-ctx-row"><span class="md-ctx-body"><span class="md-ctx-title">${esc(t('Opening full prompt…', 'Ouverture du prompt complet…'))}</span></span><button type="button" class="md-ctx-cancel" data-a="cancelFullPrompt">${esc(t('Cancel', 'Annuler'))}</button></div><div class="md-ctx-track" role="progressbar" aria-label="${esc(t('Opening full prompt', 'Ouverture du prompt complet'))}"><div class="md-ctx-fill"></div></div></div>`;
+    }
+    return `<div class="md-ctx" id="md-preview-ctx" role="button" tabindex="0" data-a="openFullPrompt" title="${esc(t('Click to open the full prompt in an editor tab (read-only)', 'Cliquer pour ouvrir le prompt complet dans un onglet éditeur (lecture seule)'))}"><div class="md-ctx-row"><span class="md-ctx-body">${promptContextBodyHtml(spec)}</span><span class="md-ctx-arrow" aria-hidden="true">↗</span></div></div>`;
+  }
+
+  /** Overlay unsaved drafts for the active component onto the real archvow prompt text (live typing feedback). */
+  function applyLiveDraftsToPrompt(markdown, spec) {
+    if (!markdown || !spec || !spec.comp) return markdown || '';
+    const compId = spec.comp;
+    const decDrafts = {};
+    const safDrafts = {};
+    for (const [k, raw] of Object.entries(ui.drafts || {})) {
+      const val = String(raw ?? '').trim();
+      // 0088: never overlay unsavable `Missing:` text into the live spec preview
+      if (!val || isMissingDraft(val)) continue;
+      if (k.startsWith(`d:${compId}:`)) decDrafts[k.slice(`d:${compId}:`.length)] = val;
+      else if (k.startsWith(`q:${compId}:`)) decDrafts[k.slice(`q:${compId}:`.length)] = val;
+      else if (k.startsWith(`e:${compId}:`)) decDrafts[k.slice(`e:${compId}:`.length)] = val;
+      else if (k.startsWith(`s:${compId}:`)) {
+        const n = k.slice(`s:${compId}:`.length);
+        safDrafts[n] = Object.assign(safDrafts[n] || {}, { hazard: val });
+      } else if (k.startsWith(`h:${compId}:`)) {
+        const n = k.slice(`h:${compId}:`.length);
+        safDrafts[n] = Object.assign(safDrafts[n] || {}, { hazard: val });
+      } else if (k.startsWith(`i:${compId}:`)) {
+        const n = k.slice(`i:${compId}:`.length);
+        safDrafts[n] = Object.assign(safDrafts[n] || {}, { invariant: val });
+      }
+    }
+    if (!Object.keys(decDrafts).length && !Object.keys(safDrafts).length) return markdown;
+
+    const matchedDec = new Set();
+    const matchedSafH = new Set();
+    const matchedSafI = new Set();
+    const lines = String(markdown).split('\n');
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const dm = /^(D\d+|\d+|[POC]\d+)\.\s+(.*)$/.exec(line);
+      if (dm && decDrafts[dm[1]]) {
+        matchedDec.add(dm[1]);
+        out.push(line);
+        // Skip existing indented answer line so the live draft replaces it cleanly
+        if (i + 1 < lines.length && /^\s{2,}\*\*.*\*\*/.test(lines[i + 1])) i++;
+        out.push(`   **${decDrafts[dm[1]]}**${PROMPT_LIVE_MARK}`);
+        continue;
+      }
+      const sm = /^(\s*)S(\d+)\.\s+(.*)$/.exec(line);
+      if (sm && safDrafts[sm[2]]) {
+        out.push(line);
+        const s = safDrafts[sm[2]];
+        const parts = [];
+        if (s.hazard) { parts.push(s.hazard); matchedSafH.add(sm[2]); }
+        if (s.invariant) { parts.push(t('prevented by: ', 'empêché par : ') + s.invariant); matchedSafI.add(sm[2]); }
+        if (parts.length) out.push(`${sm[1]}  **${parts.join(' — ')}**${PROMPT_LIVE_MARK}`);
+        continue;
+      }
+      const hm = /^(\s*[-*]\s+\*\*H(\d+)\*\*\s*(?:\([^)]+\))?\s*)(.*)$/.exec(line);
+      if (hm && safDrafts[hm[2]] && safDrafts[hm[2]].hazard) {
+        matchedSafH.add(hm[2]);
+        out.push(`${hm[1]}${safDrafts[hm[2]].hazard}${PROMPT_LIVE_MARK}`);
+        continue;
+      }
+      const im = /^(\s*[-*]\s+(?:prevented by|empêché par)\s+\*\*INV(\d+)\*\*:\s*)(.*)$/i.exec(line);
+      if (im && safDrafts[im[2]] && safDrafts[im[2]].invariant) {
+        matchedSafI.add(im[2]);
+        out.push(`${im[1]}${safDrafts[im[2]].invariant}${PROMPT_LIVE_MARK}`);
+        continue;
+      }
+      out.push(line);
+    }
+
+    // Multi-task / off-task fallback: surface any unsaved draft not present in the active task slice
+    const unmatched = [];
+    for (const [k, v] of Object.entries(decDrafts)) {
+      if (!matchedDec.has(k)) unmatched.push(`- **${k}.** ${v}${PROMPT_LIVE_MARK}`);
+    }
+    for (const [n, s] of Object.entries(safDrafts)) {
+      const parts = [];
+      if (s.hazard && !matchedSafH.has(n)) parts.push(s.hazard);
+      if (s.invariant && !matchedSafI.has(n)) parts.push(t('prevented by: ', 'empêché par : ') + s.invariant);
+      if (parts.length) unmatched.push(`- **S${n}.** ${parts.join(' — ')}${PROMPT_LIVE_MARK}`);
+    }
+    if (unmatched.length) {
+      out.push('', `## ${t('Editing live', 'Édition en cours')}`, ...unmatched);
+    }
+    return out.join('\n');
+  }
+
+  function promptInlineHtml(text) {
+    const isLive = text.includes(PROMPT_LIVE_MARK);
+    const clean = text.split(PROMPT_LIVE_MARK).join('');
+    // Protect inline code spans before escaping & bold/italic conversion
+    const codes = [];
+    const withTokens = clean.replace(/`([^`\n]+)`/g, (_, code) => {
+      codes.push(`<code>${esc(code)}</code>`);
+      return `\u0003C${codes.length - 1}\u0004`;
+    });
+    let html = esc(withTokens)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+      .replace(/\u0003C(\d+)\u0004/g, (_, idx) => codes[Number(idx)] || '');
+    if (isLive) html += '<span class="md-cursor"></span>';
+    return { html, isLive };
+  }
+
+  /** Clean editorial Markdown-to-HTML renderer for archvow prompt output (no '#' prefixes, green headings, blue markers). */
+  function renderPromptMarkdown(markdown) {
+    const lines = String(markdown || '').replace(/\r\n/g, '\n').split('\n');
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      if (/^```/.test(line.trim())) {
+        const codeLines = [];
+        i++;
+        while (i < lines.length && !/^```/.test(lines[i].trim())) { codeLines.push(lines[i]); i++; }
+        if (i < lines.length) i++;
+        out.push(`<pre class="md-code"><code>${esc(codeLines.join('\n'))}</code></pre>`);
+        continue;
+      }
+      if (/^---+$/.test(line.trim())) { out.push('<hr>'); i++; continue; }
+      const hm = /^(#{1,3})\s+(.*)$/.exec(line);
+      if (hm) {
+        const level = hm[1].length;
+        const body = promptInlineHtml(hm[2].trim()).html;
+        const cls = level === 2 && /^STOP\b/i.test(hm[2].trim()) ? ' class="stop-h"' : '';
+        out.push(`<h${level}${cls}>${body}</h${level}>`);
+        i++; continue;
+      }
+      if (/^>\s?/.test(line)) {
+        const qLines = [];
+        while (i < lines.length && /^>\s?/.test(lines[i])) {
+          qLines.push(promptInlineHtml(lines[i].replace(/^>\s?/, '')).html);
+          i++;
+        }
+        out.push(`<div class="md-quote">${qLines.join('<br>')}</div>`);
+        continue;
+      }
+      if (line.trim().startsWith('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|/.test(lines[i + 1])) {
+        const splitRow = (r) => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+        const heads = splitRow(line);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim().startsWith('|')) { rows.push(splitRow(lines[i])); i++; }
+        out.push(`<table><thead><tr>${heads.map((h) => `<th>${promptInlineHtml(h).html}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${promptInlineHtml(c).html}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+        continue;
+      }
+      if (/^\d+\.\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
+          const m = /^(\d+)\.\s+(.*)$/.exec(lines[i]);
+          let itemLive = false;
+          const main = promptInlineHtml(m[2]);
+          if (main.isLive) itemLive = true;
+          const subs = [];
+          i++;
+          while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*[-*]\s+/.test(lines[i])) {
+            const sub = promptInlineHtml(lines[i].trim());
+            if (sub.isLive) itemLive = true;
+            subs.push(`<span class="md-ans">${sub.html}</span>`);
+            i++;
+          }
+          items.push(`<li value="${m[1]}"${itemLive ? ' class="md-live" id="md-live-anchor"' : ''}>${main.html}${subs.join('')}</li>`);
+        }
+        out.push(`<ol>${items.join('')}</ol>`);
+        continue;
+      }
+      if (/^\s*[-*]\s+/.test(line) || /^\s*[DPOCS]\d+\.\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && (/^\s*[-*]\s+/.test(lines[i]) || /^\s*[DPOCS]\d+\.\s+/.test(lines[i]))) {
+          const rawItem = lines[i].replace(/^\s*[-*]\s+/, '').trim();
+          let itemLive = false;
+          const main = promptInlineHtml(rawItem);
+          if (main.isLive) itemLive = true;
+          const subs = [];
+          i++;
+          while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*[-*]\s+/.test(lines[i]) && !/^\s*[DPOCS]\d+\.\s+/.test(lines[i])) {
+            const sub = promptInlineHtml(lines[i].trim());
+            if (sub.isLive) itemLive = true;
+            subs.push(`<span class="md-ans">${sub.html}</span>`);
+            i++;
+          }
+          items.push(`<li${itemLive ? ' class="md-live" id="md-live-anchor"' : ''}>${main.html}${subs.join('')}</li>`);
+        }
+        out.push(`<ul>${items.join('')}</ul>`);
+        continue;
+      }
+      const pLines = [];
+      let pLive = false;
+      while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s+|```|---+$|>\s?|\d+\.\s+|\s*[-*]\s+|\s*[DPOCS]\d+\.\s+)/.test(lines[i])) {
+        const p = promptInlineHtml(lines[i]);
+        if (p.isLive) pLive = true;
+        pLines.push(p.html);
+        i++;
+      }
+      out.push(`<p${pLive ? ' class="md-live" id="md-live-anchor"' : ''}>${pLines.join(' ')}</p>`);
+    }
+    return `<div class="md-doc">${out.join('')}</div>`;
+  }
+
+  function currentPromptPreviewText(spec) {
+    const entry = spec && ui.promptCache[spec.key];
+    if (!entry || !entry.text) return '';
+    return applyLiveDraftsToPrompt(entry.text, spec).split(PROMPT_LIVE_MARK).join('');
+  }
+
+  function promptPreviewBodyHtml(spec) {
+    const entry = ui.promptCache[spec.key];
+    if (!entry) return `<p class="muted small">${esc(t('Loading prompt…', 'Chargement du prompt…'))}</p>`;
+    if (!entry.text) return `<p class="muted small">${esc(t('No prompt available yet.', 'Aucun prompt disponible pour le moment.'))}</p>`;
+    if (!entry.ok) return `<pre class="md-raw">${esc(entry.text)}</pre>`;
+    const liveMd = applyLiveDraftsToPrompt(entry.text, spec);
+    return renderPromptMarkdown(liveMd);
+  }
+
+  function promptPreviewHtml() {
+    const spec = activePromptSpec();
+    if (!spec) return '';
+    requestPromptPreview(spec);
+    const scopes = [];
+    if (spec.showComp) scopes.push(['component', t('Comp', 'Comp')]);
+    if (spec.showFeat) scopes.push(['feature', t('Feat', 'Fonc')]);
+    if (spec.showPkg) scopes.push(['package', t('Pkg', 'Pkg')]);
+    const loading = !!ui.promptFullLoading;
+    const dis = loading ? ' disabled' : '';
+    const scopeSeg = scopes.length > 1
+      ? `<div class="md-seg" role="group">${scopes.map(([id, lbl]) => `<button type="button" class="${spec.scope === id ? 'active' : ''}" data-a="setPromptScope" data-scope="${id}"${dis}>${esc(lbl)}</button>`).join('')}</div>`
+      : '';
+    const copySvg = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="10" rx="1"/><path d="M11 14H3a1 1 0 0 1-1-1V5"/></svg>';
+    const resizer = `<div class="prompt-resizer" data-drag="prompt-resize" title="${esc(t('Drag to resize preview (double-click to reset)', 'Glisser pour redimensionner (double-clic pour réinitialiser)'))}"></div>`;
+    return `${resizer}<aside class="md-preview${loading ? ' is-loading' : ''}" aria-label="${esc(t('Prompt preview', 'Aperçu du prompt'))}">
+      <div class="md-bar">
+        <div class="md-bar-left"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="md-bar-label" title="${esc(spec.titleName)}">${esc(spec.titleName)}</span></div>
+        <div class="md-bar-actions">${scopeSeg}<button type="button" class="md-icon-btn" data-a="copyPromptPreview" title="${esc(t('Copy prompt Markdown', 'Copier le prompt Markdown'))}" aria-label="${esc(t('Copy prompt Markdown', 'Copier le prompt Markdown'))}"${dis}>${copySvg}</button><button type="button" class="md-icon-btn" data-a="togglePromptFloat" title="${esc(t('Detach into a separate window', 'Détacher dans une fenêtre séparée'))}"${dis}>❐</button><button type="button" class="md-icon-btn" data-a="closePromptPreview" title="${esc(t('Close preview', "Fermer l'aperçu"))}" aria-label="${esc(t('Close preview', "Fermer l'aperçu"))}"${dis}>×</button></div>
+      </div>
+      ${promptContextStripHtml(spec)}
+      <div class="md-scroll" id="md-preview-scroll" data-scroll="promptPreview">${promptPreviewBodyHtml(spec)}</div>
+    </aside>`;
+  }
+
+  function promptPopoutPayload(spec) {
+    return {
+      titleName: spec.titleName,
+      scope: spec.scope,
+      showComp: spec.showComp,
+      showFeat: spec.showFeat,
+      showPkg: spec.showPkg,
+      ctxHtml: promptContextBodyHtml(spec),
+      bodyHtml: promptPreviewBodyHtml(spec),
+      plain: currentPromptPreviewText(spec),
+      fullLoading: !!ui.promptFullLoading,
+      fr: fr(),
+    };
+  }
+
+  function syncPromptPopoutIfOpen() {
+    if (!ui.promptFloating) return;
+    if (!ui.promptOpen || !isPromptPreviewPage()) {
+      post({ type: 'promptPopoutClose' });
+      return;
+    }
+    const spec = activePromptSpec();
+    if (!spec) return;
+    requestPromptPreview(spec);
+    post({ type: 'promptPopoutSync', ...promptPopoutPayload(spec) });
+  }
+
+  function wrapWithPromptPreview(sectionHtml) {
+    if (!ui.promptOpen || !isPromptPreviewPage()) return sectionHtml;
+    if (ui.promptFloating) {
+      const spec = activePromptSpec();
+      if (spec) requestPromptPreview(spec);
+      return sectionHtml;
+    }
+    return `<div class="prompt-shell" data-style="--prompt-w:${ui.promptWidth}px">${sectionHtml}${promptPreviewHtml()}</div>`;
+  }
+
+  function refreshPromptPreviewPane(preserveScroll) {
+    if (!ui.promptOpen || !isPromptPreviewPage()) return false;
+    const spec = activePromptSpec();
+    if (!spec) return false;
+    if (ui.promptFloating) {
+      post({ type: 'promptPopoutSync', ...promptPopoutPayload(spec) });
+      return true;
+    }
+    const ctx = document.getElementById('md-preview-ctx');
+    if (ctx && !ui.promptFullLoading) {
+      const body = ctx.querySelector('.md-ctx-body');
+      if (body) body.innerHTML = promptContextBodyHtml(spec);
+    }
+    const sc = document.getElementById('md-preview-scroll');
+    if (!sc) return false;
+    const prevTop = preserveScroll ? sc.scrollTop : 0;
+    sc.innerHTML = promptPreviewBodyHtml(spec);
+    if (preserveScroll) sc.scrollTop = prevTop;
+    const anchor = sc.querySelector('#md-live-anchor');
+    if (anchor && typeof anchor.scrollIntoView === 'function' && preserveScroll) {
+      try { anchor.scrollIntoView({ block: 'center' }); } catch (e) { /* jsdom */ }
+    }
+    return true;
   }
 
   /** The examples `archvow try` copies (2.1): value, label. */
@@ -776,6 +1294,27 @@
   }
 
   function welcomeView() {
+    if (S.upgrade) {
+      const up = S.upgrade;
+      const dryCmd = up.dryRunCommand || 'archvow upgrade --dry-run';
+      const runCmd = up.command || 'archvow upgrade';
+      const heading = t(`Project upgrade needed (vow ${up.vowFormat} → vow ${up.expectedVowFormat})`,
+        `Mise à niveau du projet requise (vow ${up.vowFormat} → vow ${up.expectedVowFormat})`);
+      const detail = up.message || t(
+        `This project uses .vow format version ${up.vowFormat}, while the installed archvow uses format version ${up.expectedVowFormat}. Preview the changes first, then upgrade on a branch and review with git diff.`,
+        `Ce projet utilise le format .vow version ${up.vowFormat}, tandis que l'archvow installé utilise la version ${up.expectedVowFormat}. Prévisualise d'abord les changements, puis mets à niveau sur une branche et relis avec git diff.`
+      );
+      return `<section class="welcome"><h2>${esc(t('Archvow · Upgrade required', 'Archvow · Mise à niveau requise'))}</h2>
+  <section class="card"><h3>${esc(heading)}</h3><p>${esc(detail)}</p><p class="mono small muted">${esc(S.project.root)}</p>
+  ${runsLine()}
+  <pre class="mono small">${esc(dryCmd + '\n' + runCmd)}</pre>
+  <div class="row wrap">${btn(t('Preview upgrade (--dry-run)', 'Prévisualiser (--dry-run)'), 'upgradeDryRun', '', false, 'secondary')}
+  ${btn(t('Upgrade project', 'Mettre à niveau le projet'), 'upgradeRun', '', false)}
+  ${btn(t('Copy command', 'Copier la commande'), 'copyText', attrs({ text: dryCmd + ' && ' + runCmd }), false, 'secondary')}
+  ${btn(t('Retry', 'Réessayer'), 'refresh', '', false, 'secondary')}</div>
+  ${confirmation('welcome')}</section>
+  ${resultCard('welcome')}</section>`;
+    }
     const texts = {
       NO_PROJECT: [t('No project', 'Aucun projet'), t('Open a folder to use Archvow.', 'Ouvre un dossier pour utiliser Archvow.')],
       ROOT_MISSING: [t('Project directory unavailable', 'Dossier projet inaccessible'), t('The project directory is not accessible.', 'Le dossier du projet est introuvable ou inaccessible.')],
@@ -966,7 +1505,7 @@
    *  no AI skill - Add feature from the plan's first section (a person). */
   function planNext(r) {
     const wrote = r.ok && /^archvow brief plan\b/.test(r.args || '') && !/--draft\b/.test(r.args || '')
-      ? /Wrote (\S+\.md)|"brief": "([^"]+)"/.exec(r.raw || '') : null;
+      ? /(?:Wrote|Imported|Using existing) (\S+\.(?:md|txt))|"brief": "([^"]+)"/.exec(r.raw || '') : null;
     if (!wrote) return '';
     const by = /archvow feature add (\w+)\b.*?--brief ([^\s"\\)]+)/.exec(r.raw || '');
     return by ? `<p class="row">${btn(t('Add feature…', 'Ajouter une fonctionnalité…'), 'featureFromPlan', attrs({ name: by[1], brief: by[2] }), false, 'secondary')}<span class="muted small">${esc(t('one feature per section of the plan, then its components', 'une fonctionnalité par section du plan, puis ses composants'))}</span></p>`
@@ -1349,9 +1888,10 @@
   }
 
   function overviewTab() {
-    const branchWarning = needsFeatureBranch(S.branch) ? `<div class="warning" title="${esc(t('Advice only. Archvow does not automatically change Git branches.',
-      'Conseil uniquement. Archvow ne change pas automatiquement de branche Git.'))}">${esc(t(`⚠ You are on ${S.branch}. For development, create a feature branch (e.g. feature/my-change) first.`,
-      `⚠ Branche ${S.branch} : crée une branche de fonctionnalité (ex. feature/ma-modification) avant de développer.`))}</div>` : '';
+    const branchCmd = needsFeatureBranch(S.branch) ? featureBranchCommand(S.branch, S.spec, S.refs, S.fr) : '';
+    const branchWarning = branchCmd ? `<div class="warning branch-warning" title="${esc(t('Advice only. Archvow does not automatically change Git branches.',
+      'Conseil uniquement. Archvow ne change pas automatiquement de branche Git.'))}"><p class="branch-warning-line">${esc(t(`⚠ You are on ${S.branch}. Create a feature branch before developing:`,
+      `⚠ Branche ${S.branch} : crée une branche de fonctionnalité avant de développer :`))}</p>${terminalCommand(branchCmd, { label: 'Terminal — git' })}</div>` : '';
     // 1.7.5 + 0019: the Overview never holds a form - cards, text, and buttons that open an editor tab or run a command;
     // what repeated something moved (move, never drop): Next / Check / More into the card's ⋯, Architecture's links
     // into one line under Checks, Templates and the version into the footer, Language and Role into the settings
@@ -1403,12 +1943,16 @@
     const run = ((S.overview && S.overview.runs) || []).find((r) => r.component === component) || {};
     const last = ui.tryLast[component] || {};
     const defaultEnv = Array.isArray(run.env) && run.env.length ? run.env.map((v) => `${v}=`).join('\n') : '';
-    let cmd = last.command !== undefined ? last.command : run.base || '';
+    let cmd = last.command && String(last.command).trim() ? String(last.command) : run.base || '';
     // 0036: migrate stale pre-0020 saved `<base> --help` so parameters aren't shadowed by --help
     if (run.base && !run.base.endsWith(' --help') && cmd.trim() === `${run.base} --help`) cmd = run.base;
-    ui.tryForm = { component, command: cmd,
-      parameters: last.parameters !== undefined ? last.parameters : run.arguments || '',
-      env: last.env !== undefined ? last.env : defaultEnv };
+    // 0062: blank saved parameters (or stale --help when real required args exist) never shadow detected required arguments
+    const rawParams = last.parameters !== undefined ? String(last.parameters) : '';
+    const runArgs = run.arguments || '';
+    const staleHelp = rawParams.trim() === '--help' && runArgs.trim() !== '' && runArgs.trim() !== '--help';
+    const params = !rawParams.trim() || staleHelp ? runArgs : rawParams;
+    const envVal = last.env && String(last.env).trim() ? String(last.env) : defaultEnv;
+    ui.tryForm = { component, command: cmd, parameters: params, env: envVal };
   }
 
   function tryLine() {
@@ -1914,6 +2458,43 @@
     });
   }
 
+  /** 1.7.5 + 0063: collect component-level drift items (both code errors and warning-level ARCH064 questioned items)
+   *  from snapshots so Feature & Package pages roll them up reliably. */
+  function targetDrifts(compIds) {
+    const out = [];
+    const snaps = (S && S.snapshots) || {};
+    const keys = compIds ? [...compIds] : Object.keys(snaps);
+    for (const cid of keys) {
+      const snap = snaps[cid];
+      if (!snap) continue;
+      for (const dr of list(snap, 'drift')) {
+        out.push({
+          component: cid,
+          code: str(dr, 'code'),
+          text: str(dr, 'text') || str(dr, 'message'),
+          place: str(dr, 'place'),
+          item: str(dr, 'item'),
+        });
+      }
+    }
+    return out;
+  }
+
+  /** 0082: count unanswered AI-asked decisions (answer blank + added_by non-blank) across target components. */
+  function targetOpenAiQuestions(compIds) {
+    let count = 0;
+    const snaps = (S && S.snapshots) || {};
+    const keys = compIds ? [...compIds] : Object.keys(snaps);
+    for (const cid of keys) {
+      const snap = snaps[cid];
+      if (!snap) continue;
+      for (const d of list(snap, 'decisions')) {
+        if (!str(d, 'answer') && !!str(d, 'added_by')) count += 1;
+      }
+    }
+    return count;
+  }
+
   function resolveBuildStatus(key, opts) {
     const lc = lastCheckInfo();
     const lcOn = (lc && str(lc, 'on')) || '';
@@ -1929,24 +2510,53 @@
             `Pré-rempli dans ${w.chat || 'Copilot Chat'} — appuie sur Entrée. Se met à jour quand l'IA termine avec archvow check.`)
           : t('Prompt copied — paste in your AI assistant. Updates when the AI finishes with archvow check.',
             "Prompt copié — colle-le dans ton assistant IA. Se met à jour quand l'IA termine avec archvow check.");
-        return { kind: 'waiting', tone: 'info', pill: buildStatusPill('waiting', t('Waiting for AI', "En attente de l'IA"), hint), detail: flowLine, waiting: true };
+        return { kind: 'waiting', tone: 'info', pill: buildStatusPill('waiting', t('Waiting for AI', "En attente de l'IA"), hint), detail: flowLine, statusLine: hint, waiting: true };
       }
     }
     const checkedBy = lcBy ? t(` · checked by ${lcBy}`, ` · vérifié par ${lcBy}`) : '';
     if (opts.budgetFull && !opts.allDone) {
+      ui.budgetWasFull[key] = true;
       const b = S && S.budget;
+      const uncommitted = b && typeof b.uncommitted_files === 'number' ? b.uncommitted_files : -1;
+      const base = (b && str(b, 'base')) || 'main';
+      const head = (b && str(b, 'head')) || '';
+      if (b && uncommitted === 0) {
+        const sha = head ? ` (${head})` : '';
+        const line = t(
+          `✓ Committed${sha}, working tree clean — still ${b.files}/${b.max_files} files · ${b.added_lines}/${b.max_added_lines} lines vs ${base}. Merge MR or branch from ${base} and click Check, or Resume AI.`,
+          `✓ Committé${sha}, copie propre — toujours ${b.files}/${b.max_files} fichiers · ${b.added_lines}/${b.max_added_lines} lignes vs ${base}. Fusionne la MR ou crée une branche depuis ${base} et clique Vérifier, ou Reprendre l'IA.`
+        );
+        return { kind: 'budget', tone: 'warn', pill: buildStatusPill('warn', t('▲ Committed · MR full', '▲ Committé · MR pleine'), line), detail: flowLine, statusLine: line, waiting: false };
+      }
+      const dirty = uncommitted > 0
+        ? t(` · ${uncommitted} uncommitted`, ` · ${uncommitted} non committé${uncommitted > 1 ? 's' : ''}`)
+        : '';
       const line = b
-        ? t(`${b.files}/${b.max_files} files · ${b.added_lines}/${b.max_added_lines} lines (ARCH022). Commit this slice, then resume.`,
-          `${b.files}/${b.max_files} fichiers · ${b.added_lines}/${b.max_added_lines} lignes (ARCH022). Committe cette tranche, puis reprends.`)
-        : t('Commit and open the merge request; the rest goes in the next one.', 'Committe et ouvre la merge request ; le reste va dans la suivante.');
-      return { kind: 'budget', tone: 'warn', pill: buildStatusPill('warn', t('▲ Budget full', '▲ Budget atteint'), line), detail: flowLine, waiting: false };
+        ? t(`AI stopped: change budget full (${b.files}/${b.max_files} files · ${b.added_lines}/${b.max_added_lines} lines vs ${base}${dirty}). Commit this slice, then click Check.`,
+          `IA arrêtée : budget atteint (${b.files}/${b.max_files} fichiers · ${b.added_lines}/${b.max_added_lines} lignes vs ${base}${dirty}). Committe cette tranche, puis clique Vérifier.`)
+        : t('AI stopped: change budget full. Commit this slice, then click Check.', 'IA arrêtée : budget atteint. Committe cette tranche, puis clique Vérifier.');
+      return { kind: 'budget', tone: 'warn', pill: buildStatusPill('warn', t('▲ Budget full', '▲ Budget atteint'), line), detail: flowLine, statusLine: line, waiting: false };
     }
     if (opts.allDone) {
+      delete ui.budgetWasFull[key];
       const doneTip = opts.doneDetail || t(`0 errors${checkedBy} · ready to commit or continue.`, `0 erreur${checkedBy} · prêt à committer ou continuer.`);
       return {
         kind: 'done', tone: 'done',
         pill: buildStatusPill('done', t('✓ Implemented', '✓ Implémenté'), doneTip),
-        detail: flowLine,
+        detail: flowLine, statusLine: doneTip,
+        waiting: false,
+      };
+    }
+    const openAiQs = Number(opts.openAiQuestions) || 0;
+    if (openAiQs > 0) {
+      const qLine = t(
+        `AI stopped to ask ${openAiQs} question${openAiQs === 1 ? '' : 's'}. Answer below, then click ↻ Resume AI.`,
+        `L'IA s'est arrêtée pour poser ${openAiQs} question${openAiQs > 1 ? 's' : ''}. Réponds ci-dessous, puis clique sur ↻ Reprendre l'IA.`
+      );
+      return {
+        kind: 'question', tone: 'warn',
+        pill: buildStatusPill('warn', t(`▲ AI paused · ${openAiQs} question${openAiQs === 1 ? '' : 's'}`, `▲ IA en pause · ${openAiQs} question${openAiQs > 1 ? 's' : ''}`), qLine),
+        detail: flowLine, statusLine: qLine,
         waiting: false,
       };
     }
@@ -1957,7 +2567,7 @@
       return {
         kind: 'review', tone: 'review',
         pill: buildStatusPill('review', t(`● Implemented · To review (${opts.toReviewCount})`, `● Implémenté · À relire (${opts.toReviewCount})`), revTip),
-        detail: flowLine,
+        detail: flowLine, statusLine: revTip,
         waiting: false,
       };
     }
@@ -1971,7 +2581,41 @@
       return {
         kind: 'checks', tone: 'bad',
         pill: buildStatusPill('bad', t(`✖ Checks failing (${errs.length})`, `✖ Contrôles en échec (${errs.length})`), errTip),
-        detail: flowLine,
+        detail: flowLine, statusLine: errTip,
+        waiting: false,
+      };
+    }
+    const drifts = opts.drifts || [];
+    if (drifts.length > 0) {
+      const top = drifts[0];
+      const dMsg = str(top, 'text');
+      const shortMsg = dMsg.length > 100 ? dMsg.slice(0, 99) + '…' : dMsg;
+      const more = drifts.length > 1 ? t(` (+${drifts.length - 1} more)`, ` (+${drifts.length - 1} autre${drifts.length > 2 ? 's' : ''})`) : '';
+      const driftTip = `${str(top, 'component')}${str(top, 'code') ? ' · ' + str(top, 'code') : ''}: ${shortMsg}${more}`;
+      return {
+        kind: 'drift', tone: 'warn',
+        pill: buildStatusPill('warn', t(`▲ Drift (${drifts.length})`, `▲ Dérive (${drifts.length})`), driftTip),
+        detail: flowLine, statusLine: driftTip,
+        waiting: false,
+      };
+    }
+    if (ui.budgetWasFull[key]) {
+      const b = S && S.budget;
+      const base = (b && str(b, 'base')) || 'main';
+      const head = (b && str(b, 'head')) || '';
+      const sha = head ? ` (${head})` : '';
+      const counts = b
+        ? t(` (${b.files}/${b.max_files} files · ${b.added_lines}/${b.max_added_lines} lines vs ${base})`,
+          ` (${b.files}/${b.max_files} fichiers · ${b.added_lines}/${b.max_added_lines} lignes vs ${base})`)
+        : '';
+      const resetLine = t(
+        `✓ Committed${sha} · budget reset${counts}. Click ↻ Resume AI to continue the next slice.`,
+        `✓ Committé${sha} · budget réinitialisé${counts}. Clique sur ↻ Reprendre l'IA pour la tranche suivante.`
+      );
+      return {
+        kind: 'budget-reset', tone: 'info',
+        pill: buildStatusPill('done', t('✓ Budget reset', '✓ Budget réinitialisé'), resetLine),
+        detail: flowLine, statusLine: resetLine,
         waiting: false,
       };
     }
@@ -1982,15 +2626,15 @@
     return {
       kind: 'ready', tone: 'info',
       pill: buildStatusPill('ready', t('Ready', 'Prêt'), readyTip),
-      detail: flowLine,
+      detail: flowLine, statusLine: readyTip,
       waiting: false,
     };
   }
 
   function featureResumePromptText(name) {
     return t(
-      `The spec for feature \`${name}\` has been updated (decisions answered or AI items reviewed).\nDo NOT rely on your earlier copy in this chat — re-read the current feature spec first:\n  archvow prompt --feature ${name}\nThen update the code and tests of \`${name}\` to match the spec and resolve all findings. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
-      `La spec de la fonctionnalité \`${name}\` a été mise à jour (décisions prises ou éléments IA relus).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec :\n  archvow prompt --feature ${name}\nPuis mets à jour le code et les tests de \`${name}\` pour suivre la spec et résoudre tous les constats. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
+      `The spec for feature \`${name}\` has been updated (decisions answered or AI items reviewed).\nDo NOT rely on your earlier copy in this chat — re-read the current feature spec first:\n  archvow prompt --feature ${name}\nThen implement and test every remaining component of \`${name}\` in build order (and every task of each component via \`archvow prompt <component>\`), resolving all findings. Do NOT stop after one task or one component — keep going in the same run until the feature is done, you hit a question/drift you cannot resolve, or the ARCH022 change budget is full. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
+      `La spec de la fonctionnalité \`${name}\` a été mise à jour (décisions prises ou éléments IA relus).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec :\n  archvow prompt --feature ${name}\nPuis implémente et teste tous les composants restants de \`${name}\` dans l'ordre de construction (et toutes les tâches de chaque composant via \`archvow prompt <composant>\`), en résolvant tous les constats. Ne t'arrête pas après une tâche ou un composant — continue dans la même exécution jusqu'à finir la fonctionnalité, rencontrer une question/dérive bloquante ou atteindre le budget ARCH022. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
     );
   }
 
@@ -2058,6 +2702,10 @@
     const pending = S.work.pendingByComponent || {};
     const ids = new Set(comps.map((c) => str(c, 'id')));
     const open = comps.reduce((n, c) => n + (pending[str(c, 'id')] || 0), 0);
+    const featDrifts = targetDrifts(ids);
+    const driftByComp = {};
+    for (const d of featDrifts) driftByComp[d.component] = (driftByComp[d.component] || 0) + 1;
+    const openAndDrift = open + featDrifts.length;
     const specified = comps.filter((c) => (pending[str(c, 'id')] || 0) === 0).length;
     const builtStates = new Set(['implemented', 'tested', 'verified']);
     const startedStates = new Set(['started', 'drift', 'implemented', 'tested', 'verified']);
@@ -2129,7 +2777,8 @@
           : verified === comps.length
             ? `<span class="component-state verified">${esc(t(`${verified}/${comps.length} built`, `${verified}/${comps.length} construits`))}</span>`
             : `<span class="component-state">${esc(t(`${built}/${comps.length} built`, `${built}/${comps.length} construits`))}</span>`;
-    const modePill = `<span class="spec-role ${strict ? 'role-spec' : 'role-ctx'}" title="${esc(t(`Project governance mode: ${mode}`, `Mode de gouvernance du projet : ${mode}`))}">${esc(mode)}</span>`;
+    const modePill = `<span class="spec-role ${strict ? 'role-spec' : 'role-ctx'}" title="${esc(t(`Project governance mode: ${mode}`, `Mode de gouvernance du projet : ${mode}`))}">${esc(mode)}</span>`
+      + (featDrifts.length ? ` <span class="badge-drift">${esc(t(`Drift · ${featDrifts.length}`, `Dérive · ${featDrifts.length}`))}</span>` : '');
 
     // Meta line (keeping brief chips + Add file… intact)
     const meta = [`${comps.length} ${t(comps.length === 1 ? 'component' : 'components', comps.length === 1 ? 'composant' : 'composants')}`,
@@ -2144,32 +2793,34 @@
 
     // 3-column progress bar (reusing .meters / .meter from Component page)
     const pctStep = (done, total) => (!total ? 0 : done >= total ? 100 : Math.min(90, Math.max(done ? 10 : 0, Math.round((10 * done) / total) * 10)));
-    const meterCell = (label, done, total, warnTone) => `<div class="meter">
-      <div class="meter-head"><span>${esc(label)}</span><b>${done}/${total}</b></div>
+    const meterCell = (label, done, total, warnTone, extra = '') => `<div class="meter">
+      <div class="meter-head"><span>${esc(label)}</span><b>${done}/${total}${extra ? ` <span class="tone-warn">${esc(extra)}</span>` : ''}</b></div>
       <div class="progress-track"><div class="progress-fill ${warnTone ? 'warn' : ''} p${pctStep(done, total)}"></div></div>
     </div>`;
-    const revTotal = comps.length + reviewEntries.filter((x) => x.kind !== 'component').length;
+    const revTotal = comps.length ? Math.max(comps.length, toReviewCount) : 0;
     const revDone = Math.max(0, revTotal - toReviewCount);
-    const metersHtml = `<div class="meters">${meterCell(t('Components specified', 'Composants spécifiés'), specified, comps.length, comps.length > 0 && specified < comps.length)}${meterCell(t('Components built', 'Composants construits'), built, comps.length, false)}${strict
+    const driftSuffix = featDrifts.length ? t(`· ${featDrifts.length} drift`, `· ${featDrifts.length} dérive${featDrifts.length > 1 ? 's' : ''}`) : '';
+    const metersHtml = `<div class="meters">${meterCell(t('Components specified', 'Composants spécifiés'), specified, comps.length, (comps.length > 0 && specified < comps.length) || featDrifts.length > 0, driftSuffix)}${meterCell(t('Components built', 'Composants construits'), built, comps.length, false)}${strict
       ? meterCell(t('Decisions made', 'Décisions prises'), decMade, decTotal, decTotal > 0 && decMade < decTotal)
-      : meterCell(t('AI items reviewed', 'Éléments IA relus'), revDone, comps.length ? revTotal : 0, toReviewCount > 0)}</div>`;
+      : meterCell(t('AI items reviewed', 'Éléments IA relus'), revDone, revTotal, toReviewCount > 0)}</div>`;
 
-    // Locked 1-row Build <feature> strip with fixed 3 buttons + deterministic status pill (0057)
+    // Locked 1-row Build <feature> strip with fixed 3 buttons + deterministic status pill (0057 & 0063)
     const ps = (W().prompt || {})[name] || { state: 'built', component: '', open: 0 };
     const featureStarted = !!ui.copiedFeatures[name] || !!ui.resumeNeededFeatures[name] || !!ui.waiting[`feature:${name}`] || toReviewCount > 0 || hasCoded;
-    const allBuilt = comps.length > 0 && verified === comps.length && open === 0 && toReviewCount === 0;
+    const allBuilt = comps.length > 0 && verified === comps.length && open === 0 && toReviewCount === 0 && featDrifts.length === 0;
     const featErrs = targetErrors(ids);
     const featReadyFlow = strict
       ? `${open > 0 ? t(`1 Specify (${open} open)`, `1 Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('1 Specify', '1 Spécifier')} → ${t('2 Code', '2 Coder')} → ${t('3 Check', '3 Vérifier')}`
       : `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')}`;
     const featSt = resolveBuildStatus(`feature:${name}`, {
       strict, allDone: allBuilt, budgetFull: !!(S && S.budget && S.budget.full) && !allBuilt,
-      toReviewCount, errors: featErrs,
+      toReviewCount, errors: featErrs, drifts: featDrifts, openAiQuestions: targetOpenAiQuestions(ids),
       started: featureStarted, hasCoded, resumeNeeded: !!ui.resumeNeededFeatures[name],
       readyDetail: featReadyFlow,
       doneDetail: t('0 errors · commit: the hooks run the same checks as CI, then open a merge request.', '0 erreur · commit : les hooks lancent les mêmes contrôles que la CI, puis ouvre une merge request.'),
     });
-    const featToneCls = featSt.kind === 'done' ? ' done' : featSt.kind === 'review' ? ' review' : featSt.kind === 'budget' ? ' warn' : featSt.kind === 'checks' ? ' bad' : '';
+    const featToneCls = featSt.kind === 'done' ? ' done' : featSt.kind === 'review' ? ' review' : (featSt.kind === 'budget' || featSt.kind === 'drift' || featSt.kind === 'question') ? ' warn' : featSt.kind === 'checks' ? ' bad' : '';
+    const featStopHtml = featSt.statusLine ? `<span class="walk-stop-status">${esc(featSt.statusLine)}</span>` : '';
     let buildStripHtml = '';
     if (strict) {
       const canSpecify = comps.length > 0 && open > 0;
@@ -2180,7 +2831,7 @@
         ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'featureResume', attrs({ id: name }), !canPrompt, promptPrimary ? '' : 'secondary')
         : btn(t('Copy feature prompt', 'Copier le prompt'), 'featurePrompt', attrs({ id: name }), !canPrompt, promptPrimary ? '' : 'secondary');
       buildStripHtml = `<div class="feature-build-strip${featToneCls}">
-        <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div><span class="muted small">${esc(featSt.detail)}</span></div>
+        <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div>${featStopHtml}<span class="muted small">${esc(featSt.detail)}</span></div>
         <div class="fbs-right">${btn(open > 0 ? t(`Specify (${open} open)`, `Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('Specify', 'Spécifier'), 'walk', attrs({ kind: 'specify', scope: 'feature', value: name }), !canSpecify, canSpecify ? '' : 'secondary')}<span class="fbs-arrow">→</span>${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, checkPrimary ? '' : 'secondary')}</div>
       </div>`;
     } else {
@@ -2190,7 +2841,7 @@
         ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'featureResume', attrs({ id: name }), false, aiPrimary ? '' : 'secondary')
         : btn(t('Copy feature prompt', 'Copier le prompt'), 'featurePrompt', attrs({ id: name }), false, aiPrimary ? '' : 'secondary');
       buildStripHtml = `<div class="feature-build-strip${featToneCls}">
-        <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div><span class="muted small">${esc(featSt.detail)}</span></div>
+        <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div>${featStopHtml}<span class="muted small">${esc(featSt.detail)}</span></div>
         <div class="fbs-right">${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, checkPrimary ? '' : 'secondary')}</div>
       </div>`;
     }
@@ -2211,7 +2862,7 @@
     const validTabs = showReviewTab ? ['components', 'review', 'open', 'map'] : ['components', 'open', 'map'];
     const curTab = validTabs.includes(ui.featureTab) ? ui.featureTab : 'components';
     const tabBtn = (id, label, warn) => `<button class="tab ${curTab === id ? 'current' : ''} ${warn ? 'has-pending' : ''}" data-a="featureTab" data-tab="${id}">${esc(label)}</button>`;
-    const tabBar = `<nav class="tabs views">${tabBtn('components', comps.length ? t(`Components · ${comps.length}`, `Composants · ${comps.length}`) : t('Components', 'Composants'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', open > 0 ? t(`Open · ${open}`, `Ouvert · ${open}`) : comps.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), open > 0)}${tabBtn('map', t('Map & Vow', 'Carte et Vow'), false)}${!strict && curTab === 'components' && comps.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Component', '+ Composant'), 'addToFeature', attrs({ id: name }), false, 'link small')}` : ''}</nav>`;
+    const tabBar = `<nav class="tabs views">${tabBtn('components', comps.length ? t(`Components · ${comps.length}`, `Composants · ${comps.length}`) : t('Components', 'Composants'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', openAndDrift > 0 ? t(`Open · ${openAndDrift}`, `Ouvert · ${openAndDrift}`) : comps.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), openAndDrift > 0)}${tabBtn('map', t('Map & Vow', 'Carte et Vow'), false)}${!strict && curTab === 'components' && comps.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Component', '+ Composant'), 'addToFeature', attrs({ id: name }), false, 'link small')}` : ''}</nav>`;
 
     // Tab bodies
     let tabBody = '';
@@ -2228,6 +2879,7 @@
   ${layers.map((layer) => `<div class="ft-layer mono" role="row">${esc(layer)}</div>${byLayer.get(layer).map((c) => {
         const id = str(c, 'id');
         const p = pending[id] || 0;
+        const dc = driftByComp[id] || 0;
         const state = str(c, 'status') || 'planned';
         const cUses = names(c, 'uses');
         const cAi = str(c, 'origin') === 'ai';
@@ -2235,9 +2887,10 @@
         const badge = cAi ? ` <span class="chip blue">${esc(t('origin ai', 'origin ia'))}</span>` : '';
         const propNote = cProps ? ` <span class="muted small">· ${esc(t(`${cProps} proposed`, `${cProps} proposée${cProps > 1 ? 's' : ''}`))}</span>` : '';
         const usesNote = cUses.length ? `<div class="muted small">${esc(t('uses', 'utilise'))} ${esc(cUses.join(', '))}</div>` : '';
+        const driftChip = dc ? ` <span class="badge-drift">${esc(t(`Drift · ${dc}`, `Dérive · ${dc}`))}</span>` : '';
         return `<div class="ft-row" role="row"><div><button class="link" data-a="pick" data-id="${esc(id)}">${esc(id)}</button>${badge}${propNote}${usesNote}</div><span class="muted">${esc(str(c, 'type'))}</span>
   <button class="link mono small ellipsis" data-a="openFile" data-file="${esc(str(c, 'file'))}" data-line="0" title="${esc(str(c, 'file'))}">${esc(str(c, 'file').split('/').slice(-2).join('/'))}</button>
-  <span class="row tight"><span class="component-state ${esc(p ? 'warn' : stateTone(state))}">${esc(p ? t(`${p} open`, `${p} ouvert${p > 1 ? 's' : ''}`) : localizedState(state))}</span>${cAi ? btn(t('Accept component', 'Accepter le composant'), 'openCommand', attrs({ command: 'component accept', component: id }), false, 'secondary small') : ''}</span></div>`;
+  <span class="row tight"><span class="component-state ${esc(p ? 'warn' : stateTone(state))}">${esc(p ? t(`${p} open`, `${p} ouvert${p > 1 ? 's' : ''}`) : localizedState(state))}</span>${driftChip}${cAi ? btn(t('Accept component', 'Accepter le composant'), 'openCommand', attrs({ command: 'component accept', component: id }), false, 'secondary small') : ''}</span></div>`;
       }).join('')}`).join('')}</div>`
         : `<div class="feature-empty"><div><b>${esc(t('No components yet', 'Pas encore de composant'))}</b> — ${esc(strict
           ? t('add your first component to define its type, layer, and spec before coding.', 'ajoute ton premier composant pour définir son type, sa couche et sa spec avant de coder.')
@@ -2258,11 +2911,29 @@
           + renderReviewGroup(t(`Proposed answers · ${propRows.length}`, `Réponses proposées · ${propRows.length}`), t('Closes the question when accepted', 'Ferme la question quand elle est acceptée'), propRows, 'proposal')
         : `<p class="muted small">${esc(t('Open the components below to inspect and accept AI-added items.', "Ouvre les composants ci-dessous pour relire et accepter les éléments ajoutés par l'IA."))}</p>`}`;
     } else if (curTab === 'open') {
-      const items = S.work.pending.filter((w) => ids.has(w.component));
+      // 0066: exclude check diagnostics (source === 'check') and group 1 clean row per component (matching IntelliJ & Open · N badge)
+      const firstOpenByComp = {};
+      for (const w of S.work.pending) {
+        if (w.source === 'check' || !ids.has(w.component) || firstOpenByComp[w.component]) continue;
+        firstOpenByComp[w.component] = w.title;
+      }
+      const driftRows = featDrifts.map((d) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(d.component)}" data-view="9">${esc(d.component)}</button> <span class="badge-drift">${esc(d.code ? t(`Drift · ${d.code}`, `Dérive · ${d.code}`) : t('Drift', 'Dérive'))}</span> <span class="muted">· ${esc(short(stripCompPrefix(d.component, d.text), 120))}</span></span>${btn(t('Open Drift →', 'Ouvrir Dérive →'), 'pick', attrs({ id: d.component, view: '9' }), false, 'secondary small')}</li>`);
+      const openCompRows = [];
+      const openCompIds = new Set(featDrifts.map((d) => d.component));
+      for (const c of comps) {
+        const cid = str(c, 'id');
+        const cnt = pending[cid] || 0;
+        if (cnt <= 0 && !firstOpenByComp[cid]) continue;
+        openCompIds.add(cid);
+        const n = cnt || 1;
+        const sample = stripCompPrefix(cid, firstOpenByComp[cid] || '');
+        openCompRows.push(`<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(cid)}">${esc(cid)}</button> <span class="component-state warn">${esc(t(`${n} open`, `${n} ouvert${n > 1 ? 's' : ''}`))}</span>${sample ? ` <span class="muted">· ${esc(short(sample, 120))}</span>` : ''}</span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: cid }), false, 'secondary small')}</li>`);
+      }
+      const totalOpen = open + featDrifts.length;
       tabBody = !comps.length
         ? `<div class="feature-empty"><span class="muted">${esc(t('No components yet — open decisions and questions appear here once components exist.', 'Pas encore de composant — les décisions et questions ouvertes apparaîtront ici dès que des composants existeront.'))}</span></div>`
-        : items.length
-          ? `<ul class="plain-list">${items.map((w) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(w.component)}">${esc(w.component)}</button> <span class="muted">· ${esc(w.title)}</span></span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: w.component }), false, 'secondary small')}</li>`).join('')}</ul>`
+        : (totalOpen > 0 || driftRows.length || openCompRows.length)
+          ? `${openWalkBar(totalOpen || (driftRows.length + openCompRows.length), openCompIds.size, 'feature', name)}<ul class="plain-list">${driftRows.join('')}${openCompRows.join('')}</ul>`
           : `<p class="muted small tone-good">✓ ${esc(t('Nothing open: every decision is made.', "Rien d'ouvert : chaque décision est prise."))}</p>`;
     } else {
       const chip = (n, cls) => `<button class="chip-feature ${cls}" data-a="pickFeature" data-id="${esc(n)}">${esc(n)}</button>`;
@@ -2294,12 +2965,12 @@ ${tabBar}
     return `<h3 class="feature-files-head">${esc(t('Where it is', 'Où elle est'))}</h3><div class="feature-files">${filesBlock(unique, t('Its vows, its code and its tests', 'Ses vows, son code et ses tests'))}</div>`;
   }
 
-  /** 0055 + 0057: concise 4-line resume note for the same AI chat on a package (free mode). */
+  /** 0055, 0057 & 0082: concise resume note for the same AI chat on a package (free mode) with no-stop continuity. */
   function packageResumePromptText() {
     const pkg = (S && S.project && S.project.name) || 'the package';
     return fr()
-      ? `La spec du package \`${pkg}\` a été mise à jour ou une nouvelle tranche est prête.\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord le package et le budget :\n  archvow prompt --package\n  archvow next --base main\nPuis poursuis la construction dans les limites du budget ARCH022. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
-      : `The spec for package \`${pkg}\` has been updated or the next slice is ready.\nDo NOT rely on your earlier copy in this chat — re-read the package prompt and budget first:\n  archvow prompt --package\n  archvow next --base main\nThen continue building within the ARCH022 change budget. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`;
+      ? `La spec du package \`${pkg}\` a été mise à jour ou une nouvelle tranche est prête.\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord le package et le budget :\n  archvow prompt --package\n  archvow next --base main\nPuis poursuis la construction des fonctionnalités et composants prêts dans l'ordre (et toutes les tâches de chaque composant via \`archvow prompt <composant>\`). Ne t'arrête pas après une tâche ou un composant — continue dans la même exécution jusqu'à finir tout ce qui est prêt, rencontrer une question/dérive bloquante ou atteindre le budget ARCH022. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
+      : `The spec for package \`${pkg}\` has been updated or the next slice is ready.\nDo NOT rely on your earlier copy in this chat — re-read the package prompt and budget first:\n  archvow prompt --package\n  archvow next --base main\nThen continue building ready features and components in build order (and every task of each component via \`archvow prompt <component>\`). Do NOT stop after one task or one component — keep going in the same run until all ready work is done, you hit a question/drift you cannot resolve, or the ARCH022 change budget is full. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`;
   }
 
   function packageAiMenu(hasCoded) {
@@ -2400,10 +3071,14 @@ ${tabBar}
       }
     }
 
+    const pkgDrifts = targetDrifts(allCompIds.size ? allCompIds : null);
+    const pkgDriftByComp = {};
+    for (const d of pkgDrifts) pkgDriftByComp[d.component] = (pkgDriftByComp[d.component] || 0) + 1;
+    const pkgOpenAndDrift = openTotal + pkgDrifts.length;
     const toReviewCount = reviewFeatures.length + reviewComponents.length + reviewProposals.length;
     const hasCoded = compBuilt > 0;
     const started = ui.packageCopied || allFeatures.length > 0 || hasCoded;
-    const allBuilt = compTotal > 0 && compBuilt === compTotal && openTotal === 0;
+    const allBuilt = compTotal > 0 && compBuilt === compTotal && openTotal === 0 && pkgDrifts.length === 0;
 
     const statusPill = !allFeatures.length
       ? `<span class="component-state planned">${esc(t('0 features', '0 fonctionnalité'))}</span>`
@@ -2414,9 +3089,10 @@ ${tabBar}
           : allBuilt
             ? `<span class="component-state verified">${esc(t('verified ✓', 'vérifié ✓'))}</span>`
             : `<span class="component-state">${esc(t(`${compBuilt}/${compTotal} built`, `${compBuilt}/${compTotal} construits`))}</span>`;
-    const modePill = `<span class="mode-pill mode-${esc(mode)}">${esc(mode)}</span>`;
+    const modePill = `<span class="mode-pill mode-${esc(mode)}">${esc(mode)}</span>`
+      + (pkgDrifts.length ? ` <span class="badge-drift">${esc(t(`Drift · ${pkgDrifts.length}`, `Dérive · ${pkgDrifts.length}`))}</span>` : '');
 
-    const briefFiles = (S.briefs || []).map((bf) => str(bf, 'path')).filter(Boolean);
+    const briefFiles = (Array.isArray(S.briefs) ? S.briefs : list(S.briefs, 'files')).map((bf) => str(bf, 'path') || str(bf, 'file')).filter(Boolean);
     const pkgBudget = mrBudgetInline('free');
     const meta = [
       `${allFeatures.length} ${t(allFeatures.length === 1 ? 'feature' : 'features', allFeatures.length === 1 ? 'fonctionnalité' : 'fonctionnalités')}`,
@@ -2430,29 +3106,30 @@ ${tabBar}
       <div class="meter-head"><span>${esc(label)}</span><b>${done}/${total}</b></div>
       <div class="progress-track"><div class="progress-fill ${warnTone ? 'warn' : ''} p${pctStep(done, total)}"></div></div>
     </div>`;
-    const revTotal = allFeatures.length + reviewComponents.length + reviewProposals.length;
+    const revTotal = allFeatures.length ? Math.max(allFeatures.length, toReviewCount) : 0;
     const revDone = Math.max(0, revTotal - toReviewCount);
-    const metersHtml = `<div class="meters">${meterCell(t('Features built', 'Fonctionnalités construites'), featBuilt, allFeatures.length, false)}${meterCell(t('Components built', 'Composants construits'), compBuilt, compTotal, false)}${meterCell(t('AI items reviewed (optional)', 'Éléments IA relus (optionnel)'), revDone, allFeatures.length ? revTotal : 0, toReviewCount > 0)}</div>`;
+    const metersHtml = `<div class="meters">${meterCell(t('Features built', 'Fonctionnalités construites'), featBuilt, allFeatures.length, false)}${meterCell(t('Components built', 'Composants construits'), compBuilt, compTotal, false)}${meterCell(t('AI items reviewed (optional)', 'Éléments IA relus (optionnel)'), revDone, revTotal, toReviewCount > 0)}</div>`;
 
     const pkgErrs = targetErrors(null);
     const pkgSt = resolveBuildStatus('package', {
       strict: false, allDone: allBuilt && pkgErrs.length === 0,
       budgetFull: budgetFull && compBuilt < compTotal,
-      toReviewCount, errors: pkgErrs,
+      toReviewCount, errors: pkgErrs, drifts: pkgDrifts, openAiQuestions: targetOpenAiQuestions(allCompIds.size ? allCompIds : null),
       started: started || !!ui.waiting.package, hasCoded, resumeNeeded: false,
       readyDetail: `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')}`,
       doneDetail: toReviewCount > 0
         ? t(`Ready to commit (0 errors). ${toReviewCount} AI items remain optional for async review (ARCH043).`, `Prêt à committer (0 erreur). ${toReviewCount} éléments IA restent optionnels pour revue asynchrone (ARCH043).`)
         : t('Commit: the hooks run the same checks as CI; then open a merge request.', 'Commit : les hooks lancent les mêmes contrôles que la CI ; ouvre ensuite une merge request.'),
     });
-    const pkgToneCls = pkgSt.kind === 'done' ? ' done' : pkgSt.kind === 'review' ? ' review' : pkgSt.kind === 'budget' ? ' budget' : pkgSt.kind === 'checks' ? ' bad' : '';
+    const pkgToneCls = pkgSt.kind === 'done' ? ' done' : pkgSt.kind === 'review' ? ' review' : pkgSt.kind === 'budget' ? ' budget' : (pkgSt.kind === 'drift' || pkgSt.kind === 'question') ? ' warn' : pkgSt.kind === 'checks' ? ' bad' : '';
+    const pkgStopHtml = pkgSt.statusLine ? `<span class="walk-stop-status">${esc(pkgSt.statusLine)}</span>` : '';
     const pkgCheckPrimary = pkgSt.waiting || pkgSt.kind === 'budget';
     const pkgAiPrimary = !pkgCheckPrimary && !allBuilt;
     const pkgAiBtn = (started || !!ui.waiting.package)
       ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'packageResume', '', false, pkgAiPrimary ? '' : 'secondary')
       : btn(t('Copy package prompt', 'Copier le prompt package'), 'packagePrompt', '', false, pkgAiPrimary ? '' : 'secondary');
     const buildStripHtml = `<div class="feature-build-strip${pkgToneCls}">
-      <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${pkg}`, `Construire ${pkg}`))}</b>${pkgSt.pill}</div>
+      <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${pkg}`, `Construire ${pkg}`))}</b>${pkgSt.pill}</div>${pkgStopHtml}
       <span class="muted small">${esc(pkgSt.detail)}</span></div>
       <div class="fbs-right">${pkgAiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'packageRunCheck', '', false, pkgCheckPrimary ? '' : 'secondary')}</div>
     </div>`;
@@ -2467,7 +3144,7 @@ ${tabBar}
     const validTabs = showReviewTab ? ['features', 'review', 'open', 'map'] : ['features', 'open', 'map'];
     const curTab = validTabs.includes(ui.packageTab) ? ui.packageTab : 'features';
     const tabBtn = (id, label, warn) => `<button class="tab ${curTab === id ? 'current' : ''} ${warn ? 'has-pending' : ''}" data-a="packageTab" data-tab="${id}">${esc(label)}</button>`;
-    const tabBar = `<nav class="tabs views">${tabBtn('features', allFeatures.length ? t(`Features · ${allFeatures.length}`, `Fonctionnalités · ${allFeatures.length}`) : t('Features', 'Fonctionnalités'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', openTotal > 0 ? t(`Open · ${openTotal}`, `Ouvert · ${openTotal}`) : allFeatures.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), openTotal > 0)}${tabBtn('map', t('Briefs & Map', 'Briefs et Carte'), false)}${curTab === 'features' && allFeatures.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Feature', '+ Fonctionnalité'), 'addFeature', '', false, 'link small')}` : ''}</nav>`;
+    const tabBar = `<nav class="tabs views">${tabBtn('features', allFeatures.length ? t(`Features · ${allFeatures.length}`, `Fonctionnalités · ${allFeatures.length}`) : t('Features', 'Fonctionnalités'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', pkgOpenAndDrift > 0 ? t(`Open · ${pkgOpenAndDrift}`, `Ouvert · ${pkgOpenAndDrift}`) : allFeatures.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), pkgOpenAndDrift > 0)}${tabBtn('map', t('Briefs & Map', 'Briefs et Carte'), false)}${curTab === 'features' && allFeatures.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Feature', '+ Fonctionnalité'), 'addFeature', '', false, 'link small')}` : ''}</nav>`;
 
     let tabBody = '';
     if (curTab === 'features') {
@@ -2478,14 +3155,16 @@ ${tabBar}
           const comps = list(f, 'components');
           const fBuilt = comps.filter((c) => ['tested', 'verified'].includes(str(c, 'status'))).length;
           const fOpen = comps.reduce((sum, c) => sum + (pending[str(c, 'id')] || 0), 0);
+          const fDrift = comps.reduce((sum, c) => sum + (pkgDriftByComp[str(c, 'id')] || 0), 0);
           const isAi = str(f, 'origin') === 'ai';
           const fProps = comps.reduce((sum, c) => sum + (Number(c.proposals) || 0), 0);
           const stateText = fOpen > 0 ? t(`${fOpen} open`, `${fOpen} ouvert${fOpen > 1 ? 's' : ''}`) : (comps.length && fBuilt === comps.length ? t('verified', 'vérifié') : t('planned', 'planifié'));
           const stateCls = fOpen > 0 ? 'warn' : (comps.length && fBuilt === comps.length ? 'verified' : 'planned');
+          const fDriftChip = fDrift ? ` <span class="badge-drift">${esc(t(`Drift · ${fDrift}`, `Dérive · ${fDrift}`))}</span>` : '';
           return `<div class="ft-row" role="row"><div><button class="link" data-a="pickFeature" data-id="${esc(fname)}">${esc(fname)}</button>${isAi ? ` <span class="chip blue">${esc(t('origin ai', 'origin ia'))}</span>` : ''}${fProps ? ` <span class="muted small">· ${esc(t(`${fProps} proposed`, `${fProps} proposée${fProps > 1 ? 's' : ''}`))}</span>` : ''}${str(f, 'description') ? `<div class="muted small">${esc(str(f, 'description'))}</div>` : ''}</div>
             <span class="mono small">${fBuilt}/${comps.length} ${esc(t('built', 'construits'))}</span>
             ${str(f, 'brief') ? `<button class="link mono small ellipsis" data-a="openFile" data-file="${esc(str(f, 'brief'))}" data-line="0">${esc(str(f, 'brief'))}</button>` : '<span class="muted small">-</span>'}
-            <span class="row tight"><span class="component-state ${stateCls}">${esc(stateText)}</span>${isAi ? btn(t('Accept feature', 'Accepter'), 'openCommand', attrs({ command: 'feature accept', feature: fname }), false, 'secondary small') : ''}</span></div>`;
+            <span class="row tight"><span class="component-state ${stateCls}">${esc(stateText)}</span>${fDriftChip}${isAi ? btn(t('Accept feature', 'Accepter'), 'openCommand', attrs({ command: 'feature accept', feature: fname }), false, 'secondary small') : ''}</span></div>`;
         }).join('')}</div>`
         : `<div class="feature-empty"><div><b>${esc(t('No features yet', 'Pas encore de fonctionnalité'))}</b> — ${esc(t('click Copy package prompt above so the AI specs the full package (0 budget cost) and builds within the MR budget.', "clique sur Copier le prompt package ci-dessus pour que l'IA spécifie tout le package (0 coût budget) et construise dans la limite du budget MR."))}</div>${btn(t('+ Add feature manually', '+ Ajouter manuellement'), 'addFeature', '', false, 'link small')}</div>`;
     } else if (curTab === 'review') {
@@ -2497,11 +3176,28 @@ ${tabBar}
       ${renderGroup(t(`Components added by AI · ${reviewComponents.length}`, `Composants ajoutés par l'IA · ${reviewComponents.length}`), t('Inside human-created features', 'Dans des fonctionnalités créées manuellement'), reviewComponents, 'component')}
       ${renderGroup(t(`Proposed answers · ${reviewProposals.length}`, `Réponses proposées · ${reviewProposals.length}`), t('Moves proposal from proposals.vow into the component vow', 'Déplace la proposition de proposals.vow vers le vow du composant'), reviewProposals, 'proposal')}`;
     } else if (curTab === 'open') {
-      const items = S.work.pending.filter((w) => allCompIds.has(w.component));
+      // 0066: exclude check diagnostics (source === 'check') and group 1 clean row per component (matching IntelliJ & Open · N badge)
+      const firstOpenByComp = {};
+      for (const w of S.work.pending) {
+        if (w.source === 'check' || !allCompIds.has(w.component) || firstOpenByComp[w.component]) continue;
+        firstOpenByComp[w.component] = w.title;
+      }
+      const driftRows = pkgDrifts.map((d) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(d.component)}" data-view="9">${esc(d.component)}</button> <span class="badge-drift">${esc(d.code ? t(`Drift · ${d.code}`, `Dérive · ${d.code}`) : t('Drift', 'Dérive'))}</span> <span class="muted">· ${esc(short(stripCompPrefix(d.component, d.text), 120))}</span></span>${btn(t('Open Drift →', 'Ouvrir Dérive →'), 'pick', attrs({ id: d.component, view: '9' }), false, 'secondary small')}</li>`);
+      const openCompRows = [];
+      const openCompIds = new Set(pkgDrifts.map((d) => d.component));
+      for (const cid of allCompIds) {
+        const cnt = pending[cid] || 0;
+        if (cnt <= 0 && !firstOpenByComp[cid]) continue;
+        openCompIds.add(cid);
+        const n = cnt || 1;
+        const sample = stripCompPrefix(cid, firstOpenByComp[cid] || '');
+        openCompRows.push(`<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(cid)}">${esc(cid)}</button> <span class="component-state warn">${esc(t(`${n} open`, `${n} ouvert${n > 1 ? 's' : ''}`))}</span>${sample ? ` <span class="muted">· ${esc(short(sample, 120))}</span>` : ''}</span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: cid }), false, 'secondary small')}</li>`);
+      }
+      const totalOpen = pkgOpenAndDrift;
       tabBody = !allFeatures.length
         ? `<div class="feature-empty"><span class="muted">${esc(t('No features yet — any unanswered decisions without a proposal appear here.', 'Pas encore de fonctionnalité — les décisions sans proposition apparaîtront ici.'))}</span></div>`
-        : items.length
-          ? `<ul class="plain-list">${items.map((w) => `<li class="feature-review-row"><span><button class="link" data-a="pick" data-id="${esc(w.component)}">${esc(w.component)}</button> <span class="muted">· ${esc(w.title)}</span></span>${btn(t('Answer →', 'Répondre →'), 'pick', attrs({ id: w.component }), false, 'secondary small')}</li>`).join('')}</ul>`
+        : (totalOpen > 0 || driftRows.length || openCompRows.length)
+          ? `${openWalkBar(totalOpen || (driftRows.length + openCompRows.length), openCompIds.size, 'package', pkg)}<ul class="plain-list">${driftRows.join('')}${openCompRows.join('')}</ul>`
           : `<p class="muted small tone-good">✓ ${esc(t('Nothing open: every decision across all features is answered or has an AI proposal.', "Rien d'ouvert : chaque décision de toutes les fonctionnalités est répondue ou proposée par l'IA."))}</p>`;
     } else {
       const chips = allFeatures.map((f) => `<button class="chip-feature" data-a="pickFeature" data-id="${esc(str(f, 'feature'))}">${esc(str(f, 'feature'))}</button>`).join('');
@@ -3133,9 +3829,60 @@ ${tabBar}
     const description = String(ui.form.description || '').trim();
     return title || description ? `${title ? `# ${title}` : ''}${title && description ? '\n\n' : ''}${description}` : '';
   }
-  /** What the box shows; what it sends is '' while it is the start (archvow then writes the same text itself). */
+  /** 0085: extract first non-heading line (or first heading) from an existing brief to populate Brief (--description). */
+  function planFileSummary(content) {
+    if (!content) return '';
+    let heading = '';
+    for (const raw of String(content).split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (line.startsWith('#')) {
+        if (!heading) heading = line.replace(/^#+\s*/, '').trim();
+        continue;
+      }
+      return line.length > 240 ? line.slice(0, 239) + '…' : line;
+    }
+    return heading.length > 240 ? heading.slice(0, 239) + '…' : heading;
+  }
+
+  /** 0085: populate Name (when external), Brief (--description), and The brief box from an existing brief file. */
+  function applyLoadedPlanBrief(filePath, content) {
+    const folders = ((S && S.briefs && S.briefs.folders) || ['briefs']).map((f) => String(f).replace(/\/+$/, ''));
+    const norm = String(filePath || '').replace(/\\/g, '/');
+    const inBriefs = folders.some((f) => f && (norm === f || norm.startsWith(f + '/')));
+    if (!inBriefs && (!String(ui.form.name || '').trim() || ui.form.name === ui.planAutoName)) {
+      const base = norm.split('/').pop() || '';
+      const stem = base.replace(/\.(md|txt)$/i, '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+|[-_]+$/g, '');
+      if (stem) { ui.form.name = stem; ui.planAutoName = stem; }
+    }
+    const body = String(content || '');
+    if (body.trim()) {
+      const sum = planFileSummary(body);
+      if (sum && (!String(ui.form.description || '').trim() || ui.form.description === ui.planAutoDesc)) {
+        ui.form.description = sum;
+        ui.planAutoDesc = sum;
+      }
+      ui.planText = body;
+      ui.planLoadedText = body;
+      ui.planTouched = true;
+      ui.planDraftBy = '';
+    } else if (!norm.trim()) {
+      if (ui.form.description === ui.planAutoDesc) { ui.form.description = ''; ui.planAutoDesc = ''; }
+      ui.planLoadedText = '';
+      ui.planText = '';
+      ui.planTouched = false;
+    }
+    askPreview(0);
+  }
+
+  /** What the box shows; what it sends is '' while it is the start or unmodified --from-file text. */
   function planShown() { return ui.planTouched || ui.planDraftBy ? ui.planText : planStart(); }
-  function planSent() { return ui.planTouched || ui.planDraftBy ? ui.planText : ''; }
+  function planSent() {
+    if (ui.planDraftBy) return ui.planText;
+    if (!ui.planTouched) return '';
+    if (ui.planLoadedText && ui.planText === ui.planLoadedText) return '';
+    return ui.planText;
+  }
 
   /** ✦ in the box's corner, as an answer's (draftCorner): ✦ the AI completes the box, ▾ another AI or Copy the prompt;
    *  archvow's reason when it starts no AI here. While drafting: ■; with a draft: ↻ another, × the box as it was. */
@@ -3359,6 +4106,7 @@ ${tabBar}
     const field = document.querySelector(`textarea.answer-field[data-key="${CSS.escape(key)}"]`);
     if (field) field.value = ui.drafts[key] || '';
     watchAnswerSave(key);
+    refreshPromptPreviewPane(true);
   }
 
   /**
@@ -3397,13 +4145,15 @@ ${tabBar}
     const d = ui.aiDraft[key];
     return d ? { tool: d.tool, title: d.title, unchanged: String(text).trim() === String(d.text).trim() } : null;
   }
-  function askDraft(key, tool, suggest = false) {
+  function askDraft(key, tool, suggest = true, hint = '') {
     const at = draftRef(key);
     ui.aiMenuKey = '';
     delete ui.aiError[key];
     if (!at || !tool) return;
     ui.aiDrafting[key] = tool;
-    post({ type: 'draft', key, component: at.component, ref: at.ref, tool, ...(suggest ? { suggest: true } : {}) });
+    const h = String(hint || '').trim();
+    const useSuggest = !h && suggest !== false;
+    post({ type: 'draft', key, component: at.component, ref: at.ref, tool, ...(useSuggest ? { suggest: true } : {}), ...(h ? { hint: h } : {}) });
   }
   function keepAiTool() {
     keep({ aiTool: ui.aiTool });
@@ -3416,7 +4166,7 @@ ${tabBar}
       `Les brouillons passent par la commande ${program}, absente de cet ordinateur (l'extension de l'éditeur ne suffit pas). Installe-la, connecte-toi une fois, puis rouvre le projet.`);
   }
 
-  function draftCorner(key, disabled) {
+  function draftCorner(key, disabled, currentValue = '') {
     const at = draftRef(key);
     if (!at || !S.aiDrafts) return '';
     const on = S.aiDrafts.on !== false;
@@ -3429,18 +4179,25 @@ ${tabBar}
       return `<div class="draft-ai"><button class="draft-icon" data-a="draftAgain" data-key="${esc(key)}" title="${esc(t('Another draft', 'Un autre brouillon'))}">${AGAIN}</button>`
         + `<button class="draft-icon" data-a="draftDrop" data-key="${esc(key)}" title="${esc(t('Drop the draft: the box as it was', 'Abandonner le brouillon : la case comme avant'))}">×</button></div>`;
     }
-    // 1.4.0: archvow's reason (not in ai_runs, or a sandbox needed): ✦ and ▾ open it in words, with Copy the prompt
+    // 1.4.0 & 0063: archvow's reason when drafts are off; when enabled with an installed AI tool, offer Improve/develop my text (--hint) and hide Copy the prompt instead (shown only when no AI CLI is installed).
     const why = on ? String(S.aiDrafts.why_not || '') : String(S.aiDrafts.why_not || t('archvow does not start AI drafts in this project (ai_runs in project.vow).', 'archvow ne lance pas de brouillons IA dans ce projet (ai_runs dans project.vow).'));
     const tip = why ? why
-      : tool ? t(`Draft an answer with ${tool.title} - you read it and save it. ▾ another AI`, `Rédiger un brouillon avec ${tool.title} - tu le relis et l'enregistres. ▾ une autre IA`)
+      : tool ? t(`Draft an answer with ${tool.title} - you read it and save it. ▾ another AI or improve your text`, `Rédiger un brouillon avec ${tool.title} - tu le relis et l'enregistres. ▾ une autre IA ou améliorer ton texte`)
         : t(`None of this project's AI assistants is on this machine (${draftTools().map((x) => x.program).join(', ') || '-'}). ▾ Copy the prompt instead.`,
           `Aucun assistant IA de ce projet n'est sur cette machine (${draftTools().map((x) => x.program).join(', ') || '-'}). ▾ Copier le prompt à la place.`);
+    const hasText = String(currentValue || '').trim().length > 0;
+    const improveTitle = hasText
+      ? t(`Develop and refine the text in this box with ${tool ? tool.title : 'AI'} (archvow draft --hint)`, `Développer et affiner le texte de cette case avec ${tool ? tool.title : "l'IA"} (archvow draft --hint)`)
+      : t('Type a rough note or answer in the box first', "Saisis d'abord une note ou une ébauche dans la case");
     const items = why ? `<div class="draft-why">${esc(why)}</div>`
       : `<div class="draft-menu-head">${esc(t("This project's AI assistants", 'Les assistants IA de ce projet'))}</div>`
         + draftTools().map((x) => `<button role="menuitem" class="${tool && x.name === tool.name ? 'current' : ''}" data-a="draftWith" data-key="${esc(key)}" data-tool="${esc(x.name)}" ${x.installed ? '' : `disabled title="${esc(draftMissing(x.program))}"`}>`
-          + `<span class="check">${tool && x.name === tool.name ? '✓' : ''}</span>${esc(x.title)}<span class="src">${esc(x.installed ? x.program : t(`no ${x.program} command`, `pas de commande ${x.program}`))}</span></button>`).join('') + '<hr>';
-    const menu = ui.aiMenuKey === key ? `<div class="draft-menu" role="menu">${items}`
-      + `<button role="menuitem" data-a="draftPrompt" data-key="${esc(key)}"><span class="check"></span>${esc(t('Copy the prompt instead', 'Copier le prompt à la place'))}</button></div>` : '';
+          + `<span class="check">${tool && x.name === tool.name ? '✓' : ''}</span>${esc(x.title)}<span class="src">${esc(x.installed ? x.program : t(`no ${x.program} command`, `pas de commande ${x.program}`))}</span></button>`).join('')
+        + '<hr>'
+        + (tool
+          ? `<button role="menuitem" data-a="draftImprove" data-key="${esc(key)}" data-value="${esc(currentValue)}" ${hasText ? '' : 'disabled'} title="${esc(improveTitle)}"><span class="check">✦</span>${esc(t('Improve / develop my text', 'Améliorer / développer mon texte'))}</button>`
+          : `<button role="menuitem" data-a="draftPrompt" data-key="${esc(key)}"><span class="check"></span>${esc(t('Copy the prompt instead', 'Copier le prompt à la place'))}</button>`);
+    const menu = ui.aiMenuKey === key ? `<div class="draft-menu" role="menu">${items}</div>` : '';
     const off = !!why || disabled;
     return `<div class="draft-ai"><span class="draft-split${off ? ' off' : ''}" data-tip="${esc(tip)}">`
       + `<button class="draft-icon" data-a="${why && !disabled ? 'draftMenu' : 'draftRun'}" data-key="${esc(key)}" aria-label="${esc(tip)}" ${disabled || (!why && !tool) ? 'disabled' : ''}>${SPARK}</button>`
@@ -3456,19 +4213,36 @@ ${tabBar}
     return !disabled && !!draftRef(key) && !!S && !!S.aiDrafts && S.aiDrafts.on !== false && !S.aiDrafts.why_not && !!draftTool();
   }
 
+  /** 0088: origin pill, note, and box class for a brief-first AI draft ('brief' vs 'suggested'). */
+  function draftOriginPill(ai) {
+    if (!ai || !ai.source) return '';
+    if (ai.source === 'brief') return ` <span class="ai-draft-src brief">${esc(t('✓ From brief', '✓ Issu du brief'))}</span>`;
+    if (ai.source === 'suggested') return ` <span class="ai-draft-src suggested">${esc(t('✦ Proposed default', '✦ Proposition par défaut'))}</span>`;
+    return '';
+  }
+  function draftOriginNote(ai) {
+    if (ai && ai.source === 'brief') return t('Matches your brief — review and Save as your decision.', 'Correspond à ton brief — relis et enregistre comme ta décision.');
+    if (ai && ai.source === 'suggested') return t('Not specified in your brief — review or edit before saving.', "Non précisé dans ton brief — relis ou modifie avant d'enregistrer.");
+    return t('Read it and change what is wrong: when you save, it is your answer.', "Relis-le et corrige ce qui ne va pas : quand tu enregistres, c'est ta réponse.");
+  }
+  function draftOriginClass(ai) {
+    if (!ai || !ai.source) return '';
+    return ai.source === 'brief' ? ' draft-brief' : ai.source === 'suggested' ? ' draft-suggested' : '';
+  }
+
   function answerEditor(key, initial, placeholder, secondary, save, target, disabled = false, boxCls = '', below = '') {
     const edited = key in ui.drafts && ui.drafts[key] !== initial;
     const value = draft(key, initial);
     const missing = !disabled && isMissingDraft(value);
     const canSuggest = missing && canSuggestDraft(key, disabled);
     const ai = ui.aiDraft[key];
-    const tag = ai ? ` <span class="ai-draft-tag">${esc(t('AI draft · ', 'Brouillon IA · ') + ai.title)}</span>` : '';
+    const tag = ai ? ` <span class="ai-draft-tag">${esc(t('AI draft · ', 'Brouillon IA · ') + ai.title)}</span>${missing ? '' : draftOriginPill(ai)}` : '';
     const problem = ui.aiError[key] ? `<p class="tone-bad small">${esc(ui.aiError[key])}</p>` : '';
     const note = missing
       ? `<p class="ai-draft-note small">${esc(canSuggest
         ? t('The draft says what is missing — write your own answer, keep this decision open, or ask the AI to suggest a concrete answer to review.', 'Le brouillon dit ce qui manque — écris ta réponse, laisse cette décision ouverte ou demande à l\'IA de proposer une réponse concrète à relire.')
         : t('The draft says what is missing — write the answer itself or keep this decision open.', 'Le brouillon dit ce qui manque — écris la réponse elle-même ou laisse cette décision ouverte.'))}</p>`
-      : ai ? `<p class="ai-draft-note small">${esc(t('Read it and change what is wrong: when you save, it is your answer.', "Relis-le et corrige ce qui ne va pas : quand tu enregistres, c'est ta réponse."))}</p>` : '';
+      : ai ? `<p class="ai-draft-note${ai.source === 'brief' ? ' brief' : ''} small">${esc(draftOriginNote(ai))}</p>` : '';
     const r = ui.results[target];
     const refusal = r && r.refusal ? `<p class="tone-bad small answer-refusal" role="alert">${esc(r.refusal)}</p>` : '';
     const suggestBtn = canSuggest ? btn(t('✦ Suggest a concrete answer', '✦ Proposer une réponse concrète'), 'suggestMissing', attrs({ key, target }) + ` title="${esc(t('Ask the AI for a concrete default answer you can review, edit and save (archvow draft --suggest)', 'Demander à l\'IA une réponse concrète par défaut que tu pourras relire, modifier et enregistrer (archvow draft --suggest)'))}"`, !!ui.aiDrafting[key], 'secondary') : '';
@@ -3476,7 +4250,7 @@ ${tabBar}
     const actionsRow = missing
       ? `<span class="row wrap"></span><span class="row">${suggestBtn}${keepBtn}</span>`
       : `<span class="row wrap">${secondary}</span><span class="row">${btn(t('Undo', 'Annuler'), 'cancelDraft', attrs({ key, target }) + ` title="${esc(undoTip(edited))}"`, disabled || !edited, 'link undo')}${save}</span>`;
-    return `${tag ? `<div class="ai-draft-line">${tag}</div>` : ''}<div class="answer-box${ai ? ' has-draft' : ''}${ui.aiDrafting[key] ? ' drafting' : ''}${boxCls ? ' ' + boxCls : ''}"><textarea class="answer-field" rows="5" data-input="draft" data-key="${esc(key)}" data-keep="${esc(key)}" data-initial="${esc(initial)}" data-missing="${missing ? '1' : '0'}" placeholder="${esc(placeholder)}" ${disabled ? 'disabled' : ''}>${esc(value)}</textarea>${draftCorner(key, disabled)}</div>${problem}${note}${below}
+    return `${tag ? `<div class="ai-draft-line">${tag}</div>` : ''}<div class="answer-box${ai ? ' has-draft' + (missing ? '' : draftOriginClass(ai)) : ''}${ui.aiDrafting[key] ? ' drafting' : ''}${boxCls ? ' ' + boxCls : ''}"><textarea class="answer-field" rows="5" data-input="draft" data-key="${esc(key)}" data-keep="${esc(key)}" data-initial="${esc(initial)}" data-missing="${missing ? '1' : '0'}" placeholder="${esc(placeholder)}" ${disabled ? 'disabled' : ''}>${esc(value)}</textarea>${draftCorner(key, disabled, value)}</div>${problem}${note}${below}
   <div class="answer-actions">${actionsRow}</div>${refusal}`;
   }
 
@@ -3661,9 +4435,12 @@ ${tabBar}
     return `<div class="smart-line">${cells.map(([label, html, cls]) => `<div class="smart-cell${cls ? ' ' + cls : ''}" data-label="${esc(label)}">${html}</div>`).join('')}</div>`;
   }
 
+  const decId = (v) => { const s = String(v ?? '').trim(); return !s ? '' : /^D\d+$/i.test(s) ? s.toUpperCase() : /^\d+$/.test(s) ? 'D' + s : s; };
+  const asmId = (v) => { const s = String(v ?? '').trim(); return !s ? '' : /^A\d+$/i.test(s) ? s.toUpperCase() : /^\d+$/.test(s) ? 'A' + s : s; };
+
   function decisionsView(view) {
     const rows = list(view, 'decisions');
-    const label = (r) => 'D' + str(r, 'number');
+    const label = (r) => decId(str(r, 'number'));
     const isOpen = (r) => !str(r, 'answer');
     const row = current('decision', rows, label, isOpen);
     const ai = aiOf();
@@ -3813,11 +4590,11 @@ ${tabBar}
     if (!withAi) return `<div class="safety-field ${cls}"><div class="row answer-label"><span>${esc(label)}</span>${right}</div>${field}${below}</div>`;
     // Draft with AI: ✦ drafts with the project's assistant, ▾ another one
     const ai = ui.aiDraft[key];
-    const tag = ai ? ` <span class="ai-draft-tag">${esc(t('AI draft · ', 'Brouillon IA · ') + ai.title)}</span>` : '';
+    const tag = ai ? ` <span class="ai-draft-tag">${esc(t('AI draft · ', 'Brouillon IA · ') + ai.title)}</span>${draftOriginPill(ai)}` : '';
     const problem = ui.aiError[key] ? `<p class="tone-bad small">${esc(ui.aiError[key])}</p>` : '';
-    const note = ai ? `<p class="ai-draft-note small">${esc(t('Read it and change what is wrong: when you save, it is your answer.', "Relis-le et corrige ce qui ne va pas : quand tu enregistres, c'est ta réponse."))}</p>` : '';
+    const note = ai ? `<p class="ai-draft-note${ai.source === 'brief' ? ' brief' : ''} small">${esc(draftOriginNote(ai))}</p>` : '';
     return `<div class="safety-field ${cls}"><div class="row answer-label"><span>${esc(label)}${tag}</span>${right}</div>`
-      + `<div class="answer-box${ai ? ' has-draft' : ''}${ui.aiDrafting[key] ? ' drafting' : ''}">${field}${draftCorner(key, false)}</div>${problem}${note}${below}</div>`;
+      + `<div class="answer-box${ai ? ' has-draft' + draftOriginClass(ai) : ''}${ui.aiDrafting[key] ? ' drafting' : ''}">${field}${draftCorner(key, false, draft(key, initial))}</div>${problem}${note}${below}</div>`;
   }
 
   function safetyView(view, d) {
@@ -4206,8 +4983,14 @@ ${tabBar}
 
   /** The question an ARCH064 reason is about, from the component's items. */
   function driftAsked(view, item) {
-    const decision = /^(\S+) decision (\d+)$/.exec(item);
-    if (decision) return (list(view, 'decisions').find((x) => str(x, 'number') === decision[2]) || {}).questioned || null;
+    const decision = /^(\S+)(?: decision |\.)D?(\d+)$/i.exec(item);
+    if (decision) {
+      const n = decision[2];
+      return (list(view, 'decisions').find((x) => {
+        const dn = str(x, 'number');
+        return dn === n || dn.toUpperCase() === 'D' + n;
+      }) || {}).questioned || null;
+    }
     for (const q of list(view, 'safety')) {
       for (const h of list(q, 'hazards')) {
         if (str(h, 'id') === item) return h.questioned || null;
@@ -4260,7 +5043,7 @@ ${tabBar}
 
   function assumptionsView(view) {
     const rows = list(view, 'assumptions');
-    const label = (r) => 'A' + str(r, 'number');
+    const label = (r) => asmId(str(r, 'number'));
     const state = (r) => str(r, 'status').toLowerCase();
     const closed = (r) => state(r) === 'accepted' || state(r) === 'rejected';
     const row = current('assumption', rows, label, (r) => !closed(r));
@@ -4778,6 +5561,12 @@ ${tabBar}
         : t(`A ${type}'s public function, ${fn}, is set by the template: its signature cannot change here.`,
           `La fonction publique d'un ${type}, ${fn}, est fixée par le modèle : sa signature ne change pas ici.`))}</div></div></div>`;
     }
+    if (name === 'brief plan' && p.name === 'from_file') {
+      const existingFiles = ((S && S.briefs && S.briefs.files) || []).map((f) => str(f, 'file')).filter(Boolean);
+      const opts = existingFiles.map((f) => `<option value="${esc(f)}">`).join('');
+      const picker = `<input list="plan-brief-files" data-input="form" data-name="from_file" data-keep="${id}" value="${esc(value)}" placeholder="${esc(t('briefs/orders.md or Browse…', 'briefs/orders.md ou Parcourir…'))}"><datalist id="plan-brief-files">${opts}</datalist>`;
+      control = `<div class="row">${picker}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'from_file' }), false, 'secondary')}</div>`;
+    }
     if (name === 'component add' && p.name === 'file') control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'file', folder: packages()[0] || '' }), false, 'secondary')}</div><div id="code-where" class="muted small">${esc(codeWhere(value))}</div>`;
     if ((name === 'init' || name === 'try') && p.name === 'dir') control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'dir' }), false, 'secondary')}</div>`;
     if (name === 'try' && p.name === 'example') control += `<div class="try-where"><span class="muted small">${esc(t('Copied to', 'Copié dans'))}</span> <code id="try-where">${esc(tryWhere())}</code></div>`;
@@ -4789,7 +5578,8 @@ ${tabBar}
     const labelText = role ? role.label : fieldLabel(name, p.name);
     const roleBadge = role ? ` <span class="spec-role role-${role.tone}">${esc(role.badge)}</span>` : '';
     const hintText = role ? role.hint : help;
-    return `<div class="field"><label>${esc(labelText)}${p.required ? ' <span class="req">*</span>' : ''}${roleBadge}${flag ? ` <code class="flag">${esc(flag)}</code>` : ''}</label><div>${control}${hintText ? `<div class="muted small">${esc(hintText)}</div>` : ''}</div></div>`;
+    const reqMark = p.required || (name === 'brief plan' && (p.name === 'name' || p.name === 'description') && !String(ui.form.from_file || '').trim());
+    return `<div class="field"><label>${esc(labelText)}${reqMark ? ' <span class="req">*</span>' : ''}${roleBadge}${flag ? ` <code class="flag">${esc(flag)}</code>` : ''}</label><div>${control}${hintText ? `<div class="muted small">${esc(hintText)}</div>` : ''}</div></div>`;
   }
 
   /** 0051: concise role badge + 1-line hint so developers know which description IS the spec. */
@@ -4897,8 +5687,8 @@ ${tabBar}
       const base = baseTemplate();
       const qs = base ? list(base, 'questions').map((q) => str(q, 'id')).filter(Boolean) : [];
       for (let i = 0; i < qs.length; i += 5) stages.push({ title: t('Template answers', 'Réponses du modèle'), names: [], questions: qs.slice(i, i + 5), extra: 'template-answers' });
-    } else if (name === 'brief plan') {  // 1.7.5: the description, then the brief itself (yours, or an AI draft you keep)
-      stages.push(stage('Plan', 'Plan', ['name', 'description'], 'plan'));
+    } else if (name === 'brief plan') {  // 1.7.5 + 0084: select/import an existing brief OR write a new brief (yours, or an AI draft you keep)
+      stages.push(stage('Plan', 'Plan', ['from_file', 'name', 'description'], 'plan'));
       ['draft', 'with_tool', 'prompt', 'stdin'].forEach((key) => seen.add(key));  // the form does these itself
     } else if (name === 'check') {
       stages.push(stage('Scope', 'Périmètre', ['base', 'complete', 'file', 'stdin']));
@@ -5502,37 +6292,122 @@ ${tabBar}
     if (reload) post({ type: 'selectComponent', component: id });
   }
 
-  /** Clarify: the first decision, then question, then safety question still open (IntelliJ guidedNext). */
+  /** Clarify: the first decision, then question, then safety question, then drift still open (IntelliJ guidedNext). */
   function chooseNext() {
     const view = snapshot();
     if (!view) return;
     ui.mode = 'component';
     const decision = list(view, 'decisions').find((r) => !str(r, 'answer'));
-    if (decision) { ui.view = 0; ui.sel.decision = 'D' + str(decision, 'number'); return; }
+    if (decision) { ui.view = 0; ui.sel.decision = decId(str(decision, 'number')); return; }
     const question = list(view, 'questions').find((r) => !str(r, 'answer'));
     if (question) { ui.view = 1; ui.sel.question = str(question, 'key') || str(question, 'number'); return; }
     const safety = list(view, 'safety').find((r) => str(r, 'status').toLowerCase() === 'open');
     if (safety) { ui.view = 2; ui.sel.safety = 'S' + str(safety, 'number'); return; }
+    if (list(view, 'drift').length > 0) { ui.view = 9; return; }
     onSpecified(ui.component);  // 1.1.0: the strip, not a message - and the next component
   }
 
-  // ---------------------------------------------------------------- the walks (1.1.0): Specify and Build
+  // ---------------------------------------------------------------- the walks (1.1.0 + 0064): Specify / Open walk and Build
 
-  const W = () => (S && S.walks) || { featureOf: {}, open: {}, prompt: {}, foundations: [], features: {}, order: {}, build: {}, planned: {}, budget: false, ready: [] };
-  const decisionsWord = (n) => t(`${n} decision${n === 1 ? '' : 's'}`, `${n} décision${n === 1 ? '' : 's'}`);
+  const W = () => (S && S.walks) || { featureOf: {}, open: {}, drift: {}, prompt: {}, foundations: [], features: {}, package: [], order: {}, build: {}, planned: {}, budget: false, ready: [] };
+  const decisionsWord = (n) => t(`${n} open item${n === 1 ? '' : 's'}`, `${n} élément${n === 1 ? '' : 's'} ouvert${n === 1 ? '' : 's'}`);
 
-  /** The scope's components with something open, in build order (as walks.ts specifyQueue). */
+  /** 0068: strip redundant leading "<component> · " prefix from open-item titles in Feature/Package > Open rows. */
+  function stripCompPrefix(cid, text) {
+    const s = String(text || '').trim();
+    if (!cid || !s.startsWith(cid)) return s;
+    const rest = s.slice(cid.length).trim();
+    return /^[·:-]/.test(rest) ? rest.slice(1).trim() : s;
+  }
+
+  /** 0064: compact Answer all (N) -> bar at the top of Feature > Open and Package > Open (reuses real Component page). */
+  function openWalkBar(count, compCount, scope, value) {
+    const summary = t(
+      `${count} open item${count === 1 ? '' : 's'} across ${compCount} component${compCount === 1 ? '' : 's'}`,
+      `${count} élément${count === 1 ? '' : 's'} ouvert${count === 1 ? '' : 's'} dans ${compCount} composant${compCount === 1 ? '' : 's'}`
+    );
+    const hint = t(
+      "Walk through each component's Decisions, Safety, Questions & Drift in one click — no back-and-forth.",
+      "Parcours les Décisions, Sécurité, Questions et Dérives de chaque composant en un clic — sans allers-retours."
+    );
+    return `<div class="open-walk-bar"><div class="owb-text"><b>${esc(summary)}</b><span class="muted small">${esc(hint)}</span></div>${btn(t(`Answer all (${count}) →`, `Tout répondre (${count}) →`), 'walk', attrs({ kind: 'specify', scope, value }))}</div>`;
+  }
+
+  /** 0067: all component ids for a walk scope in build order (falling back to feature order). */
+  function scopeIds(scope, value) {
+    const w = W();
+    const featIds = (fname) => {
+      const ord = (w.order || {})[fname];
+      if (Array.isArray(ord) && ord.length) return ord;
+      return list(S && S.features && S.features[fname], 'components').map((c) => str(c, 'id')).filter(Boolean);
+    };
+    if (scope === 'foundations') return featIds('shared');
+    if (scope === 'feature') return featIds(value);
+    if (scope === 'package') {
+      const seen = new Set();
+      const raw = [];
+      for (const fname of Object.keys((S && S.features) || {})) {
+        if (fname === 'shared') continue;
+        for (const id of featIds(fname)) if (!seen.has(id)) { seen.add(id); raw.push(id); }
+      }
+      const nextOrder = (Array.isArray(S && S.next) ? S.next : []).map((r) => str(r, 'component'));
+      const known = nextOrder.filter((id) => seen.has(id));
+      return [...known, ...raw.filter((id) => !known.includes(id))];
+    }
+    const feature = (w.featureOf || {})[value] || str(S && S.snapshots && S.snapshots[value], 'feature');
+    const rest = featIds(feature).filter((id) => id !== value);
+    return value ? [value, ...rest] : rest;
+  }
+
+  /** 0067: true when component `id` belongs to the given walk scope. */
+  function inWalkScope(scope, value, id) {
+    if (!id) return false;
+    return scopeIds(scope, value).includes(id);
+  }
+
+  /** 0067: circular next open component after `currentId` — advances forward first, then wraps around to check earlier components. */
+  function nextOpenAfter(queue, currentId, doneList) {
+    const done = new Set(doneList || []);
+    const idx = queue.findIndex((s) => s.component === currentId);
+    if (idx >= 0) {
+      for (let i = idx + 1; i < queue.length; i++) {
+        if (queue[i].component !== currentId && !done.has(queue[i].component)) return queue[i];
+      }
+      for (let i = 0; i < idx; i++) {
+        if (queue[i].component !== currentId && !done.has(queue[i].component)) return queue[i];
+      }
+      return null;
+    }
+    return queue.find((s) => s.component !== currentId && !done.has(s.component)) || null;
+  }
+
+  /** The scope's components with something open (including AI-proposed decisions & safety) or drifting, in build order. */
   function specifyQueue(scope, value) {
     const w = W();
+    const pbc = (S && S.work && S.work.pendingByComponent) || {};
+    const countOf = (id) => {
+      const checkOpen = (w.open || {})[id] || 0;
+      const workOpen = pbc[id] || 0;
+      const snap = S && S.snapshots && S.snapshots[id];
+      const snapOpen = snap
+        ? (list(snap, 'decisions').filter((r) => !str(r, 'answer')).length
+          + list(snap, 'questions').filter((r) => !str(r, 'answer')).length
+          + list(snap, 'safety').filter((r) => str(r, 'status').toLowerCase() === 'open').length)
+        : 0;
+      const d = snap ? personDriftCount(snap) : ((w.drift && id in w.drift) ? (w.drift[id] || 0) : 0);
+      return Math.max(checkOpen, workOpen, snapOpen) + d;
+    };
+    const ids = scopeIds(scope, value);
+    if (ids.length) return ids.map((id) => ({ component: id, open: countOf(id) })).filter((s) => s.open > 0);
     if (scope === 'foundations') return w.foundations || [];
     if (scope === 'feature') return (w.features || {})[value] || [];
-    const feature = (w.featureOf || {})[value] || '';
-    const ids = [value, ...(((w.order || {})[feature]) || []).filter((id) => id !== value)];
-    return ids.filter((id) => ((w.open || {})[id] || 0) > 0).map((id) => ({ component: id, open: (w.open || {})[id] || 0 }));
+    if (scope === 'package') return w.package || [];
+    return [];
   }
 
   function scopeLabel(scope, value) {
     if (scope === 'foundations') return t('the foundations', 'les fondations');
+    if (scope === 'package') return value || (S && S.project && S.project.name) || t('the package', 'le package');
     if (scope === 'component') return (W().featureOf || {})[value] || value;
     return value;
   }
@@ -5541,6 +6416,51 @@ ${tabBar}
   function hasOpen(view) {
     return list(view, 'decisions').some((r) => !str(r, 'answer')) || list(view, 'questions').some((r) => !str(r, 'answer'))
       || list(view, 'safety').some((r) => str(r, 'status').toLowerCase() === 'open');
+  }
+
+  /** 0081: true only for drifts a person resolves in the spec UI (ARCH064 questioned, ARCH033/ARCH034, decisions/assumptions),
+   *  never for code/test drifts (ARCH031 no marked test, ARCH017 no test yet, place=code/tests) that the AI resolves by coding. */
+  function isPersonDrift(d) {
+    if (!d) return false;
+    const code = str(d, 'code').toUpperCase();
+    const place = str(d, 'place').toLowerCase();
+    if (code === 'ARCH064' || code === 'ARCH033' || code === 'ARCH034') return true;
+    if (code === 'ARCH031' || code === 'ARCH017') return false;
+    return place === 'decisions' || place === 'assumptions';
+  }
+
+  function personDriftCount(view) {
+    return list(view, 'drift').filter((d) => isPersonDrift(d)).length;
+  }
+
+  function hasCodeDrift(view) {
+    return list(view, 'drift').some((d) => !isPersonDrift(d));
+  }
+
+  /** 0081: true when an AI has already engaged with this component (asked a question, proposed an assumption, or questioned an item). */
+  function hasAiActivity(view) {
+    if (!view) return false;
+    if (list(view, 'decisions').some((d) => d && (str(d, 'added_by') || (d.questioned && typeof d.questioned === 'object') || (d.kept && typeof d.kept === 'object')))) return true;
+    if (list(view, 'assumptions').some((a) => a && (str(a, 'added_by') || str(a, 'status').toLowerCase() === 'proposed'))) return true;
+    return list(view, 'safety').some((s) => list(s, 'hazards').some((h) => h && (str(h, 'added_by')
+      || (h.questioned && typeof h.questioned === 'object') || (h.kept && typeof h.kept === 'object')
+      || list(h, 'prevented_by').some((g) => g && (str(g, 'added_by')
+        || (g.questioned && typeof g.questioned === 'object') || (g.kept && typeof g.kept === 'object'))))));
+  }
+
+  /** 0081: true when an AI has paused with an unanswered AI-asked question or an active questioned item. */
+  function hasOpenAiQuestion(view) {
+    if (!view) return false;
+    if (list(view, 'decisions').some((d) => d && !str(d, 'answer') && str(d, 'added_by'))) return true;
+    if (list(view, 'decisions').some((d) => d && d.questioned && typeof d.questioned === 'object')) return true;
+    return list(view, 'safety').some((s) => str(s, 'state').toLowerCase() === 'questioned'
+      || list(s, 'hazards').some((h) => (h && h.questioned && typeof h.questioned === 'object')
+        || list(h, 'prevented_by').some((g) => g && g.questioned && typeof g.questioned === 'object')));
+  }
+
+  /** 0064 & 0081: true while a component in a Specify/Open walk still has an open decision/question/safety OR person-answerable drift. */
+  function hasWalkOpen(view) {
+    return hasOpen(view) || personDriftCount(view) > 0;
   }
 
   function showWalkComponent(id) {
@@ -5554,6 +6474,7 @@ ${tabBar}
   /** A walk starts (the 'walk' message): Specify from the foundations, a feature or a component; Build a feature. */
   function startWalk(m) {
     if (m.kind === 'specify') {
+      ui.walkDismissedFor = '';
       const queue = specifyQueue(m.scope, m.value);
       const label = scopeLabel(m.scope, m.value);
       if (!queue.length) { post({ type: 'message', text: t(`Nothing open in ${label}: every decision is made.`, `Rien d'ouvert dans ${label} : tout est décidé.`) }); return; }
@@ -5600,20 +6521,21 @@ ${tabBar}
     const w = ui.walk;
     if (!w.done.includes(id)) w.done.push(id);
     w.current = id;
-    const rest = specifyQueue(w.scope, w.value).filter((s) => !w.done.includes(s.component));
-    w.total = Math.max(w.total, w.done.length + rest.length);
-    w.next = rest.length ? rest[0] : null;
-    w.view = rest.length ? 'specified' : 'specify-end';
+    const queue = specifyQueue(w.scope, w.value);
+    const remaining = queue.filter((s) => !w.done.includes(s.component));
+    w.total = Math.max(w.total, w.done.length + remaining.length);
+    w.next = nextOpenAfter(queue, id, w.done);
+    w.view = w.next ? 'specified' : 'specify-end';
   }
 
-  /** After a new state: the walk's component gets its first open item, or - nothing open any more - moves on. */
+  /** After a new state: the walk's component gets its first open item, or - nothing open or drifting any more - moves on. */
   function walkAfterState() {
     const w = ui.walk;
     if (!w || w.kind !== 'specify' || w.current !== ui.component) return;
     const view = snapshot();
     if (!view) return;
     if (w.choose) { w.choose = false; chooseNext(); return; }
-    if (!w.done.includes(w.current) && !hasOpen(view)) onSpecified(w.current);
+    if (!w.done.includes(w.current) && !hasWalkOpen(view)) onSpecified(w.current);
   }
 
   function buildComponent(id, copied) {
@@ -5650,11 +6572,11 @@ ${tabBar}
     buildComponent(rest[0], false);
   }
 
-  /** 0039, 0046 & 0059: short resume note forcing an AI in the same chat to re-read spec first and run archvow check ONLY at the end. */
+  /** 0039, 0046, 0059 & 0082: short resume note forcing an AI in the same chat to re-read spec first, not stop after one task, and run archvow check ONLY at the end. */
   function resumePromptText(id) {
     return t(
-      `The spec for \`${id}\` is ready (check any updated spec or open drift).\nDo NOT rely on your earlier copy in this chat — re-read the current spec first:\n  archvow prompt ${id}\nThen update \`${id}\` and its tests to match the spec and resolve all drift. Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
-      `La spec de \`${id}\` est à jour (ou une dérive reste ouverte).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec :\n  archvow prompt ${id}\nPuis mets à jour le code et les tests de \`${id}\` pour résoudre toutes les dérives. Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
+      `The spec for \`${id}\` is ready (check any updated spec or open drift).\nDo NOT rely on your earlier copy in this chat — re-read the current spec first:\n  archvow prompt ${id}\nThen implement and test \`${id}\` (including every remaining task via \`archvow prompt ${id}\`) and resolve all drift. Do NOT stop after one task or ask for confirmation — keep going in the same run until every task of \`${id}\` passes \`archvow check\` and \`pytest\` (stop only on a question, a drift/conflict you cannot resolve, or a full ARCH022 change budget). Always finish by running \`archvow check\` (even when stopping on a question, drift or budget limit) + tests.`,
+      `La spec de \`${id}\` est à jour (ou une dérive reste ouverte).\nNe te fie pas à ta copie précédente dans ce chat — relis d'abord la spec :\n  archvow prompt ${id}\nPuis implémente et teste \`${id}\` (y compris chaque tâche restante via \`archvow prompt ${id}\`) et résous toutes les dérives. Ne t'arrête pas après une seule tâche et ne demande pas de confirmation — continue dans la même exécution jusqu'à ce que toutes les tâches de \`${id}\` passent \`archvow check\` et \`pytest\` (arrête-toi uniquement sur une question, une dérive/conflit bloquant ou un budget ARCH022 plein). Termine toujours par \`archvow check\` (même en cas d'arrêt sur une question, une dérive ou le budget) + les tests.`
     );
   }
 
@@ -5685,12 +6607,19 @@ ${tabBar}
     let w = ui.walk;
     const view = snapshot();
     const id = ui.component;
-    // 0040 & 0059: track drift/questioned transitions so answering/resolving them highlights Resume AI (never Check),
-    // but NEVER flip resumeNeeded while Waiting for AI is active (avoids mid-run cancellation before archvow check finishes).
+    // 0040, 0059 & 0081: if an AI paused to ask an open question or flagged a questioned item, Waiting for AI is over;
+    // track drift/questioned/AI-question transitions so answering/resolving them highlights Resume AI (never Check).
+    if (id && view && ui.waiting[`component:${id}`] && hasOpenAiQuestion(view)) {
+      delete ui.waiting[`component:${id}`];
+      ui.copiedComponents[id] = true;
+      ui.resumeNeeded[id] = true;
+      ui.hadDrift[id] = true;
+      if (w && w.current === id) { w.copied = false; w.checkOk = false; w.checkLine = ''; }
+    }
     if (id && view && !ui.waiting[`component:${id}`]) {
-      if (hasDriftOrQuestioned(view)) {
+      if (hasDriftOrQuestioned(view) || hasOpenAiQuestion(view)) {
         ui.hadDrift[id] = true;
-        if (ui.copiedComponents[id] || (w && w.current === id && w.copied)) {
+        if (ui.copiedComponents[id] || hasAiActivity(view) || (w && w.current === id && w.copied)) {
           ui.resumeNeeded[id] = true;
           if (w && w.current === id) { w.copied = false; w.checkOk = false; w.checkLine = ''; }
         }
@@ -5719,6 +6648,24 @@ ${tabBar}
       w = null;
       ui.walk = null;
     }
+    // 0067: keep an active Specify/Answering walk attached when switching to another component in its scope,
+    // and auto-attach Answering walk on any planned open component when other open components exist in its scope.
+    if (w && w.kind === 'specify' && id && view && w.current !== id && inWalkScope(w.scope, w.value, id)) {
+      w.current = id;
+      w.view = hasWalkOpen(view) ? 'progress' : (w.done.includes(id) ? w.view : 'progress');
+    }
+    if (!w && ui.walkDismissedFor !== id && id && view && hasWalkOpen(view) && !compHasCode && !compWaiting) {
+      const feat = str(view, 'feature') || (W().featureOf || {})[id] || '';
+      const pkgName = (S && S.project && S.project.name) || '';
+      const tryPkg = projectMode() === 'free' && feat !== 'shared' && specifyQueue('package', pkgName).length > 1;
+      const scope = tryPkg ? 'package' : (feat === 'shared' ? 'foundations' : 'feature');
+      const val = tryPkg ? pkgName : (feat === 'shared' ? '' : feat);
+      const q = (scope === 'package' || scope === 'foundations' || val) ? specifyQueue(scope, val) : [];
+      if (q.length > 1) {
+        w = { kind: 'specify', scope, value: val, label: scopeLabel(scope, val), total: q.length, done: [], current: id, view: 'progress' };
+        ui.walk = w;
+      }
+    }
     if ((!w || (w.kind === 'build' && w.current !== id)) && id && view
         && ((!hasOpen(view) && !list(view, 'to_review').length) || compHasCode || compWaiting)
         && (str(view, 'status').toLowerCase() !== 'verified' || undoneTasks(view) > 0 || compWaiting || !!ui.copiedComponents[id])) {
@@ -5730,41 +6677,75 @@ ${tabBar}
     if (!w || w.current !== id) return '';
     const leaveTip = t('Leave the walk · nothing is lost: Specify starts it again', "Quitter · rien n'est perdu : Spécifier le reprend");
     const bars = (done, total) => `<span class="walk-steps" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'done' : i === done ? 'now' : ''}"></i>`).join('')}</span>`;
-    const strip = (tone, progress, title, detail, buttons, done = -1, lock = false, pillHtml = '') => {
+    const strip = (tone, progress, title, detail, buttons, done = -1, lock = false, pillHtml = '', stopLine = '') => {
       const cut = progress.lastIndexOf(' · ');
-      const line = progress ? (done >= 0 && cut > 0 ? `${esc(progress.slice(0, cut))} ${bars(done, w.total)} ${esc(progress.slice(cut + 3))}` : esc(progress)) : '';
       if (lock) {
         const inlineBars = done >= 0 ? `${bars(done, w.total)}<span class="walk-count">${done + 1}/${w.total}</span>` : '';
-        return `<div class="walk-strip walk-build tone-${tone}" role="status"><div class="walk-line"><div class="walk-words walk-words-stacked"><div class="walk-title-row"><b>${esc(title)}</b>${pillHtml}${inlineBars}</div>${detail ? `<span class="walk-steps-text">${esc(detail)}</span>` : ''}</div><div class="row wrap walk-actions">${buttons.join('')}</div></div></div>`;
+        const stopHtml = stopLine ? `<span class="walk-stop-status">${esc(stopLine)}</span>` : '';
+        return `<div class="walk-strip walk-build tone-${tone}" role="status"><div class="walk-line"><div class="walk-words walk-words-stacked"><div class="walk-title-row"><b>${esc(title)}</b>${pillHtml}${inlineBars}</div>${stopHtml}${detail ? `<span class="walk-steps-text">${esc(detail)}</span>` : ''}</div><div class="row wrap walk-actions">${buttons.join('')}</div></div></div>`;
       }
-      return `<div class="walk-strip tone-${tone}" role="status"><button class="walk-leave" data-a="walkStop" title="${esc(leaveTip)}" aria-label="${esc(leaveTip)}">×</button>${line ? `<div class="walk-progress">${line}</div>` : ''}
-  <div class="walk-line"><div class="walk-words"><b>${esc(title)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}</div><div class="row wrap">${buttons.join('')}</div></div></div>`;
+      const progLeft = progress ? (cut > 0 ? progress.slice(0, cut) : progress) : '';
+      const progCount = cut > 0 ? progress.slice(cut + 3) : '';
+      const titleRow = progLeft && progLeft !== title
+        ? `<span class="walk-prog">${esc(progLeft)}</span><span class="muted">·</span><b>${esc(title)}</b>${done >= 0 && progCount ? `${bars(done, w.total)}<span class="walk-count">${esc(progCount)}</span>` : ''}`
+        : `<b>${esc(title)}</b>${done >= 0 && progCount ? `${bars(done, w.total)}<span class="walk-count">${esc(progCount)}</span>` : ''}`;
+      const leaveBtn = `<button class="secondary walk-leave" data-a="walkStop" title="${esc(leaveTip)}" aria-label="${esc(leaveTip)}">×</button>`;
+      return `<div class="walk-strip walk-compact tone-${tone}" role="status"><div class="walk-line"><div class="walk-words walk-words-stacked"><div class="walk-title-row">${titleRow}</div>${detail ? `<span class="walk-steps-text">${esc(detail)}</span>` : ''}</div><div class="row wrap walk-actions">${buttons.join('')}${leaveBtn}</div></div></div>`;
     };
     const of = (k) => ` · ${k} ${t('of', 'sur')} ${w.total}`;
     if (w.kind === 'specify') {
-      const progress = t('Specifying ', 'Spécifier ') + w.label;
-      if (w.view === 'specified' && w.next) return strip('done', progress + of(w.done.length), `✓ ${w.current} ${t('specified', 'spécifié')}`,
+      const progress = t('Answering ', 'Répondre · ') + w.label;
+      if (w.view === 'specified' && w.next) return strip('done', progress + of(w.done.length), `✓ ${w.current} ${t('clear', 'traité')}`,
         `${t('Next: ', 'Suivant : ')}${w.next.component} · ${decisionsWord(w.next.open)}`,
-        [btn(t('Specify next ▸', 'Spécifier le suivant ▸'), 'walkSpecifyNext', attrs({ id: w.next.component }))], w.done.length);
+        [btn(t(`Next open: ${w.next.component} ▸`, `Suivant : ${w.next.component} ▸`), 'walkSpecifyNext', attrs({ id: w.next.component }))], w.done.length);
       if (w.view === 'specify-end') {
         if (w.scope === 'foundations') return strip('done', '', t('✓ The foundations are specified', '✓ Les fondations sont spécifiées'), w.done.join(', '),
           [btn(t('Back to First steps', 'Retour aux premiers pas'), 'walkOverview', '', false, 'secondary')]);
+        if (w.scope === 'package') {
+          const needsResume = !!(view && (hasCodeDrift(view) || undoneTasks(view) > 0 || hasAiActivity(view)));
+          return strip('done', '', `✓ ${w.label}${t(': all open items cleared', ' : tous les éléments ouverts sont traités')}`,
+            needsResume
+              ? t('Spec is ready (code/test work remains) — resume AI to update code & tests, or return to the package.', "La spec est prête (du code ou des tests restent à faire) — reprends l'IA pour mettre à jour code et tests, ou retourne sur le package.")
+              : t('Return to the package page to resume AI or run Check.', "Retourne sur la page du package pour reprendre l'IA ou lancer Vérifier."),
+            needsResume
+              ? [btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'walkResume', ''), btn(t(`Back to ${w.label} ✓`, `Retour à ${w.label} ✓`), 'walkBackPackage', '', false, 'secondary')]
+              : [btn(t(`Back to ${w.label} ✓`, `Retour à ${w.label} ✓`), 'walkBackPackage', '')]);
+        }
         const feature = w.scope === 'feature' ? w.value : (W().featureOf || {})[w.value] || w.value;
         const members = Object.keys(W().featureOf || {}).filter((cid) => (W().featureOf || {})[cid] === feature);
-        const drifting = (members.length ? members : [ui.component]).filter((c) => c && list(S && S.snapshots && S.snapshots[c], 'drift').length > 0);
-        const driftCount = drifting.reduce((n, c) => n + list(S && S.snapshots && S.snapshots[c], 'drift').length, 0);
+        const drifting = (members.length ? members : [ui.component]).filter((c) => c && personDriftCount(S && S.snapshots && S.snapshots[c]) > 0);
+        const driftCount = drifting.reduce((n, c) => n + personDriftCount(S && S.snapshots && S.snapshots[c]), 0);
         if (driftCount > 0) {
           return strip('warn', '', `${feature}: ${driftCount} ${t(driftCount === 1 ? 'drift to resolve' : 'drifts to resolve', driftCount === 1 ? 'dérive à résoudre' : 'dérives à résoudre')}`,
             t('Resolve questioned items before building.', 'Résous les éléments mis en question avant de construire.'),
             [btn(t('Resolve drift →', 'Résoudre les dérives →'), 'walkResolveDrift', attrs({ component: drifting[0] }))]);
         }
+        const needsResume = !!(view && (hasCodeDrift(view) || undoneTasks(view) > 0 || hasAiActivity(view)));
+        if (projectMode() !== 'strict' || needsResume) {
+          return strip('done', '', `✓ ${feature}${t(': all open items cleared', ' : tous les éléments ouverts sont traités')}`,
+            needsResume
+              ? t('Spec is ready (code/test work remains) — resume AI to update code & tests, or return to the feature.', "La spec est prête (du code ou des tests restent à faire) — reprends l'IA pour mettre à jour code et tests, ou retourne sur la fonctionnalité.")
+              : t('Return to the feature page to resume AI or run Check.', "Retourne sur la page de la fonctionnalité pour reprendre l'IA ou lancer Vérifier."),
+            needsResume
+              ? [btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'walkResume', ''), btn(t(`Back to ${feature} ✓`, `Retour à ${feature} ✓`), 'walkBackFeature', attrs({ id: feature }), false, 'secondary')]
+              : [btn(t(`Back to ${feature} ✓`, `Retour à ${feature} ✓`), 'walkBackFeature', attrs({ id: feature }))]);
+        }
         const planned = (W().planned || {})[feature] || [];
         return strip('info', '', `✓ ${feature}${t(': every decision is made', ' : chaque décision est prise')}`,
           planned.length ? t('Ready to build: ', 'Prêts à construire : ') + planned.join(', ') : '',
-          [btn(t('Build ▸', 'Construire ▸'), 'walkBuild', attrs({ id: feature }))]);
+          [btn(t('Build ▸', 'Construire ▸'), 'walkBuild', attrs({ id: feature })), btn(t(`Back to ${feature}`, `Retour à ${feature}`), 'walkBackFeature', attrs({ id: feature }), false, 'secondary')]);
       }
-      return strip('info', progress + of(w.done.length + 1), w.current,
-        t('What is still open is selected below; Save moves on to the next one.', 'Ce qui reste ouvert est sélectionné ci-dessous ; Enregistrer passe au suivant.'), [], w.done.length);
+      const queue = specifyQueue(w.scope, w.value);
+      const remaining = queue.filter((s) => !w.done.includes(s.component));
+      w.total = Math.max(w.total, w.done.length + remaining.length);
+      const pos = remaining.findIndex((s) => s.component === w.current);
+      const stepNum = pos >= 0 ? Math.min(w.total, w.done.length + pos + 1) : Math.min(w.total, w.done.length + 1);
+      const nextStep = nextOpenAfter(queue, w.current, w.done);
+      const skipBtn = nextStep
+        ? [btn(t(`Next open: ${nextStep.component} ▸`, `Suivant : ${nextStep.component} ▸`), 'walkSpecifyNext', attrs({ id: nextStep.component }), false, 'secondary')]
+        : [];
+      return strip('info', progress + of(stepNum), w.current,
+        t('What is still open is selected below; Save moves on to the next one.', 'Ce qui reste ouvert est sélectionné ci-dessous ; Enregistrer passe au suivant.'), skipBtn, Math.max(0, stepNum - 1));
     }
     if (w.view === 'budget') return strip('warn', '', t('Change budget reached', 'Budget de changement atteint'),
       t('Commit and open the merge request; the rest goes in the next one.', 'Committe et ouvre la merge request ; le reste va dans la suivante.'), [], -1, true);
@@ -5772,6 +6753,7 @@ ${tabBar}
       t('Commit: the hooks run the same checks as CI; then open a merge request.', 'Committe : les hooks lancent les mêmes contrôles que la CI ; puis ouvre une merge request.'), [], -1, true);
     const resumeNeeded = !!ui.resumeNeeded[w.current];
     const showResume = w.copied || !!ui.copiedComponents[w.current] || !!ui.waiting[`component:${w.current}`] || resumeNeeded
+      || hasAiActivity(view)
       || (view && ['started', 'drift', 'implemented', 'tested', 'verified'].includes(str(view, 'status').toLowerCase()));
     const compOpen = (S && S.work && S.work.pendingByComponent && S.work.pendingByComponent[w.current]) || (view && hasOpen(view) ? 1 : 0);
     const compErrs = targetErrors(new Set([w.current]));
@@ -5783,7 +6765,7 @@ ${tabBar}
     const compSt = resolveBuildStatus(`component:${w.current}`, {
       strict: isStrictMode, allDone: nextReady,
       budgetFull: !!(S && S.budget && S.budget.full) && !compVerified,
-      toReviewCount: compToReview,
+      toReviewCount: compToReview, openAiQuestions: targetOpenAiQuestions(new Set([w.current])),
       errors: compErrs, started: showResume,
       hasCoded: !!(view && ['implemented', 'tested', 'verified'].includes(str(view, 'status').toLowerCase())),
       resumeNeeded, readyDetail: '',
@@ -5791,8 +6773,8 @@ ${tabBar}
     });
     const tone = compSt.tone === 'info' && (w.checkLine || '').startsWith('✖') ? 'bad' : compSt.tone;
     const aiDisabled = isStrictMode && compOpen > 0;
-    if (compSt.waiting) primary = 'check';
-    else if (compSt.kind === 'checks' && showResume) primary = 'resume';
+    if (compSt.waiting || compSt.kind === 'budget') primary = 'check';
+    else if ((compSt.kind === 'checks' || compSt.kind === 'budget-reset') && showResume) primary = 'resume';
     const step1Done = primary === 'check' || primary === 'next';
     const detail = `${t('1 Code', '1 Code')}${step1Done ? ' ✓' : ''} → ${t('2 Check', '2 Vérifier')}${nextReady ? ' ✓' : ''} → ${t('3 Next', '3 Suivant')}`;
     const arrow = '<span class="walk-arrow" aria-hidden="true">→</span>';
@@ -5803,7 +6785,7 @@ ${tabBar}
       ...step1, arrow,
       btn(t('Check', 'Vérifier'), 'walkCheck', '', false, primary === 'check' ? 'small' : 'secondary small'),
       arrow,
-      btn(t('Build next ▸', 'Construire le suivant ▸'), 'walkBuildNext', '', !nextReady, nextReady ? 'small' : 'secondary small')], w.done.length, true, compSt.pill);
+      btn(t('Build next ▸', 'Construire le suivant ▸'), 'walkBuildNext', '', !nextReady, nextReady ? 'small' : 'secondary small')], w.done.length, true, compSt.pill, compSt.statusLine);
   }
 
   function viewForItem(item) {
@@ -5811,7 +6793,7 @@ ${tabBar}
     if (item.preset.view in byView) return byView[item.preset.view];
     switch (item.command) {
       case 'decision accept': case 'decision propose': return 0;
-      case 'decision make': return /^[0-9]+$/.test(item.preset.question || '') ? 0 : 1;
+      case 'decision make': return /^D?[0-9]+$/i.test(item.preset.question || '') ? 0 : 1;
       case 'hazard add': case 'hazard dismiss': case 'invariant add': return 2;
       case 'assumption accept': case 'assumption reject': return 3;
       case 'column set': case 'prompt': return 5;
@@ -5823,9 +6805,9 @@ ${tabBar}
     const p = item.preset;
     const number = p.number || p.question || '';
     if (p.guide_word) ui.sel.safety = p.guide_word.startsWith('S') ? p.guide_word : 'S' + p.guide_word;
-    else if (/^[0-9]+$/.test(number)) {
-      if (p.view === 'assumption' || item.command.startsWith('assumption')) ui.sel.assumption = 'A' + number;
-      else ui.sel.decision = 'D' + number;
+    else if (/^[DA]?\d+$/i.test(number)) {
+      if (p.view === 'assumption' || item.command.startsWith('assumption') || /^A\d+$/i.test(number)) ui.sel.assumption = asmId(number);
+      else ui.sel.decision = decId(number);
     } else if (number) ui.sel.question = number;
   }
 
@@ -5939,8 +6921,8 @@ ${tabBar}
   function selectedRow(kind) {
     const view = snapshot();
     if (!view) return null;
-    const lists = { decision: ['decisions', (r) => 'D' + str(r, 'number')], question: ['questions', (r) => str(r, 'key') || str(r, 'number')],
-      safety: ['safety', (r) => 'S' + str(r, 'number')], assumption: ['assumptions', (r) => 'A' + str(r, 'number')] };
+    const lists = { decision: ['decisions', (r) => decId(str(r, 'number'))], question: ['questions', (r) => str(r, 'key') || str(r, 'number')],
+      safety: ['safety', (r) => 'S' + str(r, 'number')], assumption: ['assumptions', (r) => asmId(str(r, 'number'))] };
     const [key, label] = lists[kind];
     return list(view, key).find((r) => label(r) === ui.sel[kind]) || null;
   }
@@ -6115,8 +7097,13 @@ ${tabBar}
     // 1.1.0: the walks
     walk: (e) => post({ type: 'walk', kind: e.dataset.kind, scope: e.dataset.scope || '', value: e.dataset.value || '' }),
     walkSpecifyNext: (e) => continueSpecify(e.dataset.id),
-    walkStop: () => { ui.walk = null; },
+    walkStop: () => { ui.walkDismissedFor = (ui.walk && ui.walk.current) || ui.component || ''; ui.walk = null; },
     draftRun: (e) => askDraft(e.dataset.key, (draftTool() || {}).name),
+    draftImprove: (e) => {
+      const key = e.dataset.key;
+      const text = (key in ui.drafts ? String(ui.drafts[key] ?? '') : String(e.dataset.value ?? '')).trim();
+      if (text) askDraft(key, (draftTool() || {}).name, false, text);
+    },
     draftAgain: (e) => askDraft(e.dataset.key, (ui.aiDraft[e.dataset.key] || draftTool() || {}).tool || (draftTool() || {}).name),
     draftWith: (e) => { ui.aiTool = e.dataset.tool; keepAiTool(); askDraft(e.dataset.key, e.dataset.tool); },
     draftMenu: (e) => { ui.aiMenuKey = ui.aiMenuKey === e.dataset.key ? '' : e.dataset.key; },
@@ -6160,6 +7147,7 @@ ${tabBar}
       if (!cid) return;
       ui.copiedComponents[cid] = true;
       delete ui.resumeNeeded[cid];
+      if (ui.walk && ui.walk.kind === 'specify') ui.walk = null;
       if (ui.walk && ui.walk.current === cid) { ui.walk.copied = true; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
       post({ type: 'copy', text: resumePromptText(cid), assist: true, scope: 'component', target: cid });
     },
@@ -6189,6 +7177,13 @@ ${tabBar}
     menuPropose: (e) => post({ type: 'openCommand', command: 'decision propose', values: { component: ui.component, question: e.dataset.number }, selected: ui.component }),
     menuTask: (e) => { if (ui.component) post({ type: 'taskPrompt', component: ui.component, task: e.dataset.id }); },
     walkOverview: () => { ui.walk = null; post({ type: 'show' }); },
+    walkBackFeature: (e) => {
+      const id = e.dataset.id || '';
+      ui.walk = null;
+      if (id) { ui.feature = id; ui.featureTab = 'components'; post({ type: 'showFeature', feature: id }); }
+      else post({ type: 'show' });
+    },
+    walkBackPackage: () => { ui.walk = null; ui.packageTab = 'features'; post({ type: 'showPackage', tab: 'features' }); },
     revealFile: (e) => post({ type: 'revealFile', file: e.dataset.file }),
     quickList: (e) => {
       // the sidebar shows the components with such work; the editor tab opens the first of them
@@ -6208,7 +7203,7 @@ ${tabBar}
     },
     // the sidebar marks its choice at once; in-page links in the editor tab arm Back history (0044)
     openComponentRow: (e) => { if (NAV) ui.component = e.dataset.id; else ui.backArmed = here(); post({ type: 'show', component: e.dataset.id }); },
-    pick: (e) => { if (NAV) ui.component = e.dataset.id; else ui.backArmed = here(); post({ type: 'show', component: e.dataset.id }); },
+    pick: (e) => { if (NAV) ui.component = e.dataset.id; else ui.backArmed = here(); const v = e.dataset.view !== undefined ? Number(e.dataset.view) : -1; post({ type: 'show', component: e.dataset.id, ...(Number.isInteger(v) && v >= 0 ? { view: v } : {}) }); },
     filter: (e) => { ui.filterMenu = false; ui.filter = e.dataset.filter; ui.tab = 'components'; },
     addComponent: () => post({ type: 'openCommand', command: 'component add', values: {}, selected: '' }),
     groupBy: (e) => { ui.group = e.dataset.id === 'layer' ? 'layer' : 'feature'; },
@@ -6294,6 +7289,54 @@ ${tabBar}
     openSpec: () => { if (ui.component) post({ type: 'openSpec', component: ui.component }); },
     openVowFile: () => { if (ui.component) post({ type: 'openVowFile', component: ui.component }); },
     specPart: (e) => { ui.specPart = e.dataset.id; },
+    togglePromptPreview: () => {
+      ui.promptOpen = !ui.promptOpen;
+      if (!ui.promptOpen && ui.promptFloating) {
+        ui.promptFloating = false;
+        post({ type: 'promptPopoutClose' });
+      }
+      keep({ promptOpen: ui.promptOpen });
+    },
+    closePromptPreview: () => {
+      ui.promptOpen = false;
+      if (ui.promptFloating) {
+        ui.promptFloating = false;
+        post({ type: 'promptPopoutClose' });
+      }
+      keep({ promptOpen: false });
+    },
+    togglePromptFloat: () => {
+      ui.promptFloating = !ui.promptFloating;
+      if (ui.promptFloating) {
+        const spec = activePromptSpec();
+        if (spec) {
+          requestPromptPreview(spec);
+          post({ type: 'promptPopout', ...promptPopoutPayload(spec) });
+        }
+      } else {
+        post({ type: 'promptPopoutClose' });
+      }
+    },
+    setPromptScope: (e) => { ui.promptScope = e.dataset.scope || ''; },
+    openFullPrompt: () => {
+      if (ui.promptFullLoading) return;
+      const spec = activePromptSpec();
+      if (!spec) return;
+      ui.promptFullLoading = true;
+      if (ui.promptFloating) syncPromptPopoutIfOpen();
+      post({ type: 'openFullPrompt', scope: spec.scope, target: spec.target, titleName: spec.titleName, comp: spec.comp, drafts: activeComponentDrafts(spec.comp) });
+    },
+    cancelFullPrompt: () => {
+      if (!ui.promptFullLoading) return;
+      ui.promptFullLoading = false;
+      if (ui.promptFloating) syncPromptPopoutIfOpen();
+      post({ type: 'cancelFullPrompt' });
+    },
+    copyPromptPreview: () => {
+      const spec = activePromptSpec();
+      const text = spec ? currentPromptPreviewText(spec) : '';
+      if (text) post({ type: 'copy', text });
+    },
     openCode: () => { if (ui.component) post({ type: 'openCode', component: ui.component }); },
     aiResume: () => {
       ui.aiMenu = false;
@@ -6513,10 +7556,10 @@ ${tabBar}
     },
     focusField: (e) => { setTimeout(() => { const el = document.querySelector(`textarea[data-key="${CSS.escape(e.dataset.key)}"]`); if (el) el.focus(); }, 0); },
     driftGo: (e) => {
-      // a place (decisions, safety...) or an item: "decision 2", "invariant <c>.INV3", "<c> decision 2", "<c>.INV2"
+      // a place (decisions, safety...) or an item: "decision D2", "invariant <c>.INV3", "<c>.D2", "<c>.INV2"
       const view = snapshot();
       const item = String(e.dataset.item || '');
-      const decision = /(?:^|\s)decision (\d+)$/.exec(item);
+      const decision = /(?:^|\s)decision D?(\d+)$/i.exec(item) || /\.D(\d+)$/i.exec(item);
       const id = item.replace(/^(hazard|invariant|rule) /, '');
       if (decision) { ui.view = 0; ui.sel.decision = 'D' + decision[1]; return; }
       if (/^R\d+$/.test(id)) { ui.view = 4; return; }
@@ -6529,6 +7572,8 @@ ${tabBar}
       else if (place === 'assumptions') ui.view = 3;
       else if (place === 'tests' || place === 'code') post({ type: 'openCode', component: ui.component });
     },
+    upgradeDryRun: () => post({ type: 'upgradeDryRun' }),
+    upgradeRun: () => post({ type: 'upgradeRun' }),
     hazardChange: (e) => {
       const row = selectedRow('safety');
       if (!row) return;
@@ -6702,7 +7747,7 @@ ${tabBar}
       ui.planMenu = false;
       if (!target) { render(); return; }
     }
-    if (ui.aiMenuKey && !(target && ['draftMenu', 'draftWith', 'draftPrompt'].includes(target.dataset.a))) {
+    if (ui.aiMenuKey && !(target && ['draftMenu', 'draftWith', 'draftImprove', 'draftPrompt'].includes(target.dataset.a))) {
       ui.aiMenuKey = '';
       if (!target) { render(); return; }
     }
@@ -6725,8 +7770,30 @@ ${tabBar}
     render();
   });
 
-  // The split's bar: a pointer drag sets the list's width (side by side) or height (stacked), live.
+  // 0070: live prompt preview resizer (docked width) and title-bar drag (floating window)
   document.body.addEventListener('pointerdown', (event) => {
+    const resizeBar = event.target.closest && event.target.closest('[data-drag="prompt-resize"]');
+    if (resizeBar) {
+      const shell = resizeBar.closest('.prompt-shell');
+      if (!shell) return;
+      event.preventDefault();
+      resizeBar.setPointerCapture(event.pointerId);
+      resizeBar.classList.add('dragging');
+      const move = (e) => {
+        const r = shell.getBoundingClientRect();
+        ui.promptWidth = Math.round(Math.min(540, Math.max(220, r.right - e.clientX)));
+        shell.style.setProperty('--prompt-w', ui.promptWidth + 'px');
+      };
+      const up = () => {
+        resizeBar.classList.remove('dragging');
+        resizeBar.removeEventListener('pointermove', move);
+        resizeBar.removeEventListener('pointerup', up);
+        keep({ promptWidth: ui.promptWidth });
+      };
+      resizeBar.addEventListener('pointermove', move);
+      resizeBar.addEventListener('pointerup', up);
+      return;
+    }
     const bar = event.target.closest && event.target.closest('[data-drag="split"]');
     if (!bar) return;
     const box = bar.parentElement;
@@ -6745,6 +7812,12 @@ ${tabBar}
     bar.addEventListener('pointerup', up);
   });
   document.body.addEventListener('dblclick', (event) => {
+    if (event.target.closest && event.target.closest('[data-drag="prompt-resize"]')) {
+      ui.promptWidth = 290;
+      keep({ promptWidth: ui.promptWidth });
+      render();
+      return;
+    }
     if (!(event.target.closest && event.target.closest('[data-drag="split"]'))) return;
     splitSize.left = '50%'; splitSize.top = '40vh';
     keepSplit();
@@ -6873,6 +7946,9 @@ ${tabBar}
           undo.disabled = !edited || e.disabled;
           undo.title = undoTip(edited);
         }
+        // 0070: reflect live typing in the right-hand prompt Markdown preview without redrawing the form
+        ui.promptActiveKey = e.dataset.key || '';
+        refreshPromptPreviewPane(true);
         return;
       }
       case 'smartField': {
@@ -6912,6 +7988,11 @@ ${tabBar}
           if (pkg) pkg.value = ui.form.package;
         }
         if (ui.command === 'try' && document.getElementById('try-where')) document.getElementById('try-where').textContent = tryWhere();
+        if (ui.command === 'brief plan' && e.dataset.name === 'from_file') {
+          const v = e.value.trim();
+          if (!v) { applyLoadedPlanBrief('', ''); render(); }
+          else if (/\.(md|txt)$/i.test(v)) post({ type: 'readPlanBrief', path: v });
+        }
         if (ui.command === 'brief plan' && ['name', 'description'].includes(e.dataset.name) && !ui.planTouched && !ui.planDraftBy) {
           const box = document.querySelector('[data-input="planText"]');  // 0017: the box follows the two fields
           if (box) box.value = planStart();
