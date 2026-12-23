@@ -49,6 +49,7 @@ public final class WorkspaceTests {
         run("NativeChecksAndRulesRegression", () -> NativeChecksAndRulesRegression.main(NONE));
         run("NavigationTabsRegression", () -> NavigationTabsRegression.main(NONE));
         run("BackNavigationRegression", () -> BackNavigationRegression.main(NONE));
+        run("CompactButtonsRegression", () -> CompactButtonsRegression.main(NONE));
         run("ProgressRegression", () -> ProgressRegression.main(NONE));
         run("ProjectReadinessRegression", () -> ProjectReadinessRegression.main(NONE));
         run("ProjectFolderRevealRegression", () -> ProjectFolderRevealRegression.main(NONE));

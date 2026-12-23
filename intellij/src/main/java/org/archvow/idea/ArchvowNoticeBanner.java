@@ -22,8 +22,8 @@ final class ArchvowNoticeBanner extends JPanel {
     private final JLabel noticeTitle = new JLabel();
     private final JTextArea noticeBody = new JTextArea(1, 30);
     private final JScrollPane noticeScroll;
-    private final JButton copyButton = new JButton();
-    private final JButton dismissButton = new JButton("×");
+    private final JButton copyButton = ArchvowCompactButtons.pillButton("", 8, ArchvowCompactButtons.RESULT_HEIGHT, false);
+    private final JButton dismissButton = ArchvowCompactButtons.iconButton("×", ArchvowCompactButtons.ICON_SIZE);
     private String copyText = "";
     private Timer autoHide;
 
@@ -31,16 +31,16 @@ final class ArchvowNoticeBanner extends JPanel {
     private final JLabel inputTitle = new JLabel();
     private final JLabel inputSubtitle = new JLabel();
     private final JTextField inputField = new JTextField();
-    private final JButton inputCancel = new JButton();
-    private final JButton inputSubmit = new JButton();
+    private final JButton inputCancel = ArchvowCompactButtons.pillButton("", 8, ArchvowCompactButtons.CONFIRM_HEIGHT, false);
+    private final JButton inputSubmit = ArchvowCompactButtons.pillButton("", 9, ArchvowCompactButtons.CONFIRM_HEIGHT, true);
     private Consumer<String> inputHandler;
 
     // Branch picker mode (replaces JOptionPane.showConfirmDialog in askBase)
     private final JLabel branchTitle = new JLabel();
     private final JLabel branchNote = new JLabel();
     private final JComboBox<String> branchChoice = new JComboBox<>();
-    private final JButton branchCancel = new JButton();
-    private final JButton branchSubmit = new JButton();
+    private final JButton branchCancel = ArchvowCompactButtons.pillButton("", 8, ArchvowCompactButtons.CONFIRM_HEIGHT, false);
+    private final JButton branchSubmit = ArchvowCompactButtons.pillButton("", 9, ArchvowCompactButtons.CONFIRM_HEIGHT, true);
     private Consumer<String> branchHandler;
 
     ArchvowNoticeBanner() {
@@ -58,8 +58,6 @@ final class ArchvowNoticeBanner extends JPanel {
         noticeTop.add(noticeTitle, BorderLayout.CENTER);
         JPanel noticeActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         noticeActions.setOpaque(false);
-        compactButton(copyButton);
-        compactButton(dismissButton);
         copyButton.addActionListener(e -> {
             if (!copyText.isBlank()) {
                 Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(copyText), null);
@@ -101,8 +99,6 @@ final class ArchvowNoticeBanner extends JPanel {
         inputRow.add(inputField, BorderLayout.CENTER);
         JPanel inputButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         inputButtons.setOpaque(false);
-        compactButton(inputCancel);
-        compactButton(inputSubmit);
         inputCancel.addActionListener(e -> hideBanner());
         inputSubmit.addActionListener(e -> submitInput());
         inputField.addActionListener(e -> submitInput());
@@ -135,8 +131,6 @@ final class ArchvowNoticeBanner extends JPanel {
         branchRow.add(branchChoice, BorderLayout.CENTER);
         JPanel branchButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         branchButtons.setOpaque(false);
-        compactButton(branchCancel);
-        compactButton(branchSubmit);
         branchCancel.addActionListener(e -> hideBanner());
         branchSubmit.addActionListener(e -> submitBranch());
         branchButtons.add(branchCancel);
@@ -147,11 +141,6 @@ final class ArchvowNoticeBanner extends JPanel {
 
         add(modes, BorderLayout.CENTER);
         setVisible(false);
-    }
-
-    private static void compactButton(JButton b) {
-        b.setMargin(new Insets(2, 7, 2, 7));
-        b.setFont(b.getFont().deriveFont(11.5f));
     }
 
     /** Show a non-blocking coloured inline notice (replaces JOptionPane.showMessageDialog and modal rule popups). */

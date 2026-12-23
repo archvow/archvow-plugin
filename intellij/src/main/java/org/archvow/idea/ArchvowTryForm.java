@@ -431,10 +431,7 @@ final class ArchvowTryForm extends JPanel {
                 BorderFactory.createEmptyBorder(6, 10, 6, 6)));
             JLabel hTitle = new JLabel(fr ? "Ajouter une question à la spec" : "Add a question to the spec");
             hTitle.setFont(hTitle.getFont().deriveFont(Font.BOLD, 12f));
-            JButton close = new JButton("×");
-            close.setMargin(new Insets(0, 5, 0, 5));
-            close.setBorderPainted(false);
-            close.setContentAreaFilled(false);
+            JButton close = ArchvowCompactButtons.iconButton("×", ArchvowCompactButtons.ICON_SIZE);
             close.addActionListener(e -> { issueOpen = false; rebuildIssuePanel(); });
             head.add(hTitle, BorderLayout.WEST);
             head.add(close, BorderLayout.EAST);

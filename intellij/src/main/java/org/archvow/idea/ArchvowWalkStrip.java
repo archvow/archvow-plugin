@@ -22,7 +22,13 @@ final class ArchvowWalkStrip extends JPanel {
     private final JLabel progress = new JLabel();
     private final JLabel count = new JLabel();
     private final Steps steps = new Steps();
-    private final JButton leave = new JButton("×");
+    private final JButton leave = new JButton("×") {
+        @Override public Dimension getPreferredSize() {
+            return isPreferredSizeSet() ? super.getPreferredSize()
+                : ArchvowCompactButtons.measure(this, 5, ArchvowCompactButtons.ICON_SIZE);
+        }
+        @Override public Dimension getMinimumSize() { return getPreferredSize(); }
+    };
     private Runnable onLeave = () -> { };
     private boolean leaveVisible = true;
     private final JLabel title = new JLabel();
@@ -68,7 +74,8 @@ final class ArchvowWalkStrip extends JPanel {
         topLine.add(count);
         leave.setName("archvow.walk.leave");
         leave.setFont(leave.getFont().deriveFont(Font.PLAIN, 13f));
-        leave.setMargin(new Insets(2, 7, 2, 7));
+        leave.setMargin(new Insets(0, 4, 0, 4));
+        leave.setFocusPainted(false);
         leave.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         leave.addActionListener(e -> onLeave.run());
         topRow.add(topLine, BorderLayout.CENTER);
@@ -318,7 +325,7 @@ final class ArchvowWalkStrip extends JPanel {
             b.setMinimumSize(new Dimension(pref.width, btnHeight));
             b.setMaximumSize(new Dimension(pref.width, btnHeight));
         }
-        int leaveW = Math.max(btnHeight, leavePref.width);
+        int leaveW = Math.max(btnHeight, ArchvowCompactButtons.measure(leave, 5, btnHeight).width);
         leave.setPreferredSize(new Dimension(leaveW, btnHeight));
         leave.setMinimumSize(new Dimension(leaveW, btnHeight));
         leave.setMaximumSize(new Dimension(leaveW, btnHeight));

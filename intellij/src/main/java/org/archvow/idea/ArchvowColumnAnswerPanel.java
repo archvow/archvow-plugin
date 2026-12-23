@@ -344,13 +344,11 @@ final class ArchvowColumnAnswerPanel extends JPanel {
             state.run();
         }
         cells.add(new Cell(heads.get(h), field(row.note, v -> row.note = v, t("optional", "facultatif")), 1, mode == Mode.COLUMNS));
-        JButton bin = new JButton(ArchvowTreeIcons.icon("remove", null));
+        JButton bin = ArchvowCompactButtons.iconButton(ArchvowTreeIcons.icon("remove", null), ArchvowCompactButtons.ICON_SIZE);
         bin.putClientProperty("archvow.bin", Boolean.TRUE);
         bin.setToolTipText(mode == Mode.COLUMNS ? t("Remove this column from the table", "Retirer cette colonne du tableau")
             : t("Remove this parameter from the table", "Retirer ce paramètre du tableau"));
         if (bin.getAccessibleContext() != null) bin.getAccessibleContext().setAccessibleName(t("Remove", "Retirer"));
-        bin.setBorderPainted(false); bin.setContentAreaFilled(false); bin.setFocusPainted(false);
-        bin.setMargin(new Insets(1, 3, 1, 3));
         bin.addActionListener(e -> removeRow(index));
         cells.add(new Cell("", bin, 0, false));
         return cells;

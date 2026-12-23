@@ -10354,69 +10354,17 @@ final class ArchvowPanel extends JPanel {
         } finally { g.dispose(); }
     }
 
-    /** Result actions only: compact understated rounded buttons, with the existing labels and icons. */
-    private static void styleResultAction(AbstractButton button) {
-        // Do not install the generic animated border: it makes result buttons look boxed in.
-        button.putClientProperty("archvow.button.hoverInstalled", Boolean.TRUE);
-        button.setOpaque(false);
-        button.setContentAreaFilled(false);
-        button.setBorderPainted(false);
-        button.setFocusPainted(false);
-        button.setRolloverEnabled(true);
-        button.setFont(button.getFont().deriveFont(11.5f));
-        button.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
-    }
-
-    private static void paintResultActionSurface(Graphics graphics, AbstractButton button) {
-        Graphics2D g = (Graphics2D) graphics.create();
-        try {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            Color base = UIManager.getColor("Panel.background");
-            if (base == null) base = darkTheme() ? new Color(39, 40, 44) : Color.WHITE;
-            Color ink = darkTheme() ? Color.WHITE : Color.BLACK;
-            Color fill = ArchvowMotion.blend(base, ink, darkTheme() ? .09 : .045);
-            ButtonModel model = button.getModel();
-            if (model.isSelected()) fill = ArchvowMotion.blend(fill, ArchvowMotion.accent(), .16);
-            if (model.isRollover() && button.isEnabled())
-                fill = ArchvowMotion.blend(fill, ArchvowMotion.accent(), .12);
-            if (model.isPressed() && model.isArmed())
-                fill = ArchvowMotion.blend(fill, ArchvowMotion.accent(), .22);
-            Color outline = ArchvowMotion.blend(fill, ink, darkTheme() ? .16 : .14);
-            if (!button.isEnabled()) {
-                fill = ArchvowMotion.blend(fill, base, .35);
-                outline = ArchvowMotion.blend(outline, base, .35);
-            }
-            if (button.isFocusOwner()) outline = ArchvowMotion.blend(outline, ArchvowMotion.accent(), .4);
-            int w = button.getWidth() - 1, h = button.getHeight() - 1;
-            if (w < 1 || h < 1) return;
-            g.setColor(fill);
-            g.fillRoundRect(0, 0, w, h, 9, 9);
-            g.setColor(outline);
-            g.drawRoundRect(0, 0, w, h, 9, 9);
-        } finally { g.dispose(); }
-    }
-
+    /** 0089: compact result actions sized from real text+icon (immune to Darcula's 84px minimum button width). */
     private static JButton resultActionButton(String text, Runnable action) {
-        JButton button = new JButton(text) {
-            @Override protected void paintComponent(Graphics g) {
-                paintResultActionSurface(g, this);
-                super.paintComponent(g);
-            }
-        };
-        styleResultAction(button);
-        ArchvowUiIcons.decorate(button);
+        boolean singleGlyph = text != null && text.length() <= 1;
+        JButton button = ArchvowCompactButtons.pillButton(text, singleGlyph ? 4 : 7, ArchvowCompactButtons.RESULT_HEIGHT, false);
+        if (!singleGlyph) ArchvowUiIcons.decorate(button);
         button.addActionListener(e -> action.run());
         return button;
     }
 
     private static JToggleButton resultToggleButton(String text) {
-        JToggleButton button = new JToggleButton(text) {
-            @Override protected void paintComponent(Graphics g) {
-                paintResultActionSurface(g, this);
-                super.paintComponent(g);
-            }
-        };
-        styleResultAction(button);
+        JToggleButton button = ArchvowCompactButtons.pillToggle(text, 7, ArchvowCompactButtons.RESULT_HEIGHT);
         ArchvowUiIcons.decorate(button);
         return button;
     }
