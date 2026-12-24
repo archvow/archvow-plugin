@@ -340,7 +340,7 @@ test('1.7.1: no style="..." in the page\'s HTML - the CSP drops it (the table of
   const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
   assert.match(host, /style-src \$\{webview\.cspSource\};/, 'the CSP allows no inline style');
   assert.doesNotMatch(page, / style="/, 'a style written in HTML is dropped: use data-style');
-  assert.match(page, /<div class="smart-grid" data-style="grid-template-columns:\$\{cols\}">/);
+  assert.match(page, /<div class="smart-grid" data-style="grid-template-columns:\$\{cols\};min-width:\$\{minW\}px">/);
   assert.match(page, /app\.innerHTML = page\(\) \+ contextMenu\(\);\n\s*applyStyles\(app\);/);
   assert.match(page, /e\.style\.cssText = e\.dataset\.style/);
 });

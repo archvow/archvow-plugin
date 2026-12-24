@@ -215,6 +215,27 @@ public final class FilePlanRegression {
         panel.bins().get(2).doClick();
         check(panel.rowCount() == 2 && !panel.answer().contains("szsz"), "the bin removes its row");
         check(panel.answer().equals("order_id: personal-data classification unknown\namount: personal-data classification unknown"), panel.answer());
+        // 0091: Personal data? uses a compact JComboBox dropdown (Unknown / Yes / No)
+        check(panel.personalPickers().size() == 2, "0091: Personal data? dropdown for each column: " + panel.personalPickers().size());
+        panel.personalPickers().get(0).setSelectedIndex(1); // Yes
+        panel.personalPickers().get(1).setSelectedIndex(2); // No
+        check(panel.answer().contains("order_id: personal data") && panel.answer().contains("amount: not personal data"),
+            "0091: Personal data dropdown updates serialized answer: " + panel.answer());
+        // 0090 + 0091: Nullable? uses a compact JComboBox dropdown & table never stacks vertically (uses horizontal scroll when narrow)
+        panel.showFor(view, JsonParser.parseString("{\"question\":\"Which fields are required, and which are optional (with which default)?\"}").getAsJsonObject(), false);
+        check(panel.nullablePickers().size() == 3, "0090: Nullable? dropdown for each column: " + panel.nullablePickers().size());
+        panel.nullablePickers().get(0).setSelectedIndex(1); // Never null
+        panel.nullablePickers().get(1).setSelectedIndex(2); // Nullable
+        check(panel.answer().contains("order_id: not null") && panel.answer().contains("amount: nullable"),
+            "0090: Nullable dropdown updates serialized answer: " + panel.answer());
+        panel.setSize(320, 300);
+        panel.fitWidth();
+        check(!panel.stackedForTest(), "0091: narrow table stays 1-row horizontal (never stacks vertically)");
+        check(panel.horizontalScroll().getHorizontalScrollBarPolicy() == ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED,
+            "0091: horizontal scrollbar enabled on answer table");
+        panel.setExpanded(false);
+        check(!panel.isExpanded(), "0090: table collapses cleanly on header toggle");
+        panel.setExpanded(true);
         // the parameters of the config: name: type = default, no default = required
         target.setText("");  // what the columns' table wrote; the next question starts on its own
         panel.showFor(new JsonObject(), JsonParser.parseString("{\"question\":\"The job's parameters, name: type = default separated by commas (no default = required) - e.g. input_path: str, run_date: date, output_format: str = \\\"parquet\\\" - or none?\","

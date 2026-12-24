@@ -4334,9 +4334,10 @@ ${tabBar}
     }).join('\n');
   }
 
-  /** Three fixed answers as buttons, the chosen one pressed (the row's Nullable, Personal...). */
-  function smartSegments(kind, key, row, name, value, options) {
-    return `<div class="segmented compact" role="radiogroup">${options.map(([id, label]) => `<button type="button" role="radio" aria-checked="${value === id}" class="${value === id ? 'on' : 'secondary'}" data-a="smartSeg" ${attrs({ kind, key, row, name, value: id })}>${esc(label)}</button>`).join('')}</div>`;
+  /** 0090 + 0091: shared compact dropdown for fixed column attributes (Nullable? / Personal data?). */
+  function smartSelect(key, row, name, value, options) {
+    return `<select class="smart-select" data-input="smartField" data-key="${esc(key)}" data-row="${row}" data-name="${esc(name)}">`
+      + options.map(([val, lbl]) => `<option value="${esc(val)}"${value === val ? ' selected' : ''}>${esc(lbl)}</option>`).join('') + '</select>';
   }
 
   const TRASH = () => icon('remove');
@@ -4351,18 +4352,19 @@ ${tabBar}
     // only what this question asks about: a personal-data question has no Nullable column
     const heads = [t('Column', 'Colonne'), ...(asks.type ? [t('Type', 'Type')] : []), ...(asks.nullable ? [t('Nullable?', 'Nullable ?')] : []),
       ...(asks.personal ? [t('Personal data?', 'Donnée personnelle ?')] : []), t('Notes', 'Notes'), ''];
-    const cols = ['minmax(110px,1.2fr)', ...(asks.type ? ['minmax(90px,.9fr)'] : []), ...(asks.nullable ? ['auto'] : []), ...(asks.personal ? ['auto'] : []), 'minmax(90px,1fr)', '28px'].join(' ');
+    const cols = ['minmax(108px,1.15fr)', ...(asks.type ? ['minmax(82px,.85fr)'] : []), ...(asks.nullable ? ['minmax(96px,auto)'] : []), ...(asks.personal ? ['minmax(96px,auto)'] : []), 'minmax(118px,1fr)', '24px'].join(' ');
+    const minW = 108 + (asks.type ? 90 : 0) + (asks.nullable ? 104 : 0) + (asks.personal ? 104 : 0) + 126 + 32;
     const field = (i, name, value, extra = '') => `<input data-input="smartField" data-key="${esc(key)}" data-row="${i}" data-name="${name}" value="${esc(value)}" ${extra}>`;
     return `<details class="card smart-answer"${ui.smartExpanded === key ? ' open' : ''} data-smart-key="${esc(key)}"><summary>${esc(t('Answer with a table (optional)', 'Répondre avec un tableau (facultatif)'))}</summary>
       <p class="muted small">${esc(t('One row per column: what is not known stays Unknown. The table writes your answer below as you edit it.', 'Une ligne par colonne : ce qui n’est pas connu reste Inconnu. Le tableau écrit ta réponse ci-dessous au fil des modifications.'))}</p>
       <datalist id="archvow-type-suggestions">${['string','integer','long','float','double','decimal','boolean','date','timestamp'].map((type) => `<option value="${type}">`).join('')}</datalist>
-      <div class="smart-grid" data-style="grid-template-columns:${cols}">${heads.map((h) => `<div class="smart-head">${esc(h)}</div>`).join('')}
-      ${rows.map((r, i) => smartLine([[heads[0], field(i, 'name', r.name, `placeholder="${esc(t('column', 'colonne'))}"`), 'wide'],
+      <div class="smart-scroll"><div class="smart-grid" data-style="grid-template-columns:${cols};min-width:${minW}px">${heads.map((h) => `<div class="smart-head">${esc(h)}</div>`).join('')}
+      ${rows.map((r, i) => smartLine([[heads[0], field(i, 'name', r.name, `placeholder="${esc(t('column', 'colonne'))}"`)],
         ...(asks.type ? [[t('Type', 'Type'), field(i, 'type', r.type, `list="archvow-type-suggestions" placeholder="${esc(t('Unknown', 'Inconnu'))}"`)]] : []),
-        ...(asks.nullable ? [[t('Nullable?', 'Nullable ?'), smartSegments('column', key, i, 'nullable', r.nullable, [['no', t('Never null', 'Jamais nul')], ['yes', 'Nullable'], ['unknown', t('Unknown', 'Inconnu')]]), 'wide']] : []),
-        ...(asks.personal ? [[t('Personal data?', 'Donnée personnelle ?'), smartSegments('column', key, i, 'personal', r.personal, [['yes', t('Yes', 'Oui')], ['no', t('No', 'Non')], ['unknown', t('Unknown', 'Inconnu')]]), 'wide']] : []),
-        [t('Notes', 'Notes'), field(i, 'note', r.note || '', `placeholder="${esc(t('optional', 'facultatif'))}"`), 'wide'],
-        ['', `<button class="icon smart-remove" data-a="smartRemove" ${attrs({ key, row: i })} title="${esc(t('Remove this column from the table', 'Retirer cette colonne du tableau'))}" aria-label="${esc(t('Remove', 'Retirer'))}">${TRASH()}</button>`, 'remove']])).join('')}</div>
+        ...(asks.nullable ? [[t('Nullable?', 'Nullable ?'), smartSelect(key, i, 'nullable', r.nullable || 'unknown', [['unknown', t('Unknown', 'Inconnu')], ['no', t('Never null', 'Jamais nul')], ['yes', 'Nullable']])]] : []),
+        ...(asks.personal ? [[t('Personal data?', 'Donnée personnelle ?'), smartSelect(key, i, 'personal', r.personal || 'unknown', [['unknown', t('Unknown', 'Inconnu')], ['yes', t('Yes', 'Oui')], ['no', t('No', 'Non')]])]] : []),
+        [t('Notes', 'Notes'), field(i, 'note', r.note || '', `placeholder="${esc(t('optional', 'facultatif'))}"`)],
+        ['', `<button class="icon smart-remove" data-a="smartRemove" ${attrs({ key, row: i })} title="${esc(t('Remove this column from the table', 'Retirer cette colonne du tableau'))}" aria-label="${esc(t('Remove', 'Retirer'))}">${TRASH()}</button>`, 'remove']])).join('')}</div></div>
       <div class="row wrap">${btn(t('+ Add column', '+ Ajouter une colonne'), 'smartAdd', attrs({ key }), false, 'secondary')}</div>
       <p class="muted small hand-line" data-hand="${esc(key)}"${ui.byHand[key] ? '' : ' hidden'}>${esc(t('Edited by hand: the table no longer writes over it ·', "Modifiée à la main : le tableau ne l'écrase plus ·"))} ${btn(t('Write it from the table again', 'La réécrire depuis le tableau'), 'smartRewrite', attrs({ key }), false, 'link')}</p>
     </details>`;
@@ -4416,15 +4418,15 @@ ${tabBar}
     return `<details class="card smart-answer"${ui.smartExpanded === key ? ' open' : ''} data-smart-key="${esc(key)}"><summary>${esc(t('Answer with a table (optional)', 'Répondre avec un tableau (facultatif)'))}</summary>
       <p class="muted small">${esc(t('One row per parameter: Required, or a default. The table writes your answer below as you edit it.', 'Une ligne par paramètre : Obligatoire, ou une valeur par défaut. Le tableau écrit ta réponse ci-dessous au fil des modifications.'))}</p>
       <datalist id="archvow-param-types">${types.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
-      <div class="smart-grid" data-style="grid-template-columns:minmax(110px,1.1fr) minmax(70px,.6fr) auto minmax(110px,1fr) minmax(90px,1fr) 28px">
+      <div class="smart-scroll"><div class="smart-grid" data-style="grid-template-columns:minmax(108px,1.1fr) minmax(76px,.6fr) auto minmax(96px,1fr) minmax(112px,1fr) 24px;min-width:510px">
       ${[t('Parameter', 'Paramètre'), t('Type', 'Type'), t('Required', 'Obligatoire'), t('Default', 'Défaut'), t('Notes', 'Notes'), ''].map((h) => `<div class="smart-head">${esc(h)}</div>`).join('')}
-      ${rows.map((r, i) => smartLine([[t('Parameter', 'Paramètre'), field(i, 'name', r.name, 'placeholder="input_path"'), 'wide'],
+      ${rows.map((r, i) => smartLine([[t('Parameter', 'Paramètre'), field(i, 'name', r.name, 'placeholder="input_path"')],
         [t('Type', 'Type'), field(i, 'type', r.type, 'list="archvow-param-types"')],
         [t('Required', 'Obligatoire'), required(r, i)],
         [t('Default', 'Défaut'), r.required !== false ? field(i, 'default', '', 'disabled placeholder="—"')
           : field(i, 'default', r.default, missing(r) ? `class="missing" title="${esc(t('a default, or tick Required', 'une valeur par défaut, ou cocher Obligatoire'))}" placeholder="${esc(t('a default, or tick Required', 'une valeur par défaut, ou cocher Obligatoire'))}"` : '')],
         [t('Notes', 'Notes'), field(i, 'note', r.note || '', `placeholder="${esc(t('optional', 'facultatif'))}"`)],
-        ['', `<button class="icon smart-remove" data-a="paramRemove" ${attrs({ key, row: i })} title="${esc(t('Remove this parameter from the table', 'Retirer ce paramètre du tableau'))}" aria-label="${esc(t('Remove', 'Retirer'))}">${TRASH()}</button>`, 'remove']])).join('')}</div>
+        ['', `<button class="icon smart-remove" data-a="paramRemove" ${attrs({ key, row: i })} title="${esc(t('Remove this parameter from the table', 'Retirer ce paramètre du tableau'))}" aria-label="${esc(t('Remove', 'Retirer'))}">${TRASH()}</button>`, 'remove']])).join('')}</div></div>
       <div class="row wrap">${btn(t('+ Add parameter', '+ Ajouter un paramètre'), 'paramAdd', attrs({ key }), false, 'secondary')}</div>
       <p class="muted small hand-line" data-hand="${esc(key)}"${ui.byHand[key] ? '' : ' hidden'}>${esc(t('Edited by hand: the table no longer writes over it ·', "Modifiée à la main : le tableau ne l'écrase plus ·"))} ${btn(t('Write it from the table again', 'La réécrire depuis le tableau'), 'smartRewrite', attrs({ key }), false, 'link')}</p>
     </details>`;

@@ -625,28 +625,16 @@ button.icon.add-here { margin-left: auto; padding: 0 4px; opacity: .55; backgrou
 .tree .layer > .node:hover button.add-here, button.icon.add-here.on, button.icon.add-here:focus { opacity: 1; }
 .add-types { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 4px 20px; }
 .add-types button { display: inline-flex; align-items: center; gap: 5px; }
-/* the structured answers: a table of columns or of parameters */
-.smart-grid { display: grid; gap: 6px 8px; align-items: center; margin: 8px 0; }
-.smart-grid .smart-head { font-size: .85em; color: var(--vscode-descriptionForeground); }
-.smart-grid input { width: 100%; box-sizing: border-box; min-width: 0; }
+/* 0091: always keep answer tables as crisp 1-line rows with readable min widths; scroll horizontally when narrow */
+.smart-scroll { width: 100%; overflow-x: auto; padding-bottom: 4px; }
+.smart-grid { display: grid; gap: 6px 8px; align-items: center; margin: 6px 0 4px; }
+.smart-grid .smart-head { font-size: .85em; color: var(--vscode-descriptionForeground); white-space: nowrap; }
+.smart-grid input, .smart-grid select.smart-select { width: 100%; box-sizing: border-box; min-width: 0; }
 .segmented.compact button { padding: 2px 7px; font-size: .9em; white-space: nowrap; }
 button.icon.smart-remove { background: transparent; color: var(--vscode-descriptionForeground); border: none; padding: 2px; }
 button.icon.smart-remove:hover { color: var(--vscode-errorForeground, #f14c4c); }
-/* 1.2.1: a row per line while the pane is wide enough; below, each row is a small form with its labels (the answer
-   pane is narrower than the window: a media query missed it and the last columns went past its edge) */
-.smart-answer { container: smart / inline-size; }
 .smart-line { display: contents; }
 .smart-cell { min-width: 0; }
-.smart-cell::before { display: none; }
-@container smart (max-width: 560px) {
-  .smart-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 0; }
-  .smart-grid .smart-head { display: none; }
-  .smart-line { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; padding: 8px 0; border-top: 1px solid var(--vscode-panel-border); }
-  .smart-cell::before { content: attr(data-label); display: block; font-size: .82em; color: var(--vscode-descriptionForeground); margin-bottom: 2px; }
-  .smart-cell.wide { grid-column: 1 / -1; }
-  .smart-cell.remove { grid-column: 1 / -1; justify-self: end; }
-  .smart-cell.remove::before { display: none; }
-}
 /* the form pane: the files the command writes */
 #form-files { margin-top: 8px; }
 .files-head { margin: 8px 0 2px; }

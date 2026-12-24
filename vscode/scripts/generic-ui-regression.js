@@ -116,13 +116,15 @@ assert.equal(editor.posted.at(-1).values.uses, 'schema,config');
 editor.message({ type: 'select', component: 'schema' });
 assert.match(editor.app.innerHTML, /Answer with a table \(optional\)/);
 assert.match(editor.app.innerHTML, /id/);
-assert.match(editor.app.innerHTML, /data-name="personal"[^>]*data-value="unknown"/, 'personal-data choices include Unknown');
-assert.match(editor.app.innerHTML, /data-name="personal"[^>]*data-value="no"/, 'known non-personal columns are prefilled');
-assert.match(editor.app.innerHTML, /data-name="personal"[^>]*data-value="yes"/, 'known personal columns are prefilled');
-// 0.15.0: each row has Never null / Nullable / Unknown and Yes / No / Unknown as buttons, and a bin to remove it
-assert.match(editor.app.innerHTML, /data-a="smartSeg"[^>]*data-name="nullable"[^>]*data-value="no"/);
+// 0090 + 0091: both Nullable? and Personal data? use compact dropdowns inside a horizontal-scroll table
+assert.match(editor.app.innerHTML, /<div class="smart-scroll"><div class="smart-grid"/, 'table wraps in horizontal-scroll container');
+assert.match(editor.app.innerHTML, /<select[^>]*data-input="smartField"[^>]*data-name="personal"[^>]*>[\s\S]*<option value="unknown"[^>]*>Unknown<\/option>/, 'personal-data dropdown includes Unknown');
+assert.match(editor.app.innerHTML, /<select[^>]*data-input="smartField"[^>]*data-name="personal"[^>]*>[\s\S]*<option value="no" selected>No<\/option>/, 'known non-personal columns are prefilled');
+assert.match(editor.app.innerHTML, /<select[^>]*data-input="smartField"[^>]*data-name="personal"[^>]*>[\s\S]*<option value="yes" selected>Yes<\/option>/, 'known personal columns are prefilled');
+assert.match(editor.app.innerHTML, /<select[^>]*data-input="smartField"[^>]*data-name="nullable"[^>]*>[\s\S]*<option value="no"[^>]*>Never null<\/option>/);
+assert.doesNotMatch(editor.app.innerHTML, /data-a="smartSeg"/, '0091: no bulky segmented buttons left in answer tables');
 assert.equal((editor.app.innerHTML.match(/data-a="smartRemove"/g) || []).length, 2, 'one bin per column');
-editor.click('smartSeg', { kind: 'column', key: 'd:schema:1', row: '0', name: 'nullable', value: 'no' });
+editor.change('smartField', 'no', { key: 'd:schema:1', row: '0', name: 'nullable' });
 assert.match(editor.app.innerHTML, /id: not null, not personal data/);
 editor.click('smartRemove', { key: 'd:schema:1', row: '1' });
 assert.equal((editor.app.innerHTML.match(/data-a="smartRemove"/g) || []).length, 1, 'the bin removes its row');
@@ -402,8 +404,8 @@ shaped.message({ type: 'skill', skill: 'clarify', values: { component: 'schema' 
 assert.match(shaped.app.innerHTML, /<div class="form-grid skill-grid">/, 'the skill form has its own two columns');
 assert.doesNotMatch(shaped.app.innerHTML, /<div class="split"><div class="split-list">/, 'not the list/answer split (its middle column is the 10 px bar)');
 assert.match(css, /\.what \.two \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(150px, 1fr\)\)/, 'The AI can / You still stack when narrow');
-assert.match(css, /\.smart-answer \{ container: smart \/ inline-size; \}/, 'the answer table follows its pane, not the window');
-assert.match(css, /@container smart \(max-width: 560px\)/, 'and stacks its rows when the pane is narrow');
+assert.match(css, /\.smart-scroll \{ width: 100%; overflow-x: auto;/, '0091: answer table scrolls horizontally instead of stacking into cards');
+assert.doesNotMatch(css, /@container smart/, '0091: vertical card-stacking breakpoint removed');
 assert.doesNotMatch(css, /var\(--vscode-editor-font-family\)(?!, ?monospace)/, 'the editor font always falls back to monospace (never serif)');
 const tasks = make('editor');
 tasks.message({ type: 'select', component: 'schema' });
