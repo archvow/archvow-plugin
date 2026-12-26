@@ -50,6 +50,9 @@ final class ArchvowReviewView extends JPanel {
     private final JTextArea inlineQuestion = new JTextArea(2, 32);
     private final JTextArea inlineAnswer = new JTextArea(2, 32);
     private final JLabel inlineError = new JLabel();
+    private final JLabel inlineCompLabel = new JLabel();
+    private final JLabel inlineQuestionLabel = new JLabel();
+    private final JLabel inlineAnswerLabel = new JLabel();
     private final JButton inlineSaveBtn = ArchvowSplitView.primary("Save open question");
     private final JButton inlineCancelBtn = new JButton("Cancel");
     private final JPanel inlineFormBody = new JPanel(new GridBagLayout());
@@ -155,11 +158,11 @@ final class ArchvowReviewView extends JPanel {
         inlineFormBody.setOpaque(false);
         GridBagConstraints g = new GridBagConstraints();
         g.gridx = 0; g.gridy = 0; g.weightx = 1; g.fill = GridBagConstraints.HORIZONTAL; g.insets = new Insets(2, 0, 2, 0);
-        inlineFormBody.add(new JLabel("Record in spec — Component:"), g);
+        inlineFormBody.add(inlineCompLabel, g);
         g.gridy++; inlineFormBody.add(inlineComp, g);
-        g.gridy++; inlineFormBody.add(new JLabel("Question:"), g);
+        g.gridy++; inlineFormBody.add(inlineQuestionLabel, g);
         g.gridy++; inlineFormBody.add(new JScrollPane(inlineQuestion), g);
-        g.gridy++; inlineFormBody.add(new JLabel("Your answer (optional — leave blank for open question, or reply now to save decision):"), g);
+        g.gridy++; inlineFormBody.add(inlineAnswerLabel, g);
         g.gridy++; inlineFormBody.add(new JScrollPane(inlineAnswer), g);
         g.gridy++; inlineFormBody.add(inlineError, g);
 
@@ -268,6 +271,14 @@ final class ArchvowReviewView extends JPanel {
         primaryBtn.setText(fr ? "✦ Copier le prompt de revue" : "✦ Copy review prompt");
         secondaryBtn.setText(fr ? "▶ Lancer la revue CLI" : "▶ Run CLI review");
         secondaryBtn.setVisible(hasRev);
+        inlineCompLabel.setText(fr ? "Enregistrer dans la spec — Composant :" : "Record in spec — Component:");
+        inlineQuestionLabel.setText(fr ? "Question :" : "Question:");
+        inlineAnswerLabel.setText(fr
+            ? "Ta réponse (facultatif — laisse vide pour une question ouverte, ou réponds pour enregistrer une décision) :"
+            : "Your answer (optional — leave blank for open question, or reply now to save decision):");
+        inlineCancelBtn.setText(fr ? "Annuler" : "Cancel");
+        inlineSavedSecondary.setText(fr ? "Ouvrir le composant →" : "Open component →");
+        inlineSavedDone.setText(fr ? "Terminé" : "Done");
 
         JsonObject latest = latestReport(workspace);
         lastFindings = new ArrayList<>();

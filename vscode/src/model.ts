@@ -318,6 +318,8 @@ export interface WorkspaceAnswer {
   aiSkills: Record<string, unknown> | null;
   /** 1.3.0 (archvow 3.3): the approved reviewers, `[{name, title, program, installed}]`. */
   reviewers: Record<string, unknown>[];
+  /** 1.7.7 (archvow 3.7.7): existing code files without a component, with inferred adopt hints. */
+  unadopted: Record<string, unknown>[];
 }
 
 /**
@@ -344,7 +346,7 @@ export function readWorkspace(answer: Record<string, unknown> | null): Workspace
       },
       spec: {}, snapshots: {}, next: [], budget: null, lastCheck: null, reviews: null, check: { violations: [] },
       briefStatus: null, catalog: null, features: {}, templates: [], firstSteps: [], inProgress: undefined,
-      tests: null, runs: [], aiDrafts: null, aiSkills: null, reviewers: [],
+      tests: null, runs: [], aiDrafts: null, aiSkills: null, reviewers: [], unadopted: [],
     };
   }
   if (typeof answer.digest !== 'string') return null;
@@ -368,7 +370,8 @@ export function readWorkspace(answer: Record<string, unknown> | null): Workspace
     tests: record(answer.tests),
     runs: Array.isArray(answer.runs) ? (answer.runs as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],
     aiDrafts: record(answer.ai_drafts), aiSkills: record(answer.ai_skills),
-    reviewers: Array.isArray(answer.reviewers) ? (answer.reviewers as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [] };
+    reviewers: Array.isArray(answer.reviewers) ? (answer.reviewers as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],
+    unadopted: Array.isArray(answer.unadopted) ? (answer.unadopted as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [] };
 }
 
 /** "1.23.0" from the contract's version.txt ("archvow 1.23.0"): the archvow the plugin is tested with and installs. */

@@ -1701,3 +1701,114 @@ button.remove-quiet:hover { color: var(--vscode-errorForeground, #f48771);
 .meter .progress-fill { background: var(--vscode-charts-green, #388a34); }
 .meter .progress-fill.warn { background: var(--vscode-charts-orange, #d18616); }
 @media (max-width: 560px) { .meters { grid-template-columns: 1fr; gap: 6px; } }
+
+/* 1.7.7: read-only folder scan card on Welcome & init Step 1, plus Prompt-Preview-style Layer map */
+.init-scan-notice {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin: 8px 0 6px; padding: 6px 9px; border-radius: 5px; font-size: 12px;
+  border: 1px solid color-mix(in srgb, var(--vscode-textLink-foreground, #3574f0) 45%, var(--vscode-panel-border));
+  background: color-mix(in srgb, var(--vscode-textLink-foreground, #3574f0) 9%, var(--vscode-editor-background));
+}
+.init-scan-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--vscode-textLink-foreground, #3574f0); flex-shrink: 0; }
+.init-scan-card {
+  margin: 8px 0 6px; padding: 7px 9px; border-radius: 6px;
+  border: 1px solid var(--vscode-panel-border);
+  background: var(--vscode-editorWidget-background, rgba(127, 127, 127, .06));
+}
+.init-scan-card.state-existing {
+  border-color: color-mix(in srgb, var(--vscode-textLink-foreground, #3574f0) 45%, var(--vscode-panel-border));
+  background: color-mix(in srgb, var(--vscode-textLink-foreground, #3574f0) 8%, var(--vscode-editor-background));
+}
+.init-scan-card.state-init {
+  border-color: color-mix(in srgb, var(--vscode-charts-orange, #d18616) 55%, var(--vscode-panel-border));
+}
+.init-scan-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 3px; }
+.init-edit-btn {
+  margin-left: auto; border: 1px solid var(--vscode-panel-border); background: var(--vscode-editor-background);
+  color: var(--vscode-foreground); border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 600; cursor: pointer;
+}
+.init-edit-btn:hover { background: var(--vscode-list-hoverBackground); }
+.init-scan-target { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+.init-scan-target select { flex: 1; min-width: 0; }
+.init-scan-rows { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 4px 0 0; font-size: .9em; }
+.init-scan-rows dt { color: var(--vscode-descriptionForeground); font-weight: 600; }
+.init-scan-rows dd { margin: 0; word-break: break-word; }
+.lmap-table { width: 100%; border-collapse: collapse; border: 1px solid var(--vscode-panel-border); font-size: 12px; margin-top: 6px; }
+.lmap-table th { text-align: left; padding: 5px 8px; font-size: 11px; color: var(--vscode-descriptionForeground); background: var(--vscode-editorWidget-background); border-bottom: 1px solid var(--vscode-panel-border); }
+.lmap-table td { padding: 5px 8px; border-bottom: 1px solid var(--vscode-panel-border); vertical-align: middle; }
+.lmap-table tr:last-child td { border-bottom: 0; }
+.lmap-table select { width: 100%; font-size: 11.5px; padding: 3px 6px; }
+.lmap-badge { font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 99px; white-space: nowrap; }
+.lmap-badge.mapped { color: var(--vscode-testing-iconPassed, #2ea043); background: rgba(46, 160, 67, .14); border: 1px solid rgba(46, 160, 67, .35); }
+.lmap-badge.frozen { color: var(--vscode-editorWarning-foreground, #d18616); background: rgba(209, 134, 22, .14); border: 1px solid rgba(209, 134, 22, .35); }
+
+/* 0099 + 0101 + 0103: Prompt-Preview miniature scale (8.5–10px) across the shared preview pane
+   with crisp 1px horizontal dividers separating Command | Files | Layer map and 100% form width when closed/detached */
+.form-grid.no-preview { grid-template-columns: minmax(0, 1fr); }
+.form-pane[data-preview="command"] { padding: 0; display: flex; flex-direction: column; overflow: hidden; min-height: 0; border-radius: 7px; }
+.form-pane[data-preview="command"] > .md-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px 10px 10px; }
+.md-popout .form-pane { border: 0; padding: 0; background: transparent; }
+.form-pane { font-size: 9px; line-height: 1.35; }
+.form-pane h4 { font-size: 10.5px; font-weight: 700; margin: 0 0 2px; color: var(--vscode-foreground); }
+.form-pane .pv-does { font-size: 9px; margin: 0 0 6px; color: var(--vscode-descriptionForeground); line-height: 1.35; }
+.form-pane .pv-sec-title { font-size: 10px; font-weight: 700; color: var(--vscode-testing-iconPassed, #166534); margin: 4px 0 3px; }
+.form-pane .pv-refusal { font-size: 8.5px; line-height: 1.35; margin: 8px 0 0; color: var(--vscode-descriptionForeground); font-weight: 400; }
+.form-pane .terminal-command { margin: 2px 0 0; }
+.terminal-command[data-bare="1"] { display: flex; align-items: flex-start; gap: 4px; padding: 1px 4px 1px 0; }
+.terminal-command[data-bare="1"] .terminal-content { flex: 1 1 auto; min-width: 0; }
+.terminal-command[data-bare="1"] button.terminal-copy { flex: none; margin: 3px 0 0 auto; }
+.form-pane .terminal-content { padding: 6px 8px; font-size: 8.8px; line-height: 1.38; }
+.form-pane button.terminal-copy { min-width: 20px; min-height: 20px; padding: 2px 3px; }
+.form-pane .terminal-copy svg { width: 12px; height: 12px; }
+.form-pane #form-files:not(:empty) {
+  margin-top: 8px; padding-top: 7px;
+  border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .25));
+}
+.form-pane #form-adopt:not(:empty) {
+  margin-top: 8px; padding-top: 7px;
+  border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .25));
+}
+.form-pane .files-head { font-size: 10px; font-weight: 700; color: var(--vscode-testing-iconPassed, #166534); margin: 0 0 3px; }
+.form-pane ul.file-tree { font-size: 8.8px; line-height: 1.32; margin: 1px 0 2px; }
+.form-pane ul.file-tree ul { margin-left: 5px; }
+.form-pane ul.file-tree ul > li { padding-left: 13px; }
+.form-pane ul.file-tree ul > li::before { width: 9px; height: 8px; }
+.form-pane ul.file-tree ul > li:not(:last-child)::after { top: 8px; }
+.form-pane ul.file-tree .file-row { min-height: 16px; gap: 4px; }
+.form-pane ul.file-tree .file-row svg, .form-pane ul.file-tree .file-row .icon { width: 11px; height: 11px; flex-shrink: 0; }
+.form-pane ul.file-tree .file-dir > span { font-size: 8.8px; }
+.form-pane ul.file-tree .file-row code { font-size: 8.8px; padding: 0 4px; border-radius: 3px; }
+.form-pane ul.file-tree .badge { font-size: 8.5px; border: 0; padding: 0; border-radius: 0; background: transparent; font-weight: 500; }
+.adopt-preview { margin: 0; font-size: 8.8px; line-height: 1.35; }
+.pp-map-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-size: 10px; font-weight: 700; color: var(--vscode-testing-iconPassed, #166534);
+  margin: 0 0 3px;
+}
+.pp-map-head .muted { font-size: 8.5px; font-weight: 500; }
+.map-card { padding: 2px 2px 4px; }
+.map-group { margin-bottom: 3px; }
+.map-group:last-of-type { margin-bottom: 0; }
+.map-layer { font-family: var(--vscode-editor-font-family, monospace); font-size: 8.8px; font-weight: 700; color: var(--vscode-testing-iconPassed, #166534); }
+.map-path { font-family: var(--vscode-editor-font-family, monospace); font-size: 8.5px; padding-left: 6px; word-break: break-all; }
+.map-guide { color: var(--vscode-descriptionForeground); margin-right: 4px; font-weight: 400; }
+.map-added { color: var(--vscode-textLink-foreground, #2563eb); font-weight: 600; }
+.map-tag { font-family: var(--vscode-font-family, sans-serif); font-size: 7.8px; opacity: .9; margin-left: 3px; }
+.map-unmapped-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  margin-top: 4px; font-size: 8.5px; font-weight: 700;
+  color: var(--vscode-editorWarning-foreground, #d18616);
+}
+.map-unmapped-head.mapped-all { color: var(--vscode-testing-iconPassed, #166534); }
+.unmapped-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 1px 0 1px 6px;
+  font-family: var(--vscode-editor-font-family, monospace); font-size: 8.5px; cursor: pointer;
+}
+.unmapped-row:hover { background: var(--vscode-list-hoverBackground); }
+.unmapped-count { color: var(--vscode-editorWarning-foreground, #d18616); font-weight: 600; white-space: nowrap; }
+.unmapped-files {
+  padding: 2px 6px 4px 16px; color: var(--vscode-descriptionForeground);
+  font-family: var(--vscode-editor-font-family, monospace); font-size: 8.2px; line-height: 1.4;
+}
+.map-note { font-size: 8px; color: var(--vscode-descriptionForeground); margin-top: 4px; }

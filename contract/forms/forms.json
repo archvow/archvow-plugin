@@ -88,6 +88,7 @@
     "no_git": ["Without Git", "Sans Git"],
     "no_input": ["Ask nothing", "Ne rien demander"],
     "adopt": ["Existing code (--adopt)", "Code existant (--adopt)"],
+    "layer_path": ["Layer path", "Chemin de couche"],
     "dry_run": ["Preview only (--dry-run)", "Aperçu seulement (--dry-run)"],
     "undo": ["Take archvow out (--undo)", "Retirer archvow (--undo)"],
     "yes": ["Without asking (--yes)", "Sans demander (--yes)"],

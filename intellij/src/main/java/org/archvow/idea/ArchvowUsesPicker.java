@@ -44,6 +44,7 @@ final class ArchvowUsesPicker extends JPanel {
     }
 
     String value() { return text.getText().trim(); }
+    void setValue(String value) { text.setText(value == null ? "" : value); }
     private Set<String> selected() {
         Set<String> out = new LinkedHashSet<>();
         for (String id : text.getText().split(",")) if (!id.isBlank()) out.add(id.trim());

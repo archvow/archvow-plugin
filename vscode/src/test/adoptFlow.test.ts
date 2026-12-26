@@ -1,0 +1,252 @@
+// 1.7.7: Existing-project adoption flow in VS Code - readWorkspace unadopted hints, Welcome notice,
+// init Step 1 uniform 4-state scan card & auto-prefill, Proposed layer_paths preview, Overview freeze/adopt
+// buttons, and component add Step 1 --file promotion + auto-prefill.
+import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { test } from 'node:test';
+import { readWorkspace } from '../model';
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const page = fs.readFileSync(path.join(ROOT, 'media', 'workspace.js'), 'utf8');
+
+function piece(start: string, end: string): string {
+  const a = page.indexOf(start);
+  const b = page.indexOf(end, a);
+  assert.ok(a >= 0 && b > a, `missing slice: ${start}`);
+  return page.slice(a, b);
+}
+
+const esc = (s: unknown): string => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const str = (o: any, k: string): string => (o && o[k] !== undefined && o[k] !== null ? String(o[k]) : '');
+const list = (o: any, k: string): any[] => (o && Array.isArray(o[k]) ? o[k].filter((x: unknown) => x && typeof x === 'object') : []);
+const names = (o: any, k: string): string[] => (o && Array.isArray(o[k]) ? o[k].filter((x: unknown) => typeof x === 'string') : []);
+
+function scanHelpers(ui: any, S: any, fr = false) {
+  const source = piece('  /** 1.7.7: concise language-neutral counts', '  function setCommand(name, values, help');
+  const posted: unknown[] = [];
+  const helpers: Record<string, unknown> = {
+    t: (en: string, frText: string) => (fr ? frText : en),
+    esc, str, list, names, ui, S,
+    templates: () => [
+      { name: 'python-app', layers: [{ name: 'p0_common' }, { name: 'p1_domain' }, { name: 'p2_io' }, { name: 'p3_services' }, { name: 'p4_entrypoints' }] },
+      { name: 'fastapi-service', layers: [{ name: 'p0_common' }, { name: 'p1_domain' }, { name: 'p2_io' }, { name: 'p3_services' }, { name: 'p4_api' }] },
+      { name: 'pyspark-pipeline', layers: [{ name: 'p0_common' }, { name: 'p1_domain' }, { name: 'p2_io' }, { name: 'p3_services' }, { name: 'p4_entrypoints' }] },
+    ],
+    post: (msg: unknown) => posted.push(msg),
+    askPreview: () => {},
+    document: { getElementById: () => null },
+  };
+  const keys = Object.keys(helpers);
+  const fns = new Function(...keys, `${source}; return { scanCountsText, welcomeScanNotice, unmappedFolders, syncLayerPathField, initLayerMapStep, initScanBox, initAdoptPreview, applyInitScan };`)(...keys.map((k) => helpers[k]));
+  return { fns, posted };
+}
+
+function firstStepTranslator(isFr: boolean): (text: string) => string {
+  const source = piece('  /** 1.7.7: translate archvow CLI English first_steps', '  /** First steps (0.25.0)');
+  return new Function('fr', `${source}; return trFirstStep;`)(() => isFr);
+}
+
+function unadoptedHelpers(ui: any, S: any) {
+  const source = piece('  /** 1.7.7: AST-backed adoption hints', '  /** 1.7.5: the Plan form\'s brief');
+  const helpers: Record<string, unknown> = { str, list, names, ui, S };
+  const keys = Object.keys(helpers);
+  return new Function(...keys, `${source}; return { unadoptedHints, unadoptedHintFor, unadoptedPrefill, applyUnadoptedHint, unadopted };`)(...keys.map((k) => helpers[k]));
+}
+
+test('readWorkspace reads unadopted array and defaults to [] when absent', () => {
+  const base: Record<string, unknown> = {
+    digest: 'abc',
+    project: { containers: [] },
+    check: { violations: [] },
+    components: {},
+    next: [],
+  };
+  const without = readWorkspace(base);
+  assert.ok(without && without !== 'unchanged');
+  assert.deepEqual(without.unadopted, []);
+
+  const withHints = readWorkspace({
+    ...base,
+    unadopted: [{ file: 'src/shop/domain/pricing.py', layer: 'domain', type: 'logic', name: 'pricing', description: 'Compute prices', uses: ['config'] }],
+  });
+  assert.ok(withHints && withHints !== 'unchanged');
+  assert.equal(withHints.unadopted.length, 1);
+  assert.equal(withHints.unadopted[0].file, 'src/shop/domain/pricing.py');
+});
+
+test('Welcome notice shows only when existing code is found (EN and FR)', () => {
+  const existing = { scan: { state: 'existing', counts: { in_package: 4, outside: 1, tests: 2 } } };
+  const en = scanHelpers({}, { initScan: existing }, false).fns.welcomeScanNotice();
+  assert.match(en, /Existing code/);
+  assert.match(en, /4 package files · 1 file outside · 2 tests/);
+  const fr = scanHelpers({}, { initScan: existing }, true).fns.welcomeScanNotice();
+  assert.match(fr, /Code existant/);
+  assert.match(fr, /4 fichiers dans le paquet · 1 fichier hors paquet · 2 tests/);
+
+  assert.equal(scanHelpers({}, { initScan: { scan: { state: 'empty', counts: {} } } }).fns.welcomeScanNotice(), '');
+  assert.equal(scanHelpers({}, { initScan: { scan: { state: 'new', counts: {} } } }).fns.welcomeScanNotice(), '');
+});
+
+test('initScanBox renders all 4 uniform states without raw ARCH codes and supports multi-package target picker', () => {
+  const baseUi = (): any => ({
+    command: 'init', form: {} as Record<string, string>, initScan: null as any, initScanLoading: false, initScanTarget: 0,
+    initAuto: { pkg: '', src: '', template: '', adopt: false }, initTemplate: 'python-app',
+    initTemplateTouched: false, initAdoptTouched: false, autoPackage: '',
+  });
+
+  const uiNew = baseUi();
+  uiNew.initScan = { scan: { state: 'new', counts: {} } };
+  assert.match(scanHelpers(uiNew, {}).fns.initScanBox(), /New folder/);
+
+  const uiEmpty = baseUi();
+  uiEmpty.initScan = { scan: { state: 'empty', counts: {} } };
+  assert.match(scanHelpers(uiEmpty, {}).fns.initScanBox(), /Empty folder/);
+
+  const uiInit = baseUi();
+  uiInit.initScan = { scan: { state: 'initialized', counts: {} } };
+  assert.match(scanHelpers(uiInit, {}).fns.initScanBox(), /Already initialized/);
+
+  const uiExisting = baseUi();
+  const payload = {
+    scan: {
+      state: 'existing', has_package: true,
+      counts: { in_package: 6, outside: 0, tests: 3 },
+      package: 'orders_api', src: '.', dir: '.', template: 'fastapi-service',
+      kept: ['pyproject.toml', 'Makefile'], merged: ['README.md'],
+      targets: [
+        { dir: '.', src: '.', package: 'orders_api', files: 6, template: 'fastapi-service' },
+        { dir: 'worker', src: 'src', package: 'orders_worker', files: 3, template: 'python-app' },
+      ],
+    },
+    adopt: { layers: { domain: ['models'], routes: ['api'] }, unmapped: ['legacy'] },
+  };
+  const { fns } = scanHelpers(uiExisting, {});
+  fns.applyInitScan(payload, 0);
+  assert.equal(uiExisting.form.package, 'orders_api');
+  assert.equal(uiExisting.form.src, '.');
+  assert.equal(uiExisting.form.template, 'fastapi-service');
+  assert.equal(uiExisting.form.adopt, 'true');
+
+  const html = fns.initScanBox();
+  assert.match(html, /Existing code/);
+  assert.match(html, /<dt>Setup<\/dt>/);
+  assert.match(html, /<dt>Kept<\/dt>/);
+  assert.match(html, /data-change="initScanTarget"/);
+  assert.doesNotMatch(html, /ARCH\d{3}/, 'no raw ARCH rule codes in scan card');
+
+  // In Adopt mode, merged Existing code card includes Root + Edit ▾ button (no duplicate CLI strip)
+  uiExisting.initAdoptMode = true;
+  const adoptCard = scanHelpers(uiExisting, { project: { name: 'orders-repo' } }).fns.initScanBox();
+  assert.match(adoptCard, /<dt>Root<\/dt>/);
+  assert.match(adoptCard, /orders-repo\//);
+  assert.match(adoptCard, /data-a="toggleInitOverride"/);
+  assert.doesNotMatch(adoptCard, /--src/);
+  uiExisting.initAdoptMode = false;
+
+  // Switching target updates auto-filled package/src/template cleanly
+  fns.applyInitScan(payload, 1);
+  assert.equal(uiExisting.form.package, 'orders_worker');
+  assert.equal(uiExisting.form.src, '');
+  assert.equal(uiExisting.form.template, 'python-app');
+
+  // Manual package edit is never clobbered by subsequent scan
+  uiExisting.form.package = 'custom_pkg';
+  fns.applyInitScan(payload, 0);
+  assert.equal(uiExisting.form.package, 'custom_pkg');
+
+  // Prompt-Preview-style line-separated Layer map + folder-grouped Unmapped + live --layer-path sync
+  uiExisting.initLayerMap = {};
+  const preview = fns.initAdoptPreview();
+  assert.match(preview, /Layer map \(layer_paths\)/);
+  assert.match(preview, /domain/);
+  assert.match(preview, /└─/);
+  assert.match(preview, /Unmapped \(frozen\)/);
+  assert.match(preview, /legacy/);
+
+  // Mapping an unmapped folder moves it into Layer map and populates --layer-path ONLY when adopt is on
+  uiExisting.initScan.adopt.unmapped = ['orders_api/monitor/a.py', 'orders_api/monitor/b.py'];
+  uiExisting.form.package = 'orders_api';
+  uiExisting.form.src = '.';
+  const grouped = fns.unmappedFolders(uiExisting.initScan.adopt);
+  assert.equal(grouped.length, 1);
+  assert.equal(grouped[0].dir, 'orders_api/monitor/');
+  assert.equal(grouped[0].count, 2);
+  uiExisting.initLayerMap = { 'orders_api/monitor/': 'p3_services' };
+  fns.syncLayerPathField();
+  assert.equal(uiExisting.form.layer_path, 'p3_services=orders_api/monitor/');
+  assert.match(fns.initAdoptPreview(), /All folders mapped/);
+
+  // Turning --adopt off (New project mode) clears --layer-path completely and hides Layer map preview
+  uiExisting.form.adopt = '';
+  fns.syncLayerPathField();
+  assert.equal(uiExisting.form.layer_path, '');
+  assert.equal(fns.initAdoptPreview(), '');
+});
+
+test('init Step 1 puts Folder first in New project, hides --dir & duplicate strip in Adopt, and omits file notes in preview', () => {
+  assert.match(page, /stage\('Project', 'Projet', \['dir', 'package', 'description', 'src', 'adopt'\], 'init-template'\)/);
+  assert.match(page, /stage\('Template', 'Modèle', ui\.initEditOverride \? \['package', 'src', 'description'\] : \[\], 'init-template'\)/);
+  assert.doesNotMatch(page, /function initDetectedStrip/);
+  assert.match(page, /filesBlock\(ui\.preview\.files, '', false, true\)/);
+  assert.ok(page.indexOf('<div id="form-files">') < page.indexOf('<div id="form-adopt">'), 'preview order is Command -> Files -> Layer map');
+  const css = fs.readFileSync(path.join(ROOT, 'media', 'workspace.css'), 'utf8');
+  assert.match(css, /\.form-pane \.terminal-content \{[^}]*font-size: 8\.8px/);
+  assert.match(css, /\.form-pane #form-files:not\(:empty\)/);
+  assert.match(css, /\.form-pane #form-adopt:not\(:empty\)/);
+  assert.match(css, /\.form-grid\.no-preview \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  assert.match(css, /\.terminal-command\[data-bare="1"\] \{ display: flex;/);
+  assert.match(page, /id: 'form-preview', missing: !ui\.preview\.text, bare: true/);
+  assert.match(page, /function previewChromeBar\(/);
+  assert.match(page, /function commandPreviewBodyHtml\(/);
+  assert.match(page, /function commandPopoutPayload\(/);
+  assert.match(page, /t\('◧ Preview', '◧ Aperçu'\)/);
+  assert.match(page, /stage\('Advanced CLI', 'Options CLI avancées'/);
+  assert.match(page, /if \(step\.step === 'freeze'\) return btn\(t\('Freeze', 'Geler'\)/);
+  assert.match(page, /if \(step\.step === 'adopt'\) return btn\(t\('Adopt', 'Adopter'\), 'adoptNext'/);
+  assert.match(page, /hasUnadopted \? \['file', 'type', 'name', 'description', 'feature'\] : \['type', 'name', 'description', 'feature'\]/);
+
+  const ui: any = { form: { file: 'src/shop/domain/pricing.py' }, adoptAuto: {} };
+  const S = {
+    unadopted: [{ file: 'src/shop/domain/pricing.py', layer: 'domain', type: 'logic', name: 'pricing', description: 'Compute totals', uses: ['config'] }],
+    check: { violations: [] },
+  };
+  const h = unadoptedHelpers(ui, S);
+  assert.deepEqual(h.unadopted(), ['src/shop/domain/pricing.py']);
+  assert.equal(h.applyUnadoptedHint('src/shop/domain/pricing.py'), true);
+  assert.equal(ui.form.type, 'logic');
+  assert.equal(ui.form.name, 'pricing');
+  assert.equal(ui.form.description, 'Compute totals');
+  assert.equal(ui.form.uses, 'config');
+
+  // Manual edit is preserved when switching files
+  ui.form.name = 'my_custom_name';
+  S.unadopted.push({ file: 'src/shop/io/loader.py', layer: 'io', type: 'reader', name: 'loader', description: 'Load CSV', uses: [] });
+  h.applyUnadoptedHint('src/shop/io/loader.py');
+  assert.equal(ui.form.name, 'my_custom_name');
+  assert.equal(ui.form.type, 'reader');
+});
+
+test('Welcome offers 1-click Switch to Architect when Developer role hides Initialize, and role switch clears conflicting settings', () => {
+  assert.match(page, /t\('Switch to Architect', 'Passer en Architecte'\), 'role', attrs\(\{ value: 'architect' \}\)/);
+  assert.match(page, /t\('Adopt existing code', 'Adopter le code existant'\), 'adoptInit'/);
+  assert.match(page, /t\('New project…', 'Nouveau projet…'\), 'init'/);
+  const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
+  assert.match(host, /ins\?\.globalValue && ins\.globalValue !== next/);
+});
+
+test('Overview first_steps titles and details translate to French when fr is enabled (English untouched)', () => {
+  const en = firstStepTranslator(false);
+  const fr = firstStepTranslator(true);
+  assert.equal(en('Plan the product'), 'Plan the product');
+  assert.equal(fr('Plan the product'), 'Planifier le produit');
+  assert.equal(fr('Build the package with AI, then Check'), "Construire le package avec l'IA, puis Contrôler");
+  assert.equal(fr('Commit'), 'Commiter');
+  assert.equal(fr('The hooks run the same checks as CI; then open a merge request'),
+    'Les hooks lancent les mêmes contrôles que la CI ; ouvre ensuite une merge request');
+  assert.equal(fr('1 feature · 6 components built and checked'),
+    '1 fonctionnalité · 6 composants construits et vérifiés');
+  assert.equal(fr('Freeze existing findings'), 'Geler les constats existants');
+  assert.equal(fr('Adopt existing modules'), 'Adopter les modules existants');
+});
+

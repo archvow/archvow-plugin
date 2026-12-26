@@ -74,6 +74,9 @@ final class ArchvowPromptPreviewPane extends JPanel {
         @Override public boolean getScrollableTracksViewportWidth() { return true; }
     };
     private final JScrollPane scrollPane;
+    private final CardLayout bodyLayout = new CardLayout();
+    private final JPanel bodyCards = new JPanel(bodyLayout);
+    private final JPanel customHolder = new JPanel(new BorderLayout());
     private final Color sheetBg;
 
     private String scope = "component";
@@ -91,6 +94,8 @@ final class ArchvowPromptPreviewPane extends JPanel {
     private String contextPlain = "";
     private String draftComponent = "";
     private Map<String, String> liveDrafts = Map.of();
+    private boolean customMode = false;
+    private java.util.function.Supplier<String> customCopySupplier;
 
     ArchvowPromptPreviewPane(Actions actions) {
         super(new BorderLayout(0, 0));
@@ -251,7 +256,13 @@ final class ArchvowPromptPreviewPane extends JPanel {
         scrollPane.setBackground(sheetBg);
         scrollPane.getViewport().setBackground(sheetBg);
         scrollPane.getVerticalScrollBar().setUnitIncrement(16);
-        add(scrollPane, BorderLayout.CENTER);
+        customHolder.setOpaque(true);
+        customHolder.setBackground(sheetBg);
+        bodyCards.setOpaque(true);
+        bodyCards.setBackground(sheetBg);
+        bodyCards.add(scrollPane, "prompt");
+        bodyCards.add(customHolder, "custom");
+        add(bodyCards, BorderLayout.CENTER);
 
         refreshControls();
         renderBody(false);
@@ -259,6 +270,8 @@ final class ArchvowPromptPreviewPane extends JPanel {
 
     /** Configure the active header name, scope pills, and language without altering content yet. */
     void configure(String titleName, String activeScope, boolean showComp, boolean showFeat, boolean showPkg, boolean french) {
+        this.customMode = false;
+        this.customCopySupplier = null;
         this.titleName = titleName == null ? "" : titleName;
         this.scope = activeScope == null || activeScope.isBlank() ? "component" : activeScope;
         this.french = french;
@@ -274,8 +287,38 @@ final class ArchvowPromptPreviewPane extends JPanel {
         pkgBtn.setText("Pkg");
         copyBtn.setToolTipText(french ? "Copier le prompt Markdown" : "Copy prompt Markdown");
         closeBtn.setToolTipText(french ? "Fermer l'aperçu" : "Close preview");
+        bodyLayout.show(bodyCards, "prompt");
         updateContextStrip();
         refreshControls();
+    }
+
+    /**
+     * 0103: Reuse the exact same dockable, closable, floatable preview shell for Command forms
+     * (What archvow will do: Command | Files | Layer map), hiding Prompt-only scope/kind/context strips.
+     */
+    void showCustomContent(String title, JComponent content, java.util.function.Supplier<String> copySupplier, boolean french) {
+        this.customMode = true;
+        this.french = french;
+        this.titleName = title == null ? "" : title;
+        this.customCopySupplier = copySupplier;
+        titleLabel.setText(this.titleName);
+        titleLabel.setToolTipText(this.titleName);
+        scopeGroup.setVisible(false);
+        kindBar.setVisible(false);
+        contextStrip.setVisible(false);
+        copyBtn.setToolTipText(french ? "Copier la commande" : "Copy command");
+        closeBtn.setToolTipText(french ? "Fermer l'aperçu" : "Close preview");
+        if (content != null && content.getParent() != customHolder) {
+            customHolder.removeAll();
+            customHolder.add(content, BorderLayout.CENTER);
+            customHolder.revalidate();
+        }
+        bodyLayout.show(bodyCards, "custom");
+        refreshControls();
+    }
+
+    boolean isCustomMode() {
+        return customMode;
     }
 
     /** 0093: Set active prompt kind (build | resume | review) and visibility of the kind switcher row. */
@@ -358,6 +401,10 @@ final class ArchvowPromptPreviewPane extends JPanel {
     }
 
     String currentPlainText() {
+        if (customMode) {
+            String text = customCopySupplier == null ? "" : customCopySupplier.get();
+            return text == null ? "" : text;
+        }
         if (!loaded || rawMarkdown.isBlank()) return "";
         if (!ok) return rawMarkdown;
         String withDrafts = applyLiveDrafts(rawMarkdown, draftComponent, liveDrafts, french);

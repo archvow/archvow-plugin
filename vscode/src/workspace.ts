@@ -113,6 +113,10 @@ export interface State {
   /** 1.3.0: AI skills run here (`workspace --json` ai_skills) and the approved reviewers. */
   aiSkills: Json | null;
   reviewers: Json[];
+  /** 1.7.7: existing unadopted source files with inferred hints (`workspace --json` unadopted). */
+  unadopted: Json[];
+  /** 1.7.7: read-only `init --adopt --dry-run --json` scan of the workspace root (for NOT_INITIALIZED welcome). */
+  initScan: Json | null;
   /** What the Overview's cards show (overview.ts, 0.25.0): first steps, own items, first finding. */
   overview: Overview;
   /** 1.1.0: the walks - Specify and Build - and each feature's Copy AI prompt (walks.ts). */
@@ -163,6 +167,8 @@ export class ArchvowProject {
   private promptPanelDisposingProgrammatically = false;
   /** 0077: sequence guard so cancelling an in-flight full prompt aborts opening its editor tab. */
   private fullPromptSeq = 0;
+  /** 1.7.7: sequence guard for read-only init folder scans so stale replies are discarded. */
+  private initScanSeq = 0;
   private readonly problems: vscode.DiagnosticCollection;
   private readonly changed = new vscode.EventEmitter<void>();
   /** Fired when the state changes: the sidebar tree follows it. */
@@ -288,7 +294,7 @@ export class ArchvowProject {
       install: { reason: '', version: this.known, python: '', command: '', source: '' }, briefs: { folders: [], files: [] },
       runs: { program: '', source: '', version: '' }, compat: { state: 'ok', text: '', header: '' },
       refs: [], refKinds: {}, base: '', choices: {}, addable: {}, entryTypes: [], ai: {},
-      launched: this.context.workspaceState.get<Record<string, string[]>>('archvow.launched', {}), briefStatus: null, templates: [], features: {}, aiTools: [], firstSteps: [], aiDrafts: null, aiSkills: null, reviewers: [],
+      launched: this.context.workspaceState.get<Record<string, string[]>>('archvow.launched', {}), briefStatus: null, templates: [], features: {}, aiTools: [], firstSteps: [], aiDrafts: null, aiSkills: null, reviewers: [], unadopted: [], initScan: null,
       overview: overview(buildWork(null, null, '', {}, false), null, []),
       walks: walkState({}),
     };
@@ -318,10 +324,13 @@ export class ArchvowProject {
       if (this.state.readiness === 'NOT_INITIALIZED') await this.checkVersion();  // init needs archvow too
       if (this.state.readiness !== 'READY') {
         this.answered = null;
-        Object.assign(this.state, { spec: null, check: null, next: null, snapshots: {}, checkFailure: '',
+        Object.assign(this.state, { spec: null, check: null, next: null, snapshots: {}, checkFailure: '', unadopted: [],
           welcomeError: this.state.install.reason === 'missing' ? this.state.welcomeError : '' });
         this.recompute();
         this.publish();
+        if (this.state.readiness === 'NOT_INITIALIZED' && this.state.install.reason !== 'missing') {
+          void this.scanInitDir(this.root, '', 'welcome');
+        }
         return;
       }
       await this.checkVersion();
@@ -394,6 +403,8 @@ export class ArchvowProject {
     s.aiDrafts = answer.aiDrafts;
     s.aiSkills = answer.aiSkills;
     s.reviewers = answer.reviewers;
+    s.unadopted = answer.unadopted;
+    s.initScan = null;
     // the project's catalog: its templates' types and kinds (component add, template new)
     if (answer.catalog !== null && objects(answer.catalog, 'templates').length > 0) this.projectCatalog = answer.catalog;
     this.setCheck(answer.check, '');
@@ -938,7 +949,9 @@ export class ArchvowProject {
         this.toNav({ type: 'showChecks' });
         return;
       case 'initCommand':
-        return this.openCommand('init', {}, '');
+        return this.openCommand('init', m.adopt === true ? { adopt: 'true' } : {}, '', m.adopt === true);
+      case 'scanInitDir':
+        return this.scanInitDir(String(m.dir ?? ''), String(m.template ?? ''), 'editor');
       case 'browse': {
         if (m.field === 'attach' || m.field === 'formFiles') {  // 1.7.2: a brief's file; 1.7.3: documents, text, several in a form
           const many = m.field === 'formFiles';
@@ -1171,11 +1184,20 @@ export class ArchvowProject {
       case 'language':
         await vscode.workspace.getConfiguration('archvow').update('language', String(m.mode), vscode.ConfigurationTarget.Global);
         return;
-      case 'role':  // 1.6.1: for this project only
-        await this.context.workspaceState.update(`archvow.role:${this.root}`, String(m.value ?? '') || undefined);
+      case 'role': {  // 1.6.1 + 1.7.7: update per-project choice and clear/sync any overriding archvow.role setting
+        const next = String(m.value ?? '');
+        await this.context.workspaceState.update(`archvow.role:${this.root}`, next || undefined);
+        const cfg = vscode.workspace.getConfiguration('archvow');
+        const ins = cfg.inspect<string>('role');
+        if (ins?.workspaceValue && ins.workspaceValue !== next) {
+          await cfg.update('role', next || undefined, vscode.ConfigurationTarget.Workspace);
+        } else if (ins?.globalValue && ins.globalValue !== next) {
+          await cfg.update('role', next || undefined, vscode.ConfigurationTarget.Global);
+        }
         this.state.role = this.role();
         this.publish();
         return;
+      }
       case 'upgradeDryRun':
         return this.execute('upgrade --dry-run', ['upgrade', '--dry-run'], 'welcome', undefined, false);
       case 'upgradeRun':
@@ -1625,6 +1647,28 @@ export class ArchvowProject {
     this.toOpenEditor({ type: 'formPreview', command: name, text, missing: plan.kind === 'error' && !onlyFiles ? plan.message : '', files });
   }
 
+  /**
+   * 1.7.7: read-only folder scan via `archvow init --adopt --dry-run --json` (never writes anything).
+   * Used on NOT_INITIALIZED welcome (for the workspace root) and on the init form whenever Folder or Template changes.
+   */
+  private async scanInitDir(dir: string, template = '', target: 'welcome' | 'editor' = 'editor'): Promise<void> {
+    const seq = ++this.initScanSeq;
+    const rawDir = dir.trim();
+    const resolved = rawDir ? path.resolve(this.root, rawDir) : this.root;
+    const args = ['init', '--adopt', '--dry-run', '--json', '--dir', resolved];
+    if (template.trim()) args.push('--template', template.trim());
+    const result = await this.cli.run(args, undefined, true);
+    if (target === 'editor' && seq !== this.initScanSeq) return;
+    const data = result.exitCode === 0 ? parse(result.stdout) : null;
+    if (target === 'welcome') {
+      if (this.state.readiness !== 'NOT_INITIALIZED') return;
+      this.state.initScan = data;
+      this.publish();
+      return;
+    }
+    this.toOpenEditor({ type: 'initScanned', dir, template, data });
+  }
+
   /** 0085: safely read an existing .md/.txt brief (<= 10 MB, UTF-8) for the Plan form preview & description. */
   private readBriefText(filePath: string): string {
     try {
@@ -1977,7 +2021,7 @@ export class ArchvowProject {
   }
 
   /** Commands tab with a command selected and its known fields filled. */
-  private openCommand(name: string, values: Record<string, string>, selected: string): void {
+  private openCommand(name: string, values: Record<string, string>, selected: string, adoptMode = false): void {
     const fr = this.state.fr;
     const target = values.component ?? selected;
     const snapshot = this.state.snapshots[target];
@@ -1993,7 +2037,7 @@ export class ArchvowProject {
         + 'examples recorded stay (from archvow 1.18, a person is asked to look at them again after such a change).',
       'Les champs contiennent ce que le composant a : change ce qui doit changer ; seul cela est envoyé. Les décisions, hazards et '
         + 'exemples enregistrés restent (depuis archvow 1.18, une personne doit les revoir après un tel changement).');
-    } else if (Object.keys(known).length) {
+    } else if (Object.keys(known).length && !(name === 'init' && adoptMode)) {
       help = tr(fr, 'Known information prefilled from the current spec or diagnostic. Review before running; blank optional fields are unchanged.',
         'Informations connues préremplies depuis la spec ou le diagnostic. Vérifie avant d\'exécuter ; les champs optionnels vides restent inchangés.');
     }
@@ -2001,7 +2045,7 @@ export class ArchvowProject {
       void vscode.window.showInformationMessage('Unknown command / Commande inconnue : ' + name);
       return;
     }
-    this.toEditor({ type: 'openCommand', command: name, values: known, help });
+    this.toEditor({ type: 'openCommand', command: name, values: known, help, adoptMode });
     this.toNav({ type: 'commandSelected', command: name });
   }
 

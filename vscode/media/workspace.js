@@ -59,6 +59,11 @@
     command: NAV ? '' : 'check', commandFilter: '', commandGroupsOpen: {}, formSections: {}, form: {}, formHelp: '', formStep: 0, skillStep: 0,
     /** The form's live preview (design A): the command line, or what is still missing. */
     preview: { text: '', missing: '', files: [] },
+    /** 1.7.7: live read-only scan of init's Folder (`init --adopt --dry-run --json`) and auto-prefill tracking. */
+    initScan: null, initScanLoading: false, initScanTarget: 0, initScanTimer: null,
+    initAuto: { pkg: '', src: '', template: '', adopt: false },
+    initAdoptMode: false, initEditOverride: false, initLayerMap: {}, initOpenUnmapped: '',
+    initTemplateTouched: false, initAdoptTouched: false, adoptAuto: {},
     catalog: null, catalogSource: '', initTemplate: '', initAnswers: {}, initTouched: {}, advanced: false,
     /** Edit spec: the values the form opened with (only the changed ones are sent); template new: its settings. */
     formBaseline: {}, tplAnswers: {}, tplLayers: {}, smartRows: {}, smartQuestions: {}, paramRows: {},
@@ -142,6 +147,11 @@
       : t('Copy command', 'Copier la commande');
     const label = options.label || t('Terminal — archvow', 'Terminal — archvow');
     const copyControl = copy ? `<button type="button" class="terminal-copy" data-a="copyText" data-text="${esc(shown)}" title="${esc(copyTitle)}" aria-label="${esc(copyTitle)}"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="10" rx="1"/><path d="M11 14H3a1 1 0 0 1-1-1V5"/></svg></button>` : '';
+    if (options.bare) {
+      return `<div class="terminal-command" data-bare="1" role="group" aria-label="${esc(t('Command', 'Commande'))}">
+      <pre class="terminal-content"><span class="terminal-prompt" aria-hidden="true">$</span> <span${id} class="terminal-text${pending ? ' missing' : ''}">${esc(shown)}</span></pre>${copyControl}
+    </div>`;
+    }
     return `<div class="terminal-command" role="group" aria-label="${esc(t('Command', 'Commande'))}">
       <div class="terminal-bar"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="terminal-label">${esc(label)}</span>${copyControl}</div>
       <pre class="terminal-content"><span class="terminal-prompt" aria-hidden="true">$</span> <span${id} class="terminal-text${pending ? ' missing' : ''}">${esc(shown)}</span></pre>
@@ -566,7 +576,7 @@
         ui.back = ui.backArmed || (ui.mode === 'command' || ui.mode === 'skill' ? ui.back : here());
         ui.backArmed = null;
         ui.mode = 'command';
-        setCommand(m.command, m.values || {}, m.help || '');
+        setCommand(m.command, m.values || {}, m.help || '', m.adoptMode === true);
         break;
       case 'skill':
         ui.forceWorkspace = true;
@@ -659,8 +669,14 @@
         if (ui.command === 'brief plan' && m.field === 'from_file') {
           applyLoadedPlanBrief(m.path, typeof m.content === 'string' ? m.content : '');
         }
-        if (ui.command === 'init' && m.field === 'dir') followFolder();
-        if (ui.command === 'init' && m.field === 'template') post({ type: 'catalog', template: m.path });  // as typed (focusout)
+        if (ui.command === 'init' && m.field === 'dir') { followFolder(); requestInitScan(true); }
+        if (ui.command === 'init' && m.field === 'template') { ui.initTemplateTouched = true; requestInitScan(true); post({ type: 'catalog', template: m.path }); }  // as typed (focusout)
+        if (ui.command === 'component add' && m.field === 'file') { applyUnadoptedHint(m.path); askPreview(0); }
+        break;
+      case 'initScanned':
+        if (ui.command !== 'init') return;
+        ui.initScanLoading = false;
+        applyInitScan(m.data || null, 0);
         break;
       case 'planBriefLoaded':
         if (ui.command === 'brief plan' && String(ui.form.from_file || '').trim() === String(m.path || '').trim()) {
@@ -688,7 +704,8 @@
           }
         }
         const files = document.getElementById('form-files');
-        if (files) { files.innerHTML = filesBlock(ui.preview.files); applyStyles(files); }
+        if (files) { files.innerHTML = filesBlock(ui.preview.files, '', false, true); applyStyles(files); }
+        if (ui.promptFloating && isCommandPreviewPage()) syncPromptPopoutIfOpen();
         return;
       }
       default:
@@ -844,8 +861,11 @@
         ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + backTarget.feature)}">← ${esc(backTarget.feature)}</button>`
         : `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + backTarget.component)}">← ${esc(backTarget.component)}</button>`
       : '';
-    const promptToggle = !NAV && isPromptPreviewPage()
-      ? `<button type="button" class="secondary small prompt-toggle${ui.promptOpen ? ' active' : ''}" data-a="togglePromptPreview" title="${esc(t('Show or close live prompt preview', "Afficher ou fermer l'aperçu du prompt"))}">◧ Prompt</button>`
+    const onCmdPreview = isCommandPreviewPage();
+    const promptToggle = !NAV && (isPromptPreviewPage() || onCmdPreview)
+      ? `<button type="button" class="secondary small prompt-toggle${ui.promptOpen ? ' active' : ''}" data-a="togglePromptPreview" title="${esc(onCmdPreview
+          ? t('Show or close command preview', "Afficher ou fermer l'aperçu de la commande")
+          : t('Show or close live prompt preview', "Afficher ou fermer l'aperçu du prompt"))}">${esc(onCmdPreview ? t('◧ Preview', '◧ Aperçu') : '◧ Prompt')}</button>`
       : '';
     return `<header class="top ${named ? 'slim' : ''}">
   <div class="brand">${back}<img src="${esc(window.ARCHVOW_LOGO)}" alt="" class="logo">
@@ -911,6 +931,10 @@
     if (ui.mode === 'component') return !!ui.component;
     if (ui.mode === 'feature') return !!ui.feature;
     return ui.mode === 'package' || ui.mode === 'review';
+  }
+
+  function isCommandPreviewPage() {
+    return !NAV && ui.mode === 'command' && !!commandByName(ui.command);
   }
 
   function activePromptSpec() {
@@ -1250,6 +1274,16 @@
     return renderPromptMarkdown(liveMd);
   }
 
+  /** 0103: shared preview chrome bar reused by both Prompt preview and Command preview (zero duplication). */
+  function previewChromeBar(opts) {
+    const copySvg = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="10" rx="1"/><path d="M11 14H3a1 1 0 0 1-1-1V5"/></svg>';
+    const dis = opts.disabled ? ' disabled' : '';
+    return `<div class="md-bar">
+        <div class="md-bar-left"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="md-bar-label" title="${esc(opts.title)}">${esc(opts.title)}</span></div>
+        <div class="md-bar-actions">${opts.scopeSeg || ''}<button type="button" class="md-icon-btn" data-a="copyPromptPreview" title="${esc(opts.copyTitle)}" aria-label="${esc(opts.copyTitle)}"${dis}>${copySvg}</button><button type="button" class="md-icon-btn" data-a="togglePromptFloat" title="${esc(t('Detach into a separate window', 'Détacher dans une fenêtre séparée'))}"${dis}>❐</button><button type="button" class="md-icon-btn" data-a="closePromptPreview" title="${esc(t('Close preview', "Fermer l'aperçu"))}" aria-label="${esc(t('Close preview', "Fermer l'aperçu"))}"${dis}>×</button></div>
+      </div>`;
+  }
+
   function promptPreviewHtml() {
     const spec = activePromptSpec();
     if (!spec) return '';
@@ -1270,17 +1304,52 @@
           ['review', t('Review', 'Revue')],
         ].map(([k, lbl]) => `<button type="button" role="tab" aria-selected="${spec.kind === k ? 'true' : 'false'}" class="md-kind-btn ${spec.kind === k ? `active k-${k}` : ''}" data-a="setPromptKind" data-kind="${k}"${dis}>${esc(lbl)}</button>`).join('')}</div>`
       : '';
-    const copySvg = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="10" rx="1"/><path d="M11 14H3a1 1 0 0 1-1-1V5"/></svg>';
     const resizer = `<div class="prompt-resizer" data-drag="prompt-resize" title="${esc(t('Drag to resize preview (double-click to reset)', 'Glisser pour redimensionner (double-clic pour réinitialiser)'))}"></div>`;
     return `${resizer}<aside class="md-preview${loading ? ' is-loading' : ''}" aria-label="${esc(t('Prompt preview', 'Aperçu du prompt'))}">
-      <div class="md-bar">
-        <div class="md-bar-left"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="md-bar-label" title="${esc(spec.titleName)}">${esc(spec.titleName)}</span></div>
-        <div class="md-bar-actions">${scopeSeg}<button type="button" class="md-icon-btn" data-a="copyPromptPreview" title="${esc(t('Copy prompt Markdown', 'Copier le prompt Markdown'))}" aria-label="${esc(t('Copy prompt Markdown', 'Copier le prompt Markdown'))}"${dis}>${copySvg}</button><button type="button" class="md-icon-btn" data-a="togglePromptFloat" title="${esc(t('Detach into a separate window', 'Détacher dans une fenêtre séparée'))}"${dis}>❐</button><button type="button" class="md-icon-btn" data-a="closePromptPreview" title="${esc(t('Close preview', "Fermer l'aperçu"))}" aria-label="${esc(t('Close preview', "Fermer l'aperçu"))}"${dis}>×</button></div>
-      </div>
+      ${previewChromeBar({ title: spec.titleName, scopeSeg, copyTitle: t('Copy prompt Markdown', 'Copier le prompt Markdown'), disabled: loading })}
       ${kindTabs}
       ${promptContextStripHtml(spec)}
       <div class="md-scroll" id="md-preview-scroll" data-scroll="promptPreview">${promptPreviewBodyHtml(spec)}</div>
     </aside>`;
+  }
+
+  /** 0103: Command preview inner body reused verbatim for both docked preview and detached popout window. */
+  function commandPreviewBodyHtml(command) {
+    const name = command.path.join(' ');
+    const entry = formEntry(name);
+    const undo = name === 'init' && ui.preview.mode === 'undo';
+    const does = undo ? ui.preview.does : pair(entry.does);
+    const shown = ui.preview.text || ui.preview.missing;
+    return `<h4>${esc(t('What archvow will do', 'Ce que va faire archvow'))}</h4>
+  ${does ? `<p class="pv-does">${esc(does)}</p>` : ''}<div class="pv-sec-title">${esc(t('The command', 'La commande'))}</div>
+  ${terminalCommand(shown || 'archvow ' + name, { id: 'form-preview', missing: !ui.preview.text, bare: true })}
+  <div id="form-files">${filesBlock(ui.preview.files, '', false, true)}</div>
+  <div id="form-adopt">${initAdoptPreview()}</div>
+  <p class="pv-refusal">${esc(t('If archvow refuses (a name already taken, words that protect nothing...), its message shows in red under the form, before anything is written.',
+    "Si archvow refuse (un nom déjà pris, des mots qui ne protègent rien...), son message s'affiche en rouge sous le formulaire, avant que rien ne soit écrit."))}</p>`;
+  }
+
+  function commandPreviewHtml(command) {
+    const name = command.path.join(' ');
+    return `<aside class="form-pane" data-preview="command" aria-label="${esc(t('Command preview', 'Aperçu de la commande'))}">
+  ${previewChromeBar({ title: 'archvow ' + name, copyTitle: t('Copy command', 'Copier la commande'), disabled: false })}
+  <div class="md-scroll">${commandPreviewBodyHtml(command)}</div></aside>`;
+  }
+
+  function commandPopoutPayload(command) {
+    const name = command.path.join(' ');
+    return {
+      titleName: 'archvow ' + name,
+      scope: '',
+      showComp: false,
+      showFeat: false,
+      showPkg: false,
+      ctxHtml: '',
+      bodyHtml: `<div class="form-pane">${commandPreviewBodyHtml(command)}</div>`,
+      plain: ui.preview.text || ui.preview.missing || '',
+      fullLoading: false,
+      fr: fr(),
+    };
   }
 
   function promptPopoutPayload(spec) {
@@ -1300,8 +1369,13 @@
 
   function syncPromptPopoutIfOpen() {
     if (!ui.promptFloating) return;
-    if (!ui.promptOpen || !isPromptPreviewPage()) {
+    if (!ui.promptOpen || (!isPromptPreviewPage() && !isCommandPreviewPage())) {
       post({ type: 'promptPopoutClose' });
+      return;
+    }
+    if (isCommandPreviewPage()) {
+      const cmd = commandByName(ui.command);
+      if (cmd) post({ type: 'promptPopoutSync', ...commandPopoutPayload(cmd) });
       return;
     }
     const spec = activePromptSpec();
@@ -1413,17 +1487,20 @@
     <div class="row try-row"><label for="try-example" class="muted">${esc(t('Example', 'Exemple'))}</label>
     <select id="try-example" data-change="tryExample">${TRY_EXAMPLES.map(([v, l]) => `<option value="${v}" ${ui.tryExample === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
     ${btn(t('Try it', "L'essayer"), 'tryExample', '', false, 'secondary')}</div></section>` : '';
+    const existingCode = fresh && offered('init') && !!(S.initScan && S.initScan.scan && S.initScan.scan.state === 'existing');
     return `<section class="welcome"><h2>${esc(t('Archvow · Getting started', 'Archvow · Démarrage'))}</h2>
   <section class="card"><h3>${esc(title)}</h3><p>${esc(detail)}</p><p class="mono small muted">${esc(S.project.root)}</p>
   ${runsLine()}
   ${S.welcomeError ? `<pre class="error">${esc(S.welcomeError)}</pre>` : ''}
   ${S.compat && S.compat.state !== 'ok' && !(S.install && S.install.reason) ? `<p><b>${esc(S.compat.text)}</b></p>` : ''}
   ${installCard()}
-  <div class="row wrap">${offered('init') ? btn(t('Initialize Archvow', 'Initialiser Archvow'), 'init', '', !fresh)
-    : `<span class="muted">${esc(t('An architect sets archvow up in this project (your role: Developer).', "Un architecte installe archvow dans ce projet (ton rôle : Développeur)."))}</span>`}
+  ${existingCode ? welcomeScanNotice() : ''}
+  <div class="row wrap">${offered('init')
+    ? (existingCode
+      ? `${btn(t('Adopt existing code', 'Adopter le code existant'), 'adoptInit', '', false)}${btn(t('New project…', 'Nouveau projet…'), 'init', '', false, 'secondary')}`
+      : btn(t('Initialize Archvow', 'Initialiser Archvow'), 'init', '', !fresh))
+    : `<span class="muted">${esc(t('An architect sets archvow up in this project (your role: Developer).', "Un architecte installe archvow dans ce projet (ton rôle : Développeur)."))}</span>${btn(t('Switch to Architect', 'Passer en Architecte'), 'role', attrs({ value: 'architect' }), false, 'secondary')}`}
   ${btn(t('Configure Python', 'Configurer Python'), 'settings', '', false, 'secondary')}${btn(t('Retry', 'Réessayer'), 'refresh', '', false, 'secondary')}</div>
-  ${fresh && offered('init') ? `<p class="muted small">${t('Code already here? In Initialize, choose <b>Adopt</b>: your modules become components where they are, and Check then shows what the code does that no spec says.',
-    'Du code déjà là ? Dans Initialiser, choisis <b>Adopter</b> : tes modules deviennent des composants là où ils sont, et Contrôler montre ensuite ce que le code fait sans qu\'aucune spec ne le dise.')}</p>` : ''}
   ${confirmation('welcome')}</section>
   ${tryCard}
   ${resultCard('welcome')}${tryFollowUp('welcome', fresh)}
@@ -1809,6 +1886,60 @@
     return `<button class="link budget-inline${full ? ' full' : ''}" data-a="budget" title="${esc(tip)}">${esc(label)}</button>`;
   }
 
+  /** 1.7.7: translate archvow CLI English first_steps titles & details when the UI language is French. */
+  function trFirstStep(text) {
+    const s = String(text || '');
+    if (!fr() || !s) return s;
+    const exact = {
+      'Plan the product': 'Planifier le produit',
+      'Answer the foundations': 'Répondre aux fondations',
+      'Add a feature': 'Ajouter une fonctionnalité',
+      "Add the feature's components and answer their decisions": 'Ajouter les composants et répondre aux décisions',
+      'Build them, then Check': 'Construire, puis Contrôler',
+      'Build the package with AI, then Check': "Construire le package avec l'IA, puis Contrôler",
+      'Commit': 'Commiter',
+      'Freeze existing findings': 'Geler les constats existants',
+      'Adopt existing modules': 'Adopter les modules existants',
+      'A brief: what to build, one section per feature': 'Un brief : quoi construire, une section par fonctionnalité',
+      'A brief: what the package must do, one section per feature': 'Un brief : ce que le package doit faire, une section par fonctionnalité',
+      'What the product does': 'Ce que fait le produit',
+      'Their decisions are made': 'Leurs décisions sont prises',
+      'What each one must do, then its decisions': 'Ce que chacun doit faire, puis ses décisions',
+      'Their code and tests, checked against the spec': 'Leur code et leurs tests, vérifiés par rapport à la spec',
+      'The AI (or you) writes each one from its task': "L'IA (ou toi) écrit chacun à partir de sa tâche",
+      'The AI writes the code and tests from the feature prompt': "L'IA écrit le code et les tests à partir du prompt de la fonctionnalité",
+      'Copy the feature prompt so the AI drafts components and proposals': "Copie le prompt de la fonctionnalité pour que l'IA rédige les composants et propositions",
+      'Copy the package prompt so the AI creates features, components, proposals, and code': "Copie le prompt du package pour que l'IA crée fonctionnalités, composants, propositions et code",
+      'The hooks run the same checks as CI; then open a merge request': 'Les hooks lancent les mêmes contrôles que la CI ; ouvre ensuite une merge request',
+    };
+    if (s in exact) return exact[s];
+    let out = s;
+    out = out.replace(/^Draft & review (.+) with AI$/, "Rédiger et relire $1 avec l'IA");
+    out = out.replace(/^Build (.+), then Check$/, 'Construire $1, puis Contrôler');
+    out = out.replace(/^(\d+) existing findings? — freeze so only new issues block$/, (_, n) => `${n} ${n === '1' ? 'constat existant' : 'constats existants'} — gèle pour ne bloquer que les nouveaux`);
+    out = out.replace(/^(\d+) frozen in \.archvow\/frozen\.json — only new issues block$/, '$1 gelés dans .archvow/frozen.json — seuls les nouveaux bloquent');
+    out = out.replace(/^(\d+) unadopted modules? · next: (.+)$/, (_, n, f) => `${n} ${n === '1' ? 'module non adopté' : 'modules non adoptés'} · suivant : ${f}`);
+    out = out.replace(/^Change budget reached \((.+?)\/(.+?) files · (.+?)\/(.+?) lines\) - commit this slice, then continue$/,
+      'Budget de changement atteint ($1/$2 fichiers · $3/$4 lignes) — commite cette tranche, puis continue');
+    out = out.replace(/(\d+) features? · (\d+) components? built and checked/g, (_, f, c) =>
+      `${f} ${f === '1' ? 'fonctionnalité' : 'fonctionnalités'} · ${c} ${c === '1' ? 'composant construit et vérifié' : 'composants construits et vérifiés'}`);
+    out = out.replace(/(\d+) features? · (\d+) of (\d+) built · next: /g, (_, f, b, tot) =>
+      `${f} ${f === '1' ? 'fonctionnalité' : 'fonctionnalités'} · ${b} sur ${tot} construits · suivant : `);
+    out = out.replace(/(\d+) of (\d+) built · next: /g, '$1 sur $2 construits · suivant : ');
+    out = out.replace(/(\d+) of (\d+) built\b/g, '$1 sur $2 construits');
+    out = out.replace(/(\d+) of (\d+) specified/g, '$1 sur $2 spécifiés');
+    out = out.replace(/(\d+) components? reviewed and specified/g, (_, n) => `${n} ${n === '1' ? 'composant relu et spécifié' : 'composants relus et spécifiés'}`);
+    out = out.replace(/(\d+) components? · (\d+) AI items? to review/g, (_, c, a) => `${c} composants · ${a} ${a === '1' ? 'élément IA' : 'éléments IA'} à relire`);
+    out = out.replace(/(\d+) open decisions? \(([^)]+)\)/g, (_, n, c) => `${n} ${n === '1' ? 'décision ouverte' : 'décisions ouvertes'} (${c})`);
+    out = out.replace(/ · (\d+) AI items? \(optional\)/g, (_, n) => ` · ${n} ${n === '1' ? 'élément IA' : 'éléments IA'} (facultatif)`);
+    out = out.replace(/(\d+) decisions?, (\d+) with a suggestion/g, (_, d, o) => `${d} ${d === '1' ? 'décision' : 'décisions'}, ${o} avec suggestion`);
+    out = out.replace(/(\d+) decisions?\b/g, (_, d) => `${d} ${d === '1' ? 'décision' : 'décisions'}`);
+    out = out.replace(/: (\d+) errors?\b/g, (_, n) => ` : ${n} ${n === '1' ? 'erreur' : 'erreurs'}`);
+    out = out.replace(/: (\d+) open\b/g, (_, n) => ` : ${n} ${n === '1' ? 'ouverte' : 'ouvertes'}`);
+    out = out.replace(/ and (\d+) more\b/g, ' et $1 autres');
+    return out;
+  }
+
   /** First steps (0.25.0): archvow's steps (workspace --json first_steps), read from the spec, the check and Git. The
    *  current step has the button that does it. 1.7.5: the card never goes - First steps (the first feature), Next ·
    *  feature (each later one: its steps), All built (Add feature, Plan); an older archvow: it goes once all are done. */
@@ -1854,6 +1985,8 @@
         : btn(t('Specify', 'Spécifier'), 'walk', attrs({ kind: 'specify', scope: 'feature', value: (W().featureOf || {})[specify[1]] || '' }));
       const build = /^archvow prompt --feature (\S+)$/.exec(step.command);
       if (build) return btn(t('Build ▸', 'Construire ▸'), 'walk', attrs({ kind: 'build', scope: 'feature', value: build[1] }));
+      if (step.step === 'freeze') return btn(t('Freeze', 'Geler'), 'run', attrs({ label: 'freeze', args: 'freeze', target: 'overview' }));
+      if (step.step === 'adopt') return btn(t('Adopt', 'Adopter'), 'adoptNext', '');
       if (step.step === 'plan') return btn(t('Plan', 'Planifier'), 'planProduct', '');  // 1.7.5: the card starts here
       if (step.step === 'feature') return btn(t('Add feature', 'Ajouter une feature'), 'addFeature', '');
       if (step.step === 'component') return btn(t('Add component', 'Ajouter un composant'), 'addComponent', '');
@@ -1896,7 +2029,7 @@
       const now = i === f.current;
       const mark = step.done ? '✓' : String(i + 1);
       return `<li class="first-step${now ? ' now' : ''}${step.done ? ' done' : ''}"><span class="step-mark" aria-hidden="true">${mark}</span>
-        <div class="step-text"><span class="step-title">${esc(step.title)}</span><span class="step-detail" title="${esc(step.command)}">${esc(step.detail)}</span>${now && step.progress && step.progress.total > 1 && step.progress.done > 0
+        <div class="step-text"><span class="step-title">${esc(trFirstStep(step.title))}</span><span class="step-detail" title="${esc(step.command)}">${esc(trFirstStep(step.detail))}</span>${now && step.progress && step.progress.total > 1 && step.progress.done > 0
           ? `<span class="step-bars" aria-hidden="true">${Array.from({ length: step.progress.total }, (_, k) => `<i class="${k < step.progress.done ? 'done' : ''}"></i>`).join('')}</span>` : ''}${step.step === 'build' ? testsLine() : ''}</div>
         ${also(step)}${now ? button(step) : ''}</li>`;
     }).join('');
@@ -4122,10 +4255,46 @@ ${tabBar}
     if (command === 'feature add') return briefChoices();  // 1.7.5: a brief, or its section (a plan's feature)
     return command === 'brief attach' ? [...briefChoices(), ...componentIds(), ...featureNames()] : briefChoices();
   }
-  /** 1.7.4: the files archvow found without a component (ARCH001), for Existing code. */
+  /** 1.7.7: AST-backed adoption hints from `workspace --json` (`unadopted`, including frozen ARCH001 files). */
+  function unadoptedHints() {
+    return list(S, 'unadopted');
+  }
+  function unadoptedHintFor(file) {
+    const clean = String(file || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+    if (!clean) return null;
+    return unadoptedHints().find((h) => str(h, 'file').replace(/\\/g, '/') === clean) || null;
+  }
+  function unadoptedPrefill(hint) {
+    if (!hint) return {};
+    const out = { file: str(hint, 'file') };
+    if (str(hint, 'type')) out.type = str(hint, 'type');
+    if (str(hint, 'name')) out.name = str(hint, 'name');
+    if (str(hint, 'description')) out.description = str(hint, 'description');
+    const uses = names(hint, 'uses');
+    if (uses.length) out.uses = uses.join(',');
+    return out;
+  }
+  function applyUnadoptedHint(file) {
+    const hint = unadoptedHintFor(file);
+    if (!hint) return false;
+    const pre = unadoptedPrefill(hint);
+    let changed = false;
+    for (const key of ['type', 'name', 'description', 'uses']) {
+      if (!pre[key]) continue;
+      const cur = String(ui.form[key] || '').trim();
+      if (!cur || cur === String(ui.adoptAuto[key] || '')) {
+        ui.form[key] = pre[key];
+        ui.adoptAuto[key] = pre[key];
+        changed = true;
+      }
+    }
+    return changed;
+  }
+  /** 1.7.4 + 1.7.7: the files archvow found without a component (ARCH001, active or frozen), for Existing code. */
   function unadopted() {
-    return list(S && S.check, 'violations').filter((v) => str(v, 'code') === 'ARCH001' && str(v, 'file'))
-      .map((v) => str(v, 'file')).filter((f, i, all) => all.indexOf(f) === i);
+    const fromHints = unadoptedHints().map((h) => str(h, 'file')).filter(Boolean);
+    const fromCheck = list(S && S.check, 'violations').filter((v) => str(v, 'code') === 'ARCH001' && str(v, 'file')).map((v) => str(v, 'file'));
+    return [...fromHints, ...fromCheck].filter((f, i, all) => all.indexOf(f) === i);
   }
   /** 1.7.5: the Plan form's brief - empty: archvow writes the title and the description; ✦ Draft with AI asks one of
    *  the project's AI assistants for one (one ## section per feature), text only; what the box holds is written. */
@@ -4249,6 +4418,16 @@ ${tabBar}
     if (file && !packages().some((p) => file.startsWith(p.replace(/\/$/, '') + '/')))
       return t(`archvow will refuse it: ${file} is not inside ${where}, the package it checks. Move its code there first.`,
         `archvow le refusera : ${file} n'est pas dans ${where}, le paquet qu'il vérifie. Déplace d'abord son code là.`);
+    if (file) {
+      const hint = unadoptedHintFor(file);
+      if (hint) {
+        const parts = [];
+        if (str(hint, 'layer')) parts.push(`${t('layer', 'couche')} ${str(hint, 'layer')}`);
+        const syms = names(hint, 'symbols');
+        if (syms.length) parts.push(`${t('symbols', 'symboles')}: ${syms.slice(0, 4).join(', ')}${syms.length > 4 ? '…' : ''}`);
+        if (parts.length) return parts.join(' · ');
+      }
+    }
     return !file && !unadopted().length ? t(`No code without a component in ${where}: archvow adopts only code inside its package.`,
       `Aucun code sans composant dans ${where} : archvow n'adopte que le code de son paquet.`) : '';
   }
@@ -5574,13 +5753,256 @@ ${tabBar}
     return true;
   }
 
-  function setCommand(name, values, help) {
+  /** 1.7.7: concise language-neutral counts from `init --adopt --dry-run --json` (`scan.counts`). */
+  function scanCountsText(scan) {
+    const c = (scan && scan.counts) || {};
+    const inPkg = Number(c.in_package) || 0;
+    const outside = Number(c.outside) || 0;
+    const tests = Number(c.tests) || 0;
+    const parts = [];
+    if (inPkg > 0) parts.push(t(`${inPkg} ${inPkg === 1 ? 'package file' : 'package files'}`, `${inPkg} ${inPkg === 1 ? 'fichier dans le paquet' : 'fichiers dans le paquet'}`));
+    if (outside > 0) parts.push(t(`${outside} ${outside === 1 ? 'file outside' : 'files outside'}`, `${outside} ${outside === 1 ? 'fichier hors paquet' : 'fichiers hors paquet'}`));
+    if (tests > 0) parts.push(t(`${tests} ${tests === 1 ? 'test' : 'tests'}`, `${tests} ${tests === 1 ? 'test' : 'tests'}`));
+    return parts.join(' · ');
+  }
+
+  /** 1.7.7: compact 1-line notice on NOT_INITIALIZED Welcome when the workspace folder already has code. */
+  function welcomeScanNotice() {
+    const scan = S && S.initScan && S.initScan.scan;
+    if (!scan || scan.state !== 'existing') return '';
+    const counts = scanCountsText(scan);
+    return `<div class="init-scan-notice" role="status"><span class="init-scan-dot"></span><b>${esc(t('Existing code', 'Code existant'))}</b>${counts ? ` <span class="muted small">· ${esc(counts)}</span>` : ''}</div>`;
+  }
+
+  /** 1.7.7: group `adopt.unmapped` paths by top folder under the package (single root files stay as 1-file rows). */
+  function unmappedFolders(adopt) {
+    const raw = adopt && Array.isArray(adopt.unmapped) ? adopt.unmapped.map(String) : [];
+    const pkg = String(ui.form.package || (ui.initScan && ui.initScan.scan && ui.initScan.scan.package) || '').trim();
+    const src = String(ui.form.src || (ui.initScan && ui.initScan.scan && ui.initScan.scan.src) || 'src').trim();
+    const prefix = (src === '.' || !src ? pkg : `${src}/${pkg}`).replace(/^\/+|\/+$/g, '');
+    const map = new Map();
+    for (const rel of raw) {
+      const clean = rel.replace(/\\/g, '/').replace(/^\.\//, '');
+      const inside = prefix && clean.startsWith(prefix + '/') ? clean.slice(prefix.length + 1) : clean;
+      const slash = inside.indexOf('/');
+      const key = slash >= 0 ? (prefix ? `${prefix}/${inside.slice(0, slash)}/` : `${inside.slice(0, slash)}/`) : clean;
+      const leaf = slash >= 0 ? inside.slice(slash + 1) : inside;
+      if (!map.has(key)) map.set(key, { dir: key, count: 0, files: [] });
+      const entry = map.get(key);
+      entry.count += 1;
+      entry.files.push(leaf);
+    }
+    return [...map.values()];
+  }
+
+  /** 1.7.7: active template's layer names (for Layer map dropdowns and preview ordering). */
+  function initTemplateLayers() {
+    const tpl = templates().find((x) => str(x, 'name') === (ui.initTemplate || ui.form.template));
+    const fromTpl = tpl ? list(tpl, 'layers').map((l) => str(l, 'name')).filter(Boolean) : [];
+    if (fromTpl.length) return fromTpl;
+    const layers = ui.initScan && ui.initScan.adopt && ui.initScan.adopt.layers;
+    return layers && typeof layers === 'object' ? Object.keys(layers) : [];
+  }
+
+  /** 1.7.7: keep `ui.form.layer_path` synced with `ui.initLayerMap` ONLY when --adopt is enabled. */
+  function syncLayerPathField() {
+    if (ui.command !== 'init' || ui.form.adopt !== 'true') {
+      ui.form.layer_path = '';
+      return;
+    }
+    const valid = new Set(unmappedFolders(ui.initScan && ui.initScan.adopt).map((f) => f.dir));
+    ui.form.layer_path = Object.entries(ui.initLayerMap || {})
+      .filter(([dir, layer]) => layer && valid.has(dir))
+      .map(([dir, layer]) => `${layer}=${dir}`)
+      .join('\n');
+  }
+
+  /** 1.7.7: optional folder-level Layer map step (shown only in Adopt mode when unmapped folders exist). */
+  function initLayerMapStep() {
+    const folders = unmappedFolders(ui.initScan && ui.initScan.adopt);
+    if (!folders.length) return `<p class="muted small">${esc(t('All folders are mapped.', 'Tous les dossiers sont mappés.'))}</p>`;
+    const layers = initTemplateLayers();
+    const rows = folders.map((f) => {
+      const val = (ui.initLayerMap && ui.initLayerMap[f.dir]) || '';
+      const opts = `<option value="" ${!val ? 'selected' : ''}>${esc(t('Leave frozen (skip)', 'Laisser gelé (ignorer)'))}</option>`
+        + layers.map((l) => `<option value="${esc(l)}" ${val === l ? 'selected' : ''}>${esc(l)}</option>`).join('');
+      const badge = val ? `<span class="lmap-badge mapped">${esc(val)}</span>` : `<span class="lmap-badge frozen">${esc(t('frozen', 'gelé'))}</span>`;
+      return `<tr><td class="mono"><b>${esc(f.dir)}</b></td><td class="muted">${f.count}</td>
+        <td><select data-change="initLayerAssign" data-dir="${esc(f.dir)}">${opts}</select></td><td>${badge}</td></tr>`;
+    }).join('');
+    return `<p class="muted small">${esc(t('Optional — assign unmapped folders to a template layer, or leave them frozen for later.',
+      'Facultatif — assigne les dossiers non mappés à une couche du modèle, ou laisse-les gelés pour plus tard.'))}</p>
+      <table class="lmap-table"><thead><tr><th>${esc(t('Folder', 'Dossier'))}</th><th>${esc(t('Files', 'Fichiers'))}</th><th>${esc(t('Layer (--layer-path)', 'Couche (--layer-path)'))}</th><th>${esc(t('Status', 'Statut'))}</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  /** 1.7.7: uniform 4-state summary card for `archvow init` Step 1 (merged with Edit ▾ in Adopt mode; no duplicate CLI strip). */
+  function initScanBox() {
+    if (ui.initScanLoading && !ui.initScan) {
+      return `<div class="init-scan-card loading"><span class="muted small">${esc(t('Inspecting folder…', 'Analyse du dossier…'))}</span></div>`;
+    }
+    const scan = ui.initScan && ui.initScan.scan;
+    if (!scan || !scan.state) return '';
+    if (scan.state === 'new') {
+      return `<div class="init-scan-card state-new"><div class="init-scan-head"><b>${esc(t('New folder', 'Nouveau dossier'))}</b></div>
+      <div class="muted small">${esc(t('Folder will be created on initialize.', "Ce dossier sera créé à l'initialisation."))}</div></div>`;
+    }
+    if (scan.state === 'empty') {
+      return `<div class="init-scan-card state-empty"><div class="init-scan-head"><b>${esc(t('Empty folder', 'Dossier vide'))}</b></div>
+      <div class="muted small">${esc(t('Ready for a new Archvow project.', 'Prêt pour un nouveau projet Archvow.'))}</div></div>`;
+    }
+    if (scan.state === 'initialized') {
+      return `<div class="init-scan-card state-init"><div class="init-scan-head"><b>${esc(t('Already initialized', 'Déjà initialisé'))}</b></div>
+      <div class="muted small">${esc(t('Has .archvow/. Use --force in Advanced CLI or Undo archvow init…',
+        "Contient déjà .archvow/. Utilise --force ou Annuler l'init d'archvow…"))}</div></div>`;
+    }
+    const targets = list(scan, 'targets');
+    const active = targets[ui.initScanTarget] || targets[0] || null;
+    const tpl = (active && str(active, 'template')) || str(scan, 'template') || ui.initTemplate || 'python-app';
+    const pkg = (active && str(active, 'package')) || str(scan, 'package') || ui.form.package || '';
+    const src = (active && str(active, 'src')) || str(scan, 'src') || 'src';
+    const dir = (active && str(active, 'dir')) || str(scan, 'dir') || '.';
+    const pkgPath = (dir !== '.' ? dir + '/' : '') + (src === '.' ? pkg + '/' : `${src}/${pkg}/`);
+    const keptFiles = [...names(scan, 'kept'), ...names(scan, 'merged')];
+    const keptLine = keptFiles.length ? keptFiles.slice(0, 4).join(', ') + (keptFiles.length > 4 ? '…' : '') : t('All files stay in place', 'Fichiers conservés');
+    const counts = scanCountsText(scan);
+    const rootName = (S && S.project && S.project.name) || '';
+    const rootRow = ui.initAdoptMode && rootName
+      ? `<dt>${esc(t('Root', 'Racine'))}</dt><dd><code>${esc(rootName)}/</code> <span class="muted small">(${esc(t('.archvow/ created here', '.archvow/ créé ici'))})</span></dd>`
+      : '';
+    const editBtn = ui.initAdoptMode
+      ? `<button type="button" class="init-edit-btn" data-a="toggleInitOverride">${esc(ui.initEditOverride ? t('Hide ▲', 'Masquer ▲') : t('Edit ▾', 'Modifier ▾'))}</button>`
+      : '';
+    const picker = targets.length > 1 ? `<div class="init-scan-target"><label class="muted small">${esc(t('Target package', 'Paquet cible'))}</label><select data-change="initScanTarget">${targets.map((tg, i) => {
+      const label = `${str(tg, 'dir') !== '.' ? str(tg, 'dir') + '/' : ''}${str(tg, 'src') === '.' ? str(tg, 'package') : str(tg, 'src') + '/' + str(tg, 'package')} (${Number(tg.files) || 0})`;
+      return `<option value="${i}" ${i === ui.initScanTarget ? 'selected' : ''}>${esc(label)}</option>`;
+    }).join('')}</select></div>` : '';
+    return `<div class="init-scan-card state-existing">
+      <div class="init-scan-head"><b>${esc(t('Existing code', 'Code existant'))}</b>${counts ? ` <span class="muted small">· ${esc(counts)}</span>` : ''}${editBtn}</div>
+      ${picker}
+      <dl class="init-scan-rows">
+        ${rootRow}
+        <dt>${esc(t('Setup', 'Config'))}</dt><dd>${esc(`${tpl} · ${pkgPath}`)}</dd>
+        <dt>${esc(t('Kept', 'Conservé'))}</dt><dd>${esc(keptLine)}</dd>
+      </dl>
+    </div>`;
+  }
+
+  /** 1.7.7: Prompt-Preview-style stacked miniature Layer map + folder-grouped Unmapped preview (when --adopt is on). */
+  function initAdoptPreview() {
+    if (ui.command !== 'init' || ui.form.adopt !== 'true' || !ui.initScan || !ui.initScan.adopt) return '';
+    const adopt = ui.initScan.adopt;
+    const scan = ui.initScan.scan || {};
+    const folders = unmappedFolders(adopt);
+    const byLayer = new Map();
+    const order = initTemplateLayers();
+    for (const l of order) byLayer.set(l, []);
+    if (adopt.layers && typeof adopt.layers === 'object') {
+      for (const [layer, items] of Object.entries(adopt.layers)) {
+        if (!byLayer.has(layer)) byLayer.set(layer, []);
+        for (const p of (Array.isArray(items) ? items : [items])) byLayer.get(layer).push({ path: String(p), added: false });
+      }
+    }
+    for (const f of folders) {
+      const chosen = ui.initLayerMap && ui.initLayerMap[f.dir];
+      if (chosen) {
+        if (!byLayer.has(chosen)) byLayer.set(chosen, []);
+        byLayer.get(chosen).push({ path: f.dir, added: true });
+      }
+    }
+    const mappedEntries = [...byLayer.entries()].filter(([, arr]) => arr.length > 0);
+    const remaining = folders.filter((f) => !(ui.initLayerMap && ui.initLayerMap[f.dir]));
+    const unmappedTotal = remaining.reduce((acc, f) => acc + f.count, 0);
+    if (!mappedEntries.length && !remaining.length) return '';
+    const layerRows = mappedEntries.map(([layer, items]) =>
+      `<div class="map-group"><div class="map-layer">${esc(layer)}</div>${items.map((it, idx) =>
+        `<div class="map-path${it.added ? ' map-added' : ''}"><span class="map-guide">${idx === items.length - 1 ? '└─' : '├─'}</span>${esc(it.path)}${it.added ? ` <span class="map-tag">${esc(t('mapped', 'mappé'))}</span>` : ''}</div>`).join('')}</div>`
+    ).join('');
+    const unmappedHtml = remaining.length
+      ? `<div class="map-unmapped-head"><span>${esc(t('Unmapped (frozen)', 'Non mappés (gelés)'))}</span><span>${esc(t(`${unmappedTotal} files · ${remaining.length} folders`, `${unmappedTotal} fichiers · ${remaining.length} dossiers`))}</span></div>`
+        + remaining.map((f, idx) => {
+          const open = ui.initOpenUnmapped === f.dir;
+          const guide = idx === remaining.length - 1 ? '└─' : '├─';
+          return `<div class="unmapped-row" data-a="toggleUnmappedFolder" data-dir="${esc(f.dir)}"><span><span class="map-guide">${guide}</span>${open ? '▾' : '▸'} ${esc(f.dir)}</span><span class="unmapped-count">${f.count}</span></div>`
+            + (open ? `<div class="unmapped-files">${f.files.map((x) => esc(x)).join('<br>')}</div>` : '');
+        }).join('')
+      : `<div class="map-unmapped-head mapped-all"><span>${esc(t('All folders mapped', 'Tous les dossiers mappés'))}</span><span>0</span></div>`;
+    const testsCount = Number((scan.counts && scan.counts.tests) || 0);
+    const foot = testsCount > 0
+      ? t(`${testsCount} test files excluded · 0 source files moved`, `${testsCount} fichiers de test exclus · 0 fichier déplacé`)
+      : t('0 source files moved', '0 fichier source déplacé');
+    return `<div class="adopt-preview"><div class="pp-map-head"><span>${esc(t('Layer map (layer_paths)', 'Couches (layer_paths)'))}</span><span class="muted">${esc(t(`${mappedEntries.length} layers`, `${mappedEntries.length} couches`))}</span></div>
+      <div class="map-card">${layerRows}${unmappedHtml}<div class="map-note">${esc(foot)}</div></div></div>`;
+  }
+
+  function requestInitScan(immediate) {
+    if (ui.command !== 'init') return;
+    clearTimeout(ui.initScanTimer);
+    const go = () => {
+      ui.initScanLoading = true;
+      const box = document.getElementById('init-scan-box');
+      if (box && !ui.initScan) box.innerHTML = initScanBox();
+      post({ type: 'scanInitDir', dir: String(ui.form.dir || ''), template: ui.initTemplateTouched ? String(ui.form.template || ui.initTemplate || '') : '' });
+    };
+    if (immediate) go(); else ui.initScanTimer = setTimeout(go, 250);
+  }
+
+  function applyInitScan(data, targetIndex) {
+    ui.initScan = data;
+    ui.initScanTarget = targetIndex;
+    const scan = data && data.scan;
+    if (!scan || !scan.state) return;
+    const targets = list(scan, 'targets');
+    const active = targets[targetIndex] || targets[0] || null;
+    if (scan.state === 'existing') {
+      const pkg = (active && str(active, 'package')) || str(scan, 'package');
+      const curPkg = String(ui.form.package || '').trim();
+      if (pkg && (!curPkg || curPkg === ui.autoPackage || curPkg === ui.initAuto.pkg)) {
+        ui.form.package = ui.autoPackage = ui.initAuto.pkg = pkg;
+      }
+      const src = (active && str(active, 'src')) || str(scan, 'src');
+      const curSrc = String(ui.form.src || '').trim();
+      if (src && src !== 'src' && (!curSrc || curSrc === ui.initAuto.src)) {
+        ui.form.src = ui.initAuto.src = src;
+      } else if (src === 'src' && ui.initAuto.src && curSrc === ui.initAuto.src) {
+        ui.form.src = ui.initAuto.src = '';
+      }
+      const tpl = (active && str(active, 'template')) || str(scan, 'template');
+      if (tpl && !ui.initTemplateTouched && templates().some((x) => str(x, 'name') === tpl)) {
+        ui.initTemplate = ui.form.template = ui.initAuto.template = tpl;
+      }
+      if (!ui.initAdoptTouched) {
+        ui.form.adopt = 'true';
+        ui.initAuto.adopt = true;
+      }
+    } else {
+      if (!ui.initAdoptTouched && ui.initAuto.adopt) {
+        ui.form.adopt = '';
+        ui.initAuto.adopt = false;
+      }
+      if (ui.initAuto.src && ui.form.src === ui.initAuto.src) {
+        ui.form.src = '';
+        ui.initAuto.src = '';
+      }
+    }
+    syncLayerPathField();
+    askPreview(0);
+  }
+
+  function setCommand(name, values, help, adoptMode = false) {
     ui.command = name;
     ui.form = Object.assign({}, values);
     ui.formFiles = [];
-    Object.assign(ui, { planText: '', planDrafting: false, planDraftBy: '', planError: '', planTouched: false, planBefore: null, planMenu: false, planReady: false });
+    const newProjectOnExisting = name === 'init' && !adoptMode && !values.adopt
+      && !!(S && S.initScan && S.initScan.scan && S.initScan.scan.state === 'existing');
+    Object.assign(ui, { planText: '', planDrafting: false, planDraftBy: '', planError: '', planTouched: false, planBefore: null, planMenu: false, planReady: false,
+      initScan: null, initScanLoading: false, initScanTarget: 0, initAuto: { pkg: '', src: '', template: '', adopt: false },
+      initAdoptMode: name === 'init' && adoptMode, initEditOverride: false, initLayerMap: {}, initOpenUnmapped: '',
+      initTemplateTouched: false, initAdoptTouched: newProjectOnExisting || (name === 'init' && adoptMode), adoptAuto: {} });
+    if (name === 'init' && adoptMode) ui.form.adopt = 'true';
+    if (newProjectOnExisting) { ui.form.adopt = ''; ui.form.layer_path = ''; }
     ui.autoPackage = '';
     if (name === 'init') followFolder();
+    if (name === 'component add' && ui.form.file) applyUnadoptedHint(ui.form.file);
     ui.formSections = {};
     ui.formStep = 0;
     ui.formHelp = help || '';
@@ -5602,6 +6024,7 @@ ${tabBar}
     if (name === 'init') {
       if (!('no_input' in ui.form)) ui.form.no_input = 'true';
       post({ type: 'catalog', template: ui.form.template || '' });
+      requestInitScan(true);
     }
     // template new: the templates to extend and their settings, from the installed archvow
     if (name === 'template new') post({ type: 'catalog', template: '' });
@@ -5878,7 +6301,10 @@ ${tabBar}
       control = `<div class="row">${picker}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'from_file' }), false, 'secondary')}</div>`;
     }
     if (name === 'component add' && p.name === 'file') control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'file', folder: packages()[0] || '' }), false, 'secondary')}</div><div id="code-where" class="muted small">${esc(codeWhere(value))}</div>`;
-    if ((name === 'init' || name === 'try') && p.name === 'dir') control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'dir' }), false, 'secondary')}</div>`;
+    if ((name === 'init' || name === 'try') && p.name === 'dir') {
+      control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'dir' }), false, 'secondary')}</div>`;
+      if (name === 'init') control += `<div id="init-scan-box">${initScanBox()}</div>`;
+    }
     if (name === 'try' && p.name === 'example') control += `<div class="try-where"><span class="muted small">${esc(t('Copied to', 'Copié dans'))}</span> <code id="try-where">${esc(tryWhere())}</code></div>`;
     let help = pair((formEntry(name).hints || {})[p.name]) || (p.boolean ? '' : p.help);
     if (field && field.note && field.kind !== 'note') help += (help ? '  ·  ' : '') + field.note;
@@ -5951,8 +6377,8 @@ ${tabBar}
     const seen = new Set();
     const ooFields = new Set(['implements', 'method', 'extends']);
     const hideOo = (name === 'component add' || name === 'component edit') && !isClassComponentForm(name);
-    // init's dry_run / undo / yes are not fields (1.5.0): the Undo button sets them; --dry-run alone stays in the terminal
-    const possible = params.filter((p) => !((name === 'init' && ['template', 'answer', 'dry_run', 'undo', 'yes'].includes(p.name))
+    // init's dry_run / undo / yes / layer_path are handled by dedicated UI (Undo button & Layer map step)
+    const possible = params.filter((p) => !((name === 'init' && ['template', 'answer', 'layer_path', 'dry_run', 'undo', 'yes'].includes(p.name))
       || (name === 'template new' && ['answer', 'layer'].includes(p.name))
       || (hideOo && ooFields.has(p.name))));
     const stage = (en, fr, names, extra = '') => {
@@ -5962,7 +6388,15 @@ ${tabBar}
     };
     const stages = [];
     if (name === 'init') {
-      stages.push(stage('Project', 'Projet', ['package', 'description', 'dir', 'src'], 'init-template'));
+      if (ui.initAdoptMode) {
+        stages.push(stage('Template', 'Modèle', ui.initEditOverride ? ['package', 'src', 'description'] : [], 'init-template'));
+        ['dir', 'package', 'description', 'src', 'adopt'].forEach((k) => seen.add(k));
+      } else {
+        stages.push(stage('Project', 'Projet', ['dir', 'package', 'description', 'src', 'adopt'], 'init-template'));
+      }
+      if (ui.form.adopt === 'true' && unmappedFolders(ui.initScan && ui.initScan.adopt).length > 0) {
+        stages.push({ title: t('Layer map', 'Couches'), names: [], extra: 'init-layer-map' });
+      }
       const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
       const questions = template ? list(template, 'questions').filter((q) => !!str(q, 'id')) : [];
       const used = new Set();
@@ -5979,14 +6413,15 @@ ${tabBar}
       qStage('Limits & integration', 'Limites et intégration', ['max_components', 'max_code_lines', 'mr_max_files', 'mr_max_added_lines', 'pip_index_url', 'ci_image']);
       const rest = questions.map((q) => str(q, 'id')).filter((id) => !used.has(id));
       for (let i = 0; i < rest.length; i += 5) stages.push({ title: t('Other template answers', 'Autres réponses du modèle'), names: [], questions: rest.slice(i, i + 5) });
-      stages.push(stage('Advanced CLI', 'Options CLI avancées', ['force', 'no_git', 'no_input', 'adopt'], 'init-other'));
+      stages.push(stage('Advanced CLI', 'Options CLI avancées', ui.initAdoptMode ? ['force', 'no_git', 'no_input', 'adopt'] : ['force', 'no_git', 'no_input'], 'init-other'));
     } else if (name === 'component add') {
-      stages.push(stage('Basics', 'Essentiel', ['type', 'name', 'description', 'feature']));
+      const hasUnadopted = unadopted().length > 0;
+      stages.push(stage('Basics', 'Essentiel', hasUnadopted ? ['file', 'type', 'name', 'description', 'feature'] : ['type', 'name', 'description', 'feature']));
       stages.push(stage('Architecture', 'Architecture', ['kind', 'ticket', 'uses', 'container', 'group']));
-      // 1.7.3: Documents & images after the brief; the existing code apart, in its own step (Adopt)
+      // 1.7.3: Documents & images after the brief; the existing code apart, in its own step (Adopt) when empty
       stages.push(stage('Source & advanced', 'Source et options', ['signature', 'route', 'expose', 'source'], 'files'));
       stages.push(stage('Class contract', 'Contrat de classe', ['implements', 'method', 'extends']));
-      stages.push(stage('Adopt', 'Adopter', ['file'], 'adopt'));
+      if (!hasUnadopted) stages.push(stage('Adopt', 'Adopter', ['file'], 'adopt'));
     } else if (name === 'component edit') {
       stages.push(stage('Identity & changes', 'Identité et modifications', ['component', 'description', 'ticket', 'uses', 'expose']));
       stages.push(stage('Class contract', 'Contrat de classe', ['implements', 'method', 'extends']));
@@ -6042,7 +6477,10 @@ ${tabBar}
     }
     const fieldMap = new Map(params.map((p) => [p.name, p]));
     let html = stage.names.map((key) => fieldMap.get(key)).filter(Boolean).map((p) => fieldRow(name, p)).join('');
-    if (stage.extra === 'init-template') html += initWizard([], true);
+    if (stage.extra === 'init-template') {
+      html = (ui.initAdoptMode ? `<div id="init-scan-box">${initScanBox()}</div>` : '') + html + initWizard([], true);
+    }
+    if (stage.extra === 'init-layer-map') html += initLayerMapStep();
     if (stage.questions && name === 'init') html += initWizard(stage.questions, false);
     if (stage.extra === 'init-other') html += initOtherAnswers();
     if (stage.extra === 'template-basics') html += templateWizard([], true, false);
@@ -6120,26 +6558,21 @@ ${tabBar}
     const counter = wizard ? `<div class="guided-counter">${esc(current.title)} · ${ui.formStep + 1} / ${stages.length}</div>` : '';
     const previous = wizard && ui.formStep > 0 ? btn(t('← Previous', '← Précédent'), 'formPrevious', '', false, 'secondary') : '';
     const next = wizard && ui.formStep < stages.length - 1 ? btn(t('Next →', 'Suivant →'), 'formNext', '', false, 'secondary') : '';
-    const title = pair(entry.title) || command.description;
+    const title = name === 'init' && ui.initAdoptMode
+      ? t('Adopt existing code into Archvow', 'Adopter du code existant dans Archvow')
+      : (pair(entry.title) || command.description);
     const verb = (ui.form.output || '').trim() && command.parameters.some((p) => p.plugin && p.name === 'output')
-      ? t('Save the report', 'Enregistrer le rapport') : pair(entry.verb) || t('Run command', 'Exécuter la commande');
-    const undo = name === 'init' && ui.preview.mode === 'undo';
-    const does = undo ? ui.preview.does : pair(entry.does);
-    const shown = ui.preview.text || ui.preview.missing;
-    const pane = `<aside class="form-pane"><h4>${esc(t('What archvow will do', 'Ce que va faire archvow'))}</h4>
-  ${does ? `<p>${esc(does)}</p>` : ''}<div class="muted small">${esc(t('The command', 'La commande'))}</div>
-  ${terminalCommand(shown || 'archvow ' + name, { id: 'form-preview', missing: !ui.preview.text })}
-  ${name === 'init' && !undo ? `<p class="muted small">${esc(t('Main files preview; the chosen template and answers may generate additional guard files. No source code folders are created.', 'Aperçu des principaux fichiers ; le modèle et les réponses peuvent générer d’autres fichiers de garde. Aucun dossier de code source n’est créé.'))}</p>` : ''}
-  <div id="form-files">${filesBlock(ui.preview.files)}</div>
-  <p class="muted small">${esc(t('If archvow refuses (a name already taken, words that protect nothing...), its message shows in red under the form, before anything is written.',
-    "Si archvow refuse (un nom déjà pris, des mots qui ne protègent rien...), son message s'affiche en rouge sous le formulaire, avant que rien ne soit écrit."))}</p></aside>`;
+      ? t('Save the report', 'Enregistrer le rapport')
+      : (name === 'init' && ui.initAdoptMode ? t('Adopt', 'Adopter') : pair(entry.verb) || t('Run command', 'Exécuter la commande'));
+    const showDockedPreview = ui.promptOpen && !ui.promptFloating;
+    const pane = showDockedPreview ? commandPreviewHtml(command) : '';
     const depNotice = name === 'dependency allow'
       ? `<div class="alert warn"><b>${esc(t('Architect approval in MR:', 'Approbation architecte dans la MR :'))}</b> ${esc(t('This edits .archvow/project.vow only (no archvow init, no guard files touched). An architect approves .archvow/project.vow in the merge request via CODEOWNERS & ARCH020.', 'Modifie uniquement .archvow/project.vow (aucun archvow init, aucun fichier de garde touché). Un architecte approuve .archvow/project.vow dans la merge request via CODEOWNERS et ARCH020.'))}</div>`
       : '';
     // Keep Cancel, Run and the result in their original location. Next/Previous
     // affect only the visible form fields, never the command submitted.
     return `<div class="form-head"><h3>${esc(title)}</h3><div class="muted small"><code>archvow ${esc(name)}</code> - ${esc(command.description)}${extra ? ' ' + esc(extra) : ''}</div>${ui.formHelp ? `<pre class="help">${esc(ui.formHelp)}</pre>` : ''}</div>
-  <div class="form-grid guided-command-layout${ui.confirm && ui.confirm.target === 'command' ? ' has-confirm' : ''}"><div class="form guided-command-column">${nav}<div class="guided-command-fields" data-scroll="command-fields"><section class="guided-panel">${counter}${fields}</section></div>${depNotice}${formAlerts()}
+  <div class="form-grid guided-command-layout${showDockedPreview ? '' : ' no-preview'}${ui.confirm && ui.confirm.target === 'command' ? ' has-confirm' : ''}"><div class="form guided-command-column">${nav}<div class="guided-command-fields" data-scroll="command-fields"><section class="guided-panel">${counter}${fields}</section></div>${depNotice}${formAlerts()}
   <div class="row end guided-actions">${name === 'init' ? initButtons() : ''}${previous}${next}${btn(t('Cancel', 'Annuler'), 'cancelForm', '', false, 'secondary')}${btn(verb, 'runForm')}</div></div>${pane}${confirmation('command')}</div>${resultCard('command')}${tryFollowUp('command', false)}`;
   }
 
@@ -6268,7 +6701,7 @@ ${tabBar}
     return `<div class="ctx-menu" role="menu" data-style="left:${left}px;top:${top}px">${menu.head ? `<div class="ctx-head">${esc(menu.head)}</div>` : ''}${body}</div>`;
   }
 
-  function filesBlock(rows, heading, clickable) {
+  function filesBlock(rows, heading, clickable, compact) {
     if (!Array.isArray(rows) || !rows.length) return '';
     const word = { new: t('new', 'nouveau'), updated: t('updated', 'modifié'), removed: t('removed', 'retiré'), kept: t('kept', 'gardé'), planned: t('planned', 'prévu') };
     // nested lists: the connectors are drawn by CSS (.file-tree li::before / ::after), so they run on beside a note
@@ -6284,7 +6717,7 @@ ${tabBar}
         ? `<button type="button" class="file-open" data-a="openFile" data-file="${esc(r.path)}" data-menu="file" data-path="${esc(r.path)}" title="${esc(t('Open ', 'Ouvrir ') + r.path + t(' · right-click: more', ' · clic droit : plus'))}"><code>${esc(k.name)}</code></button>`
         : r ? `<code>${esc(k.name)}</code>` : `<span>${esc(k.name)}</span>`;
       const head = `<div class="file-row change-${esc(change)}${r ? '' : ' file-dir'}">${icon(k.dir ? 'folder' : 'document')}${name}${status}${line}</div>`;
-      const note = r && r.note && !locationOnly ? `<div class="file-note muted small">${esc(r.note)}</div>` : '';
+      const note = !compact && r && r.note && !locationOnly ? `<div class="file-note muted small">${esc(r.note)}</div>` : '';
       const kids = [...k.children.values()];
       return `<li>${head}${note}${kids.length ? `<ul>${kids.map(item).join('')}</ul>` : ''}</li>`;
     };
@@ -7336,10 +7769,23 @@ ${tabBar}
     openCommands: () => { ui.tab = 'commands'; },  // 0056: CLI commands catalog from footer beside Settings…
     sidebar: () => post({ type: 'sidebar' }),
     init: () => {
-      if (NAV) { post({ type: 'initCommand' }); return; }
+      if (NAV) { post({ type: 'initCommand', adopt: false }); return; }
       ui.forceWorkspace = true;
       ui.mode = 'command';
-      setCommand('init', {}, '');
+      setCommand('init', {}, '', false);
+    },
+    adoptInit: () => {
+      if (NAV) { post({ type: 'initCommand', adopt: true }); return; }
+      ui.forceWorkspace = true;
+      ui.mode = 'command';
+      setCommand('init', { adopt: 'true' }, '', true);
+    },
+    toggleInitOverride: () => { ui.initEditOverride = !ui.initEditOverride; },
+    toggleUnmappedFolder: (e) => {
+      const dir = e.dataset.dir || '';
+      ui.initOpenUnmapped = ui.initOpenUnmapped === dir ? '' : dir;
+      const adoptEl = document.getElementById('form-adopt');
+      if (adoptEl) adoptEl.innerHTML = initAdoptPreview();
     },
     run: (e) => post({ type: 'run', label: e.dataset.label, args: e.dataset.args.split(' '), target: e.dataset.target }),
     budget: () => {
@@ -7562,6 +8008,7 @@ ${tabBar}
     pick: (e) => { if (NAV) ui.component = e.dataset.id; else ui.backArmed = here(); const v = e.dataset.view !== undefined ? Number(e.dataset.view) : -1; post({ type: 'show', component: e.dataset.id, ...(Number.isInteger(v) && v >= 0 ? { view: v } : {}) }); },
     filter: (e) => { ui.filterMenu = false; ui.filter = e.dataset.filter; ui.tab = 'components'; },
     addComponent: () => post({ type: 'openCommand', command: 'component add', values: {}, selected: '' }),
+    adoptNext: () => post({ type: 'openCommand', command: 'component add', values: unadoptedPrefill(unadoptedHints()[0]), selected: '' }),
     groupBy: (e) => { ui.group = e.dataset.id === 'layer' ? 'layer' : 'feature'; },
     fold: (e) => { ui.folded[e.dataset.id] = !ui.folded[e.dataset.id]; },
     pickFeature: (e) => { if (!NAV) ui.backArmed = here(); ui.feature = e.dataset.id; post({ type: 'showFeature', feature: e.dataset.id }); },
@@ -7666,6 +8113,11 @@ ${tabBar}
     togglePromptFloat: () => {
       ui.promptFloating = !ui.promptFloating;
       if (ui.promptFloating) {
+        if (isCommandPreviewPage()) {
+          const cmd = commandByName(ui.command);
+          if (cmd) post({ type: 'promptPopout', ...commandPopoutPayload(cmd) });
+          return;
+        }
         const spec = activePromptSpec();
         if (spec) {
           requestPromptPreview(spec);
@@ -7692,6 +8144,11 @@ ${tabBar}
       post({ type: 'cancelFullPrompt' });
     },
     copyPromptPreview: () => {
+      if (isCommandPreviewPage()) {
+        const text = ui.preview.text || ui.preview.missing || '';
+        if (text) post({ type: 'copy', text });
+        return;
+      }
       const spec = activePromptSpec();
       if (!spec) return;
       if (spec.kind === 'review') {
@@ -8359,9 +8816,12 @@ ${tabBar}
       }
       case 'form':
         ui.form[e.dataset.name] = e.value;
-        if (ui.command === 'init' && e.dataset.name === 'dir' && followFolder()) {
-          const pkg = document.querySelector('[data-input="form"][data-name="package"]');
-          if (pkg) pkg.value = ui.form.package;
+        if (ui.command === 'init' && e.dataset.name === 'dir') {
+          if (followFolder()) {
+            const pkg = document.querySelector('[data-input="form"][data-name="package"]');
+            if (pkg) pkg.value = ui.form.package;
+          }
+          requestInitScan(false);
         }
         if (ui.command === 'try' && document.getElementById('try-where')) document.getElementById('try-where').textContent = tryWhere();
         if (ui.command === 'brief plan' && e.dataset.name === 'from_file') {
@@ -8377,7 +8837,10 @@ ${tabBar}
           const ready = !!String(ui.form.name || '').trim() && !!String(ui.form.description || '').trim();
           if (ready !== !!ui.planReady) { ui.planReady = ready; render(); }
         }
-        if (ui.command === 'component add' && e.dataset.name === 'file' && document.getElementById('code-where')) document.getElementById('code-where').textContent = codeWhere(e.value);
+        if (ui.command === 'component add' && e.dataset.name === 'file') {
+          if (document.getElementById('code-where')) document.getElementById('code-where').textContent = codeWhere(e.value);
+          if (applyUnadoptedHint(e.value)) { askPreview(0); render(); return; }
+        }
         askPreview();
         refreshCommandStepIndicators();
         if (['component', 'question', 'number', 'type', 'extends'].includes(e.dataset.name)
@@ -8484,7 +8947,31 @@ ${tabBar}
         if (row && ['name','type','nullable','personal','note'].includes(e.dataset.name)) row[e.dataset.name] = e.value;
         ui.smartExpanded = e.dataset.key; fromTable(e.dataset.key); render(); return;
       }
-      case 'formBool': ui.form[e.dataset.name] = e.checked ? 'true' : ''; askPreview(0); refreshCommandStepIndicators(); return;
+      case 'formBool':
+        ui.form[e.dataset.name] = e.checked ? 'true' : '';
+        if (ui.command === 'init' && e.dataset.name === 'adopt') {
+          ui.initAdoptTouched = true;
+          syncLayerPathField();
+          askPreview(0);
+          render();
+          return;
+        }
+        askPreview(0);
+        refreshCommandStepIndicators();
+        return;
+      case 'initLayerAssign':
+        if (e.dataset.dir) {
+          if (e.value) ui.initLayerMap[e.dataset.dir] = e.value;
+          else delete ui.initLayerMap[e.dataset.dir];
+          syncLayerPathField();
+          askPreview(0);
+          render();
+        }
+        return;
+      case 'initScanTarget':
+        applyInitScan(ui.initScan, Number(e.value) || 0);
+        render();
+        return;
       case 'choice': choose(e.dataset.name, e.value); askPreview(0); render(); return;
       case 'tplAnswer': ui.tplAnswers[e.dataset.id] = e.value; render(); return;
       case 'tplMulti': {
@@ -8502,8 +8989,10 @@ ${tabBar}
       case 'initTemplate':
         ui.initTemplate = e.value;
         ui.form.template = e.value;
+        ui.initTemplateTouched = true;
         ui.initAnswers = {};
         ui.initTouched = {};
+        requestInitScan(true);
         render();
         return;
       case 'initAnswer': ui.initAnswers[e.dataset.id] = e.value; ui.initTouched[e.dataset.id] = true; refreshCommandStepIndicators(); return;

@@ -296,6 +296,22 @@ final class ArchvowInitQuestions extends JPanel {
         return null;  // a company template's folder: its questions are not in this catalog
     }
 
+    /** 1.7.7: programmatically select a catalog template by name (returns true when present in catalog). */
+    boolean selectTemplate(String name) {
+        if (name == null || name.isBlank()) return false;
+        boolean exists = catalog.stream().anyMatch(t -> name.equals(string(t, "name")));
+        if (!exists) return false;
+        changing = true;
+        templatePicker.removeItem(folderEntry);
+        templatePicker.setSelectedItem(name);
+        changing = false;
+        manual = false;
+        folder.setText("");
+        if (selectedTemplate != null) selectedTemplate.accept(name);
+        showTemplate(name);
+        return true;
+    }
+
     private void showTemplate(String name) {
         if (active != null && !string(active, "name").equals(name)) {
             retained.clear();

@@ -273,8 +273,11 @@ final class ArchvowForms {
     /** Semantic steps derived solely from the real command parameters. */
     static String stageFor(String command, String parameter, boolean hidden, boolean essential) {
         if (hidden) return "Expert checks";
-        if ("init".equals(command)) return Set.of("package", "description", "dir", "src").contains(parameter)
-            ? "Project" : "Advanced CLI";
+        if ("init".equals(command)) {
+            if ("layer_path".equals(parameter)) return "Layer map";
+            return Set.of("dir", "package", "description", "src", "adopt").contains(parameter)
+                ? "Project" : "Advanced CLI";
+        }
         if ("component add".equals(command)) {
             if (Set.of("type", "name", "description", "feature").contains(parameter)) return "Basics";
             if (Set.of("kind", "ticket", "uses", "container", "group").contains(parameter)) return "Architecture";
@@ -298,11 +301,17 @@ final class ArchvowForms {
      * "Other options#2"... (the "#n" keeps the steps apart; the bar shows the title without it).
      */
     static Map<String, String> stages(String command, List<ArchvowGrammar.Param> params) {
+        return stages(command, params, false);
+    }
+
+    /** 1.7.7: when {@code hasUnadopted} is true on {@code component add}, promote {@code file} to Step 1 (Basics). */
+    static Map<String, String> stages(String command, List<ArchvowGrammar.Param> params, boolean hasUnadopted) {
         boolean own = Set.of("init", "component add", "component edit", "template new", "check").contains(command);
         Map<String, String> out = new java.util.LinkedHashMap<>();
         Map<String, Integer> counts = new java.util.HashMap<>();
         for (ArchvowGrammar.Param param : params) {
-            String stage = stageFor(command, param.name, param.hidden, essential(command, param));
+            String stage = ("component add".equals(command) && hasUnadopted && "file".equals(param.name))
+                ? "Basics" : stageFor(command, param.name, param.hidden, essential(command, param));
             if (!"Expert checks".equals(stage) && own) { out.put(param.name, stage); continue; }
             int chunk = (counts.merge(stage, 1, Integer::sum) - 1) / 5 + 1;
             if (chunk > 1) stage = ("Main settings".equals(stage) ? "Main settings (continued)" : stage) + "#" + chunk;

@@ -159,6 +159,21 @@
           "metavar": "adopt"
         },
         {
+          "name": "layer_path",
+          "flags": [
+            "--layer-path"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": true,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "with --adopt: map an extra folder or file to a template layer (e.g. --layer-path p3_services=lib/monitor/; repeatable)",
+          "hidden": false,
+          "metavar": "LAYER=PATH"
+        },
+        {
           "name": "dry_run",
           "flags": [
             "--dry-run"

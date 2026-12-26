@@ -58,7 +58,7 @@ audit.ui.commandFilter = '';
 let total = 0;
 for (const cmd of commands) {
   const name = cmd.path.join(' ');
-  const omissions = name === 'init' ? new Set(['template', 'answer', 'dry_run', 'undo', 'yes'])  // 1.5.0: Preview and Undo buttons
+  const omissions = name === 'init' ? new Set(['template', 'answer', 'layer_path', 'dry_run', 'undo', 'yes'])  // 1.5.0: Preview and Undo buttons; 1.7.7: Layer map step
     : name === 'template new' ? new Set(['answer', 'layer'])
     : name === 'brief plan' ? new Set(['draft', 'with_tool', 'prompt', 'stdin'])  // 1.7.5: The brief box and ✦ Draft with AI
     : new Set();
