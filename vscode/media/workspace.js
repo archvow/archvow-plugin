@@ -79,9 +79,11 @@
     promptFullLoading: false,
     promptWidth: Math.min(540, Math.max(220, Number((vscode.getState && (vscode.getState() || {}).promptWidth) || 300))),
     promptScope: '',
+    promptKind: 'build',
     promptCache: {},
     promptPending: {},
     promptActiveKey: '',
+    reviewInline: { openId: '', comp: '', question: '', answer: '', saving: false, error: '', saved: null },
   };
 
   // ---------------------------------------------------------------- helpers
@@ -516,6 +518,24 @@
         ui.tryIssue = { open: false, component: '', question: '', detected: '', saving: false, error: '', savedComp: '', savedQuestion: '' };
         tryPick(ui.tryForm.component || (((S.overview && S.overview.runs) || []).find((r) => r.ready) || {}).component || '');
         break;
+      case 'reviewView':  // 1.7.7 + 0093: shared AI Review view in the editor tab (no duplicate prompt box)
+        if (NAV) return;
+        pushBack({ mode: 'review' });
+        ui.forceWorkspace = true; ui.mode = 'review'; ui.back = null; ui.backArmed = null;
+        ui.reviewScope = { scope: m.scope || '', target: m.target || '' };
+        ui.reviewInline = { openId: '', comp: '', question: '', answer: '', saving: false, error: '', saved: null };
+        break;
+      case 'reviewSpecSaved': {
+        const ri = ui.reviewInline || {};
+        ri.saving = false;
+        if (m.ok) {
+          ri.saved = { comp: m.component || ri.comp, question: m.question || ri.question, answer: m.answer || '', isDecision: !!m.isDecision };
+          ri.error = '';
+        } else {
+          ri.error = m.error || t('Could not save to spec.', "Impossible d'enregistrer dans la spec.");
+        }
+        break;
+      }
       case 'tryQuestionSaved':
         ui.tryIssue.saving = false;
         if (m.ok) {
@@ -563,8 +583,10 @@
         ui.cards[m.component] = m.card || '';
         if (m.card) ui.promptCache['component:' + m.component] = { ok: true, text: m.card };
         break;
-      case 'promptPreview': {  // 0070: live prompt Markdown preview payload (updates preview pane or detached panel in place)
-        const key = `${m.scope || 'component'}:${m.target || ''}`;
+      case 'promptPreview': {  // 0070 + 0093: live prompt Markdown preview payload (Build & Review)
+        const kind = m.kind || 'build';
+        const baseKey = `${m.scope || 'component'}:${m.target || ''}`;
+        const key = kind === 'build' ? baseKey : `${kind}:${baseKey}`;
         ui.promptCache[key] = { ok: !!m.ok, text: String(m.text || '') };
         delete ui.promptPending[key];
         if (!refreshPromptPreviewPane(false)) render();
@@ -765,6 +787,7 @@
     if (ui.mode === 'briefs') return 'archvow: Briefs';
     if (ui.mode === 'templates') return 'archvow: Templates';
     if (ui.mode === 'try') return 'archvow: ' + t('Try it locally', 'Essayer en local');
+    if (ui.mode === 'review') return 'archvow: ' + t('AI Review', 'Revue IA');
     if (ui.mode === 'commandDocs') return 'archvow: ' + t('Command reference', 'Docs des commandes');
     if (ui.mode === 'project') return 'archvow: ' + t('Project items', 'Éléments du projet');
     if (ui.mode === 'command') return 'archvow: ' + ui.command;
@@ -789,6 +812,7 @@
         : ui.mode === 'briefs' ? 'Briefs'
         : ui.mode === 'templates' ? t('Templates', 'Templates')
         : ui.mode === 'try' ? t('Try it locally', 'Essayer en local')
+        : ui.mode === 'review' ? t('AI Review', 'Revue IA')
         : ui.mode === 'commandDocs' ? t('Command reference', 'Docs des commandes')
         : ui.mode === 'project' ? t('Project items', 'Éléments du projet')
         : ui.mode === 'command' ? 'archvow ' + ui.command : ui.mode === 'skill' ? skillLabel(ui.skill) : ui.mode === 'result' ? ui.resultLabel
@@ -798,6 +822,7 @@
       : ui.mode === 'briefs' ? 'Briefs'
       : ui.mode === 'templates' ? t('Project', 'Projet')
       : ui.mode === 'try' ? t('Project', 'Projet')
+      : ui.mode === 'review' ? t('Review', 'Revue')
       : ui.mode === 'commandDocs' ? t('Reference', 'Référence')
       : ui.mode === 'checks' ? t('Checks', 'Contrôles') : ui.mode === 'project' ? t('Project', 'Projet') : ui.mode === 'result' ? t('Result', 'Résultat')
         : ui.mode === 'search' ? t('Find', 'Recherche') : '';
@@ -805,7 +830,7 @@
     const named = (ui.mode === 'component' && ui.view !== 7 && ui.component && snapshot()) || (ui.mode === 'feature' && featureOf(ui.feature)) || (ui.mode === 'package' && S && S.spec);
     const backTo = { result: t('Result', 'Résultat'), search: t('Find', 'Recherche'), checks: t('Checks', 'Contrôles'),
       project: t('Project', 'Projet'), commandDocs: t('Reference', 'Référence'),
-      templates: 'Templates', try: t('Try it locally', 'Essayer en local') };
+      templates: 'Templates', try: t('Try it locally', 'Essayer en local'), review: t('AI Review', 'Revue IA') };
     const backTarget = (ui.back && ui.mode !== 'component') ? ui.back
       : (ui.backStack.length ? ui.backStack[ui.backStack.length - 1] : null);
     const back = backTarget
@@ -848,6 +873,7 @@
     if (ui.mode === 'briefs') return `<section class="detail-only briefs-editor">${briefsView()}</section>`;
     if (ui.mode === 'templates') return `<section class="detail-only">${templatesView()}</section>`;
     if (ui.mode === 'try') return `<section class="detail-only">${tryView()}</section>`;
+    if (ui.mode === 'review') return wrapWithPromptPreview(`<section class="detail-only">${reviewEditorView()}</section>`);
     if (ui.mode === 'checks') return `<section class="detail-only checks-editor">${checksView(true)}</section>`;
     if (ui.mode === 'commandDocs') return `<section class="detail-only">${commandReference()}</section>`;
     if (ui.mode === 'project') return `<section class="detail-only"><div class="card"><h3>${esc(t('Project items', 'Éléments du projet'))}</h3>${otherView()}</div></section>`;
@@ -875,39 +901,67 @@
     return entry ? str(entry, 'feature') : '';
   }
 
+  function reviewBaseBranch() {
+    const b = S && S.budget && str(S.budget, 'base');
+    return b || '';
+  }
+
   function isPromptPreviewPage() {
     if (NAV || !S || !S.spec) return false;
     if (ui.mode === 'component') return !!ui.component;
     if (ui.mode === 'feature') return !!ui.feature;
-    return ui.mode === 'package';
+    return ui.mode === 'package' || ui.mode === 'review';
   }
 
   function activePromptSpec() {
     if (!isPromptPreviewPage()) return null;
     const isFree = projectMode() === 'free';
     const pkgName = (S && S.project && S.project.name) || 'package';
+    const base = reviewBaseBranch();
+    if (ui.mode === 'review') {
+      const rs = (ui.reviewScope && ui.reviewScope.scope) || '';
+      const rt = (ui.reviewScope && ui.reviewScope.target) || '';
+      const scope = (rs === 'feature' && rt) ? 'feature' : (rs === 'component' && rt) ? 'component' : 'package';
+      const target = scope === 'package' ? '' : rt;
+      const titleName = scope === 'package' ? (base ? `${pkgName} (vs ${base})` : pkgName) : rt;
+      return { scope, target, kind: 'review', base, key: `review:${scope}:${target}`, titleName, showComp: false, showFeat: false, showPkg: false, showKinds: false, comp: scope === 'component' ? target : '' };
+    }
     const comp = ui.mode === 'component' ? ui.component : '';
     const feat = ui.mode === 'feature' ? ui.feature : (comp ? componentFeatureName(comp) : '');
     const showComp = !!comp;
     const showFeat = !!feat;
-    const showPkg = isFree || ui.mode === 'package';
+    const showPkg = isFree || ui.mode === 'package' || ui.mode === 'feature';
     let scope = ui.promptScope || (ui.mode === 'package' ? 'package' : (ui.mode === 'feature' ? 'feature' : 'component'));
     if (scope === 'component' && !showComp) scope = showFeat ? 'feature' : 'package';
     if (scope === 'feature' && !showFeat) scope = showComp ? 'component' : 'package';
     if (scope === 'package' && !showPkg) scope = showComp ? 'component' : 'feature';
     const target = scope === 'package' ? '' : (scope === 'feature' ? feat : comp);
-    const titleName = scope === 'package' ? pkgName : (scope === 'feature' ? feat : comp);
-    return { scope, target, key: `${scope}:${target}`, titleName, showComp, showFeat, showPkg, comp };
+    const kind = ui.promptKind || 'build';
+    const titleName = scope === 'package' ? (kind === 'review' && base ? `${pkgName} (vs ${base})` : pkgName) : (scope === 'feature' ? feat : comp);
+    const key = kind === 'build' ? `${scope}:${target}` : `${kind}:${scope}:${target}`;
+    return { scope, target, kind, base, key, titleName, showComp, showFeat, showPkg, showKinds: true, comp };
+  }
+
+  function resumePreviewText(spec) {
+    if (!spec) return '';
+    if (spec.scope === 'package') return packageResumePromptText();
+    if (spec.scope === 'feature') return featureResumePromptText(spec.target);
+    return resumePromptText(spec.target);
   }
 
   function requestPromptPreview(spec) {
-    if (!spec || ui.promptCache[spec.key] || ui.promptPending[spec.key]) return;
-    if (spec.scope === 'component' && ui.cards && ui.cards[spec.target]) {
+    if (!spec || spec.kind === 'resume') return;
+    if (ui.promptCache[spec.key] || ui.promptPending[spec.key]) return;
+    if (spec.kind === 'build' && spec.scope === 'component' && ui.cards && ui.cards[spec.target]) {
       ui.promptCache[spec.key] = { ok: true, text: ui.cards[spec.target] };
       return;
     }
     ui.promptPending[spec.key] = true;
-    post({ type: 'promptPreview', scope: spec.scope, target: spec.target });
+    if (spec.kind === 'review') {
+      post({ type: 'promptPreview', kind: 'review', scope: spec.scope, target: spec.target, base: spec.base || '' });
+    } else {
+      post({ type: 'promptPreview', scope: spec.scope, target: spec.target });
+    }
   }
 
   function activeComponentDrafts(compId) {
@@ -957,6 +1011,20 @@
   }
 
   function promptContextStripHtml(spec) {
+    if (spec.kind === 'resume') {
+      return `<div class="md-ctx resume" id="md-preview-ctx"><div class="md-ctx-row"><span class="md-ctx-body"><span class="md-ctx-title">${esc(t('Resume prompt:', 'Prompt de reprise :'))}</span> ${esc(t('paste in the same coding chat — forces spec re-read & finish-all continuity.', 'colle dans le même chat de codage — relit la spec et termine tout sans arrêt.'))}</span><button type="button" class="link small" data-a="copyPromptPreview">${esc(t('Copy', 'Copier'))}</button></div></div>`;
+    }
+    if (spec.kind === 'review') {
+      const scopeHint = spec.scope === 'component'
+        ? t(`optional audit of ${spec.target} — paste in a fresh chat.`, `audit optionnel de ${spec.target} — colle dans un nouveau chat.`)
+        : spec.scope === 'feature'
+        ? t(`feature ${spec.target} + brief coverage — paste in a fresh chat.`, `fonctionnalité ${spec.target} + briefs — colle dans un nouveau chat.`)
+        : spec.base
+        ? t(`branch changes vs ${spec.base} (uncommitted included) — paste in a fresh chat.`, `changements vs ${spec.base} (non committés inclus) — colle dans un nouveau chat.`)
+        : t('implemented components — paste in a fresh chat.', 'composants implémentés — colle dans un nouveau chat.');
+      const openLink = ui.mode === 'review' ? '' : `<button type="button" class="link small" data-a="openReviewView" ${attrs({ scope: spec.scope === 'package' ? '' : spec.scope, target: spec.scope === 'package' ? '' : spec.target })}>${esc(t('Review →', 'Revue →'))}</button>`;
+      return `<div class="md-ctx review" id="md-preview-ctx"><div class="md-ctx-row"><span class="md-ctx-body"><span class="md-ctx-title">${esc(t('Review prompt:', 'Prompt de revue :'))}</span> ${esc(scopeHint)}</span>${openLink}</div></div>`;
+    }
     if (ui.promptFullLoading) {
       return `<div class="md-ctx loading" id="md-preview-ctx" aria-busy="true"><div class="md-ctx-row"><span class="md-ctx-body"><span class="md-ctx-title">${esc(t('Opening full prompt…', 'Ouverture du prompt complet…'))}</span></span><button type="button" class="md-ctx-cancel" data-a="cancelFullPrompt">${esc(t('Cancel', 'Annuler'))}</button></div><div class="md-ctx-track" role="progressbar" aria-label="${esc(t('Opening full prompt', 'Ouverture du prompt complet'))}"><div class="md-ctx-fill"></div></div></div>`;
     }
@@ -1161,17 +1229,24 @@
   }
 
   function currentPromptPreviewText(spec) {
-    const entry = spec && ui.promptCache[spec.key];
+    if (!spec) return '';
+    if (spec.kind === 'resume') return resumePreviewText(spec);
+    const entry = ui.promptCache[spec.key];
     if (!entry || !entry.text) return '';
+    if (spec.kind === 'review') return entry.text;
     return applyLiveDraftsToPrompt(entry.text, spec).split(PROMPT_LIVE_MARK).join('');
   }
 
   function promptPreviewBodyHtml(spec) {
+    if (spec.kind === 'resume') {
+      const txt = resumePreviewText(spec);
+      return txt ? renderPromptMarkdown(`# ↻ ${t('Resume AI', "Reprendre l'IA")} — ${spec.titleName}\n\n${txt}`) : '';
+    }
     const entry = ui.promptCache[spec.key];
     if (!entry) return `<p class="muted small">${esc(t('Loading prompt…', 'Chargement du prompt…'))}</p>`;
     if (!entry.text) return `<p class="muted small">${esc(t('No prompt available yet.', 'Aucun prompt disponible pour le moment.'))}</p>`;
     if (!entry.ok) return `<pre class="md-raw">${esc(entry.text)}</pre>`;
-    const liveMd = applyLiveDraftsToPrompt(entry.text, spec);
+    const liveMd = spec.kind === 'build' ? applyLiveDraftsToPrompt(entry.text, spec) : entry.text;
     return renderPromptMarkdown(liveMd);
   }
 
@@ -1188,6 +1263,13 @@
     const scopeSeg = scopes.length > 1
       ? `<div class="md-seg" role="group">${scopes.map(([id, lbl]) => `<button type="button" class="${spec.scope === id ? 'active' : ''}" data-a="setPromptScope" data-scope="${id}"${dis}>${esc(lbl)}</button>`).join('')}</div>`
       : '';
+    const kindTabs = spec.showKinds
+      ? `<div class="md-kinds" role="tablist" aria-label="${esc(t('Prompt type', 'Type de prompt'))}">${[
+          ['build', t('Build', 'Build')],
+          ['resume', t('Resume', 'Reprise')],
+          ['review', t('Review', 'Revue')],
+        ].map(([k, lbl]) => `<button type="button" role="tab" aria-selected="${spec.kind === k ? 'true' : 'false'}" class="md-kind-btn ${spec.kind === k ? `active k-${k}` : ''}" data-a="setPromptKind" data-kind="${k}"${dis}>${esc(lbl)}</button>`).join('')}</div>`
+      : '';
     const copySvg = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="10" rx="1"/><path d="M11 14H3a1 1 0 0 1-1-1V5"/></svg>';
     const resizer = `<div class="prompt-resizer" data-drag="prompt-resize" title="${esc(t('Drag to resize preview (double-click to reset)', 'Glisser pour redimensionner (double-clic pour réinitialiser)'))}"></div>`;
     return `${resizer}<aside class="md-preview${loading ? ' is-loading' : ''}" aria-label="${esc(t('Prompt preview', 'Aperçu du prompt'))}">
@@ -1195,6 +1277,7 @@
         <div class="md-bar-left"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="md-bar-label" title="${esc(spec.titleName)}">${esc(spec.titleName)}</span></div>
         <div class="md-bar-actions">${scopeSeg}<button type="button" class="md-icon-btn" data-a="copyPromptPreview" title="${esc(t('Copy prompt Markdown', 'Copier le prompt Markdown'))}" aria-label="${esc(t('Copy prompt Markdown', 'Copier le prompt Markdown'))}"${dis}>${copySvg}</button><button type="button" class="md-icon-btn" data-a="togglePromptFloat" title="${esc(t('Detach into a separate window', 'Détacher dans une fenêtre séparée'))}"${dis}>❐</button><button type="button" class="md-icon-btn" data-a="closePromptPreview" title="${esc(t('Close preview', "Fermer l'aperçu"))}" aria-label="${esc(t('Close preview', "Fermer l'aperçu"))}"${dis}>×</button></div>
       </div>
+      ${kindTabs}
       ${promptContextStripHtml(spec)}
       <div class="md-scroll" id="md-preview-scroll" data-scroll="promptPreview">${promptPreviewBodyHtml(spec)}</div>
     </aside>`;
@@ -1887,19 +1970,158 @@
     <div class="row wrap">${btn(t('Developer', 'Développeur'), 'role', attrs({ value: 'developer' }))}${btn(t('Architect', 'Architecte'), 'role', attrs({ value: 'architect' }), false, 'secondary')}</div></div>`;
   }
 
+  function reviewLine() {
+    const rev = targetReview(null);
+    const hasCoded = Object.values((S && S.snapshots) || {}).some((c) => ['implemented', 'tested', 'verified'].includes(str(c, 'status').toLowerCase()));
+    if (!rev || (!rev.hasReport && !hasCoded)) return '';
+    if (!rev.hasReport) {
+      return `<div class="review-line"><span class="muted small">${esc(t('Review · not run yet', 'Revue · pas encore lancée'))}</span><button class="link small" data-a="openReviewView">${esc(t('Open →', 'Ouvrir →'))}</button></div>`;
+    }
+    if (rev.high > 0) {
+      const counts = `${rev.high} HIGH${rev.medium ? ` · ${rev.medium} MED` : ''}${rev.questions ? ` · ${rev.questions} Q` : ''}`;
+      return `<div class="review-line bad"><span class="small"><b>✖ ${esc(t('Review · ', 'Revue · '))}${esc(counts)}</b></span><button class="link small" data-a="openReviewView">${esc(t('Open →', 'Ouvrir →'))}</button></div>`;
+    }
+    const who = rev.reviewer ? ` (${rev.reviewer})` : '';
+    return `<div class="review-line ok"><span class="small"><b>✓ ${esc(t('Review · 0 HIGH', 'Revue · 0 HIGH'))}${esc(who)}</b></span><button class="link small" data-a="openReviewView">${esc(t('View →', 'Voir →'))}</button></div>`;
+  }
+
+  function allSpecComponents() {
+    const out = [];
+    for (const cont of list(S && S.spec, 'containers')) {
+      for (const c of list(cont, 'components')) {
+        const id = str(c, 'id');
+        if (id) out.push({ id, label: `${id}${str(c, 'feature') ? ` (${str(c, 'feature')})` : ''}` });
+      }
+    }
+    return out;
+  }
+
+  function detectReviewComponent(text, fallback) {
+    const hay = String(text || '');
+    for (const c of allSpecComponents()) {
+      if (hay.includes(c.id)) return c.id;
+    }
+    return fallback || (allSpecComponents()[0] && allSpecComponents()[0].id) || '';
+  }
+
+  /** 0093: Inline Answer / Ask panel inside AI Review (inspired by Try it locally 0050; blank -> question add, filled -> decision add). */
+  function reviewInlinePanel(id) {
+    const ri = ui.reviewInline || {};
+    if (ri.openId !== id) return '';
+    if (ri.saved) {
+      const s = ri.saved;
+      if (s.isDecision) {
+        return `<div class="try-issue-panel try-issue-saved"><div class="try-saved-body">
+          <div class="try-saved-title">✓ ${esc(t(`Decision recorded on ${s.comp}`, `Décision enregistrée sur ${s.comp}`))}</div>
+          <div class="try-saved-quote"><b>Q:</b> “${esc(s.question)}”<br><b>A:</b> ${esc(s.answer)}</div>
+          <div class="row">${btn(t('↻ Copy Resume AI', "↻ Copier Reprendre l'IA"), 'reviewInlineResume', attrs({ id: s.comp }))}
+            ${btn(t(`Open ${s.comp} →`, `Ouvrir ${s.comp} →`), 'reviewInlineOpenComp', attrs({ id: s.comp }), false, 'secondary')}
+            ${btn(t('Done', 'Terminer'), 'reviewInlineClose', '', false, 'secondary')}</div>
+        </div></div>`;
+      }
+      return `<div class="try-issue-panel try-issue-saved"><div class="try-saved-body">
+        <div class="try-saved-title">✓ ${esc(t(`Open question saved on ${s.comp}`, `Question ouverte enregistrée sur ${s.comp}`))}</div>
+        <div class="try-saved-quote">“${esc(s.question)}”</div>
+        <div class="row">${btn(t(`Go to ${s.comp} to answer →`, `Aller répondre sur ${s.comp} →`), 'reviewInlineOpenComp', attrs({ id: s.comp }))}
+          ${btn(t('Done', 'Terminer'), 'reviewInlineClose', '', false, 'secondary')}</div>
+      </div></div>`;
+    }
+    const comps = allSpecComponents();
+    const chosen = ri.comp || (comps[0] && comps[0].id) || '';
+    const opts = comps.map((c) => `<option value="${esc(c.id)}" ${c.id === chosen ? 'selected' : ''}>${esc(c.label)}</option>`).join('');
+    const err = ri.error ? `<p class="try-issue-err">${esc(ri.error)}</p>` : '';
+    const isDecision = !!(ri.answer || '').trim();
+    const canSave = !ri.saving && !!chosen && !!(ri.question || '').trim();
+    const saveLbl = isDecision ? t('Save decision', 'Enregistrer la décision') : t('Save open question', 'Enregistrer la question ouverte');
+    return `<div class="try-issue-panel">
+      <div class="try-issue-head"><span>${esc(t('Record in spec', 'Enregistrer dans la spec'))}</span>
+        <button type="button" class="icon" data-a="reviewInlineClose" title="${esc(t('Close', 'Fermer'))}" aria-label="${esc(t('Close', 'Fermer'))}">×</button></div>
+      <div class="try-issue-body">
+        <label class="form-field"><span>${esc(t('Component', 'Composant'))}</span>
+          <select data-change="reviewInlineComp">${opts}</select></label>
+        <label class="form-field"><span>${esc(t('Question', 'Question'))}</span>
+          <textarea rows="2" data-input="reviewInlineQ" data-keep="rev-inline-q">${esc(ri.question || '')}</textarea></label>
+        <label class="form-field"><span>${esc(t('Your answer (optional — leave blank to save open, or reply now to decide immediately)', 'Ta réponse (optionnelle — vide = question ouverte, remplie = décision enregistrée)'))}</span>
+          <textarea rows="2" data-input="reviewInlineA" data-keep="rev-inline-a" placeholder="${esc(t('Leave blank for an open question, or type the decided answer now…', 'Laisse vide pour une question ouverte, ou écris la décision maintenant…'))}">${esc(ri.answer || '')}</textarea></label>
+        ${err}
+        <div class="row">${btn(saveLbl, 'reviewInlineSave', '', !canSave)}
+          ${btn(t('Cancel', 'Annuler'), 'reviewInlineClose', '', false, 'secondary')}</div>
+      </div></div>`;
+  }
+
+  function reviewEditorView() {
+    const scope = (ui.reviewScope && ui.reviewScope.scope) || '';
+    const target = (ui.reviewScope && ui.reviewScope.target) || '';
+    const base = reviewBaseBranch();
+    const reviewers = ((S && S.spec && Array.isArray(S.spec.reviewers)) ? S.spec.reviewers : []).filter((r) => r && r !== 'none');
+    const hasRev = reviewers.length > 0;
+    const rev = targetReview(null);
+    const latest = rev && rev.latest;
+    const title = `${t('AI Review', 'Revue IA')}${target ? ' · ' + target : (base ? ` · vs ${base}` : '')}`;
+    const copyAttrs = attrs({ scope, target, base });
+    const actions = hasRev
+      ? `${btn(t('▶ Run CLI review', '▶ Lancer la revue CLI'), 'openCommand', attrs({ command: 'review', field: 'base' }), false, 'secondary')}${btn(t('✦ Copy review prompt', '✦ Copier le prompt de revue'), 'copyReviewPrompt', copyAttrs)}`
+      : btn(t('✦ Copy review prompt', '✦ Copier le prompt de revue'), 'copyReviewPrompt', copyAttrs);
+    const modeNote = hasRev
+      ? t(`Independent reviewer configured (${reviewers.join(', ')}; ARCH041/ARCH042 enforced in CI). Paste the prompt in a fresh chat locally, or run CLI review.`, `Relecteur indépendant configuré (${reviewers.join(', ')} ; ARCH041/ARCH042 actifs en CI). Colle le prompt dans un nouveau chat en local, ou lance la revue CLI.`)
+      : t('Local fresh-chat mode (single AI tool, reviewers: none). Paste the prompt in a fresh chat (never the coding chat) — it writes reviews/last-change.md read-only.', 'Mode local (1 seule IA, reviewers: none). Colle le prompt dans un nouveau chat (jamais le chat de codage) — il écrit reviews/last-change.md en lecture seule.');
+    let body = '';
+    if (!latest) {
+      body = `<div class="review-empty-box">
+        <b>${esc(t('No report in reviews/last-change.md yet', "Aucun rapport dans reviews/last-change.md pour l'instant"))}</b>
+        <span class="muted small">${esc(t('Click Copy review prompt and paste into a new AI chat. Findings, architect questions, and brief coverage appear here automatically.', 'Clique sur Copier le prompt de revue et colle dans un nouveau chat IA. Les constats, questions et couverture des briefs apparaîtront ici automatiquement.'))}</span>
+        <div class="row">${btn(t('◧ Inspect prompt in Preview', "◧ Voir le prompt dans l'aperçu"), 'reviewOpenPreview', '', false, 'secondary small')}</div>
+      </div>`;
+    } else {
+      const findings = list(latest, 'findings');
+      const questions = Array.isArray(latest.questions) ? latest.questions.map(String) : [];
+      const cov = list(latest, 'brief_coverage');
+      const firstComp = (Array.isArray(latest.components) && latest.components[0]) ? String(latest.components[0]) : '';
+      body += `<p class="small"><b>${esc(str(latest, 'path'))}</b>${str(latest, 'reviewer') ? ' · ' + esc(str(latest, 'reviewer')) : ''}${str(latest, 'date') ? ' · ' + esc(str(latest, 'date')) : ''} · <b class="${Number(latest.high) > 0 ? 'tone-bad' : 'tone-good'}">${Number(latest.high) || 0} HIGH</b> · ${Number(latest.medium) || 0} MEDIUM · ${Number(latest.low) || 0} LOW</p>`;
+      body += findings.length
+        ? `<h4 class="small">${esc(t('Findings', 'Constats'))}</h4><ul class="plain-list review-findings">${findings.map((f) => {
+            const sev = str(f, 'severity');
+            const text = str(f, 'text');
+            const cls = sev === 'HIGH' ? 'bad' : sev === 'MEDIUM' ? 'warn' : 'muted';
+            return `<li class="feature-review-row"><div class="fr-left"><span class="chip ${cls}">${esc(sev)}</span> <span>${esc(text)}</span></div>${btn(t('Copy fix prompt', 'Copier prompt correctif'), 'copyFixPrompt', attrs({ finding: `${sev} ${text}` }), false, 'secondary small')}</li>`;
+          }).join('')}</ul>`
+        : `<p class="tone-good small"><b>✓ ${esc(t('No findings reported.', 'Aucune anomalie signalée.'))}</b></p>`;
+      if (questions.length) {
+        body += `<h4 class="small">${esc(t('Questions for the architect', "Questions pour l'architecte"))}</h4><ul class="plain-list">${questions.map((q, idx) => {
+          const id = `q:${idx}`;
+          const comp = detectReviewComponent(q, firstComp);
+          return `<li class="feature-review-row"><div class="fr-left">${esc(q)}</div>${btn(t('Answer or ask…', 'Répondre ou poser…'), 'reviewInlineOpen', attrs({ id, comp, question: q }), false, 'secondary small')}</li>${reviewInlinePanel(id)}`;
+        }).join('')}</ul>`;
+      }
+      if (cov.length) {
+        body += `<h4 class="small">${esc(t('Brief coverage', 'Couverture des briefs'))}</h4><ul class="plain-list">${cov.map((c, idx) => {
+          const st = str(c, 'status');
+          const txt = str(c, 'text');
+          const cls = (st === 'COVERED' || st === 'OK') ? 'green' : st === 'MISSING' ? 'bad' : 'warn';
+          const id = `b:${idx}`;
+          const comp = detectReviewComponent(txt, firstComp);
+          const act = (st === 'MISSING' || st === 'PARTIAL')
+            ? btn(t('Add to spec…', 'Ajouter à la spec…'), 'reviewInlineOpen', attrs({ id, comp, question: txt }), false, 'secondary small')
+            : '';
+          return `<li class="feature-review-row"><div class="fr-left"><span class="chip ${cls}">${esc(st)}</span> ${esc(txt)}</div>${act}</li>${reviewInlinePanel(id)}`;
+        }).join('')}</ul>`;
+      }
+    }
+    return `<div class="card"><div class="card-head review-card-head"><h3 class="review-head-title">${esc(title)}</h3><span class="row wrap tight">${actions}</span></div><p class="muted small">${esc(modeNote)}</p>${body}</div>`;
+  }
+
   function overviewTab() {
     const branchCmd = needsFeatureBranch(S.branch) ? featureBranchCommand(S.branch, S.spec, S.refs, S.fr) : '';
     const branchWarning = branchCmd ? `<div class="warning branch-warning" title="${esc(t('Advice only. Archvow does not automatically change Git branches.',
       'Conseil uniquement. Archvow ne change pas automatiquement de branche Git.'))}"><p class="branch-warning-line">${esc(t(`⚠ You are on ${S.branch}. Create a feature branch before developing:`,
       `⚠ Branche ${S.branch} : crée une branche de fonctionnalité avant de développer :`))}</p>${terminalCommand(branchCmd, { label: 'Terminal — git' })}</div>` : '';
-    // 1.7.5 + 0019: the Overview never holds a form - cards, text, and buttons that open an editor tab or run a command;
-    // what repeated something moved (move, never drop): Next / Check / More into the card's ⋯, Architecture's links
-    // into one line under Checks, Templates and the version into the footer, Language and Role into the settings
+    // 1.7.5 + 0019 + 1.7.7: the Overview stays ultra-compact - zero extra cards; 1-line Review row opens Review in Editor
     return `<section class="overview">
   ${branchWarning}
   ${compatCard()}
   ${roleCard()}
   ${firstStepsCard()}
+  ${reviewLine()}
   ${testsCard()}
   ${checksCard()}
   ${itemsLine()}
@@ -2495,6 +2717,57 @@
     return count;
   }
 
+  function targetTests(compIds) {
+    const tests = S && S.tests;
+    if (!tests || typeof tests !== 'object') return null;
+    if (!str(tests, 'ran')) return { ran: false, passed: 0, failed: 0, staleCount: 0 };
+    const byComp = tests.components;
+    if (compIds && compIds.size && byComp && typeof byComp === 'object' && Object.keys(byComp).length) {
+      let passed = 0, failed = 0, staleCount = 0, matched = false;
+      for (const cid of compIds) {
+        const c = byComp[cid];
+        if (!c || typeof c !== 'object') continue;
+        matched = true;
+        passed += Number(c.passed) || 0;
+        failed += Number(c.failed) || 0;
+        if (str(c, 'state') === 'stale' || c.stale === true) staleCount += 1;
+      }
+      if (matched) return { ran: true, passed, failed, staleCount };
+    }
+    return { ran: true, passed: Number(tests.passed) || 0, failed: Number(tests.failed) || 0, staleCount: tests.older_than_code === true ? 1 : 0 };
+  }
+
+  function targetReview(compIds) {
+    const rev = S && S.reviews;
+    if (!rev || typeof rev !== 'object') return null;
+    const latest = rev.latest && typeof rev.latest === 'object' ? rev.latest : null;
+    if (!latest) return { hasReport: false, high: 0, medium: 0, low: 0, questions: 0, reviewer: '', latest: null };
+    if (compIds && compIds.size) {
+      let high = 0, medium = 0, low = 0;
+      for (const f of list(latest, 'findings')) {
+        const txt = str(f, 'text');
+        let hit = false;
+        for (const cid of compIds) if (txt.includes(cid)) { hit = true; break; }
+        if (!hit) continue;
+        const sev = str(f, 'severity');
+        if (sev === 'HIGH') high += 1;
+        else if (sev === 'MEDIUM') medium += 1;
+        else if (sev === 'LOW') low += 1;
+      }
+      return { hasReport: true, high, medium, low, questions: Array.isArray(latest.questions) ? latest.questions.length : 0, reviewer: str(latest, 'reviewer'), latest };
+    }
+    return { hasReport: true, high: Number(rev.high) || 0, medium: Number(rev.medium) || 0, low: Number(rev.low) || 0, questions: Number(rev.questions) || 0, reviewer: str(latest, 'reviewer'), latest };
+  }
+
+  function buildStepPrimary(st, allDone) {
+    if (!st) return allDone ? 'none' : 'code';
+    if (st.waiting || st.kind === 'budget') return 'check';
+    if (st.kind === 'tests-fail' || st.kind === 'tests-stale' || st.kind === 'tests-not-run') return 'tests';
+    if (st.kind === 'review-high') return 'review';
+    if (st.kind === 'done') return 'none';
+    return 'code';
+  }
+
   function resolveBuildStatus(key, opts) {
     const lc = lastCheckInfo();
     const lcOn = (lc && str(lc, 'on')) || '';
@@ -2539,6 +2812,31 @@
     }
     if (opts.allDone) {
       delete ui.budgetWasFull[key];
+      const ts = opts.tests;
+      const rv = opts.review;
+      if (ts && ts.ran && ts.failed > 0) {
+        const line = t(`0 check errors, but ${ts.failed} pytest test${ts.failed === 1 ? '' : 's'} failed. Fix or re-run Tests.`,
+          `0 erreur de contrôle, mais ${ts.failed} test${ts.failed > 1 ? 's' : ''} pytest en échec. Corrige ou relance Tests.`);
+        return { kind: 'tests-fail', tone: 'bad', pill: buildStatusPill('bad', t(`✖ Tests failing (${ts.failed})`, `✖ Tests en échec (${ts.failed})`), line), detail: flowLine, statusLine: line, waiting: false };
+      }
+      if (ts && ts.ran && ts.staleCount > 0) {
+        const line = t('0 check errors · code changed after the last test run. Click Tests.', '0 erreur de contrôle · code modifié après le dernier lancement de tests. Clique sur Tests.');
+        return { kind: 'tests-stale', tone: 'warn', pill: buildStatusPill('warn', t('▲ Tests stale', '▲ Tests obsolètes'), line), detail: flowLine, statusLine: line, waiting: false };
+      }
+      if (rv && rv.hasReport && rv.high > 0) {
+        const line = t(`Tests passed · ${rv.high} HIGH finding${rv.high === 1 ? '' : 's'} in reviews/last-change.md. Open Review.`,
+          `Tests réussis · ${rv.high} anomalie${rv.high > 1 ? 's' : ''} HIGH dans reviews/last-change.md. Ouvre Revue.`);
+        return { kind: 'review-high', tone: 'bad', pill: buildStatusPill('bad', t(`✖ Review: ${rv.high} HIGH`, `✖ Revue : ${rv.high} HIGH`), line), detail: flowLine, statusLine: line, waiting: false };
+      }
+      if (ts && !ts.ran) {
+        const line = t(`0 check errors${checkedBy} · local tests not run yet. Click Tests.`, `0 erreur de contrôle${checkedBy} · tests locaux non encore lancés. Clique sur Tests.`);
+        return { kind: 'tests-not-run', tone: 'warn', pill: buildStatusPill('warn', t('▲ Tests not run', '▲ Tests non lancés'), line), detail: flowLine, statusLine: line, waiting: false };
+      }
+      if (rv && rv.hasReport && rv.high === 0) {
+        const who = rv.reviewer ? ` (${rv.reviewer})` : '';
+        const tip = t(`0 errors · tests passed · 0 HIGH review findings${who}. Ready to commit.`, `0 erreur · tests réussis · 0 HIGH en revue${who}. Prêt à committer.`);
+        return { kind: 'done', tone: 'done', pill: buildStatusPill('done', t('✓ Verified & Reviewed', '✓ Vérifié & Relu'), tip), detail: flowLine, statusLine: tip, waiting: false };
+      }
       const doneTip = opts.doneDetail || t(`0 errors${checkedBy} · ready to commit or continue.`, `0 erreur${checkedBy} · prêt à committer ou continuer.`);
       return {
         kind: 'done', tone: 'done',
@@ -2810,39 +3108,40 @@
     const allBuilt = comps.length > 0 && verified === comps.length && open === 0 && toReviewCount === 0 && featDrifts.length === 0;
     const featErrs = targetErrors(ids);
     const featReadyFlow = strict
-      ? `${open > 0 ? t(`1 Specify (${open} open)`, `1 Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('1 Specify', '1 Spécifier')} → ${t('2 Code', '2 Coder')} → ${t('3 Check', '3 Vérifier')}`
-      : `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')}`;
+      ? `${open > 0 ? t(`1 Specify (${open} open)`, `1 Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('1 Specify', '1 Spécifier')} → ${t('2 Code', '2 Coder')} → ${t('3 Check', '3 Vérifier')} → 4 Tests → ${t('5 Review', '5 Revue')}`
+      : `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')} → 3 Tests → ${t('4 Review', '4 Revue')}`;
     const featSt = resolveBuildStatus(`feature:${name}`, {
       strict, allDone: allBuilt, budgetFull: !!(S && S.budget && S.budget.full) && !allBuilt,
       toReviewCount, errors: featErrs, drifts: featDrifts, openAiQuestions: targetOpenAiQuestions(ids),
+      tests: targetTests(ids), review: targetReview(ids),
       started: featureStarted, hasCoded, resumeNeeded: !!ui.resumeNeededFeatures[name],
       readyDetail: featReadyFlow,
       doneDetail: t('0 errors · commit: the hooks run the same checks as CI, then open a merge request.', '0 erreur · commit : les hooks lancent les mêmes contrôles que la CI, puis ouvre une merge request.'),
     });
-    const featToneCls = featSt.kind === 'done' ? ' done' : featSt.kind === 'review' ? ' review' : (featSt.kind === 'budget' || featSt.kind === 'drift' || featSt.kind === 'question') ? ' warn' : featSt.kind === 'checks' ? ' bad' : '';
+    const featToneCls = featSt.kind === 'done' ? ' done' : featSt.kind === 'review' ? ' review' : (featSt.kind === 'budget' || featSt.kind === 'drift' || featSt.kind === 'question' || featSt.kind === 'tests-stale' || featSt.kind === 'tests-not-run') ? ' warn' : (featSt.kind === 'checks' || featSt.kind === 'tests-fail' || featSt.kind === 'review-high') ? ' bad' : '';
     const featStopHtml = featSt.statusLine ? `<span class="walk-stop-status">${esc(featSt.statusLine)}</span>` : '';
+    const featStepPrimary = buildStepPrimary(featSt, allBuilt);
+    const featTestsBtn = btn('Tests', 'runTests', '', false, featStepPrimary === 'tests' ? '' : 'secondary');
+    const featRevBtn = btn(t('Review', 'Revue'), 'openReviewView', attrs({ scope: 'feature', target: name }), false, featStepPrimary === 'review' ? '' : 'secondary');
     let buildStripHtml = '';
     if (strict) {
       const canSpecify = comps.length > 0 && open > 0;
       const canPrompt = comps.length > 0 && ps.state !== 'specify-first';
-      const checkPrimary = featSt.waiting || featSt.kind === 'budget';
-      const promptPrimary = !checkPrimary && !allBuilt && canPrompt && !canSpecify;
+      const promptPrimary = featStepPrimary === 'code' && canPrompt && !canSpecify;
       const aiBtn = featureStarted
         ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'featureResume', attrs({ id: name }), !canPrompt, promptPrimary ? '' : 'secondary')
         : btn(t('Copy feature prompt', 'Copier le prompt'), 'featurePrompt', attrs({ id: name }), !canPrompt, promptPrimary ? '' : 'secondary');
       buildStripHtml = `<div class="feature-build-strip${featToneCls}">
         <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div>${featStopHtml}<span class="muted small">${esc(featSt.detail)}</span></div>
-        <div class="fbs-right">${btn(open > 0 ? t(`Specify (${open} open)`, `Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('Specify', 'Spécifier'), 'walk', attrs({ kind: 'specify', scope: 'feature', value: name }), !canSpecify, canSpecify ? '' : 'secondary')}<span class="fbs-arrow">→</span>${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, checkPrimary ? '' : 'secondary')}</div>
+        <div class="fbs-right">${btn(open > 0 ? t(`Specify (${open} open)`, `Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('Specify', 'Spécifier'), 'walk', attrs({ kind: 'specify', scope: 'feature', value: name }), !canSpecify, canSpecify ? '' : 'secondary')}<span class="fbs-arrow">→</span>${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, featStepPrimary === 'check' ? '' : 'secondary')}<span class="fbs-arrow">→</span>${featTestsBtn}<span class="fbs-arrow">→</span>${featRevBtn}</div>
       </div>`;
     } else {
-      const checkPrimary = featSt.waiting || featSt.kind === 'budget';
-      const aiPrimary = !checkPrimary && !allBuilt;
       const aiBtn = featureStarted
-        ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'featureResume', attrs({ id: name }), false, aiPrimary ? '' : 'secondary')
-        : btn(t('Copy feature prompt', 'Copier le prompt'), 'featurePrompt', attrs({ id: name }), false, aiPrimary ? '' : 'secondary');
+        ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'featureResume', attrs({ id: name }), false, featStepPrimary === 'code' ? '' : 'secondary')
+        : btn(t('Copy feature prompt', 'Copier le prompt'), 'featurePrompt', attrs({ id: name }), false, featStepPrimary === 'code' ? '' : 'secondary');
       buildStripHtml = `<div class="feature-build-strip${featToneCls}">
         <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div>${featStopHtml}<span class="muted small">${esc(featSt.detail)}</span></div>
-        <div class="fbs-right">${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, checkPrimary ? '' : 'secondary')}</div>
+        <div class="fbs-right">${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, featStepPrimary === 'check' ? '' : 'secondary')}<span class="fbs-arrow">→</span>${featTestsBtn}<span class="fbs-arrow">→</span>${featRevBtn}</div>
       </div>`;
     }
 
@@ -2888,9 +3187,18 @@
         const propNote = cProps ? ` <span class="muted small">· ${esc(t(`${cProps} proposed`, `${cProps} proposée${cProps > 1 ? 's' : ''}`))}</span>` : '';
         const usesNote = cUses.length ? `<div class="muted small">${esc(t('uses', 'utilise'))} ${esc(cUses.join(', '))}</div>` : '';
         const driftChip = dc ? ` <span class="badge-drift">${esc(t(`Drift · ${dc}`, `Dérive · ${dc}`))}</span>` : '';
+        const cTest = targetTests(new Set([id]));
+        const cRev = targetReview(new Set([id]));
+        const testChip = cTest && cTest.ran
+          ? (cTest.failed > 0 ? ` <span class="chip bad">Tests ✖ ${cTest.failed}</span>`
+            : cTest.staleCount > 0 ? ` <span class="chip warn">${esc(t('Tests ↻ stale', 'Tests ↻ obsolètes'))}</span>`
+            : cTest.passed > 0 ? ` <span class="chip green">Tests ✓ ${cTest.passed}</span>` : '')
+          : '';
+        const revChip = cRev && cRev.hasReport && cRev.high > 0
+          ? ` <button class="link small" data-a="openReviewView" ${attrs({ scope: 'component', target: id })}><span class="chip bad">${esc(t(`Review ${cRev.high} HIGH`, `Revue ${cRev.high} HIGH`))}</span></button>` : '';
         return `<div class="ft-row" role="row"><div><button class="link" data-a="pick" data-id="${esc(id)}">${esc(id)}</button>${badge}${propNote}${usesNote}</div><span class="muted">${esc(str(c, 'type'))}</span>
   <button class="link mono small ellipsis" data-a="openFile" data-file="${esc(str(c, 'file'))}" data-line="0" title="${esc(str(c, 'file'))}">${esc(str(c, 'file').split('/').slice(-2).join('/'))}</button>
-  <span class="row tight"><span class="component-state ${esc(p ? 'warn' : stateTone(state))}">${esc(p ? t(`${p} open`, `${p} ouvert${p > 1 ? 's' : ''}`) : localizedState(state))}</span>${driftChip}${cAi ? btn(t('Accept component', 'Accepter le composant'), 'openCommand', attrs({ command: 'component accept', component: id }), false, 'secondary small') : ''}</span></div>`;
+  <span class="row tight"><span class="component-state ${esc(p ? 'warn' : stateTone(state))}">${esc(p ? t(`${p} open`, `${p} ouvert${p > 1 ? 's' : ''}`) : localizedState(state))}</span>${testChip}${revChip}${driftChip}${cAi ? btn(t('Accept component', 'Accepter le composant'), 'openCommand', attrs({ command: 'component accept', component: id }), false, 'secondary small') : ''}</span></div>`;
       }).join('')}`).join('')}</div>`
         : `<div class="feature-empty"><div><b>${esc(t('No components yet', 'Pas encore de composant'))}</b> — ${esc(strict
           ? t('add your first component to define its type, layer, and spec before coding.', 'ajoute ton premier composant pour définir son type, sa couche et sa spec avant de coder.')
@@ -3115,23 +3423,23 @@ ${tabBar}
       strict: false, allDone: allBuilt && pkgErrs.length === 0,
       budgetFull: budgetFull && compBuilt < compTotal,
       toReviewCount, errors: pkgErrs, drifts: pkgDrifts, openAiQuestions: targetOpenAiQuestions(allCompIds.size ? allCompIds : null),
+      tests: targetTests(null), review: targetReview(null),
       started: started || !!ui.waiting.package, hasCoded, resumeNeeded: false,
-      readyDetail: `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')}`,
+      readyDetail: `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')} → 3 Tests → ${t('4 Review', '4 Revue')}`,
       doneDetail: toReviewCount > 0
         ? t(`Ready to commit (0 errors). ${toReviewCount} AI items remain optional for async review (ARCH043).`, `Prêt à committer (0 erreur). ${toReviewCount} éléments IA restent optionnels pour revue asynchrone (ARCH043).`)
         : t('Commit: the hooks run the same checks as CI; then open a merge request.', 'Commit : les hooks lancent les mêmes contrôles que la CI ; ouvre ensuite une merge request.'),
     });
-    const pkgToneCls = pkgSt.kind === 'done' ? ' done' : pkgSt.kind === 'review' ? ' review' : pkgSt.kind === 'budget' ? ' budget' : (pkgSt.kind === 'drift' || pkgSt.kind === 'question') ? ' warn' : pkgSt.kind === 'checks' ? ' bad' : '';
+    const pkgToneCls = pkgSt.kind === 'done' ? ' done' : pkgSt.kind === 'review' ? ' review' : pkgSt.kind === 'budget' ? ' budget' : (pkgSt.kind === 'drift' || pkgSt.kind === 'question' || pkgSt.kind === 'tests-stale' || pkgSt.kind === 'tests-not-run') ? ' warn' : (pkgSt.kind === 'checks' || pkgSt.kind === 'tests-fail' || pkgSt.kind === 'review-high') ? ' bad' : '';
     const pkgStopHtml = pkgSt.statusLine ? `<span class="walk-stop-status">${esc(pkgSt.statusLine)}</span>` : '';
-    const pkgCheckPrimary = pkgSt.waiting || pkgSt.kind === 'budget';
-    const pkgAiPrimary = !pkgCheckPrimary && !allBuilt;
+    const pkgStepPrimary = buildStepPrimary(pkgSt, allBuilt && pkgErrs.length === 0);
     const pkgAiBtn = (started || !!ui.waiting.package)
-      ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'packageResume', '', false, pkgAiPrimary ? '' : 'secondary')
-      : btn(t('Copy package prompt', 'Copier le prompt package'), 'packagePrompt', '', false, pkgAiPrimary ? '' : 'secondary');
+      ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'packageResume', '', false, pkgStepPrimary === 'code' ? '' : 'secondary')
+      : btn(t('Copy package prompt', 'Copier le prompt package'), 'packagePrompt', '', false, pkgStepPrimary === 'code' ? '' : 'secondary');
     const buildStripHtml = `<div class="feature-build-strip${pkgToneCls}">
       <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${pkg}`, `Construire ${pkg}`))}</b>${pkgSt.pill}</div>${pkgStopHtml}
       <span class="muted small">${esc(pkgSt.detail)}</span></div>
-      <div class="fbs-right">${pkgAiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'packageRunCheck', '', false, pkgCheckPrimary ? '' : 'secondary')}</div>
+      <div class="fbs-right">${pkgAiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'packageRunCheck', '', false, pkgStepPrimary === 'check' ? '' : 'secondary')}<span class="fbs-arrow">→</span>${btn('Tests', 'runTests', '', false, pkgStepPrimary === 'tests' ? '' : 'secondary')}<span class="fbs-arrow">→</span>${btn(t('Review', 'Revue'), 'openReviewView', attrs({ scope: '', target: '' }), false, pkgStepPrimary === 'review' ? '' : 'secondary')}</div>
     </div>`;
 
     const actionsRow = [
@@ -6764,10 +7072,13 @@ ${tabBar}
     const isStrictMode = projectMode() === 'strict';
     let primary = buildPrimaryStep(showResume, w.copied, resumeNeeded, w.checkOk || compVerified);
     const nextReady = w.checkOk || compVerified;
+    const compTests = targetTests(new Set([w.current]));
+    const compRev = targetReview(new Set([w.current]));
     const compSt = resolveBuildStatus(`component:${w.current}`, {
       strict: isStrictMode, allDone: nextReady,
       budgetFull: !!(S && S.budget && S.budget.full) && !compVerified,
       toReviewCount: compToReview, openAiQuestions: targetOpenAiQuestions(new Set([w.current])),
+      tests: compTests, review: compRev,
       errors: compErrs, started: showResume,
       hasCoded: !!(view && ['implemented', 'tested', 'verified'].includes(str(view, 'status').toLowerCase())),
       resumeNeeded, readyDetail: '',
@@ -6775,10 +7086,13 @@ ${tabBar}
     });
     const tone = compSt.tone === 'info' && (w.checkLine || '').startsWith('✖') ? 'bad' : compSt.tone;
     const aiDisabled = isStrictMode && compOpen > 0;
-    if (compSt.waiting || compSt.kind === 'budget') primary = 'check';
+    const stepPrim = buildStepPrimary(compSt, nextReady);
+    if (stepPrim === 'check') primary = 'check';
+    else if (stepPrim === 'tests') primary = 'tests';
     else if ((compSt.kind === 'checks' || compSt.kind === 'budget-reset') && showResume) primary = 'resume';
-    const step1Done = primary === 'check' || primary === 'next';
-    const detail = `${t('1 Code', '1 Code')}${step1Done ? ' ✓' : ''} → ${t('2 Check', '2 Vérifier')}${nextReady ? ' ✓' : ''} → ${t('3 Next', '3 Suivant')}`;
+    const step1Done = primary === 'check' || primary === 'tests' || primary === 'next';
+    const testsDone = !!(compTests && compTests.ran && compTests.failed === 0 && compTests.staleCount === 0);
+    const detail = `${t('1 Code', '1 Code')}${step1Done ? ' ✓' : ''} → ${t('2 Check', '2 Vérifier')}${nextReady ? ' ✓' : ''} → 3 Tests${testsDone ? ' ✓' : ''} → ${t('4 Next', '4 Suivant')}`;
     const arrow = '<span class="walk-arrow" aria-hidden="true">→</span>';
     const step1 = showResume
       ? [btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'walkResume', '', aiDisabled, primary === 'resume' ? 'small' : 'secondary small')]
@@ -6787,7 +7101,9 @@ ${tabBar}
       ...step1, arrow,
       btn(t('Check', 'Vérifier'), 'walkCheck', '', false, primary === 'check' ? 'small' : 'secondary small'),
       arrow,
-      btn(t('Build next ▸', 'Construire le suivant ▸'), 'walkBuildNext', '', !nextReady, nextReady ? 'small' : 'secondary small')], w.done.length, true, compSt.pill, compSt.statusLine);
+      btn('Tests', 'runTests', '', false, primary === 'tests' ? 'small' : 'secondary small'),
+      arrow,
+      btn(t('Build next ▸', 'Construire le suivant ▸'), 'walkBuildNext', '', !nextReady, (nextReady && primary !== 'tests') ? 'small' : 'secondary small')], w.done.length, true, compSt.pill, compSt.statusLine);
   }
 
   function viewForItem(item) {
@@ -7035,6 +7351,43 @@ ${tabBar}
     openChecks: () => post({ type: 'openChecks' }),
     openTemplates: () => post({ type: 'openTemplates' }),  // 1.6.1: in the editor tab, as IntelliJ
     openTryLocally: () => post({ type: 'openTryLocally' }),  // 0019: the Try it locally form, in the editor tab
+    openReviewView: (e) => post({ type: 'openReviewView', scope: e.dataset.scope || '', target: e.dataset.target || '' }),  // 1.7.7
+    copyReviewPrompt: (e) => post({ type: 'copyReviewPrompt', scope: e.dataset.scope || '', target: e.dataset.target || '', base: e.dataset.base || reviewBaseBranch() }),
+    reviewOpenPreview: () => { ui.promptOpen = true; ui.promptKind = 'review'; keep({ promptOpen: true }); },
+    reviewInlineOpen: (e) => {
+      ui.reviewInline = { openId: e.dataset.id || '', comp: e.dataset.comp || '', question: e.dataset.question || '', answer: '', saving: false, error: '', saved: null };
+    },
+    reviewInlineClose: () => {
+      ui.reviewInline = { openId: '', comp: '', question: '', answer: '', saving: false, error: '', saved: null };
+    },
+    reviewInlineSave: () => {
+      const ri = ui.reviewInline || {};
+      if (ri.saving || !ri.comp || !(ri.question || '').trim()) return;
+      ri.saving = true; ri.error = '';
+      post({ type: 'reviewSaveSpec', component: ri.comp, question: ri.question, answer: ri.answer || '' });
+    },
+    reviewInlineOpenComp: (e) => {
+      const cid = e.dataset.id || (ui.reviewInline && ui.reviewInline.comp) || '';
+      if (!cid) return;
+      pushBack({ component: cid });
+      ui.mode = 'component'; ui.back = null;
+      selectComponent(cid);
+      ui.view = 0;
+    },
+    reviewInlineResume: (e) => {
+      const cid = e.dataset.id || (ui.reviewInline && ui.reviewInline.comp) || '';
+      if (!cid) return;
+      ui.copiedComponents[cid] = true;
+      delete ui.resumeNeeded[cid];
+      post({ type: 'copy', text: resumePromptText(cid), assist: true, scope: 'component', target: cid });
+    },
+    copyFixPrompt: (e) => {
+      const f = e.dataset.finding || '';
+      const text = t('Fix this AI review finding (without weakening tests or guards):\n- ', 'Corrige ce constat de revue IA (sans affaiblir les tests ni les gardes) :\n- ')
+        + f + '\n' + t('Write a failing test first, fix the code, then run `archvow check` and `pytest --junitxml=test-results.xml`.',
+          "Écris d'abord un test qui échoue, corrige le code, puis lance `archvow check` et `pytest --junitxml=test-results.xml`.");
+      post({ type: 'copyFixPrompt', text });
+    },
     tryLocallyRun: () => post({ type: 'tryLocallyRun', component: ui.tryForm.component, command: ui.tryForm.command || '',
       parameters: ui.tryForm.parameters || '', env: ui.tryForm.env || '' }),
     tryLocallyCopy: () => post({ type: 'copy', text: tryLine() }),
@@ -7151,6 +7504,7 @@ ${tabBar}
       delete ui.resumeNeeded[cid];
       if (ui.walk && ui.walk.kind === 'specify') ui.walk = null;
       if (ui.walk && ui.walk.current === cid) { ui.walk.copied = true; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
+      ui.promptKind = 'resume';
       post({ type: 'copy', text: resumePromptText(cid), assist: true, scope: 'component', target: cid });
     },
     driftResume: (e) => {
@@ -7217,6 +7571,7 @@ ${tabBar}
     packageResume: (e) => {
       ui.packageAiMenu = false;
       ui.packageCopied = true;
+      ui.promptKind = 'resume';
       post({ type: 'copy', text: packageResumePromptText(), assist: true, scope: 'package', target: '' });
       if (e && e.dataset && e.dataset.open === '1') post({ type: 'showPackage', tab: 'features' });
     },
@@ -7252,6 +7607,7 @@ ${tabBar}
       if (fid) {
         ui.copiedFeatures[fid] = true;
         delete ui.resumeNeededFeatures[fid];
+        ui.promptKind = 'resume';
         post({ type: 'copy', text: featureResumePromptText(fid), assist: true, scope: 'feature', target: fid });
       }
     },
@@ -7320,10 +7676,11 @@ ${tabBar}
       }
     },
     setPromptScope: (e) => { ui.promptScope = e.dataset.scope || ''; },
+    setPromptKind: (e) => { ui.promptKind = e.dataset.kind || 'build'; },
     openFullPrompt: () => {
       if (ui.promptFullLoading) return;
       const spec = activePromptSpec();
-      if (!spec) return;
+      if (!spec || spec.kind !== 'build') return;
       ui.promptFullLoading = true;
       if (ui.promptFloating) syncPromptPopoutIfOpen();
       post({ type: 'openFullPrompt', scope: spec.scope, target: spec.target, titleName: spec.titleName, comp: spec.comp, drafts: activeComponentDrafts(spec.comp) });
@@ -7336,7 +7693,12 @@ ${tabBar}
     },
     copyPromptPreview: () => {
       const spec = activePromptSpec();
-      const text = spec ? currentPromptPreviewText(spec) : '';
+      if (!spec) return;
+      if (spec.kind === 'review') {
+        post({ type: 'copyReviewPrompt', scope: spec.scope === 'package' ? '' : spec.scope, target: spec.scope === 'package' ? '' : spec.target, base: spec.base || '' });
+        return;
+      }
+      const text = currentPromptPreviewText(spec);
       if (text) post({ type: 'copy', text });
     },
     openCode: () => { if (ui.component) post({ type: 'openCode', component: ui.component }); },
@@ -7894,6 +8256,18 @@ ${tabBar}
       case 'exposeName': ui.exposeName = e.value; return;
       case 'exposeExtra': ui.exposeExtra = e.value; return;
       case 'driftNote': ui.driftNotes[e.dataset.key || ''] = e.value; return;
+      case 'reviewInlineQ': {
+        ui.reviewInline.question = e.value;
+        const sb = document.querySelector('[data-a="reviewInlineSave"]');
+        if (sb) sb.disabled = ui.reviewInline.saving || !ui.reviewInline.comp || !e.value.trim();
+        return;
+      }
+      case 'reviewInlineA': {
+        ui.reviewInline.answer = e.value;
+        const sb = document.querySelector('[data-a="reviewInlineSave"]');
+        if (sb) sb.textContent = e.value.trim() ? t('Save decision', 'Enregistrer la décision') : t('Save open question', 'Enregistrer la question ouverte');
+        return;
+      }
       case 'tryIssueQuestion': {
         ui.tryIssue.question = e.value;
         const hit = detectTryComponent(e.value);
@@ -8080,6 +8454,7 @@ ${tabBar}
       case 'tryExample': ui.tryExample = e.value; return;
       case 'tryPick': tryPick(e.value); render(); return;
       case 'tryIssueComp': ui.tryIssue.component = e.value; ui.tryIssue.detected = ''; render(); return;
+      case 'reviewInlineComp': ui.reviewInline.comp = e.value; render(); return;
       case 'severity': ui.severity[e.dataset.key] = e.value; watchSave(); return;
       case 'askWith': ui.asking[e.dataset.key + ':with'] = e.value; return;
       case 'form':

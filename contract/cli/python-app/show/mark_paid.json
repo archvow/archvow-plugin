@@ -1,5 +1,5 @@
 {
-  "contract": "3.5",
+  "contract": "3.6",
   "component": "mark_paid",
   "type": "service",
   "layer": "p3_services",

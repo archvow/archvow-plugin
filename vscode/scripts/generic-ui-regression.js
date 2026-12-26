@@ -627,7 +627,7 @@ stEd.message({ type: 'promptDelivered', scope: 'component', target: 'schema', mo
 stEd.message({ type: 'walkCopied', component: 'schema' });
 assert.match(stEd.app.innerHTML, /class="build-pill waiting".*Waiting for AI/, '0057: enters Waiting for AI after handoff');
 assert.match(stEd.app.innerHTML, /class="build-pill waiting"[^>]*title="[^"]*Pre-filled in Copilot Chat/, '0059: Copilot pre-fill hint moves cleanly to pill tooltip');
-assert.match(stEd.app.innerHTML, /class="walk-steps-text">1 Code ✓ → 2 Check → 3 Next</, '0059: compact flow line stays on row 2 while Waiting for AI');
+assert.match(stEd.app.innerHTML, /class="walk-steps-text">1 Code ✓ → 2 Check → 3 Tests → 4 Next</, '0059/1.7.7: compact 4-step flow line stays on row 2 while Waiting for AI');
 // Mid-run file write WITH drift (lastCheck.on has NOT changed yet) -> stays calmly Waiting for AI!
 stEd.message({
   type: 'state',
@@ -670,7 +670,7 @@ stEd.message({
 });
 assert.match(stEd.app.innerHTML, /✖ Checks failing \(1\)/, '0059: flips to Checks failing via features[*].components[*].file (ARCH023)');
 assert.match(stEd.app.innerHTML, /class="build-pill bad"[^>]*title="[^"]*ARCH023/, '0059: exact error sits on pill tooltip');
-assert.match(stEd.app.innerHTML, /class="walk-steps-text">1 Code → 2 Check → 3 Next</, '0059: error text never replaces compact flow line');
+assert.match(stEd.app.innerHTML, /class="walk-steps-text">1 Code → 2 Check → 3 Tests → 4 Next</, '0059/1.7.7: error text never replaces compact 4-step flow line');
 // Resume AI sends assist: true, reads prompt at start (NOT archvow check), and finishes with archvow check
 stEd.click('walkResume');
 const resumeMsg = stEd.posted.at(-1);
@@ -1431,3 +1431,126 @@ w84.message({ type: 'result', target: 'command', ok: true, label: 'brief plan', 
   html: '<p>Using existing briefs/orders.md</p>' });
 assert.match(w84.app.innerHTML, /Draft from a brief…/, '0084: Using existing result surfaces Draft from a brief… button');
 console.log('0084: Plan from existing brief (--from-file picker, Browse…, auto-slug, Using existing next step): OK');
+
+// 1.7.7 (0092): Per-component local test freshness, static Code -> Check -> Tests -> Review strips,
+// compact 1-line Overview review row, and shared AI Review editor view (fresh-chat & independent modes).
+const w92 = make('editor');
+const base92 = {
+  ...state,
+  spec: { ...(state.spec || {}), name: 'acotr', mode: 'guided' },
+  features: {
+    orders: {
+      feature: 'orders',
+      components: [
+        { id: 'order_schema', type: 'schema', layer: 'p1_domain', status: 'verified', file: 'src/app/p1_domain/order_schema.py', vow: '.archvow/features/orders/components/order_schema.vow' },
+        { id: 'price_order', type: 'service', layer: 'p1_domain', status: 'verified', file: 'src/app/p1_domain/price_order.py', vow: '.archvow/features/orders/components/price_order.vow' },
+      ],
+    },
+  },
+  snapshots: {
+    order_schema: {
+      component: 'order_schema', feature: 'orders', status: 'verified',
+      file: 'src/app/p1_domain/order_schema.py', vow: '.archvow/features/orders/components/order_schema.vow',
+      decisions: [{ number: 'D1', question: 'Q?', answer: 'A' }], questions: [], safety: [], assumptions: [], drift: [], tasks: [],
+    },
+    price_order: {
+      component: 'price_order', feature: 'orders', status: 'verified',
+      file: 'src/app/p1_domain/price_order.py', vow: '.archvow/features/orders/components/price_order.vow',
+      decisions: [{ number: 'D1', question: 'Q?', answer: 'A' }], questions: [], safety: [], assumptions: [], drift: [], tasks: [],
+    },
+  },
+  tests: {
+    ran: '2026-12-25T10:00:00Z', passed: 6, failed: 0, errors: 0, older_than_code: true, command: 'pytest',
+    components: {
+      order_schema: { passed: 4, failed: 0, errors: 0, stale: false, ran: '2026-12-25T10:00:00Z' },
+      price_order: { passed: 2, failed: 0, errors: 0, stale: true, ran: '2026-12-25T10:00:00Z' },
+    },
+  },
+  reviews: {
+    reviewers: [],
+    reports: [{
+      path: 'reviews/last-change.md', reviewer: 'local-fresh-chat', date: '2026-12-25',
+      components: ['price_order'], high: 1, medium: 0, low: 0,
+      findings: [{ severity: 'HIGH', text: 'price_order shallow test misses D1 rounding' }],
+      questions: ['Should negative discounts raise ValueError?'],
+      brief_coverage: [{ status: 'COVERED', text: 'orders.md#pricing' }, { status: 'MISSING', text: 'orders.md#refunds' }],
+    }],
+    latest: {
+      path: 'reviews/last-change.md', reviewer: 'local-fresh-chat', date: '2026-12-25',
+      components: ['price_order'], high: 1, medium: 0, low: 0,
+      findings: [{ severity: 'HIGH', text: 'price_order shallow test misses D1 rounding' }],
+      questions: ['Should negative discounts raise ValueError?'],
+      brief_coverage: [{ status: 'COVERED', text: 'orders.md#pricing' }, { status: 'MISSING', text: 'orders.md#refunds' }],
+    },
+    high: 1, medium: 0, low: 0,
+  },
+  work: { ...state.work, pendingByComponent: {} },
+  check: { violations: [] },
+};
+// 1. Sidebar Overview stays compact: 1-line .review-line, zero extra cards
+const w92Side = make('sidebar');
+w92Side.message({ type: 'state', state: base92 });
+assert.match(w92Side.app.innerHTML, /class="review-line\b/, '1.7.7: Sidebar Overview shows compact 1-line .review-line');
+assert.match(w92Side.app.innerHTML, /Review · 1 HIGH/, '1.7.7: Overview review row reports HIGH count');
+assert.match(w92Side.app.innerHTML, /data-a="openReviewView"/, '1.7.7: Overview review row opens shared AI Review editor view');
+// 2. Feature page: static 4-button strip (Code -> Check -> Tests -> Review) + per-component Tests & Review badges
+w92.message({ type: 'state', state: base92 });
+w92.message({ type: 'feature', feature: 'orders' });
+assert.match(w92.app.innerHTML, /1 Code → 2 Check → 3 Tests → 4 Review/, '1.7.7: Feature strip shows static 4-step flow');
+assert.match(w92.app.innerHTML, /Tests stale/, '1.7.7: Feature strip pill shows Tests stale');
+assert.match(w92.app.innerHTML, /class="" data-a="runTests"[^>]*>Tests<\/button>/, '1.7.7: stale tests highlight Tests button as primary');
+assert.match(w92.app.innerHTML, /data-a="openReviewView"[^>]*data-scope="feature"[^>]*data-target="orders"/, '1.7.7: Feature strip keeps static Review button');
+assert.match(w92.app.innerHTML, /Tests ✓ 4/, '1.7.7: fresh component row displays Tests ✓ 4 badge');
+assert.match(w92.app.innerHTML, /Tests ↻ stale/, '1.7.7: stale component row displays Tests ↻ stale badge');
+assert.match(w92.app.innerHTML, /Review 1 HIGH/, '1.7.7: component row displays Review 1 HIGH badge');
+// 3. When tests are fresh and passing, Review 1 HIGH becomes the primary action
+w92.message({ type: 'state', state: {
+  ...base92,
+  tests: {
+    ...base92.tests, older_than_code: false,
+    components: {
+      order_schema: { passed: 4, failed: 0, errors: 0, stale: false, ran: '2026-12-25T10:05:00Z' },
+      price_order: { passed: 2, failed: 0, errors: 0, stale: false, ran: '2026-12-25T10:05:00Z' },
+    },
+  },
+} });
+assert.match(w92.app.innerHTML, /Review: 1 HIGH/, '1.7.7: fresh tests + HIGH review finding shows Review: 1 HIGH pill');
+assert.match(w92.app.innerHTML, /class="" data-a="openReviewView"[^>]*>Review<\/button>/, '1.7.7: HIGH review finding highlights Review button as primary');
+// 4. Shared AI Review Editor view renders fresh-chat mode, findings, architect questions & brief coverage (0093: no duplicate prompt box, Copy primary, Run CLI secondary, inline Answer/Ask)
+w92.message({ type: 'reviewView', scope: 'feature', target: 'orders' });
+assert.match(w92.app.innerHTML, /AI Review · orders/, '1.7.7: Review editor header shows scoped title');
+assert.doesNotMatch(w92.app.innerHTML, /Scope: feature orders/, '0095: redundant Scope pill removed from Review editor header');
+assert.match(w92.app.innerHTML, /Local fresh-chat mode/, '1.7.7: Review editor explains local fresh-chat mode when reviewers is empty');
+assert.match(w92.app.innerHTML, /data-a="copyReviewPrompt"/, '1.7.7: Review editor offers Copy fresh-chat review prompt button');
+assert.match(w92.app.innerHTML, /price_order shallow test misses D1 rounding/, '1.7.7: Review editor lists HIGH finding');
+assert.match(w92.app.innerHTML, /data-a="copyFixPrompt"/, '1.7.7: Finding row offers Copy fix prompt action');
+assert.match(w92.app.innerHTML, /Should negative discounts raise ValueError\?/, '1.7.7: Review editor lists Questions for the architect');
+assert.match(w92.app.innerHTML, /Answer or ask…/, '0093: Architect questions use inline Answer or ask… action (inspired by Try it locally)');
+assert.match(w92.app.innerHTML, /orders\.md#refunds/, '1.7.7: Review editor lists Brief coverage');
+assert.match(w92.app.innerHTML, /Add to spec…/, '0093: MISSING brief coverage offers inline Add to spec… action');
+// Open inline Answer / Ask panel -> verify Save open question -> type answer -> verify Save decision
+w92.click('reviewInlineOpen', { id: 'q:0', comp: 'price_order', question: 'Should negative discounts raise ValueError?' });
+assert.match(w92.app.innerHTML, /Save open question/, '0093: blank answer defaults to Save open question');
+w92.message({ type: 'reviewSpecSaved', ok: true, component: 'price_order', question: 'Should negative discounts raise ValueError?', answer: 'Yes, raise ValueError', isDecision: true });
+assert.match(w92.app.innerHTML, /Decision recorded on price_order/, '0093: decision add renders green confirmation card');
+assert.match(w92.app.innerHTML, /data-a="reviewInlineResume"/, '0093: recorded decision offers ↻ Copy Resume AI follow-up');
+// Independent reviewer mode keeps Copy review prompt primary and adds ▶ Run CLI review secondary
+w92.message({ type: 'state', state: { ...base92, spec: { ...base92.spec, reviewers: ['claude'] } } });
+assert.match(w92.app.innerHTML, /class="secondary" data-a="openCommand"[^>]*>▶ Run CLI review<\/button>/, '0093: Configured reviewer shows ▶ Run CLI review as secondary');
+assert.match(w92.app.innerHTML, /class="" data-a="copyReviewPrompt"[^>]*>✦ Copy review prompt<\/button>/, '0093/0094: Copy review prompt stays primary locally without (fresh chat) suffix');
+assert.match(w92.app.innerHTML, /class="card-head review-card-head"/, '0094: Review header wraps responsively when narrow');
+// 5. 0093: Live Prompt Preview exposes [Build | Resume | Review] tabs across scopes
+w92.message({ type: 'feature', feature: 'orders' });
+assert.match(w92.app.innerHTML, /data-a="setPromptKind" data-kind="build"/, '0093: Prompt Preview shows Build tab');
+assert.match(w92.app.innerHTML, /data-a="setPromptKind" data-kind="resume"/, '0093: Prompt Preview shows Resume tab');
+assert.match(w92.app.innerHTML, /data-a="setPromptKind" data-kind="review"/, '0093: Prompt Preview shows Review tab');
+w92.click('setPromptKind', { kind: 'resume' });
+assert.match(w92.app.innerHTML, /Resume prompt:/, '0093: Resume tab displays coding-chat resume context strip');
+assert.match(w92.app.innerHTML, /archvow prompt --feature orders/, '0093: Resume tab previews exact feature resume prompt');
+w92.posted.length = 0;
+w92.click('setPromptKind', { kind: 'review' });
+assert.match(w92.app.innerHTML, /Review prompt:/, '0093: Review tab displays fresh-chat review context strip');
+w92.click('setPromptScope', { scope: 'package' });
+const revPkgReq = w92.posted.find((m) => m.type === 'promptPreview' && m.kind === 'review' && m.scope === 'package');
+assert.ok(revPkgReq, '0093: Switching scope to Pkg in Review tab requests package/branch review prompt preview');
+console.log('1.7.7 + 0093: per-component test freshness, static 4-button Build strips, 3-prompt Preview, clean AI Review & inline Answer/Ask: OK');

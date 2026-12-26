@@ -1,5 +1,5 @@
 {
-  "contract": "3.5",
+  "contract": "3.6",
   "component": "create_order",
   "type": "service",
   "layer": "p3_services",

@@ -167,6 +167,7 @@ final class ArchvowPanel extends JPanel {
     private final JLabel footerSettings = new JLabel();
     /** 0019: Try it locally, in the editor tab (index "try" of its home). */
     private ArchvowTryForm tryForm;
+    private ArchvowReviewView reviewView;
     /** Contract 2.0 (0.24.0): each feature, as show <feature> --json; the Components tab groups by feature or by layer. */
     private Map<String, JsonObject> projectFeatures = new LinkedHashMap<>();
     private boolean groupByFeature = true;
@@ -235,6 +236,9 @@ final class ArchvowPanel extends JPanel {
     private boolean promptPreviewOpen = true;
     private boolean promptPreviewFloating = false;
     private String promptPreviewScope = "";
+    private String promptPreviewKind = "build";
+    private String shownReviewScope = "";
+    private String shownReviewTarget = "";
     private String promptPreviewOwner = "";
     private String promptPreviewActiveScope = "component";
     private String promptPreviewActiveTarget = "";
@@ -1020,6 +1024,8 @@ final class ArchvowPanel extends JPanel {
             detailHomeCards.add(checksPane, "checks");
             tryForm = newTryForm();  // 0019
             detailHomeCards.add(tryForm, "try");
+            reviewView = newReviewView();  // 1.7.7: shared AI Review view in Editor tab
+            detailHomeCards.add(reviewView, "review");
             // A real briefs browser, not the `brief show` command form. Reuse the
             // same section-by-section HTML and links already fed by brief show --json.
             JPanel briefsDetail = new JPanel(new BorderLayout(0, 8));
@@ -1064,8 +1070,12 @@ final class ArchvowPanel extends JPanel {
                     boolean fr = ArchvowI18n.isFrench(project);
                     String chat = deliverPromptToAi(ArchvowFeatureView.resumePrompt(feature, fr));
                     if (featureView != null) featureView.markWaiting(feature, chat);
+                    promptPreviewKind = "resume";
+                    refreshPromptPreview(false);
                     message(handoffMessage(chat, fr, true));
                 }
+                @Override public void runTests() { ArchvowPanel.this.runTests(); }
+                @Override public void openReview(String feature) { ArchvowPanel.this.openReview("feature", feature); }
                 @Override public void draftFromBrief(String feature, String brief) {
                     openSkill("draft-spec", brief == null || brief.isBlank() ? Map.of() : Map.of("brief", brief));
                 }
@@ -1087,12 +1097,16 @@ final class ArchvowPanel extends JPanel {
                     boolean fr = ArchvowI18n.isFrench(project);
                     String chat = deliverPromptToAi(text);
                     if (packageView != null) packageView.markWaiting(chat);
+                    promptPreviewKind = "resume";
+                    refreshPromptPreview(false);
                     message(handoffMessage(chat, fr, true));
                 }
                 @Override public void runCheck() { runFromOverview("check", List.of("check", "--json"), null, false); }
                 @Override public void openDoc() { ArchvowPanel.this.openDoc("", List.of()); }
-                @Override public void reviewChanges() { openSkill("review", Map.of()); }
+                @Override public void reviewChanges() { ArchvowPanel.this.openReview("", ""); }
                 @Override public void openBudget() { openBudgetView(); }
+                @Override public void runTests() { ArchvowPanel.this.runTests(); }
+                @Override public void openReview() { ArchvowPanel.this.openReview("", ""); }
             });
             detailHomeCards.add(packageView, "package");
             detailHomeLayout.show(detailHomeCards, detailHomeMode);
@@ -7747,6 +7761,8 @@ final class ArchvowPanel extends JPanel {
     }
 
     private void copyResumePrompt(String id) {
+        promptPreviewKind = "resume";
+        refreshPromptPreview(false);
         copyCustomResumePrompt(id, resumePrompt(id, ArchvowI18n.isFrench(project)));
     }
 
@@ -7814,22 +7830,27 @@ final class ArchvowPanel extends JPanel {
         else if (nextReady) budgetWasFullComponents.remove(w.current);
         boolean budgetReset = !activeBudgetFull && budgetWasFullComponents.contains(w.current);
         int openAiQs = ArchvowBuildStatus.targetOpenAiQuestions(workspaceJson, Set.of(w.current));
+        ArchvowBuildStatus.TestSummary compTests = ArchvowBuildStatus.targetTests(workspaceJson, Set.of(w.current));
+        ArchvowBuildStatus.ReviewSummary compRev = ArchvowBuildStatus.targetReview(workspaceJson, Set.of(w.current));
         ArchvowBuildStatus.Verdict v = ArchvowBuildStatus.resolve(
             workspaceJson, wait, isStrict, nextReady, activeBudgetFull,
             compToReview,
-            compErrs, List.of(), openAiQs, budgetReset, showResume, hasCoded, resumeNeeded, "",
+            compErrs, List.of(), openAiQs, budgetReset, compTests, compRev, showResume, hasCoded, resumeNeeded, "",
             fr ? "0 erreur · spec et tests vérifiés. Prêt pour le composant suivant ou le commit."
                 : "0 errors · spec & tests verified. Ready for the next component or commit.",
             fr);
         if (wait != null && !v.waiting()) waitingComponents.remove(w.current);
         ArchvowWalkStrip.Tone tone = v.tone() == ArchvowWalkStrip.Tone.INFO && w.checkLine.startsWith("✖") ? ArchvowWalkStrip.Tone.BAD : v.tone();
         boolean aiDisabled = isStrict && compOpen > 0;
-        if (v.waiting() || "budget".equals(v.kind())) primary = "check";
+        String stepPrimary = ArchvowBuildStatus.primaryStep(v, nextReady);
+        if ("check".equals(stepPrimary)) primary = "check";
+        else if ("tests".equals(stepPrimary)) primary = "tests";
         else if (("checks".equals(v.kind()) || "budget-reset".equals(v.kind())) && showResume) primary = "resume";
-        boolean step1Done = "check".equals(primary) || "next".equals(primary);
+        boolean step1Done = "check".equals(primary) || "tests".equals(primary) || "next".equals(primary);
         String detail = (fr ? "1 Code" : "1 Code") + (step1Done ? " ✓" : "")
             + " → " + (fr ? "2 Vérifier" : "2 Check") + (nextReady ? " ✓" : "")
-            + " → " + (fr ? "3 Suivant" : "3 Next");
+            + " → 3 Tests" + (compTests != null && compTests.ok() ? " ✓" : "")
+            + " → " + (fr ? "4 Suivant" : "4 Next");
         walkStrip.setLeaveVisible(false);
         List<ArchvowWalkStrip.Action> actions = new ArrayList<>();
         if (showResume) {
@@ -7838,7 +7859,8 @@ final class ArchvowPanel extends JPanel {
             actions.add(new ArchvowWalkStrip.Action(fr ? "Copier le prompt IA" : "Copy AI prompt", "copy".equals(primary), !aiDisabled, false, this::buildCopy));
         }
         actions.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", "check".equals(primary), true, true, this::buildCheck));
-        actions.add(new ArchvowWalkStrip.Action(fr ? "Construire le suivant ▸" : "Build next ▸", nextReady, nextReady, true, this::buildNext));
+        actions.add(new ArchvowWalkStrip.Action("Tests", "tests".equals(primary), true, true, this::runTests));
+        actions.add(new ArchvowWalkStrip.Action(fr ? "Construire le suivant ▸" : "Build next ▸", nextReady && !"tests".equals(primary), nextReady, true, this::buildNext));
         walkStrip.show(tone, progress, w.done.size(), w.total, (fr ? "Construire " : "Build ") + w.current, detail, actions);
         walkStrip.setStatusPill(v.pillLabel(), v.pillTone(), v.pillTooltip());
         walkStrip.setStopStatus(v.stopStatus());
@@ -8247,7 +8269,21 @@ final class ArchvowPanel extends JPanel {
             @Override public void onToggleFloat() { togglePromptPreviewFloat(); }
             @Override public void onClose() { closePromptPreview(); }
             @Override public void onCopied(String text) {
-                message(ArchvowI18n.text(project, "Copied.", "Copié."));
+                boolean isRev = "review".equals(promptPreviewKind) || "review".equals(detailHomeMode);
+                message(isRev
+                    ? ArchvowI18n.text(project,
+                        "Fresh-chat review prompt copied — open a New Chat (+) before pasting (never the coding chat).",
+                        "Prompt de revue copié — ouvre un nouveau chat (+) avant de coller (jamais le chat de codage).")
+                    : ArchvowI18n.text(project, "Copied.", "Copié."));
+            }
+            @Override public void onKindSelected(String kind) {
+                promptPreviewKind = (kind == null || kind.isBlank()) ? "build" : kind;
+                refreshPromptPreview(false);
+            }
+            @Override public void onOpenReview() {
+                String sc = "package".equals(promptPreviewActiveScope) ? "" : promptPreviewActiveScope;
+                String tg = "package".equals(promptPreviewActiveScope) ? "" : promptPreviewActiveTarget;
+                openReview(sc, tg);
             }
             @Override public void onOpenFullPrompt() {
                 openFullPromptInEditor();
@@ -8270,7 +8306,7 @@ final class ArchvowPanel extends JPanel {
         if (index == 1) return selectedComponent != null && !selectedComponent.id.isBlank();
         if (index == 0) {
             if ("feature".equals(detailHomeMode)) return !shownFeature.isBlank();
-            return "package".equals(detailHomeMode);
+            return "package".equals(detailHomeMode) || "review".equals(detailHomeMode);
         }
         return false;
     }
@@ -8365,11 +8401,14 @@ final class ArchvowPanel extends JPanel {
         }
         int index = tabs.getSelectedIndex();
         boolean isComp = index == 1;
+        boolean isReviewPage = index == 0 && "review".equals(detailHomeMode);
         boolean isPkg = index == 0 && "package".equals(detailHomeMode);
         boolean isFree = "free".equals(currentProjectMode());
+        String base = ArchvowBuildStatus.reviewBaseBranch(workspaceJson);
         String comp = isComp && selectedComponent != null ? selectedComponent.id : "";
         String feat = isComp ? componentFeatureName(comp) : ("feature".equals(detailHomeMode) ? shownFeature : "");
-        String owner = isComp ? ("component:" + comp) : (isPkg ? "package" : ("feature:" + feat));
+        String owner = isReviewPage ? ("review:" + shownReviewScope + ":" + shownReviewTarget)
+            : (isComp ? ("component:" + comp) : (isPkg ? "package" : ("feature:" + feat)));
         if (resetScope && !owner.equals(promptPreviewOwner)) {
             promptPreviewScope = "";
             promptLiveDrafts.clear();
@@ -8381,23 +8420,42 @@ final class ArchvowPanel extends JPanel {
             return;
         }
         String pkgName = project.getName() == null || project.getName().isBlank() ? "package" : project.getName();
-        boolean showComp = !comp.isBlank();
-        boolean showFeat = !feat.isBlank();
-        boolean showPkg = isFree || isPkg;
-
-        String scope = promptPreviewScope;
-        if (scope.isBlank()) scope = isPkg ? "package" : (isComp ? "component" : "feature");
-        if ("component".equals(scope) && !showComp) scope = showFeat ? "feature" : "package";
-        if ("feature".equals(scope) && !showFeat) scope = showComp ? "component" : "package";
-        if ("package".equals(scope) && !showPkg) scope = showComp ? "component" : "feature";
-
-        String target = "package".equals(scope) ? "" : ("feature".equals(scope) ? feat : comp);
-        String titleName = "package".equals(scope) ? pkgName : ("feature".equals(scope) ? feat : comp);
+        String kind;
+        boolean showKinds;
+        boolean showComp;
+        boolean showFeat;
+        boolean showPkg;
+        String scope;
+        String target;
+        if (isReviewPage) {
+            kind = "review";
+            showKinds = false;
+            showComp = false; showFeat = false; showPkg = false;
+            scope = "feature".equals(shownReviewScope) && !shownReviewTarget.isBlank() ? "feature"
+                : ("component".equals(shownReviewScope) && !shownReviewTarget.isBlank() ? "component" : "package");
+            target = "package".equals(scope) ? "" : shownReviewTarget;
+        } else {
+            kind = (promptPreviewKind == null || promptPreviewKind.isBlank()) ? "build" : promptPreviewKind;
+            showKinds = true;
+            showComp = !comp.isBlank();
+            showFeat = !feat.isBlank();
+            showPkg = isFree || isPkg || ("feature".equals(detailHomeMode) && !shownFeature.isBlank());
+            scope = promptPreviewScope;
+            if (scope.isBlank()) scope = isPkg ? "package" : (isComp ? "component" : "feature");
+            if ("component".equals(scope) && !showComp) scope = showFeat ? "feature" : "package";
+            if ("feature".equals(scope) && !showFeat) scope = showComp ? "component" : "package";
+            if ("package".equals(scope) && !showPkg) scope = showComp ? "component" : "feature";
+            target = "package".equals(scope) ? "" : ("feature".equals(scope) ? feat : comp);
+        }
+        String titleName = "package".equals(scope)
+            ? ("review".equals(kind) && !base.isBlank() ? pkgName + " (vs " + base + ")" : pkgName)
+            : ("feature".equals(scope) ? target : target);
         promptPreviewActiveScope = scope;
         promptPreviewActiveTarget = target;
         promptPreviewActiveTitle = titleName;
         promptPreviewActiveComp = comp;
         promptPreviewPane.configure(titleName, scope, showComp, showFeat, showPkg, fr);
+        promptPreviewPane.configureKind(kind, showKinds, base);
         promptPreviewPane.setFloatingState(promptPreviewFloating);
         promptPreviewPane.setLiveDrafts(comp, promptLiveDrafts);
 
@@ -8412,7 +8470,14 @@ final class ArchvowPanel extends JPanel {
             promptPreviewSplit.setDockVisible(true);
         }
 
-        String key = scope + ":" + target;
+        if ("resume".equals(kind)) {
+            String resumeText = "package".equals(scope) ? ArchvowPackageView.resumePrompt(pkgName, fr)
+                : ("feature".equals(scope) ? ArchvowFeatureView.resumePrompt(target, fr) : resumePrompt(target, fr));
+            promptPreviewPane.showPrompt("# ↻ " + (fr ? "Reprendre l'IA" : "Resume AI") + " — " + titleName + "\n\n" + resumeText, true);
+            return;
+        }
+
+        String key = "build".equals(kind) ? (scope + ":" + target) : (kind + ":" + scope + ":" + target);
         PromptCacheEntry cached = promptPreviewCache.get(key);
         if (cached != null) {
             promptPreviewPane.showPrompt(cached.text(), cached.ok());
@@ -8420,13 +8485,25 @@ final class ArchvowPanel extends JPanel {
         }
         promptPreviewPane.showLoading();
         if (!promptPreviewPending.add(key)) return;
-        List<String> args = "package".equals(scope) ? List.of("prompt", "--package")
-            : ("feature".equals(scope) ? List.of("prompt", "--feature", target) : List.of("prompt", target));
+        List<String> args = "review".equals(kind)
+            ? reviewPromptArgs(scope, target, base)
+            : ("package".equals(scope) ? List.of("prompt", "--package")
+                : ("feature".equals(scope) ? List.of("prompt", "--feature", target) : List.of("prompt", target)));
         String expectedKey = key;
+        boolean allowBaseFallback = "review".equals(kind) && args.contains("--base");
         previewCli.execute("prompt-preview", args, null, r -> {
+            String out = r.ok() ? r.stdout : (r.output == null ? "" : r.output);
+            if (!r.ok() && allowBaseFallback && out.toLowerCase(java.util.Locale.ROOT).contains("no component changed since")) {
+                previewCli.execute("prompt-preview", List.of("review", "--prompt"), null, fb -> {
+                    promptPreviewPending.remove(expectedKey);
+                    String fbText = fb.ok() ? fb.stdout : out;
+                    promptPreviewCache.put(expectedKey, new PromptCacheEntry(fb.ok(), fbText));
+                    if (promptPreviewOpen && isPromptPreviewPage()) refreshPromptPreview(false);
+                });
+                return;
+            }
             promptPreviewPending.remove(expectedKey);
-            String text = r.ok() ? r.stdout : (r.output == null ? "" : r.output);
-            promptPreviewCache.put(expectedKey, new PromptCacheEntry(r.ok(), text));
+            promptPreviewCache.put(expectedKey, new PromptCacheEntry(r.ok(), out));
             if (promptPreviewOpen && isPromptPreviewPage()) {
                 refreshPromptPreview(false);
             }
@@ -8760,7 +8837,11 @@ final class ArchvowPanel extends JPanel {
         List<String> entryTypes = ArchvowChoices.entryPointTypes(manifest, catalog);
         boolean hasComponents = manifest != null && ArchvowGrammar.objects(manifest, "containers").stream()
             .anyMatch(c -> !ArchvowGrammar.objects(c, "components").isEmpty());
-        for (JPanel card : java.util.Arrays.asList(ArchvowOverviewCards.tests(tests, testsRunning, fr, actions),
+        boolean hasCoded = workspaceJson != null && workspaceJson.get("components") instanceof JsonObject cs
+            && cs.entrySet().stream().anyMatch(e -> e.getValue() instanceof JsonObject co
+                && List.of("implemented", "tested", "verified").contains(ArchvowGrammar.str(co, "status").toLowerCase(java.util.Locale.ROOT)));
+        JPanel reviewRow = ArchvowOverviewCards.reviewLine(ArchvowBuildStatus.targetReview(workspaceJson, null), hasCoded, fr, actions);
+        for (JPanel card : java.util.Arrays.asList(reviewRow, ArchvowOverviewCards.tests(tests, testsRunning, fr, actions),
                 ArchvowOverviewCards.tryButton(ArchvowOverview.tryLocally(workspaceJson == null ? null : workspaceJson.get("runs")),
                     entryTypes, hasComponents, fr, actions))) {
             if (card == null) continue;
@@ -8903,16 +8984,7 @@ final class ArchvowPanel extends JPanel {
             }
             @Override public void addFeature() { openCommand("feature add", Map.of()); }  // 1.7.5: All built
             @Override public void plan() { openCommand("brief plan", Map.of()); }
-            @Override public void runTests() {  // 0018: in the Run window; the report is read when it ends
-                ArchvowOverview.TestRun tests = ArchvowOverview.testRun(workspaceJson == null ? null : workspaceJson.get("tests"));
-                if (tests == null || testsRunning) return;
-                testsRunning = true;
-                refreshOverviewCards();
-                ArchvowTestRun.run(project, "Tests", tests.command(), () -> {
-                    testsRunning = false;
-                    reload(false);
-                }, ArchvowPanel.this::message);
-            }
+            @Override public void runTests() { ArchvowPanel.this.runTests(); }
             @Override public void tryRun(ArchvowOverview.TryLine line) {
                 ArchvowTestRun.run(project, line.component(), line.command(), null, ArchvowPanel.this::message);
             }
@@ -8921,6 +8993,7 @@ final class ArchvowPanel extends JPanel {
                 message(ArchvowI18n.text(project, "Copied.", "Copié."));
             }
             @Override public void openTryLocally() { ArchvowPanel.this.openTryLocally(); }
+            @Override public void openReview() { ArchvowPanel.this.openReview("", ""); }
             @Override public void addEntryPoint(String type) { openCommand("component add", Map.of("type", type)); }
             @Override public void build() {
                 List<String> ready = workspaceJson == null ? List.of() : ArchvowWalks.readyToBuild(workspaceJson);
@@ -8928,6 +9001,18 @@ final class ArchvowPanel extends JPanel {
             }
             @Override public List<ArchvowOverviewCards.MenuCommand> projectCommands() { return ArchvowPanel.this.projectCommands(); }
         };
+    }
+
+    /** 1.7.7: run the project test suite in the Run tool window and reload workspace when done. */
+    private void runTests() {
+        ArchvowOverview.TestRun tests = ArchvowOverview.testRun(workspaceJson == null ? null : workspaceJson.get("tests"));
+        if (tests == null || testsRunning) return;
+        testsRunning = true;
+        refreshOverviewCards();
+        ArchvowTestRun.run(project, "Tests", tests.command(), () -> {
+            testsRunning = false;
+            reload(false);
+        }, this::message);
     }
 
     /** 0019: the steps card's ⋯ - what the toolbar and More held, and Test archvow: Next (archvow next's whole
@@ -8987,6 +9072,111 @@ final class ArchvowPanel extends JPanel {
         showDetailHome("try");
         tabs.setSelectedIndex(0);
         afterSelectionChange();
+    }
+
+    /** 0093: Single shared scope-based `archvow review --prompt` arg builder (Feature -> --feature, Component -> --component, Package/Overview -> --base). */
+    private static List<String> reviewPromptArgs(String scope, String target, String base) {
+        List<String> argv = new ArrayList<>(List.of("review", "--prompt"));
+        if ("feature".equals(scope) && target != null && !target.isBlank()) {
+            argv.add("--feature"); argv.add(target);
+        } else if ("component".equals(scope) && target != null && !target.isBlank()) {
+            argv.add("--component"); argv.add(target);
+        } else if (base != null && !base.isBlank()) {
+            argv.add("--base"); argv.add(base);
+        }
+        return argv;
+    }
+
+    /** 1.7.7 + 0093: open the shared AI Review view in the Editor tab (single-AI fresh-chat or independent reviewer). */
+    void openReview(String scope, String target) {
+        if (role == Role.NAVIGATION) {
+            ArchvowEditorTab.withPanel(project, p -> p.openReview(scope, target));
+            return;
+        }
+        ArchvowPanel nav = navigation();
+        if (nav != null && nav.manifest != null) adoptFrom(nav);
+        showWorkspace();
+        if (reviewView == null) return;
+        shownReviewScope = scope == null ? "" : scope;
+        shownReviewTarget = target == null ? "" : target;
+        reviewView.show(workspaceJson, shownReviewScope, shownReviewTarget, ArchvowI18n.isFrench(project));
+        pushNavHistory("home", "review");
+        backComponent = null; backHome = null;
+        resultLabel = ArchvowI18n.text(project, "AI Review", "Revue IA");
+        showDetailHome("review");
+        tabs.setSelectedIndex(0);
+        afterSelectionChange();
+    }
+
+    private ArchvowReviewView newReviewView() {
+        return new ArchvowReviewView(new ArchvowReviewView.Actions() {
+            @Override public void copyReviewPrompt(String scope, String target) {
+                String base = ArchvowBuildStatus.reviewBaseBranch(workspaceJson);
+                List<String> argv = reviewPromptArgs(scope, target, base);
+                boolean allowFallback = argv.contains("--base");
+                cli.executeAction("review prompt", argv, null, r -> {
+                    if (!r.ok() && allowFallback && r.output != null && r.output.toLowerCase(java.util.Locale.ROOT).contains("no component changed since")) {
+                        cli.executeAction("review prompt", List.of("review", "--prompt"), null, fb -> {
+                            if (!fb.ok()) { message(r.output); return; }
+                            copyReviewClipboardOnly(fb.stdout);
+                        });
+                        return;
+                    }
+                    if (!r.ok()) { message(r.output); return; }
+                    copyReviewClipboardOnly(r.stdout);
+                });
+            }
+            @Override public void runAiReview() { openCommand("review", Map.of()); }
+            @Override public void openPromptPreview() {
+                promptPreviewOpen = true;
+                refreshPromptPreview(false);
+            }
+            @Override public void saveSpecItem(String component, String question, String answer, java.util.function.Consumer<String> done) {
+                boolean isDecision = answer != null && !answer.isBlank();
+                List<String> argv = isDecision
+                    ? List.of("decision", "add", component, question, answer, "--json")
+                    : ArchvowInlineCommands.questionAdd(component, question);
+                cli.executeAction(isDecision ? "decision add" : "question add", argv, null, r -> {
+                    if (!r.ok()) { done.accept(r.output == null || r.output.isBlank() ? "Failed" : r.output); return; }
+                    reload(false);
+                    done.accept("");
+                });
+            }
+            @Override public void openComponent(String component) { ArchvowPanel.this.showComponent(component, 0); }
+            @Override public void copyResumePrompt(String component) {
+                boolean fr = ArchvowI18n.isFrench(project);
+                String chat = deliverPromptToAi(resumePrompt(component, fr));
+                message(handoffMessage(chat, fr, true));
+            }
+            @Override public void copyFixPrompt(String findingText) {
+                boolean fr = ArchvowI18n.isFrench(project);
+                String text = (fr
+                    ? "Corrige ce constat de revue IA (sans affaiblir les tests ni les gardes) :\n- "
+                    : "Fix this AI review finding (without weakening tests or guards):\n- ")
+                    + findingText + "\n"
+                    + (fr ? "Écris d'abord un test qui échoue, corrige le code, puis lance `archvow check` et `pytest --junitxml=test-results.xml`."
+                        : "Write a failing test first, fix the code, then run `archvow check` and `pytest --junitxml=test-results.xml`.");
+                String chat = deliverPromptToAi(text);
+                message(handoffMessage(chat, fr, true));
+            }
+            @Override public void openQuestionAdd(String component, String question, String why) {
+                Map<String, String> vals = new java.util.LinkedHashMap<>();
+                if (component != null && !component.isBlank()) vals.put("component", component);
+                if (question != null && !question.isBlank()) vals.put("question", question);
+                if (why != null && !why.isBlank()) vals.put("why", why);
+                openCommand("question add", vals);
+            }
+            @Override public void openFile(String path, int line) { openViolationFile(path, line); }
+            @Override public void openCommand(String command, Map<String, String> values) { ArchvowPanel.this.openCommand(command, values); }
+        });
+    }
+
+    /** 0093: Fresh-chat safeguard — copy Review prompt to clipboard WITHOUT focusing/pasting into the active coding chat. */
+    private void copyReviewClipboardOnly(String text) {
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(text == null ? "" : text), null);
+        message(ArchvowI18n.text(project,
+            "Fresh-chat review prompt copied — open a New Chat (+) before pasting (never the coding chat).",
+            "Prompt de revue copié — ouvre un nouveau chat (+) avant de coller (jamais le chat de codage)."));
     }
 
     private ArchvowTryForm newTryForm() {

@@ -171,5 +171,37 @@ final class PromptPreviewRegression {
         String real = ArchvowPromptPreviewPane.applyLiveDrafts(
             basePrompt, "processed_row_model", java.util.Map.of("d:processed_row_model:D2", "OHLC prices > 0"), false);
         check(real.contains("OHLC prices > 0"), "0088: concrete draft still previews live: " + real);
+
+        // 0093: 3-prompt switcher (Build | Resume | Review) updates context strip cleanly per kind & scope
+        pane.configure("process_ohlcv", "feature", false, true, true, false);
+        pane.configureKind("resume", true, "develop");
+        check("resume".equals(pane.activeKind()) && pane.contextText().startsWith("Resume prompt:"),
+            "0093: Resume kind shows coding-chat resume context strip: " + pane.contextText());
+        pane.configureKind("review", true, "develop");
+        check("review".equals(pane.activeKind()) && pane.contextText().contains("feature process_ohlcv"),
+            "0093: Feature Review kind names feature scope: " + pane.contextText());
+        pane.configure("acotr4 (vs develop)", "package", false, false, true, false);
+        pane.configureKind("review", true, "develop");
+        check(pane.contextText().contains("branch changes vs develop"),
+            "0093: Package Review kind names branch changes vs base: " + pane.contextText());
+
+        // 0094: 3-tab kindBar uses equal-width full-row GridLayout matching VS Code
+        pane.setSize(360, 480);
+        pane.doLayout();
+        java.awt.Component kinds = findByName(pane, "archvow.prompt.kinds");
+        check(kinds instanceof javax.swing.JPanel kp && kp.getLayout() instanceof java.awt.GridLayout gl
+            && gl.getRows() == 1 && gl.getColumns() == 3,
+            "0094: kindBar must use 1x3 full-width GridLayout matching VS Code");
+    }
+
+    private static java.awt.Component findByName(java.awt.Container root, String name) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (name.equals(c.getName())) return c;
+            if (c instanceof java.awt.Container ch) {
+                java.awt.Component found = findByName(ch, name);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 }

@@ -1,5 +1,5 @@
 {
-  "contract": "3.5",
+  "contract": "3.6",
   "component": "get_current_user",
   "type": "dependency",
   "layer": "p0_common",

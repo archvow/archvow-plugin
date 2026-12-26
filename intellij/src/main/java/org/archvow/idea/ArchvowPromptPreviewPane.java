@@ -34,6 +34,8 @@ final class ArchvowPromptPreviewPane extends JPanel {
         void onCopied(String text);
         default void onOpenFullPrompt() { }
         default void onCancelFullPrompt() { }
+        default void onKindSelected(String kind) { }
+        default void onOpenReview() { }
     }
 
     private static final Pattern DECISION_LINE = Pattern.compile("^(D\\d+|\\d+|[POC]\\d+)\\.\\s+(.*)$");
@@ -55,6 +57,10 @@ final class ArchvowPromptPreviewPane extends JPanel {
     private final ChipPill featBtn;
     private final ChipPill pkgBtn;
     private final JPanel scopeGroup = segGroup();
+    private final ChipPill buildKindBtn;
+    private final ChipPill resumeKindBtn;
+    private final ChipPill reviewKindBtn;
+    private final JPanel kindBar = new JPanel(new GridLayout(1, 3, 4, 0));
     private final JButton copyBtn = iconButton("");
     private final JButton floatBtn = iconButton("❐");
     private final JButton closeBtn = iconButton("×");
@@ -71,6 +77,9 @@ final class ArchvowPromptPreviewPane extends JPanel {
     private final Color sheetBg;
 
     private String scope = "component";
+    private String kind = "build";
+    private boolean showKinds = true;
+    private String reviewBase = "";
     private String titleName = "";
     private String rawMarkdown = "";
     private boolean loaded = false;
@@ -182,16 +191,42 @@ final class ArchvowPromptPreviewPane extends JPanel {
         MouseAdapter ctxClick = new MouseAdapter() {
             @Override public void mouseEntered(MouseEvent e) { if (!fullPromptLoading) { contextHover = true; styleContextStrip(); } }
             @Override public void mouseExited(MouseEvent e) { contextHover = false; styleContextStrip(); }
-            @Override public void mouseClicked(MouseEvent e) { if (!fullPromptLoading && actions != null) actions.onOpenFullPrompt(); }
+            @Override public void mouseClicked(MouseEvent e) {
+                if (fullPromptLoading || actions == null) return;
+                if ("build".equals(kind)) actions.onOpenFullPrompt();
+                else if ("resume".equals(kind)) copyCurrent();
+                else if ("review".equals(kind)) actions.onOpenReview();
+            }
         };
         contextStrip.addMouseListener(ctxClick);
         contextRow.addMouseListener(ctxClick);
         contextLabel.addMouseListener(ctxClick);
         contextArrow.addMouseListener(ctxClick);
 
+        // 0093 + 0094: Full-width 3-column prompt switcher row (Build | Resume | Review) matching VS Code
+        kindBar.setName("archvow.prompt.kinds");
+        kindBar.setBackground(blend(panel, ink, 0.07));
+        kindBar.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, 0, 1, 0, blend(panel, ink, 0.20)),
+            BorderFactory.createEmptyBorder(4, 6, 4, 6)));
+        buildKindBtn = new ChipPill("Build", () -> { if (actions != null) actions.onKindSelected("build"); });
+        resumeKindBtn = new ChipPill("Resume", () -> { if (actions != null) actions.onKindSelected("resume"); });
+        reviewKindBtn = new ChipPill("Review", () -> { if (actions != null) actions.onKindSelected("review"); });
+        for (ChipPill tab : new ChipPill[] { buildKindBtn, resumeKindBtn, reviewKindBtn }) {
+            tab.setFont(tab.getFont().deriveFont(Font.BOLD, 10.5f));
+            tab.setBorder(BorderFactory.createEmptyBorder(3, 6, 3, 6));
+        }
+        buildKindBtn.setName("archvow.prompt.kind.build");
+        resumeKindBtn.setName("archvow.prompt.kind.resume");
+        reviewKindBtn.setName("archvow.prompt.kind.review");
+        kindBar.add(buildKindBtn);
+        kindBar.add(resumeKindBtn);
+        kindBar.add(reviewKindBtn);
+
         JPanel northWrap = new JPanel(new BorderLayout(0, 0));
         northWrap.setOpaque(false);
         northWrap.add(bar, BorderLayout.NORTH);
+        northWrap.add(kindBar, BorderLayout.CENTER);
         northWrap.add(contextStrip, BorderLayout.SOUTH);
         add(northWrap, BorderLayout.NORTH);
 
@@ -243,6 +278,23 @@ final class ArchvowPromptPreviewPane extends JPanel {
         refreshControls();
     }
 
+    /** 0093: Set active prompt kind (build | resume | review) and visibility of the kind switcher row. */
+    void configureKind(String activeKind, boolean showKindBar, String reviewBase) {
+        this.kind = (activeKind == null || activeKind.isBlank()) ? "build" : activeKind;
+        this.showKinds = showKindBar;
+        this.reviewBase = reviewBase == null ? "" : reviewBase;
+        kindBar.setVisible(showKindBar);
+        buildKindBtn.setText("Build");
+        resumeKindBtn.setText(french ? "Reprise" : "Resume");
+        reviewKindBtn.setText(french ? "Revue" : "Review");
+        updateContextStrip();
+        refreshControls();
+    }
+
+    String activeKind() {
+        return kind;
+    }
+
     void showLoading() {
         this.loaded = false;
         this.ok = true;
@@ -285,6 +337,9 @@ final class ArchvowPromptPreviewPane extends JPanel {
         compBtn.setEnabled(!loading);
         featBtn.setEnabled(!loading);
         pkgBtn.setEnabled(!loading);
+        buildKindBtn.setEnabled(!loading);
+        resumeKindBtn.setEnabled(!loading);
+        reviewKindBtn.setEnabled(!loading);
         copyBtn.setEnabled(!loading);
         floatBtn.setEnabled(!loading);
         closeBtn.setEnabled(!loading);
@@ -331,7 +386,8 @@ final class ArchvowPromptPreviewPane extends JPanel {
 
     private void updateContextStrip() {
         boolean dark = ArchvowMotion.dark();
-        String accentHex = dark ? "#5b9bff" : "#2563eb";
+        String accentHex = "resume".equals(kind) ? (dark ? "#e3b341" : "#b45309")
+            : ("review".equals(kind) ? (dark ? "#b392f0" : "#6d28d9") : (dark ? "#5b9bff" : "#2563eb"));
         String mutedHex = dark ? "#a6b0c0" : "#525b68";
         if (fullPromptLoading) {
             String busy = french ? "Ouverture du prompt complet…" : "Opening full prompt…";
@@ -344,30 +400,59 @@ final class ArchvowPromptPreviewPane extends JPanel {
             styleContextStrip();
             return;
         }
-        String lead = french ? "Prompt complet :" : "Full prompt:";
+        String lead;
         String body;
-        if ("package".equals(scope)) {
+        String tip;
+        if ("resume".equals(kind)) {
+            lead = french ? "Prompt de reprise :" : "Resume prompt:";
             body = french
-                ? "cet aperçu + la spec complète de chaque composant un par un dans l'ordre."
-                : "this preview + each component's full spec one by one in build order.";
-        } else if ("feature".equals(scope)) {
-            body = french
-                ? "cet aperçu (vue de la fonctionnalité, décisions déjà prises et prochain composant) + répété pour chaque composant restant."
-                : "this preview (feature overview, past decisions, and next component) + repeated for each remaining component.";
-        } else if (loaded && ok && promptTaskNumbers(rawMarkdown).size() > 1) {
-            body = french
-                ? "cet aperçu (tâche active) + chaque tâche suivante une par une."
-                : "this preview (active task) + each remaining task one by one.";
+                ? "colle dans le même chat de codage — relit la spec et termine tout sans arrêt."
+                : "paste in the same coding chat — forces spec re-read & finish-all continuity.";
+            tip = french ? "Cliquer pour copier le prompt de reprise" : "Click to copy the Resume prompt";
+            contextArrow.setText("📋");
+        } else if ("review".equals(kind)) {
+            lead = french ? "Prompt de revue :" : "Review prompt:";
+            if ("component".equals(scope)) {
+                body = french ? "audit optionnel de " + titleName + " — colle dans un nouveau chat."
+                    : "optional audit of " + titleName + " — paste in a fresh chat.";
+            } else if ("feature".equals(scope)) {
+                body = french ? "fonctionnalité " + titleName + " + briefs — colle dans un nouveau chat."
+                    : "feature " + titleName + " + brief coverage — paste in a fresh chat.";
+            } else if (!reviewBase.isBlank()) {
+                body = french ? "changements vs " + reviewBase + " (non committés inclus) — colle dans un nouveau chat."
+                    : "branch changes vs " + reviewBase + " (uncommitted included) — paste in a fresh chat.";
+            } else {
+                body = french ? "composants implémentés — colle dans un nouveau chat."
+                    : "implemented components — paste in a fresh chat.";
+            }
+            tip = french ? "Cliquer pour ouvrir la page Revue IA" : "Click to open the AI Review page";
+            contextArrow.setText("→");
         } else {
-            String target = titleName.isBlank() ? (french ? "ce composant" : "this component") : titleName;
-            body = french
-                ? "cet aperçu (spec complète de " + target + ")."
-                : "this preview (complete spec for " + target + ").";
+            lead = french ? "Prompt complet :" : "Full prompt:";
+            if ("package".equals(scope)) {
+                body = french
+                    ? "cet aperçu + la spec complète de chaque composant un par un dans l'ordre."
+                    : "this preview + each component's full spec one by one in build order.";
+            } else if ("feature".equals(scope)) {
+                body = french
+                    ? "cet aperçu (vue de la fonctionnalité, décisions déjà prises et prochain composant) + répété pour chaque composant restant."
+                    : "this preview (feature overview, past decisions, and next component) + repeated for each remaining component.";
+            } else if (loaded && ok && promptTaskNumbers(rawMarkdown).size() > 1) {
+                body = french
+                    ? "cet aperçu (tâche active) + chaque tâche suivante une par une."
+                    : "this preview (active task) + each remaining task one by one.";
+            } else {
+                String target = titleName.isBlank() ? (french ? "ce composant" : "this component") : titleName;
+                body = french
+                    ? "cet aperçu (spec complète de " + target + ")."
+                    : "this preview (complete spec for " + target + ").";
+            }
+            tip = french
+                ? "Cliquer pour ouvrir le prompt complet dans un onglet éditeur (lecture seule)"
+                : "Click to open the full prompt in an editor tab (read-only)";
+            contextArrow.setText("↗");
         }
         contextPlain = lead + " " + body;
-        String tip = french
-            ? "Cliquer pour ouvrir le prompt complet dans un onglet éditeur (lecture seule)"
-            : "Click to open the full prompt in an editor tab (read-only)";
         contextStrip.setToolTipText(tip);
         contextLabel.setToolTipText(tip);
         contextArrow.setToolTipText(tip);
@@ -379,7 +464,11 @@ final class ArchvowPromptPreviewPane extends JPanel {
     private void styleContextStrip() {
         boolean dark = ArchvowMotion.dark();
         Color panel = color("Panel.background", Color.WHITE);
-        Color accent = dark ? new Color(0x5B, 0x9B, 0xFF) : new Color(0x25, 0x63, 0xEB);
+        Color accent = "resume".equals(kind)
+            ? (dark ? new Color(0xE3, 0xB3, 0x41) : new Color(0xB4, 0x53, 0x09))
+            : ("review".equals(kind)
+                ? (dark ? new Color(0xB3, 0x92, 0xF0) : new Color(0x6D, 0x28, 0xD9))
+                : (dark ? new Color(0x5B, 0x9B, 0xFF) : new Color(0x25, 0x63, 0xEB)));
         Color bg = blend(panel, accent, contextHover ? (dark ? 0.19 : 0.14) : (dark ? 0.11 : 0.07));
         Color bottomBorder = blend(panel, accent, 0.30);
         contextStrip.setBackground(bg);
@@ -401,9 +490,16 @@ final class ArchvowPromptPreviewPane extends JPanel {
     }
 
     private void refreshControls() {
+        boolean dark = ArchvowMotion.dark();
         compBtn.setActive("component".equals(scope));
         featBtn.setActive("feature".equals(scope));
         pkgBtn.setActive("package".equals(scope));
+        buildKindBtn.setActiveAccent(dark ? new Color(0x58, 0xA6, 0xFF) : new Color(0x25, 0x63, 0xEB));
+        resumeKindBtn.setActiveAccent(dark ? new Color(0xE3, 0xB3, 0x41) : new Color(0xB4, 0x53, 0x09));
+        reviewKindBtn.setActiveAccent(dark ? new Color(0xB3, 0x92, 0xF0) : new Color(0x6D, 0x28, 0xD9));
+        buildKindBtn.setActive("build".equals(kind));
+        resumeKindBtn.setActive("resume".equals(kind));
+        reviewKindBtn.setActive("review".equals(kind));
         floatBtn.setText(floating ? "◧" : "❐");
         floatBtn.setToolTipText(floating
             ? (french ? "Ancrer à droite" : "Dock preview to right side")
@@ -422,7 +518,7 @@ final class ArchvowPromptPreviewPane extends JPanel {
         } else if (!ok) {
             html = wrapHtml("<pre class='raw'>" + esc(rawMarkdown) + "</pre>", dark, sheetBg);
         } else {
-            String liveMd = applyLiveDrafts(rawMarkdown, draftComponent, liveDrafts, french);
+            String liveMd = "build".equals(kind) ? applyLiveDrafts(rawMarkdown, draftComponent, liveDrafts, french) : rawMarkdown;
             hasLive = liveMd.contains(LIVE_MARK);
             html = renderMarkdownHtml(liveMd, dark, sheetBg);
         }
@@ -559,6 +655,7 @@ final class ArchvowPromptPreviewPane extends JPanel {
     private static final class ChipPill extends JLabel {
         private boolean active;
         private boolean hover;
+        private Color activeAccent;
 
         ChipPill(String text, Runnable onClick) {
             super(text, SwingConstants.CENTER);
@@ -573,11 +670,15 @@ final class ArchvowPromptPreviewPane extends JPanel {
             });
         }
 
+        void setActiveAccent(Color accent) {
+            this.activeAccent = accent;
+        }
+
         void setActive(boolean active) {
             this.active = active;
             Color panel = color("Panel.background", Color.WHITE);
             Color ink = color("Label.foreground", Color.BLACK);
-            setForeground(active ? ink : blend(panel, ink, 0.56));
+            setForeground(active ? (activeAccent != null ? activeAccent : ink) : blend(panel, ink, 0.56));
             repaint();
         }
 
@@ -591,7 +692,8 @@ final class ArchvowPromptPreviewPane extends JPanel {
                     g.setColor(active ? panel : blend(panel, ink, 0.08));
                     g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 5, 5);
                     if (active) {
-                        g.setColor(blend(panel, ink, 0.24));
+                        Color border = activeAccent != null ? blend(panel, activeAccent, 0.55) : blend(panel, ink, 0.24);
+                        g.setColor(border);
                         g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 5, 5);
                     }
                 } finally {

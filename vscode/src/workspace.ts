@@ -104,6 +104,8 @@ export interface State {
   budget?: Json | null;
   /** 1.7.5 + 0057: last explicit `archvow check` (`workspace --json` last_check). */
   lastCheck?: Json | null;
+  /** 1.7.7: parsed `reviews/*.md` summary (`workspace --json` reviews). */
+  reviews?: Json | null;
   /** 0018: Run the tests was clicked and its task has not ended: the line says it runs. */
   testsRunning?: boolean;
   /** 1.2.0: Draft with AI - on or off for the project, and its AI tools that can draft (`workspace --json` ai_drafts). */
@@ -386,6 +388,7 @@ export class ArchvowProject {
     s.inProgress = answer.inProgress;
     s.budget = answer.budget;
     s.lastCheck = answer.lastCheck;
+    s.reviews = answer.reviews;
     s.tests = answer.tests;
     s.tryRuns = answer.runs;
     s.aiDrafts = answer.aiDrafts;
@@ -1029,7 +1032,7 @@ export class ArchvowProject {
       case 'vow':
         return this.readVow(String(m.component), from);
       case 'promptPreview':
-        return this.readPromptPreview(String(m.scope ?? 'component'), String(m.target ?? ''), from);
+        return this.readPromptPreview(String(m.scope ?? 'component'), String(m.target ?? ''), String(m.kind ?? 'build'), String(m.base ?? ''), from);
       case 'openFullPrompt':
         return this.openFullPrompt(String(m.scope ?? 'component'), String(m.target ?? ''), String(m.titleName ?? ''),
           String(m.comp ?? ''), (m.drafts && typeof m.drafts === 'object' ? m.drafts as Record<string, string> : {}));
@@ -1074,6 +1077,34 @@ export class ArchvowProject {
         return this.runInTerminal(tr(fr, 'Tests', 'Tests'), str(this.state.tests ?? null, 'command'), true);
       case 'openTryLocally':  // 0019: the Try it locally form in the editor tab, with the last values per entry point
         return this.toEditor({ type: 'tryForm', last: await this.tryLast() });
+      case 'openReviewView':  // 1.7.7: shared AI Review view in the editor tab
+        return this.toEditor({ type: 'reviewView', scope: String(m.scope ?? ''), target: String(m.target ?? '') });
+      case 'copyReviewPrompt': {
+        const sc = String(m.scope ?? '');
+        const tg = String(m.target ?? '');
+        const base = String(m.base ?? '');
+        const r = await this.runReviewPrompt(sc, tg, base);
+        if (!r.ok) {
+          void vscode.window.showErrorMessage(r.text || 'archvow review --prompt failed');
+          return;
+        }
+        await vscode.env.clipboard.writeText(r.text);
+        try { await vscode.commands.executeCommand('workbench.action.chat.newChat'); } catch { /* chat extension absent */ }
+        void vscode.window.showInformationMessage(tr(this.state.fr,
+          'Fresh-chat review prompt copied — paste in a new AI chat (never the coding chat).',
+          'Prompt de revue copié — colle-le dans un nouveau chat IA (jamais le chat de codage).'));
+        return;
+      }
+      case 'reviewSaveSpec':
+        return this.reviewSaveSpec(String(m.component ?? ''), String(m.question ?? ''), String(m.answer ?? ''));
+      case 'copyFixPrompt': {
+        const text = String(m.text ?? '');
+        await vscode.env.clipboard.writeText(text);
+        void vscode.window.showInformationMessage(tr(this.state.fr,
+          'Fix prompt copied — paste in your coding AI chat.',
+          'Prompt de correctif copié — colle-le dans ton chat IA.'));
+        return;
+      }
       case 'tryLocallyRun':
         return this.tryLocally(String(m.component ?? ''), String(m.command ?? ''), String(m.parameters ?? ''), String(m.env ?? ''));
       case 'tryAddQuestion':
@@ -2063,19 +2094,47 @@ export class ArchvowProject {
   }
 
   /** 0070: read-only live prompt Markdown preview for a component, feature, or package (free mode). */
-  private async readPromptPreview(scope: string, target: string, from: From): Promise<void> {
+  /** 0093: single shared builder for scope-driven `archvow review --prompt` args (Feature -> --feature, Component -> --component, Package/Overview -> --base). */
+  private reviewPromptArgs(scope: string, target: string, base: string): string[] {
+    const args = ['review', '--prompt'];
+    if (scope === 'feature' && target) args.push('--feature', target);
+    else if (scope === 'component' && target) args.push('--component', target);
+    else if (base) args.push('--base', base);
+    return args;
+  }
+
+  private async runReviewPrompt(scope: string, target: string, base: string): Promise<{ ok: boolean; text: string }> {
+    const args = this.reviewPromptArgs(scope, target, base);
+    let r = await this.cli.run(args, undefined, true);
+    let ok = r.exitCode === 0 && r.startError === undefined;
+    let text = ok ? r.stdout : (r.stderr || r.stdout || r.startError || '');
+    // Graceful fallback when --base has 0 diff yet (e.g. on base branch before first change)
+    if (!ok && base && args.includes('--base') && text.toLowerCase().includes('no component changed since')) {
+      const fb = await this.cli.run(['review', '--prompt'], undefined, true);
+      if (fb.exitCode === 0 && fb.startError === undefined) return { ok: true, text: fb.stdout };
+    }
+    return { ok, text };
+  }
+
+  private async readPromptPreview(scope: string, target: string, kind: string, base: string, from: From): Promise<void> {
+    const k = kind === 'review' ? 'review' : 'build';
+    if (k === 'review') {
+      const r = await this.runReviewPrompt(scope, target, base);
+      this.reply(from, { type: 'promptPreview', kind: 'review', scope, target, ok: r.ok, text: r.text });
+      return;
+    }
     let args: string[];
     if (scope === 'package') args = ['prompt', '--package'];
     else if (scope === 'feature' && target) args = ['prompt', '--feature', target];
     else if (target) args = ['prompt', target];
     else {
-      this.reply(from, { type: 'promptPreview', scope, target, ok: false, text: '' });
+      this.reply(from, { type: 'promptPreview', kind: 'build', scope, target, ok: false, text: '' });
       return;
     }
     const prompt = await this.cli.run(args, undefined, true);
     const ok = prompt.exitCode === 0 && prompt.startError === undefined;
     const text = ok ? prompt.stdout : (prompt.stderr || prompt.stdout || prompt.startError || '');
-    this.reply(from, { type: 'promptPreview', scope, target, ok, text });
+    this.reply(from, { type: 'promptPreview', kind: 'build', scope, target, ok, text });
   }
 
   /** 0072: collect component IDs in build order (`next` first, then remaining from spec), optionally filtered by feature. */
@@ -2483,6 +2542,24 @@ export class ArchvowProject {
   }
 
   /** 0050: saves a spec question from Try it locally's inline "Found an issue?" panel and refreshes the component. */
+  /** 0093: inline AI Review Answer/Ask panel — runs `decision add` when answer is filled, `question add` when blank. */
+  private async reviewSaveSpec(component: string, rawQuestion: string, rawAnswer: string): Promise<void> {
+    const comp = component.trim();
+    const question = rawQuestion.trim().replace(/\s+/g, ' ');
+    const answer = rawAnswer.trim().replace(/\s+/g, ' ');
+    if (!comp || !question) return;
+    const isDecision = answer.length > 0;
+    const args = isDecision ? ['decision', 'add', comp, question, answer, '--json'] : inline.questionAdd(comp, question);
+    const result = await this.cli.run(args);
+    if (result.exitCode !== 0) {
+      const error = failure(result) || tr(this.state.fr, "Impossible d'enregistrer dans la spec.", 'Could not save to spec.');
+      this.toEditor({ type: 'reviewSpecSaved', ok: false, component: comp, question, answer, isDecision, error });
+      return;
+    }
+    await this.reloadComponent(comp);
+    this.toEditor({ type: 'reviewSpecSaved', ok: true, component: comp, question, answer, isDecision, error: '' });
+  }
+
   private async tryAddQuestion(component: string, rawQuestion: string): Promise<void> {
     const comp = component.trim();
     const question = rawQuestion.trim().replace(/\s+/g, ' ');

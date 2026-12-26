@@ -3476,7 +3476,7 @@
       "path": [
         "review"
       ],
-      "description": "Have an approved AI reviewer review the change, without a person (CI; it never changes code).",
+      "description": "Have an approved AI reviewer review the change, without a person (CI; it never changes code), or print a fresh-chat review prompt (--prompt).",
       "json": true,
       "parameters": [
         {
@@ -3484,7 +3484,7 @@
           "flags": [
             "--base"
           ],
-          "required": true,
+          "required": false,
           "boolean": false,
           "append": false,
           "multiToken": false,
@@ -3493,6 +3493,51 @@
           "help": "the branch the merge request targets, e.g. origin/main: the components changed since then are reviewed",
           "hidden": false,
           "metavar": "REF"
+        },
+        {
+          "name": "feature",
+          "flags": [
+            "--feature"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "with --prompt: review all coded components of this feature and its brief",
+          "hidden": false,
+          "metavar": "FEATURE"
+        },
+        {
+          "name": "component",
+          "flags": [
+            "--component"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "with --prompt: review this component and its brief",
+          "hidden": false,
+          "metavar": "COMPONENT"
+        },
+        {
+          "name": "prompt",
+          "flags": [
+            "--prompt"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "print a read-only semantic review prompt (for a fresh chat, even with no CI reviewer) and run nothing",
+          "hidden": false,
+          "metavar": "prompt"
         },
         {
           "name": "acknowledged",

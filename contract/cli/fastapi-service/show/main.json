@@ -1,5 +1,5 @@
 {
-  "contract": "3.5",
+  "contract": "3.6",
   "component": "main",
   "type": "app",
   "layer": "p4_api",

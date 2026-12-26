@@ -290,6 +290,8 @@ export interface WorkspaceAnswer {
   budget: Record<string, unknown> | null;
   /** 1.7.5 + 0057: last explicit `archvow check` run (`workspace --json` last_check: {on, by, errors, warnings}). */
   lastCheck: Record<string, unknown> | null;
+  /** 1.7.7: parsed `reviews/*.md` summary (`workspace --json` reviews). */
+  reviews: Record<string, unknown> | null;
   /** The findings, as `check --json`. */
   check: Record<string, unknown>;
   /** The briefs, as `brief show --json`. */
@@ -340,7 +342,7 @@ export function readWorkspace(answer: Record<string, unknown> | null): Workspace
         dryRunCommand: typeof up.dry_run_command === 'string' && up.dry_run_command ? up.dry_run_command : 'archvow upgrade --dry-run',
         message: typeof up.message === 'string' ? up.message : '',
       },
-      spec: {}, snapshots: {}, next: [], budget: null, lastCheck: null, check: { violations: [] },
+      spec: {}, snapshots: {}, next: [], budget: null, lastCheck: null, reviews: null, check: { violations: [] },
       briefStatus: null, catalog: null, features: {}, templates: [], firstSteps: [], inProgress: undefined,
       tests: null, runs: [], aiDrafts: null, aiSkills: null, reviewers: [],
     };
@@ -357,7 +359,7 @@ export function readWorkspace(answer: Record<string, unknown> | null): Workspace
     if (shown !== null) snapshots[id] = shown;
   }
   return { digest: answer.digest, spec, snapshots, next: answer.next as Record<string, unknown>[],
-    budget: record(answer.budget), lastCheck: record(answer.last_check), check,
+    budget: record(answer.budget), lastCheck: record(answer.last_check), reviews: record(answer.reviews), check,
     briefStatus: record(answer.briefs), catalog: record(answer.catalog),
     features: Object.fromEntries(Object.entries(record(answer.features) ?? {}).map(([k, v]) => [k, record(v)]).filter(([, v]) => v !== null)) as Record<string, Record<string, unknown>>,
     templates: Array.isArray(answer.templates) ? (answer.templates as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],

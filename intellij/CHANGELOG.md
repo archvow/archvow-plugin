@@ -2,6 +2,25 @@
 
 The plugin joins two former plugins in 0.5.0; their own histories follow.
 
+## 1.7.7 - 2026-12-25
+
+Works with archvow >=3.7.7,<4. Built on archvow 3.7.7 (contract 3.6): static Code → Check → Tests → Review Build strips, per-component local test freshness, compact Sidebar Overview review row, and actionable local AI Review view.
+
+- **Strictly static Build strips with local Tests & AI Review**: Component (`1 Code → 2 Check → 3 Tests → 4 Next`), Feature (`1 Code → 2 Check → 3 Tests → 4 Review`, with `1 Specify` first in strict mode), and Package (`1 Code → 2 Check → 3 Tests → 4 Review`) share one unified `ArchvowBuildStatus` resolver (zero button jumping; blue highlight advances left-to-right across `Tests failing`, `Tests stale`, `Tests not run`, `Review: N HIGH`, and `Verified & Reviewed`).
+- **Compact Sidebar Overview (zero extra cards)**: adds a single clickable 1-line **AI Review** status row (`✖ Review · N HIGH` / `✓ Review · 0 HIGH` / `Review · not run yet`) opening the full **AI Review** view in the Editor, plus an optional 1-line `Briefs` link when sections remain unlinked.
+- **Actionable local AI Review view (`ArchvowReviewView`)**: renders parsed `reviews/last-change.md` findings (`HIGH`/`MEDIUM`/`LOW`), `Questions for the architect`, and `Brief coverage`, with 1-click **Copy fix prompt**, **+ question add…**, and **✦ Copy fresh-chat review prompt** (works even when `reviewers` is empty).
+- **Per-component Test & Review badges**: Feature component rows surface per-component local test freshness (`✓ N`, `↻ stale`, `✖ N`) and `HIGH` review findings directly without cluttering the narrow Overview sidebar.
+- **Unified 3-prompt Live Preview, scope-based Review, inline Answer / Ask & Copilot Chat toolwindow fix (patch 0093, `archvow 0037`)**:
+  - Adds a compact **`[Build | Resume | Review]`** switcher inside `ArchvowPromptPreviewPane` across Component, Feature, and Package pages (clicking `↻ Resume AI` automatically switches preview to `Resume`).
+  - Scope-driven Review command across all governance modes: Feature uses `--feature <f>`, Package/Overview uses `--base <base>` (branch/MR changes including uncommitted files), and Component keeps `--component <c>` optional inside Prompt Preview only.
+  - Simplifies `ArchvowReviewView`: no duplicated prompt box (reusing `◧ Prompt`), **`✦ Copy review prompt (fresh chat)`** primary locally (clipboard-only without pasting into the active coding chat) with **`▶ Run CLI review`** secondary when configured, and a `Try it locally`-inspired inline **`Answer / Ask…`** / **`Add to spec…`** panel (`question add` when blank, `decision add` when answered, with green confirmation card).
+  - Excludes `*log*` / `*output*` toolwindows in `ArchvowBuildStatus.matchesToolWindow` so `GitHub Copilot MCP Log` is never focused instead of `GitHub Copilot Chat`.
+- **Responsive Review header & full-width Prompt Preview tabs (patch 0094)**:
+  - Replaces `ArchvowReviewView`'s colliding `BorderLayout` header with a responsive `ResponsiveHeader` + `ArchvowCompactButtons` pills so title and action buttons never overlap when narrow (stacking cleanly below when the right-hand Preview is open), shortens `✦ Copy review prompt` (removing `(fresh chat)`), and drops the unsupported `◧` glyph from HTML.
+  - Updates `ArchvowPromptPreviewPane`'s `[Build | Resume | Review]` tab bar to a full-width 3-column `GridLayout(1, 3, 4, 0)` with blue/amber/violet active accents matching VS Code.
+- **Clean Review header without Scope pill & zero button clipping (patch 0095)**:
+  - Removes the redundant `Scope: ...` pill from `ArchvowReviewView` (the heading `AI Review · <target>` already states the scope) and replaces `FlowLayout`-based button sizing with an exact zero-overhang `ButtonRow` so `✦ Copy review prompt` is never clipped on single-row, narrow, or ultra-narrow widths.
+
 ## 1.7.6 - 2026-12-22
 
 Works with archvow >=3.7.6,<4. Built on archvow 3.7.6 (contract 3.5): harmonised spec IDs (`D1`, `A1`, `EX1`, `T1`), `.vow` format `vow 2`, and `needs_upgrade` support.

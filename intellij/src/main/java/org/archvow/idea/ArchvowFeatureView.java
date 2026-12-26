@@ -48,6 +48,9 @@ final class ArchvowFeatureView extends JPanel {
         default void openBudget() { }
         /** 0063: jump directly to a component's Drift tab (view 9). */
         default void showComponentDrift(String id) { showComponent(id); }
+        /** 1.7.7: run local pytest suite and open the shared AI Review view in the Editor tab. */
+        default void runTests() { }
+        default void openReview(String feature) { reviewChanges(feature); }
     }
 
     private static final Set<String> BUILT_STATES = Set.of("implemented", "tested", "verified");
@@ -317,7 +320,7 @@ final class ArchvowFeatureView extends JPanel {
         headerPane.setText(headerHtml(view, spec, comps, open, featDrifts.size(), specified, built, verified, decMade, decTotal,
             toReviewCount, reviewItems.size(), currentMode, wsBudget, fr, attach));
         headerPane.setCaretPosition(0);
-        bodyPane.setText(tabBodyHtml(activeTab, view, spec, comps, lastPending, lastOpenItems, featDrifts, driftByComp, reviewItems, strict, fr));
+        bodyPane.setText(tabBodyHtml(activeTab, view, spec, comps, lastPending, lastOpenItems, featDrifts, driftByComp, reviewItems, strict, fr, lastWorkspace));
         bodyPane.setCaretPosition(0);
         revalidate();
         repaint();
@@ -337,18 +340,21 @@ final class ArchvowFeatureView extends JPanel {
         boolean budgetFull = wsBudget != null && wsBudget.has("full") && wsBudget.get("full").isJsonPrimitive() && wsBudget.get("full").getAsBoolean();
         String readyDetail = strict
             ? (open > 0 ? (fr ? "1 Spécifier (" + open + " ouvert" + (open > 1 ? "s" : "") + ")" : "1 Specify (" + open + " open)") : (fr ? "1 Spécifier" : "1 Specify"))
-                + " → " + (fr ? "2 Coder → 3 Vérifier" : "2 Code → 3 Check")
-            : (fr ? "1 Coder → 2 Vérifier" : "1 Code → 2 Check");
+                + " → " + (fr ? "2 Coder → 3 Vérifier → 4 Tests → 5 Revue" : "2 Code → 3 Check → 4 Tests → 5 Review")
+            : (fr ? "1 Coder → 2 Vérifier → 3 Tests → 4 Revue" : "1 Code → 2 Check → 3 Tests → 4 Review");
         ArchvowBuildStatus.Waiting w = waitingByFeature.get(feature);
         boolean activeBudgetFull = budgetFull && !allBuilt;
         if (activeBudgetFull) budgetWasFullFeatures.add(feature);
         else if (allBuilt) budgetWasFullFeatures.remove(feature);
         boolean budgetReset = !activeBudgetFull && budgetWasFullFeatures.contains(feature);
         int openAiQs = ArchvowBuildStatus.targetOpenAiQuestions(lastWorkspace, ids);
+        ArchvowBuildStatus.TestSummary testSum = ArchvowBuildStatus.targetTests(lastWorkspace, ids);
+        ArchvowBuildStatus.ReviewSummary revSum = ArchvowBuildStatus.targetReview(lastWorkspace, ids);
         ArchvowBuildStatus.Verdict v = ArchvowBuildStatus.resolve(
             lastWorkspace, w, strict, allBuilt, activeBudgetFull,
             toReviewCount,
             ArchvowBuildStatus.targetErrors(lastWorkspace, ids), featDrifts, openAiQs, budgetReset,
+            testSum, revSum,
             started, hasCoded, resumeNeeded,
             readyDetail,
             fr ? "0 erreur · commit : les hooks lancent les mêmes contrôles que la CI, puis ouvre une merge request."
@@ -356,13 +362,13 @@ final class ArchvowFeatureView extends JPanel {
             fr);
         if (w != null && !v.waiting()) waitingByFeature.remove(feature);
         String heading = (fr ? "Construire " : "Build ") + feature;
+        String stepPrimary = ArchvowBuildStatus.primaryStep(v, allBuilt);
         List<ArchvowWalkStrip.Action> stripActions = new ArrayList<>();
         if (strict) {
             boolean canSpecify = !comps.isEmpty() && open > 0;
             boolean specifyFirst = lastState != null && "specify-first".equals(lastState.state());
             boolean canPrompt = !comps.isEmpty() && !specifyFirst;
-            boolean checkPrimary = v.waiting() || "budget".equals(v.kind());
-            boolean promptPrimary = !checkPrimary && !allBuilt && canPrompt && !canSpecify;
+            boolean promptPrimary = "code".equals(stepPrimary) && canPrompt && !canSpecify;
             stripActions.add(new ArchvowWalkStrip.Action(
                 open > 0 ? (fr ? "Spécifier (" + open + " ouvert" + (open > 1 ? "s" : "") + ")" : "Specify (" + open + " open)")
                     : (fr ? "Spécifier" : "Specify"),
@@ -374,18 +380,20 @@ final class ArchvowFeatureView extends JPanel {
                 stripActions.add(new ArchvowWalkStrip.Action(fr ? "Copier le prompt" : "Copy feature prompt",
                     promptPrimary, canPrompt, true, this::triggerPrompt));
             }
-            stripActions.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", checkPrimary, true, true, this::triggerCheck));
+            stripActions.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", "check".equals(stepPrimary), true, true, this::triggerCheck));
+            stripActions.add(new ArchvowWalkStrip.Action("Tests", "tests".equals(stepPrimary), true, true, actions::runTests));
+            stripActions.add(new ArchvowWalkStrip.Action(fr ? "Revue" : "Review", "review".equals(stepPrimary), true, true, () -> actions.openReview(feature)));
         } else {
-            boolean checkPrimary = v.waiting() || "budget".equals(v.kind());
-            boolean aiPrimary = !checkPrimary && !allBuilt;
             if (started) {
                 stripActions.add(new ArchvowWalkStrip.Action(fr ? "↻ Reprendre l'IA" : "↻ Resume AI",
-                    aiPrimary, true, false, this::triggerResume));
+                    "code".equals(stepPrimary), true, false, this::triggerResume));
             } else {
                 stripActions.add(new ArchvowWalkStrip.Action(fr ? "Copier le prompt" : "Copy feature prompt",
-                    aiPrimary, true, false, this::triggerPrompt));
+                    "code".equals(stepPrimary), true, false, this::triggerPrompt));
             }
-            stripActions.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", checkPrimary, true, true, this::triggerCheck));
+            stripActions.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", "check".equals(stepPrimary), true, true, this::triggerCheck));
+            stripActions.add(new ArchvowWalkStrip.Action("Tests", "tests".equals(stepPrimary), true, true, actions::runTests));
+            stripActions.add(new ArchvowWalkStrip.Action(fr ? "Revue" : "Review", "review".equals(stepPrimary), true, true, () -> actions.openReview(feature)));
         }
         buildStrip.show(v.tone(), "", 0, 0, heading, v.detail(), stripActions);
         buildStrip.setStatusPill(v.pillLabel(), v.pillTone(), v.pillTooltip());
@@ -836,6 +844,13 @@ final class ArchvowFeatureView extends JPanel {
                                       Map<String, Integer> pending, Map<String, String> openItems,
                                       List<ArchvowBuildStatus.DriftItem> featDrifts, Map<String, Integer> driftByComp,
                                       List<ReviewItem> reviewItems, boolean strict, boolean fr) {
+        return tabBodyHtml(tab, view, spec, comps, pending, openItems, featDrifts, driftByComp, reviewItems, strict, fr, null);
+    }
+
+    static String tabBodyHtml(String tab, JsonObject view, JsonObject spec, List<JsonObject> comps,
+                                      Map<String, Integer> pending, Map<String, String> openItems,
+                                      List<ArchvowBuildStatus.DriftItem> featDrifts, Map<String, Integer> driftByComp,
+                                      List<ReviewItem> reviewItems, boolean strict, boolean fr, JsonObject workspace) {
         if (view == null) return ArchvowHtml.body(null, null) + "</body></html>";
         String name = ArchvowGrammar.str(view, "feature");
         StringBuilder out = new StringBuilder(ArchvowHtml.body(null, null));
@@ -962,11 +977,22 @@ final class ArchvowFeatureView extends JPanel {
                             String[] parts = file.split("/");
                             String shortFile = parts.length >= 2 ? parts[parts.length - 2] + "/" + parts[parts.length - 1] : file;
                             boolean cAi = "ai".equals(ArchvowGrammar.str(c, "origin"));
+                            ArchvowBuildStatus.TestSummary cTest = ArchvowBuildStatus.targetTests(workspace, Set.of(id));
+                            ArchvowBuildStatus.ReviewSummary cRev = ArchvowBuildStatus.targetReview(workspace, Set.of(id));
+                            String testBadge = "";
+                            if (cTest != null && cTest.ran()) {
+                                if (cTest.failed() > 0) testBadge = " <span style='color:#f85149'>[Tests ✖ " + cTest.failed() + "]</span>";
+                                else if (cTest.staleCount() > 0) testBadge = " <span style='color:#d29922'>[" + esc(fr ? "Tests ↻ obsolètes" : "Tests ↻ stale") + "]</span>";
+                                else if (cTest.passed() > 0) testBadge = " <span style='color:#3fb950'>[Tests ✓ " + cTest.passed() + "]</span>";
+                            }
+                            String revBadge = (cRev != null && cRev.hasReport() && cRev.high() > 0)
+                                ? " <span style='color:#f85149'>[" + esc(fr ? "Revue " : "Review ") + cRev.high() + " HIGH]</span>" : "";
                             out.append("<tr><td>").append(link("component", id, id))
                                 .append(cAi ? " <span style='color:#e5a54b'>[origin ai]</span>" : "")
                                 .append("</td><td style='color:#8c8c8c'>").append(esc(ArchvowGrammar.str(c, "type")))
                                 .append("</td><td style='font-family:monospace'>").append(link("file", file, shortFile))
                                 .append("</td><td style='color:").append(colour).append("'>").append(esc(status))
+                                .append(testBadge).append(revBadge)
                                 .append(dc > 0 ? " <span style='color:#d29922'>[" + esc(fr ? "Dérive · " + dc : "Drift · " + dc) + "]</span>" : "")
                                 .append(cAi ? " · <a href='accept-component:" + esc(id) + "'>" + esc(fr ? "Accepter le composant" : "Accept component") + "</a>" : "")
                                 .append("</td></tr>");

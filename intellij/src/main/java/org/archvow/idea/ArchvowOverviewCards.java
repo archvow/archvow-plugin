@@ -41,6 +41,8 @@ final class ArchvowOverviewCards {
         default void openTryLocally() {}
         /** 0032: open `component add` prefilled with the template's entry-point type when none exists yet. */
         default void addEntryPoint(String type) {}
+        /** 1.7.7: open the shared AI Review view in the Editor tab. */
+        default void openReview() {}
         /** 0019: the steps card's ⋯ - Next, Release check, then the other project commands. */
         default List<MenuCommand> projectCommands() { return List.of(); }
     }
@@ -645,6 +647,43 @@ final class ArchvowOverviewCards {
         }
     }
 
+
+    /** 1.7.7: compact 1-line AI Review status row for narrow Sidebar Overview (0 card bloat; opens Review in Editor). */
+    static JPanel reviewLine(ArchvowBuildStatus.ReviewSummary rev, boolean hasCoded, boolean fr, Actions actions) {
+        if (rev == null || (!rev.hasReport() && !hasCoded)) return null;
+        Color borderCol = rev.hasReport() && rev.high() > 0 ? bad() : border();
+        Color fill = rev.hasReport() && rev.high() > 0
+            ? (dark() ? new Color(56, 32, 35) : new Color(254, 242, 242))
+            : (dark() ? new Color(38, 38, 43) : new Color(248, 248, 250));
+        JPanel strip = new JPanel(new BorderLayout(8, 0));
+        strip.setName("archvow.overview.reviewLine");
+        strip.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(borderCol, 1, true),
+            BorderFactory.createEmptyBorder(5, 10, 5, 10)));
+        strip.setOpaque(true);
+        strip.setBackground(fill);
+        strip.setAlignmentX(0f);
+        strip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
+        String leftText;
+        Color leftColor;
+        if (!rev.hasReport()) {
+            leftText = t(fr, "Review · not run yet", "Revue · pas encore lancée");
+            leftColor = muted();
+        } else if (rev.high() > 0) {
+            leftText = "✖ " + t(fr, "Review · ", "Revue · ") + rev.high() + " HIGH"
+                + (rev.medium() > 0 ? " · " + rev.medium() + " MED" : "")
+                + (rev.questions() > 0 ? " · " + rev.questions() + " Q" : "");
+            leftColor = bad();
+        } else {
+            String who = rev.reviewer().isBlank() ? "" : " (" + rev.reviewer() + ")";
+            leftText = "✓ " + t(fr, "Review · 0 HIGH", "Revue · 0 HIGH") + who;
+            leftColor = good();
+        }
+        strip.add(label(leftText, leftColor, Font.BOLD, 12f), BorderLayout.WEST);
+        strip.add(link(rev.hasReport() && rev.high() > 0 ? t(fr, "Open →", "Ouvrir →") : t(fr, "View →", "Voir →"),
+            () -> { if (actions != null) actions.openReview(); }), BorderLayout.EAST);
+        return strip;
+    }
 
     /** "10 errors · 20 warnings", red and amber when there are some, green when there are none. */
     static JComponent totals(int errors, int warnings, boolean fr) {

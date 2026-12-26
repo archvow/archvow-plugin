@@ -4,21 +4,21 @@
     "type": "foundation",
     "readiness": "ready",
     "invariants": 0,
-    "tokens": 807
+    "tokens": 819
   },
   {
     "component": "logging_setup",
     "type": "foundation",
     "readiness": "ready",
     "invariants": 0,
-    "tokens": 866
+    "tokens": 879
   },
   {
     "component": "spark",
     "type": "foundation",
     "readiness": "ready",
     "invariants": 0,
-    "tokens": 786
+    "tokens": 798
   },
   {
     "component": "clean_orders",
@@ -30,7 +30,7 @@
       "done": 0,
       "next": "T1"
     },
-    "tokens": 2248
+    "tokens": 2260
   },
   {
     "component": "compute_vat",
@@ -42,7 +42,7 @@
       "done": 0,
       "next": "T1"
     },
-    "tokens": 2021
+    "tokens": 2033
   },
   {
     "component": "order_totals",
@@ -55,28 +55,28 @@
       "done": 0,
       "next": "T1"
     },
-    "tokens": 1583
+    "tokens": 1595
   },
   {
     "component": "orders_schema",
     "type": "schema",
     "readiness": "ready",
     "invariants": 1,
-    "tokens": 1107
+    "tokens": 1119
   },
   {
     "component": "vat_schema",
     "type": "schema",
     "readiness": "ready",
     "invariants": 1,
-    "tokens": 1110
+    "tokens": 1122
   },
   {
     "component": "orders_reader",
     "type": "reader",
     "readiness": "waiting for orders_schema",
     "invariants": 2,
-    "tokens": 1259
+    "tokens": 1272
   },
   {
     "component": "vat_writer",
@@ -88,20 +88,20 @@
       "done": 0,
       "next": "T1"
     },
-    "tokens": 1350
+    "tokens": 1363
   },
   {
     "component": "my_pipeline_job",
     "type": "job",
     "readiness": "waiting for orders_reader, clean_orders, compute_vat, vat_writer",
     "invariants": 1,
-    "tokens": 1343
+    "tokens": 1356
   },
   {
     "component": "my_pipeline_main",
     "type": "entrypoint",
     "readiness": "waiting for my_pipeline_job",
     "invariants": 0,
-    "tokens": 1029
+    "tokens": 1041
   }
 ]

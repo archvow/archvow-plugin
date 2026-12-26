@@ -32,6 +32,9 @@ final class ArchvowPackageView extends JPanel {
         default void showComponentDrift(String component) { showComponent(component); }
         /** 0064: start the guided Open/Drift walk across the whole package. */
         default void specifyPackage(String pkg) { }
+        /** 1.7.7: run local pytest suite and open the shared AI Review view in the Editor tab. */
+        default void runTests() { }
+        default void openReview() { reviewChanges(); }
     }
 
     private static final Set<String> BUILT_STATES = Set.of("tested", "verified");
@@ -270,10 +273,10 @@ final class ArchvowPackageView extends JPanel {
         briefButton.setText("+ Brief");
         docButton.setText(fr ? "Ouvrir la doc" : "Open doc");
 
-        // Fixed-button Build strip + deterministic status pill (0057 & 0059: compact 1-row, strictly non-dynamic)
+        // Fixed-button Build strip + deterministic status pill (0057, 0059 & 1.7.7: compact 1-row, strictly non-dynamic)
         buildStrip.setLeaveVisible(false);
         List<JsonObject> pkgErrs = ArchvowBuildStatus.targetErrors(lastWorkspace, null);
-        String readyDetail = fr ? "1 Coder → 2 Vérifier" : "1 Code → 2 Check";
+        String readyDetail = fr ? "1 Coder → 2 Vérifier → 3 Tests → 4 Revue" : "1 Code → 2 Check → 3 Tests → 4 Review";
         String doneDetail = toReview > 0
             ? (fr ? "Prêt à committer (0 erreur). " + toReview + " éléments IA restent optionnels (ARCH043)."
                 : "Ready to commit (0 errors). " + toReview + " AI items remain optional for async review (ARCH043).")
@@ -284,22 +287,27 @@ final class ArchvowPackageView extends JPanel {
         else if (allBuilt && pkgErrs.isEmpty()) budgetWasFull = false;
         boolean budgetReset = !activeBudgetFull && budgetWasFull;
         int openAiQs = ArchvowBuildStatus.targetOpenAiQuestions(lastWorkspace, compIds.isEmpty() ? null : compIds);
+        ArchvowBuildStatus.TestSummary pkgTests = ArchvowBuildStatus.targetTests(lastWorkspace, null);
+        ArchvowBuildStatus.ReviewSummary pkgRev = ArchvowBuildStatus.targetReview(lastWorkspace, null);
         ArchvowBuildStatus.Verdict v = ArchvowBuildStatus.resolve(
             lastWorkspace, waiting, false, allBuilt && pkgErrs.isEmpty(), activeBudgetFull,
             toReview,
-            pkgErrs, pkgDrifts, openAiQs, budgetReset, started || waiting != null, compBuilt > 0, false, readyDetail, doneDetail, fr);
+            pkgErrs, pkgDrifts, openAiQs, budgetReset,
+            pkgTests, pkgRev,
+            started || waiting != null, compBuilt > 0, false, readyDetail, doneDetail, fr);
         if (waiting != null && !v.waiting()) waiting = null;
-        boolean checkPrimary = v.waiting() || "budget".equals(v.kind());
-        boolean aiPrimary = !checkPrimary && !allBuilt;
+        String stepPrimary = ArchvowBuildStatus.primaryStep(v, allBuilt && pkgErrs.isEmpty());
         List<ArchvowWalkStrip.Action> acts = new ArrayList<>();
         if (started || waiting != null) {
-            acts.add(new ArchvowWalkStrip.Action(fr ? "↻ Reprendre l'IA" : "↻ Resume AI", aiPrimary, true, false,
+            acts.add(new ArchvowWalkStrip.Action(fr ? "↻ Reprendre l'IA" : "↻ Resume AI", "code".equals(stepPrimary), true, false,
                 () -> actions.copyPackageResume(resumePrompt(pkg, fr))));
         } else {
-            acts.add(new ArchvowWalkStrip.Action(fr ? "Copier le prompt package" : "Copy package prompt", aiPrimary, true, false,
+            acts.add(new ArchvowWalkStrip.Action(fr ? "Copier le prompt package" : "Copy package prompt", "code".equals(stepPrimary), true, false,
                 () -> { copiedOnce = true; actions.copyPackagePrompt(); }));
         }
-        acts.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", checkPrimary, true, true, () -> { clearWaiting(); actions.runCheck(); }));
+        acts.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", "check".equals(stepPrimary), true, true, () -> { clearWaiting(); actions.runCheck(); }));
+        acts.add(new ArchvowWalkStrip.Action("Tests", "tests".equals(stepPrimary), true, true, actions::runTests));
+        acts.add(new ArchvowWalkStrip.Action(fr ? "Revue" : "Review", "review".equals(stepPrimary), true, true, actions::openReview));
         buildStrip.show(v.tone(), "", 0, 0, (fr ? "Construire " : "Build ") + pkg, v.detail(), acts);
         buildStrip.setStatusPill(v.pillLabel(), v.pillTone(), v.pillTooltip());
         buildStrip.setStopStatus(v.stopStatus());

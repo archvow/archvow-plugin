@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.7.7 - 2026-12-25
+
+Works with archvow >=3.7.7,<4. Built on archvow 3.7.7 (contract 3.6): static Code → Check → Tests → Review Build strips, per-component local test freshness, compact Sidebar Overview review row, and actionable local AI Review view.
+
+- **Strictly static Build strips with local Tests & AI Review**: Component (`1 Code → 2 Check → 3 Tests → 4 Next`), Feature (`1 Code → 2 Check → 3 Tests → 4 Review`, with `1 Specify` first in strict mode), and Package (`1 Code → 2 Check → 3 Tests → 4 Review`) share one unified `resolveBuildStatus` resolver (zero button jumping; blue highlight advances left-to-right across `Tests failing`, `Tests stale`, `Tests not run`, `Review: N HIGH`, and `Verified & Reviewed`).
+- **Compact Sidebar Overview (zero extra cards)**: adds a single clickable 1-line **AI Review** status row (`✖ Review · N HIGH` / `✓ Review · 0 HIGH` / `Review · not run yet`) opening the full **AI Review** view in the Editor, plus an optional 1-line `Briefs` link when sections remain unlinked.
+- **Actionable local AI Review view**: renders parsed `reviews/last-change.md` findings (`HIGH`/`MEDIUM`/`LOW`), `Questions for the architect`, and `Brief coverage`, with 1-click **Copy fix prompt**, **+ question add…**, and **✦ Copy fresh-chat review prompt** (works even when `reviewers` is empty).
+- **Per-component Test & Review badges**: Feature component rows surface per-component local test freshness (`✓ N`, `↻ stale`, `✖ N`) and `HIGH` review findings directly without cluttering the narrow Overview sidebar.
+- **Unified 3-prompt Live Preview, scope-based Review & inline Answer / Ask (patch 0093, `archvow 0037`)**:
+  - Adds a compact **`[Build | Resume | Review]`** switcher inside the right-hand Live Prompt Preview pane so developers can inspect or copy all 3 build-loop prompts without leaving Component, Feature, or Package pages (clicking `↻ Resume AI` automatically switches preview to `Resume`).
+  - Scope-driven Review command across all governance modes (`strict` / `guided` / `free`): Feature uses `--feature <f>`, Package/Overview uses `--base <base>` (branch/MR changes including uncommitted files), and Component keeps `--component <c>` optional inside Prompt Preview only.
+  - Simplifies the AI Review Editor view: removes duplicated prompt boxes (reusing the shared `◧ Prompt` pane), makes **`✦ Copy review prompt (fresh chat)`** primary locally (opening a new chat via `workbench.action.chat.newChat`) with **`▶ Run CLI review`** secondary when configured, and replaces `+ question add…` with a `Try it locally`-inspired inline **`Answer / Ask…`** / **`Add to spec…`** panel (`question add` when blank, `decision add` when answered, with green confirmation card).
+- **Responsive Review header & shorter Copy label (patch 0094)**: wraps `.review-card-head` cleanly in narrow panes and shortens the primary action label to **`✦ Copy review prompt`** (removing `(fresh chat)`) in parity with IntelliJ.
+- **Clean Review header without Scope pill (patch 0095)**: removes the redundant `Scope: ...` pill from the AI Review header (the heading `AI Review · <target>` already names the scope) in parity with IntelliJ.
+
 ## 1.7.6 - 2026-12-22
 
 Works with archvow >=3.7.6,<4. Built on archvow 3.7.6 (contract 3.5): harmonised spec IDs (`D1`, `A1`, `EX1`, `T1`), `.vow` format `vow 2`, and `needs_upgrade` support.
