@@ -3067,34 +3067,66 @@
         "example",
         "add"
       ],
-      "description": "Record an example whose files are in tests/examples/<component>/EX<n>/ (input/ and expected/); run again after its files change.",
+      "description": "Record an example (package, feature, or component) whose files are in input/ and expected/; run again after its files change.",
       "json": true,
       "parameters": [
         {
           "name": "component",
           "flags": [],
-          "required": true,
+          "required": false,
           "boolean": false,
           "append": false,
           "multiToken": false,
-          "optionalValue": false,
+          "optionalValue": true,
           "choices": [],
-          "help": "component id, as `archvow next` or `archvow show` shows it",
+          "help": "component id, as `archvow next` or `archvow show` shows it (omit when using --package or --feature)",
           "hidden": false,
           "metavar": "component"
         },
         {
           "name": "name",
           "flags": [],
-          "required": true,
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": true,
+          "choices": [],
+          "help": "example id: EX1, EX2... (optional: auto-picks the next EX<n> or ready folder on disk)",
+          "hidden": false,
+          "metavar": "id"
+        },
+        {
+          "name": "package",
+          "flags": [
+            "-p",
+            "--package"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "package-level example (tests/examples/package/EX<n>/, stored in project.vow)",
+          "hidden": false,
+          "metavar": "package"
+        },
+        {
+          "name": "feature",
+          "flags": [
+            "-f",
+            "--feature"
+          ],
+          "required": false,
           "boolean": false,
           "append": false,
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "example id: EX1, EX2... (folder: tests/examples/<component>/EX1/)",
+          "help": "feature-level example (tests/examples/features/<feature>/EX<n>/, stored in <feature>.vow)",
           "hidden": false,
-          "metavar": "id"
+          "metavar": "FEATURE"
         },
         {
           "name": "title",
@@ -3155,28 +3187,60 @@
         {
           "name": "component",
           "flags": [],
-          "required": true,
+          "required": false,
           "boolean": false,
           "append": false,
           "multiToken": false,
-          "optionalValue": false,
+          "optionalValue": true,
           "choices": [],
-          "help": "component id, as `archvow next` or `archvow show` shows it",
+          "help": "component id, as `archvow next` or `archvow show` shows it (omit when using --package or --feature)",
           "hidden": false,
           "metavar": "component"
         },
         {
           "name": "name",
           "flags": [],
-          "required": true,
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": true,
+          "choices": [],
+          "help": "the example id (EX1, EX2...), as archvow show lists it",
+          "hidden": false,
+          "metavar": "id"
+        },
+        {
+          "name": "package",
+          "flags": [
+            "-p",
+            "--package"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "remove a package-level example",
+          "hidden": false,
+          "metavar": "package"
+        },
+        {
+          "name": "feature",
+          "flags": [
+            "-f",
+            "--feature"
+          ],
+          "required": false,
           "boolean": false,
           "append": false,
           "multiToken": false,
           "optionalValue": false,
           "choices": [],
-          "help": "the example id (EX1, EX2...), as archvow show <component> lists it",
+          "help": "remove a feature-level example",
           "hidden": false,
-          "metavar": "id"
+          "metavar": "FEATURE"
         },
         {
           "name": "yes",

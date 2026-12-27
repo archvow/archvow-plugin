@@ -1227,6 +1227,21 @@ upg.click('upgradeDryRun');
 assert.ok(upg.posted.some((p) => p.type === 'upgradeDryRun'), '0079: Preview posts upgradeDryRun');
 upg.click('upgradeRun');
 assert.ok(upg.posted.some((p) => p.type === 'upgradeRun'), '0079: Upgrade posts upgradeRun');
+// 0118: same-format vow 2 migration list renders summary once and keeps localized FR intro
+const upg2 = make('sidebar');
+upg2.message({ type: 'state', state: { ...state, readiness: 'READY', fr: true,
+  upgrade: {
+    vowFormat: 2, expectedVowFormat: 2, command: 'archvow upgrade',
+    message: 'Move business examples to symmetric folders.',
+    migrations: [{ id: 'example_layout_v2', summary: 'Move business examples' }],
+  } } });
+assert.match(upg2.app.innerHTML, /Mise à niveau du projet requise<\/h3>/, '0118: same-format heading omits vow 2 -> vow 2');
+assert.match(upg2.app.innerHTML, /migrations de structure/, '0118: FR localized intro preserved when migrations list is shown');
+assert.equal((upg2.app.innerHTML.match(/Move business examples/g) || []).length, 1, '0118: migration summary shown once (no duplication)');
+// 0120: sidebar upgrade actions stay in the sidebar (no duplicate editor panel opened)
+const wsTsSrc = fs.readFileSync(path.join(root, 'vscode/src/workspace.ts'), 'utf8');
+assert.match(wsTsSrc, /case 'upgradeDryRun':\s*\n\s*return this\.execute\([^;]+,\s*from\);/, '0120: upgradeDryRun routes reply back to sender');
+assert.match(wsTsSrc, /if \(this\.nav !== undefined\) this\.panel\?\.dispose\(\);/, '0120: needsUpgrade closes duplicate editor panel when sidebar is active');
 console.log('0079: vow 1 -> vow 2 upgrade prompt card (Preview + Upgrade): OK');
 
 // 0081: (1) Answering a questioned drift that becomes ARCH031 (code/test drift) completes the Answering walk with Resume AI + Back;

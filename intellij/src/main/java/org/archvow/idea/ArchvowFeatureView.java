@@ -51,6 +51,10 @@ final class ArchvowFeatureView extends JPanel {
         /** 1.7.7: run local pytest suite and open the shared AI Review view in the Editor tab. */
         default void runTests() { }
         default void openReview(String feature) { reviewChanges(feature); }
+        /** 0108: shared Examples tab actions (open brief, copy command, detach example). */
+        default void openBrief(String ref) { openFile(ref.split("#", 2)[0]); }
+        default void copyText(String text) { }
+        default void removeExample(String scope, String target, String id) { }
     }
 
     private static final Set<String> BUILT_STATES = Set.of("implemented", "tested", "verified");
@@ -70,6 +74,9 @@ final class ArchvowFeatureView extends JPanel {
     private final JPanel tabButtons = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 10, 0));
     private final JButton quietAddButton = new JButton("+ Component");
     private final JEditorPane bodyPane = new JEditorPane("text/html", "");
+    private final CardLayout centerCards = new CardLayout();
+    private final JPanel centerBody = new JPanel(centerCards);
+    private final ArchvowExamplesView examplesView;
 
     private final Set<String> copiedFeatures = new HashSet<>();
     private final Set<String> resumeNeededFeatures = new HashSet<>();
@@ -152,9 +159,24 @@ final class ArchvowFeatureView extends JPanel {
         top.add(tabBar);
 
         add(top, BorderLayout.NORTH);
+        examplesView = new ArchvowExamplesView(new ArchvowExamplesView.Actions() {
+            @Override public void openFile(String relative, int line) { actions.openFile(relative); }
+            @Override public void openBrief(String ref) { actions.openBrief(ref); }
+            @Override public void copy(String text) { actions.copyText(text); }
+            @Override public void record(String component) { actions.openCommand("example add", Map.of("feature", feature)); }
+            @Override public void recordFor(String scope, String target, String lockedId) {
+                Map<String, String> vals = new LinkedHashMap<>();
+                vals.put("feature", feature);
+                if (lockedId != null && !lockedId.isBlank()) { vals.put("name", lockedId); vals.put("locked", "true"); }
+                actions.openCommand("example add", vals);
+            }
+            @Override public void removeExample(String scope, String target, String id) { actions.removeExample("feature", feature, id); }
+        });
         JScrollPane scroll = new JScrollPane(bodyPane);
         scroll.setBorder(BorderFactory.createEmptyBorder());
-        add(scroll, BorderLayout.CENTER);
+        centerBody.add(scroll, "html");
+        centerBody.add(examplesView, "examples");
+        add(centerBody, BorderLayout.CENTER);
     }
 
     private void configurePane(JEditorPane pane) {
@@ -315,13 +337,19 @@ final class ArchvowFeatureView extends JPanel {
         if ("review".equals(activeTab) && !showReviewTab) activeTab = "components";
         rebuildTabs(comps.size(), openAndDrift, toReviewCount, showReviewTab, strict, fr);
 
-        // Header + active tab HTML
+        // Header + active tab HTML (or shared Examples view)
         JsonObject wsBudget = lastWorkspace != null && lastWorkspace.get("budget") instanceof JsonObject bo ? bo : null;
         headerPane.setText(headerHtml(view, spec, comps, open, featDrifts.size(), specified, built, verified, decMade, decTotal,
             toReviewCount, reviewItems.size(), currentMode, wsBudget, fr, attach));
         headerPane.setCaretPosition(0);
-        bodyPane.setText(tabBodyHtml(activeTab, view, spec, comps, lastPending, lastOpenItems, featDrifts, driftByComp, reviewItems, strict, fr, lastWorkspace));
-        bodyPane.setCaretPosition(0);
+        if ("examples".equals(activeTab)) {
+            examplesView.show(view == null ? new JsonObject() : view, "feature", feature, fr);
+            centerCards.show(centerBody, "examples");
+        } else {
+            centerCards.show(centerBody, "html");
+            bodyPane.setText(tabBodyHtml(activeTab, view, spec, comps, lastPending, lastOpenItems, featDrifts, driftByComp, reviewItems, strict, fr, lastWorkspace));
+            bodyPane.setCaretPosition(0);
+        }
         revalidate();
         repaint();
     }
@@ -414,6 +442,8 @@ final class ArchvowFeatureView extends JPanel {
         }
         addTabButton("open", open > 0 ? (fr ? "Ouvert · " + open : "Open · " + open)
             : compCount > 0 ? (fr ? "Ouvert ✓" : "Open ✓") : (fr ? "Ouvert" : "Open"), open > 0);
+        int[] fExCounts = ArchvowExamples.counts(lastView);
+        addTabButton("examples", ArchvowExamples.label(lastView, fr), fExCounts[2] > 0);
         addTabButton("map", fr ? "Carte et Vow" : "Map & Vow", false);
         quietAddButton.setText(fr ? "+ Composant" : "+ Component");
         boolean showQuietAdd = !strict && "components".equals(activeTab) && compCount > 0;

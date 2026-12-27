@@ -261,12 +261,12 @@
       "hits": [
         {
           "group": "examples",
-          "file": "tests/examples/orders_router/EX1/input/request.json",
+          "file": "tests/examples/components/orders_router/EX1/input/request.json",
           "line": 1,
-          "component": "orders_router",
-          "part": "input/request.json",
+          "component": "components",
+          "part": "EX1/input/request.json",
           "text": "{\"owner\": \"ann\", \"reader\": \"bob\", \"amount\": \"5.00\"}",
-          "example": "EX1"
+          "example": "orders_router"
         }
       ]
     }

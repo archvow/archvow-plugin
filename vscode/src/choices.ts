@@ -192,14 +192,26 @@ export function choiceBook(commands: Command[], input: ChoiceInput): Book {
     : input.refKinds?.[r] === 'tag' ? 'tag' : input.refKinds?.[r] === 'local'
       ? tr(fr, 'local branch', 'branche locale') : tr(fr, 'branch or tag', 'branche ou tag'));
 
-  const componentField = (command: string): Field => ({
-    kind: 'select',
-    choices: all.map((c) => item(str(c, 'id'), str(c, 'type'), command === 'component edit'
-      ? Object.fromEntries(Object.entries(prefill('component edit', { component: str(c, 'id') }, '', input.snapshots[str(c, 'id')], c))
-        .filter(([k]) => k !== 'component'))
-      : undefined)),
-    empty: tr(fr, 'No component yet: add one with component add.', 'Aucun composant : en ajouter un avec component add.'),
-  });
+  const takesExamples = (c: Json): boolean => {
+    const snap = input.snapshots[str(c, 'id')];
+    if (snap && typeof snap.takes_examples === 'boolean') return snap.takes_examples;
+    return true;
+  };
+  const componentField = (command: string): Field => {
+    const pool = (command === 'example add' || command === 'example remove')
+      ? all.filter((c) => takesExamples(c) || objects(view(str(c, 'id')), 'examples').length > 0)
+      : all;
+    return {
+      kind: 'select',
+      choices: pool.map((c) => item(str(c, 'id'), str(c, 'type'), command === 'component edit'
+        ? Object.fromEntries(Object.entries(prefill('component edit', { component: str(c, 'id') }, '', input.snapshots[str(c, 'id')], c))
+          .filter(([k]) => k !== 'component'))
+        : undefined)),
+      empty: (command === 'example add' || command === 'example remove')
+        ? tr(fr, 'No component type takes business examples here.', 'Aucun type de composant ne prend d\'exemple métier ici.')
+        : tr(fr, 'No component yet: add one with component add.', 'Aucun composant : en ajouter un avec component add.'),
+    };
+  };
   const perComponent = (lists: Record<string, Choice[]>, empty: string, kind: 'select' | 'suggest' = 'select'): Field =>
     ({ kind, by: 'component', lists, empty });
   const flagged = (id: string): boolean => decisions(id).some((d) => typeof d.template === 'boolean');

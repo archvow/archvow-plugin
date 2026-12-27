@@ -223,11 +223,21 @@ final class ArchvowBriefs {
 
     /** 1.7.2: with the section's files and Add file… for that section (no pick), opened in place under it. */
     static String drawnFromHtml(JsonObject view, boolean french, ArchvowAttach attach) {
+        return drawnFromHtml(view, french, attach, false);
+    }
+
+    /** 0108: when no brief yet and briefs exist, also offers {@code Link brief…} ({@code component edit --from}). */
+    static String drawnFromHtml(JsonObject view, boolean french, ArchvowAttach attach, boolean hasBriefs) {
         String ref = drawnFrom(view);
-        if (ref.isEmpty()) {  // 1.7.3: no brief yet - Add file… writes its section in the feature's brief
+        if (ref.isEmpty()) {  // 1.7.3 + 0108: no brief yet - Link brief… + Attach file…
             String id = view == null ? "" : text(view, "component");
             if (attach == null || id.isEmpty()) return "";
-            return "<p style='color:#6B7280'>" + (french ? "Pas encore de brief" : "No brief yet") + " ·" + attach.addLinkNoBrief("component:" + id, id) + "</p>"
+            String linkBrief = hasBriefs
+                ? " · <a href='link-brief:" + URLEncoder.encode(id, StandardCharsets.UTF_8) + "'>"
+                    + (french ? "Lier un brief…" : "Link brief…") + "</a>"
+                : "";
+            return "<p style='color:#6B7280'>" + (french ? "Pas encore de brief" : "No brief yet") + linkBrief
+                + " ·" + attach.addLinkNoBrief("component:" + id, id) + "</p>"
                 + attach.area("component:" + id, id, List.of(), "", true, true);
         }
         String file = ref.contains("#") ? ref.substring(0, ref.indexOf('#')) : ref;

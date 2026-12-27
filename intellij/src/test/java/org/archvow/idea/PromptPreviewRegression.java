@@ -192,6 +192,46 @@ final class PromptPreviewRegression {
         check(kinds instanceof javax.swing.JPanel kp && kp.getLayout() instanceof java.awt.GridLayout gl
             && gl.getRows() == 1 && gl.getColumns() == 3,
             "0094: kindBar must use 1x3 full-width GridLayout matching VS Code");
+
+        // 0106: Spec tab shows .vow + Component files and opens the shared Prompt preview drawer without task duplication
+        try {
+            java.nio.file.Path panelPath = java.nio.file.Path.of("src/main/java/org/archvow/idea/ArchvowPanel.java");
+            if (java.nio.file.Files.exists(panelPath)) {
+                String panelSrc = java.nio.file.Files.readString(panelPath);
+                check(panelSrc.contains("\"◧ Preview task\", \"◧ Aperçu de la tâche\""),
+                    "0106: Spec tab must offer Preview task button in EN and FR");
+                check(panelSrc.contains("private void openTaskPreview()")
+                        && panelSrc.contains("promptPreviewKind = \"build\";")
+                        && panelSrc.contains("promptPreviewScope = \"component\";"),
+                    "0106: Preview task button must focus the shared Prompt preview drawer on Build · Comp");
+                check(panelSrc.contains("frFiles ? \"Fichiers du composant\" : \"Component files\""),
+                    "0106: Component files heading must be renamed from Where it is / Où il est");
+                check(!panelSrc.contains("cardDetails") && !panelSrc.contains("readCard(") && !panelSrc.contains("specPart"),
+                    "0106: No duplicate raw task JTextArea or extra archvow prompt fetch in Spec tab");
+                check(!panelSrc.contains("new JSplitPane("),
+                    "0107: Spec tab must use slim theme-matched SplitHost instead of wide white Swing JSplitPane");
+            }
+        } catch (java.io.IOException e) {
+            throw new AssertionError("Failed reading ArchvowPanel.java", e);
+        }
+
+        // 0107: Configurable slim 6px SplitHost (reused by Spec tab) + reattach after narrow stacking
+        javax.swing.JPanel specMain = new javax.swing.JPanel();
+        javax.swing.JPanel specFiles = new javax.swing.JPanel();
+        ArchvowPromptPreviewPane.SplitHost specSplit = new ArchvowPromptPreviewPane.SplitHost(specMain, specFiles, 280, 180, 460, 6);
+        specSplit.setDockVisible(true);
+        specSplit.setBounds(0, 0, 1000, 600);
+        specSplit.doLayout();
+        check(specSplit.barWidth() == 6, "0107: Slim Spec SplitHost bar width must be 6px");
+        check(specFiles.getWidth() == 280 && specMain.getWidth() == 1000 - 280 - 6,
+            "0107: Slim Spec SplitHost allocates 280px files pane beside 6px divider");
+        javax.swing.JPanel stackedHost = new javax.swing.JPanel();
+        stackedHost.add(specFiles);
+        stackedHost.add(specMain);
+        specSplit.reattach();
+        specSplit.doLayout();
+        check(specMain.getParent() == specSplit && specFiles.getParent() == specSplit,
+            "0107: SplitHost.reattach() cleanly restores panes after narrow stacking");
     }
 
     private static java.awt.Component findByName(java.awt.Container root, String name) {

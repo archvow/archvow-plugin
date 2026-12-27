@@ -265,13 +265,19 @@ export function componentView(view: Record<string, unknown> | null, id: string):
   return view !== null && id !== '' && view.component === id ? view : null;
 }
 
-/** 1.7.6 (archvow 3.7.6, contract 3.5): returned when `.archvow/` uses an older vow format (e.g. vow 1 -> vow 2). */
+export interface UpgradeMigration {
+  id: string;
+  summary: string;
+}
+
+/** 1.7.6+ (archvow 3.7.6+): returned when a project has pending migrations (`vow 1 -> 2`, layout, etc.). */
 export interface UpgradeInfo {
   vowFormat: number;
   expectedVowFormat: number;
   command: string;
   dryRunCommand: string;
   message: string;
+  migrations: UpgradeMigration[];
 }
 
 /** `archvow workspace --json` (archvow 1.25, contract 1.1): what the extension shows of a project, read in one process. */
@@ -320,6 +326,10 @@ export interface WorkspaceAnswer {
   reviewers: Record<string, unknown>[];
   /** 1.7.7 (archvow 3.7.7): existing code files without a component, with inferred adopt hints. */
   unadopted: Record<string, unknown>[];
+  /** 1.7.8 (archvow 3.7.7): package-level business examples (recorded + unrecorded on disk + rule texts). */
+  packageExamples: Record<string, unknown>[];
+  packageUnrecordedExamples: Record<string, unknown>[];
+  packageRuleTexts: Record<string, string>;
 }
 
 /**
@@ -335,6 +345,11 @@ export function readWorkspace(answer: Record<string, unknown> | null): Workspace
     const up = record(answer.upgrade) ?? {};
     const vowFormat = typeof answer.vow_format === 'number' ? answer.vow_format : 1;
     const expectedVowFormat = typeof answer.expected_vow_format === 'number' ? answer.expected_vow_format : 2;
+    const rawMigs = Array.isArray(up.migrations) ? up.migrations : [];
+    const migrations: UpgradeMigration[] = rawMigs
+      .map((item) => record(item))
+      .filter((m): m is Record<string, unknown> => m !== null && typeof m.id === 'string')
+      .map((m) => ({ id: String(m.id), summary: typeof m.summary === 'string' ? m.summary : String(m.id) }));
     return {
       digest: '',
       needsUpgrade: {
@@ -343,10 +358,12 @@ export function readWorkspace(answer: Record<string, unknown> | null): Workspace
         command: typeof up.command === 'string' && up.command ? up.command : 'archvow upgrade',
         dryRunCommand: typeof up.dry_run_command === 'string' && up.dry_run_command ? up.dry_run_command : 'archvow upgrade --dry-run',
         message: typeof up.message === 'string' ? up.message : '',
+        migrations,
       },
       spec: {}, snapshots: {}, next: [], budget: null, lastCheck: null, reviews: null, check: { violations: [] },
       briefStatus: null, catalog: null, features: {}, templates: [], firstSteps: [], inProgress: undefined,
       tests: null, runs: [], aiDrafts: null, aiSkills: null, reviewers: [], unadopted: [],
+      packageExamples: [], packageUnrecordedExamples: [], packageRuleTexts: {},
     };
   }
   if (typeof answer.digest !== 'string') return null;
@@ -371,7 +388,10 @@ export function readWorkspace(answer: Record<string, unknown> | null): Workspace
     runs: Array.isArray(answer.runs) ? (answer.runs as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],
     aiDrafts: record(answer.ai_drafts), aiSkills: record(answer.ai_skills),
     reviewers: Array.isArray(answer.reviewers) ? (answer.reviewers as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],
-    unadopted: Array.isArray(answer.unadopted) ? (answer.unadopted as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [] };
+    unadopted: Array.isArray(answer.unadopted) ? (answer.unadopted as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],
+    packageExamples: Array.isArray(answer.package_examples) ? (answer.package_examples as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],
+    packageUnrecordedExamples: Array.isArray(answer.package_unrecorded_examples) ? (answer.package_unrecorded_examples as unknown[]).map(record).filter((p) => p !== null) as Record<string, unknown>[] : [],
+    packageRuleTexts: Object.fromEntries(Object.entries(record(answer.package_rule_texts) ?? {}).map(([k, v]) => [k, String(v ?? '')])) };
 }
 
 /** "1.23.0" from the contract's version.txt ("archvow 1.23.0"): the archvow the plugin is tested with and installs. */

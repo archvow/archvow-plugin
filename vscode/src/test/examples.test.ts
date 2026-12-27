@@ -4,8 +4,12 @@
 // written by UPDATE_EXAMPLES=1 npm test, read by ExamplesAndSearchRegression).
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import { copyExampleFile, createExampleFile, deleteExampleFile, exampleFolderPath, formatScenario, inspectExampleFolder, isScenarioStub, nextExampleId, parseScenario, saveExampleScenario, scenarioFieldsHint, scenarioHint, storyPlaceholders, validateExampleFilename } from '../exampleFiles';
+import { Command, findCommand, planForm, prefill, withPluginParameters } from '../grammar';
+import { readWorkspace } from '../model';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const CONTRACT = path.resolve(ROOT, '..', 'contract');
@@ -144,4 +148,186 @@ test('IntelliJ shows the same states (contract/forms/examples.expected.json)', (
   if (process.env.UPDATE_EXAMPLES === '1') fs.writeFileSync(file, text);
   assert.ok(fs.existsSync(file), 'run UPDATE_EXAMPLES=1 npm test once');
   assert.equal(fs.readFileSync(file, 'utf8'), text, 'exampleState() changed: UPDATE_EXAMPLES=1 npm test, then ExamplesAndSearchRegression');
+});
+
+test('0108: exampleFiles validates paths/extensions and manages input/, expected/, scenario.feature safely', () => {
+  assert.equal(exampleFolderPath('package', 'pkg', 'EX1'), 'tests/examples/package/EX1');
+  assert.equal(exampleFolderPath('feature', 'orders', 'EX2'), 'tests/examples/features/orders/EX2');
+  assert.equal(exampleFolderPath('component', 'ohlcv_cli', 'EX3'), 'tests/examples/components/ohlcv_cli/EX3');
+  assert.equal(nextExampleId(['EX1', 'EX3'], ['EX2']), 'EX4');
+  assert.equal(nextExampleId([], ['EX1']), 'EX2');
+  assert.ok(validateExampleFilename(''));
+  assert.ok(validateExampleFilename('../escape.csv'));
+  assert.ok(validateExampleFilename('sub/file.csv'));
+  assert.ok(validateExampleFilename('photo.png'));
+  assert.equal(validateExampleFilename('stdin.txt'), '');
+  assert.equal(validateExampleFilename('orders.csv'), '');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'archvow-ex-'));
+  try {
+    const folder = 'tests/examples/package/EX1';
+    const created = createExampleFile(tmp, folder, 'input', 'stdin.txt', '--date 20260101\n');
+    assert.equal(created.ok, true);
+    assert.deepEqual(created.snapshot.input, ['stdin.txt']);
+    const bad = createExampleFile(tmp, '../outside/EX1', 'input', 'a.txt', 'x');
+    assert.equal(bad.ok, false);
+    const srcFile = path.join(tmp, 'sample.bin');
+    fs.writeFileSync(srcFile, 'binary-data');
+    const copied = copyExampleFile(tmp, folder, 'expected', srcFile);
+    assert.equal(copied.ok, true);
+    assert.deepEqual(copied.snapshot.expected, ['sample.bin']);
+    const withStory = saveExampleScenario(tmp, folder, 'Scenario: end to end\n  Given input\n');
+    assert.equal(withStory.hasScenario, true);
+    assert.match(withStory.scenario, /Scenario: end to end/);
+    const afterDel = deleteExampleFile(tmp, folder, 'expected', 'sample.bin');
+    assert.deepEqual(afterDel.expected, []);
+    const afterInspect = inspectExampleFolder(tmp, folder);
+    assert.deepEqual(afterInspect.input, ['stdin.txt']);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('0108: grammar planForm & prefill support package, feature, and component example scopes', () => {
+  const commands = withPluginParameters(
+    (read('cli', 'commands.json') as { commands: Command[] }).commands,
+    read('forms', 'forms.json') as Record<string, unknown>,
+  );
+  const addCmd = findCommand(commands, 'example add')!;
+  const rmCmd = findCommand(commands, 'example remove')!;
+  const pkgPlan = planForm(addCmd, { package: 'true', feature: 'ignored', component: 'ignored', name: 'EX1', title: 'End to end' }, false);
+  assert.equal(pkgPlan.kind, 'run');
+  if (pkgPlan.kind === 'run') assert.deepEqual(pkgPlan.args, ['example', 'add', 'EX1', '--package', '--title', 'End to end', '--json']);
+  const featPlan = planForm(addCmd, { feature: 'orders', component: 'ignored', name: 'EX2' }, false);
+  assert.equal(featPlan.kind, 'run');
+  if (featPlan.kind === 'run') assert.deepEqual(featPlan.args, ['example', 'add', 'EX2', '--feature', 'orders', '--json']);
+  const compPlan = planForm(addCmd, { component: 'invoices_cli', name: 'EX1' }, false);
+  assert.equal(compPlan.kind, 'run');
+  if (compPlan.kind === 'run') assert.deepEqual(compPlan.args, ['example', 'add', 'invoices_cli', 'EX1', '--json']);
+  const missingTarget = planForm(addCmd, { name: 'EX1' }, false);
+  assert.equal(missingTarget.kind, 'error');
+  const rmMissingName = planForm(rmCmd, { package: 'true' }, false);
+  assert.equal(rmMissingName.kind, 'error');
+  const rmPkg = planForm(rmCmd, { package: 'true', name: 'EX1' }, false);
+  assert.equal(rmPkg.kind, 'run');
+  if (rmPkg.kind === 'run') assert.deepEqual(rmPkg.args, ['example', 'remove', 'EX1', '--package', '--json', '--yes']);
+  const filled = prefill('example add', { component: 'invoices_cli' }, 'invoices_cli',
+    { component: 'invoices_cli', spec: 'TI-001', source: { file: 'briefs/invoices.md', section: 'cli' } });
+  assert.equal(filled.ticket, 'TI-001');
+  assert.equal(filled.source, 'briefs/invoices.md#cli');
+});
+
+test('0108: readWorkspace reads package examples & examplesView supports 3 scopes, Found on disk, ARCH055, and bottom Remove', () => {
+  const ws = readWorkspace(read('cli', 'python-app', 'workspace.json'));
+  assert.ok(ws && ws !== 'unchanged');
+  assert.ok(Array.isArray(ws.packageExamples));
+  assert.ok(Array.isArray(ws.packageUnrecordedExamples));
+  assert.equal(typeof ws.packageRuleTexts, 'object');
+
+  const ui: Json = { sel: { example: '', packageExample: '', featureExample: {} }, exampleFile: {}, exampleRemove: null, component: 'invoices_cli' };
+  const fns = load(['exampleState', 'exampleGroups', 'examplesView', 'exampleTest', 'exampleDetail', 'exampleDiff'], ui);
+  const pkgView = {
+    examples: [{
+      name: 'EX1', title: 'Full pipeline happy path', folder: 'tests/examples/package/EX1',
+      result: 'no_test', unchanged: false, input_files: ['stdin.txt'], expected_files: ['stdout.txt'], files: [],
+    }],
+    unrecorded_examples: [{ name: 'EX2', input: ['a.csv'], expected: ['b.csv'], scenario: false }],
+    rule_texts: {},
+  };
+  const html = fns.examplesView(pkgView, { scope: 'package', target: 'acotr3' });
+  assert.match(html, /Full pipeline happy path/);
+  assert.match(html, /Found on disk \(1\)/);
+  assert.match(html, /Load EX2/);
+  assert.match(html, /input\/stdin\.txt/);
+  assert.match(html, /expected\/stdout\.txt/);
+  assert.match(html, /Accept updated files…/);
+  assert.match(html, /@pytest\.mark\.example\(&quot;package:EX1&quot;\)/);
+  assert.match(html, /data-a="removeExampleAsk"/);
+
+  // Bottom Remove confirmation opens when ui.exampleRemove matches
+  ui.exampleRemove = { scope: 'package', target: 'acotr3', id: 'EX1' };
+  const withRm = fns.examplesView(pkgView, { scope: 'package', target: 'acotr3' });
+  assert.match(withRm, /Remove EX1 from the spec\?/);
+  assert.match(withRm, /stay on disk/);
+
+  // Feature empty state has a single Record an example… button targeting the feature
+  const emptyFeat = fns.examplesView({ examples: [], unrecorded_examples: [] }, { scope: 'feature', target: 'orders' });
+  assert.equal((emptyFeat.match(/Record an example…/g) || []).length, 1);
+  assert.match(emptyFeat, /data-feature="orders"/);
+
+  // Component header offers Link brief… alongside Attach file… and hides Examples tab on takes_examples === false
+  assert.match(page, /Link brief…/);
+  assert.match(page, /takes_examples === false/);
+  assert.doesNotMatch(page, /data-a="examplePreset"/);
+});
+
+test('0111: optional Business story stub detection, live Gherkin hint, and post-save state controls', () => {
+  assert.equal(isScenarioStub(''), true);
+  assert.equal(isScenarioStub('Scenario: EX1\n  Given ...\n  When ...\n  Then ...\n'), true);
+  assert.equal(isScenarioStub('Scenario: EX1\n  Given a date\n  When CLI runs\n  Then CSV is created\n'), false);
+  assert.equal(scenarioHint('Scenario: EX1\n  Given ...\n  When ...\n  Then ...\n', false), '');
+  assert.equal(scenarioHint('Scenario: EX1\n  Given a row\n  When run\n  Then output\n', false), '');
+  assert.equal(scenarioHint('Scénario: EX1\n  Étant donné une ligne\n  Quand on lance\n  Alors un fichier sort\n', true), '');
+  assert.match(scenarioHint('Free text without keywords', false), /Given, When, and Then/);
+  assert.match(scenarioHint('Texte libre sans mots-clés', true), /Étant donné, Quand, Alors/);
+  assert.match(page, /id="example-story-warn"/);
+  assert.match(page, /id="example-saved-bar"/);
+  assert.match(page, /exampleOpenOwner:/);
+  assert.match(page, /exampleRecordAnother:/);
+  assert.match(page, /exampleRemoveSaved:/);
+  assert.match(host, /!isScenarioStub\(scenText\)/);
+});
+
+test('0112: structured Business story fields with non-editable Gherkin keywords (parse, format, hint)', () => {
+  const blank = { scenario: 'EX1', rule: '', given: '', when: '', then: '' };
+  assert.equal(formatScenario(blank, 'EX1', false), '');
+  assert.equal(scenarioFieldsHint(blank, false), '');
+  const partial = { scenario: 'EX1', rule: '', given: 'a CSV file', when: '', then: '' };
+  assert.match(scenarioFieldsHint(partial, false), /When, Then/);
+  assert.match(scenarioFieldsHint(partial, true), /Quand, Alors/);
+  const full = { scenario: 'Happy path', rule: 'R1', given: 'a CSV file', when: 'CLI runs', then: 'output matches expected/' };
+  const enText = formatScenario(full, 'EX1', false);
+  assert.equal(enText, 'Scenario: Happy path\n  Rule: R1\n  Given a CSV file\n  When CLI runs\n  Then output matches expected/\n');
+  assert.deepEqual(parseScenario(enText), full);
+  const frText = formatScenario(full, 'EX1', true);
+  assert.match(frText, /Scénario: Happy path/);
+  assert.match(frText, /Étant donné a CSV file/);
+  assert.deepEqual(parseScenario(frText), full);
+  assert.match(page, /class="example-story-grid"/);
+  assert.match(page, /data-input="exampleStoryField"/);
+  // 0113: dynamic template-agnostic placeholders derived from input/, expected/, and target
+  const emptyPh = storyPlaceholders([], [], '', false);
+  assert.match(emptyPh.given, /initial state/);
+  assert.match(emptyPh.when, /action that runs/);
+  assert.match(emptyPh.then, /expected business outcome/);
+  const dynPh = storyPlaceholders(['orders.csv', 'rates.json'], ['clean.csv'], 'orders_api', false);
+  assert.match(dynPh.given, /input\/orders\.csv \(\+1\)/);
+  assert.match(dynPh.when, /orders_api runs/);
+  assert.match(dynPh.then, /expected\/clean\.csv/);
+  const dynFr = storyPlaceholders(['a.json'], ['b.json'], 'mon_service', true);
+  assert.match(dynFr.given, /input\/a\.json/);
+  assert.match(dynFr.when, /mon_service s'exécute/);
+  assert.match(dynFr.then, /expected\/b\.json/);
+  assert.doesNotMatch(page, /--date 20260101/);
+
+  // 0115: case-insensitive EX<n> resolution, has_scenario in Found on disk, folder display + Refresh, and metadata loading
+  const tmpCase = fs.mkdtempSync(path.join(os.tmpdir(), 'archvow-vsc-ex-case-'));
+  try {
+    const lowerIn = path.join(tmpCase, 'tests/examples/features/orders/ex2/input');
+    const lowerExp = path.join(tmpCase, 'tests/examples/features/orders/ex2/expected');
+    fs.mkdirSync(lowerIn, { recursive: true });
+    fs.mkdirSync(lowerExp, { recursive: true });
+    fs.writeFileSync(path.join(lowerIn, 'a.csv'), 'id\n1\n', 'utf8');
+    fs.writeFileSync(path.join(lowerExp, 'b.csv'), 'id\n1\n', 'utf8');
+    fs.writeFileSync(path.join(tmpCase, 'tests/examples/features/orders/ex2/scenario.feature'),
+      'Scenario: EX2\n  Given a.csv\n  When orders runs\n  Then b.csv\n', 'utf8');
+    const snap = inspectExampleFolder(tmpCase, 'tests/examples/features/orders/EX2');
+    assert.deepEqual(snap.input, ['a.csv']);
+    assert.deepEqual(snap.expected, ['b.csv']);
+    assert.equal(snap.hasScenario, true);
+  } finally {
+    fs.rmSync(tmpCase, { recursive: true, force: true });
+  }
+  assert.match(page, /u\.has_scenario \|\| u\.scenario/);
+  assert.match(page, /function findExampleEntry\(/);
+  assert.match(page, /exampleRefreshFolder:/);
 });

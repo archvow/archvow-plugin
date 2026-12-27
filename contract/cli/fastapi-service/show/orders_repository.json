@@ -70,6 +70,8 @@
     }
   ],
   "examples": [],
+  "takes_examples": false,
+  "unrecorded_examples": [],
   "rule_texts": {},
   "status": "verified",
   "drift": [],

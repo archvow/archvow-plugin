@@ -46,6 +46,8 @@
     }
   ],
   "examples": [],
+  "takes_examples": false,
+  "unrecorded_examples": [],
   "rule_texts": {},
   "status": "planned",
   "drift": [],

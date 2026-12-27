@@ -177,7 +177,7 @@ final class ArchvowPanel extends JPanel {
     private boolean groupByFeature = true;
     private ArchvowFeatureView featureView;
     private ArchvowPackageView packageView;
-    /** The Spec view's "Where it is" (0.24.1): the component's vow, code and test as a tree. */
+    /** The Spec view's "Component files" (0.24.1): the component's vow, code and test as a tree. */
     private final ArchvowFilePlanView componentFilesView = new ArchvowFilePlanView();
     private String shownFeature = "";
     /** archvow/kinds.json: the kinds of each type for an archvow whose catalog has none (1.17). */
@@ -212,6 +212,10 @@ final class ArchvowPanel extends JPanel {
     private ArchvowFormFiles formAttachments;
     /** 1.7.5: The brief of the Plan form (brief plan), with ✦ Draft with AI. */
     private ArchvowPlanBox planBox;
+    /** 0108: Unified 3-scope example add helper (scope switcher, auto EX<n>, file manager, optional scenario). */
+    private ArchvowExampleAddPanel exampleAddPanel;
+    /** 0111: field signature (title|ticket|source) captured when example add succeeded, to detect post-save edits. */
+    private String exampleSavedFields = "";
     private String planAutoName = "";
     private String planAutoDesc = "";
     /** 1.7.3: the Signature field and its hint, following the type of step 1 (component add). */
@@ -317,6 +321,11 @@ final class ArchvowPanel extends JPanel {
             if (!feature.isBlank()) navigateToFeature(feature);
             String brief = ArchvowBriefs.briefOf(event.getDescription());
             if (!brief.isBlank()) openBrief(brief);
+            if (event.getDescription() != null && event.getDescription().startsWith("link-brief:")) {
+                String compId = java.net.URLDecoder.decode(event.getDescription().substring("link-brief:".length()), java.nio.charset.StandardCharsets.UTF_8);
+                showLinkBriefMenu(compId, event);
+                return;
+            }
             if ("action:edit-expose".equals(event.getDescription()))
                 withComponent(c -> openCommand("component edit", Map.of("component", c.id)));
             if ("budget:open".equals(event.getDescription()))
@@ -399,8 +408,6 @@ final class ArchvowPanel extends JPanel {
     /** archvow 1.18 gives a safety question's suggestion only while it is open: kept for its invariant (component:number). */
     private final JTextPane rulesOnlyDetails = ArchvowDataView.create();
     private final JTextPane vowDetails = ArchvowVowViewer.create();
-    /** The Spec view: the task the AI implements (archvow prompt) over the vow it is written from, both read only. */
-    private final JTextArea cardDetails = new JTextArea();
     /** archvow 1.19: the answers a question without a safe default offers to start from, one button each. */
     private final JPanel decisionChoices = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 4, 4));
     /** 1.7.5 + 0027 & 0033: purple questioned banner (or muted kept line) under the decision answer box, wrapping full text like VS Code. */
@@ -408,8 +415,6 @@ final class ArchvowPanel extends JPanel {
         @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
     };
     private final ArchvowColumnAnswerPanel columnAnswerPanel = new ArchvowColumnAnswerPanel(decisionAnswer);
-    private final JPanel specCards = new JPanel(new CardLayout());
-    private ArchvowSegmented specPart;
     private final DefaultListModel<ArchvowItemCards.Card> decisionsModel = new DefaultListModel<>();
     private final JList<ArchvowItemCards.Card> decisionsList = new JList<>(decisionsModel);
     private final DefaultListModel<ArchvowItemCards.Card> safetyModel = new DefaultListModel<>();
@@ -1113,6 +1118,9 @@ final class ArchvowPanel extends JPanel {
                 @Override public void reviewChanges(String feature) { openSkill("review", Map.of()); }
                 @Override public void openBudget() { openBudgetView(); }
                 @Override public boolean offered(String command) { return ArchvowRole.offered(project, command); }
+                @Override public void openBrief(String ref) { ArchvowPanel.this.openBrief(ref); }
+                @Override public void copyText(String text) { copyPlainText(text); }
+                @Override public void removeExample(String scope, String target, String id) { removeExampleAction(scope, target, id); }
             });
             featureView.attach(attach);
             detailHomeCards.add(featureView, "feature");
@@ -1138,6 +1146,9 @@ final class ArchvowPanel extends JPanel {
                 @Override public void openBudget() { openBudgetView(); }
                 @Override public void runTests() { ArchvowPanel.this.runTests(); }
                 @Override public void openReview() { ArchvowPanel.this.openReview("", ""); }
+                @Override public void openBrief(String ref) { ArchvowPanel.this.openBrief(ref); }
+                @Override public void copyText(String text) { copyPlainText(text); }
+                @Override public void removeExample(String scope, String target, String id) { removeExampleAction(scope, target, id); }
             });
             detailHomeCards.add(packageView, "package");
             detailHomeLayout.show(detailHomeCards, detailHomeMode);
@@ -1743,8 +1754,19 @@ final class ArchvowPanel extends JPanel {
         card.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(borderColor(), 1, true),
             BorderFactory.createEmptyBorder(14, 16, 14, 16)));
-        welcomeText.setPreferredSize(new Dimension(420, 100));
-        card.add(welcomeText, BorderLayout.CENTER);
+        // Auto-size welcome HTML to its wrapped content so long upgrade migration lists never clip.
+        welcomeText.setOpaque(false);
+        JPanel welcomeTextHost = new JPanel(new BorderLayout()) {
+            @Override public Dimension getPreferredSize() {
+                int width = getParent() == null ? 0 : getParent().getWidth() - 34;
+                if (width <= 120) width = 420;
+                welcomeText.setSize(width, Short.MAX_VALUE);
+                return new Dimension(width, Math.max(80, welcomeText.getPreferredSize().height));
+            }
+        };
+        welcomeTextHost.setOpaque(false);
+        welcomeTextHost.add(welcomeText, BorderLayout.CENTER);
+        card.add(welcomeTextHost, BorderLayout.CENTER);
         JPanel actions = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 8, 0));
         welcomeAdoptBtn = ArchvowSplitView.primary(ArchvowI18n.text(project, "Adopt existing code", "Adopter le code existant"));
         welcomeAdoptBtn.addActionListener(e -> {
@@ -1976,14 +1998,36 @@ final class ArchvowPanel extends JPanel {
                     "Le projet est initialisé, mais Archvow n'a pas pu le charger.");
             }
         }
+        String migHtml = "";
         if (pendingUpgrade != null) {
-            title = ArchvowI18n.text(project,
-                "Project upgrade needed (vow " + pendingUpgrade.vowFormat + " → vow " + pendingUpgrade.expectedVowFormat + ")",
-                "Mise à niveau du projet requise (vow " + pendingUpgrade.vowFormat + " → vow " + pendingUpgrade.expectedVowFormat + ")");
+            boolean sameFmt = pendingUpgrade.vowFormat == pendingUpgrade.expectedVowFormat;
+            title = sameFmt
+                ? ArchvowI18n.text(project, "Project upgrade needed", "Mise à niveau du projet requise")
+                : ArchvowI18n.text(project,
+                    "Project upgrade needed (vow " + pendingUpgrade.vowFormat + " → vow " + pendingUpgrade.expectedVowFormat + ")",
+                    "Mise à niveau du projet requise (vow " + pendingUpgrade.vowFormat + " → vow " + pendingUpgrade.expectedVowFormat + ")");
+            if (pendingUpgrade.upgrade != null && pendingUpgrade.upgrade.has("migrations")
+                    && pendingUpgrade.upgrade.get("migrations").isJsonArray()) {
+                StringBuilder mb = new StringBuilder();
+                for (JsonElement el : pendingUpgrade.upgrade.getAsJsonArray("migrations")) {
+                    if (!el.isJsonObject()) continue;
+                    JsonObject mo = el.getAsJsonObject();
+                    String mid = ArchvowGrammar.str(mo, "id");
+                    String msum = ArchvowGrammar.str(mo, "summary");
+                    if (!mid.isBlank()) mb.append("<li><code>").append(escape(mid)).append("</code> — ").append(escape(msum)).append("</li>");
+                }
+                if (mb.length() > 0) migHtml = "<ul>" + mb + "</ul>";
+            }
+            String localized = sameFmt
+                ? ArchvowI18n.text(project,
+                    "This project has pending layout or configuration migrations. Run archvow upgrade --dry-run to preview, then archvow upgrade.",
+                    "Ce projet a des migrations de structure ou de configuration en attente. Lance archvow upgrade --dry-run pour prévisualiser, puis archvow upgrade.")
+                : ArchvowI18n.text(project,
+                    "This project uses .vow format version " + pendingUpgrade.vowFormat + ", while the installed archvow uses format version " + pendingUpgrade.expectedVowFormat + ". Run archvow upgrade --dry-run to preview, then archvow upgrade.",
+                    "Ce projet utilise le format .vow version " + pendingUpgrade.vowFormat + ", tandis que l'archvow installé utilise la version " + pendingUpgrade.expectedVowFormat + ". Lance archvow upgrade --dry-run pour prévisualiser, puis archvow upgrade.");
             String msg = pendingUpgrade.upgrade == null ? "" : ArchvowGrammar.str(pendingUpgrade.upgrade, "message");
-            detail = !msg.isBlank() ? msg : ArchvowI18n.text(project,
-                "This project uses .vow format version " + pendingUpgrade.vowFormat + ", while the installed archvow uses format version " + pendingUpgrade.expectedVowFormat + ". Run archvow upgrade --dry-run to preview, then archvow upgrade.",
-                "Ce projet utilise le format .vow version " + pendingUpgrade.vowFormat + ", tandis que l'archvow installé utilise la version " + pendingUpgrade.expectedVowFormat + ". Lance archvow upgrade --dry-run pour prévisualiser, puis archvow upgrade.");
+            // Keep localized intro + single bullet list when migrations are provided (no summary repetition).
+            detail = !migHtml.isEmpty() ? localized : (!msg.isBlank() ? msg : localized);
         } else if (!"ok".equals(compat.state()) && status.ready()) {
             title = ArchvowI18n.text(project, "Another archvow version", "Une autre version d'archvow");
             detail = compat.text();
@@ -1997,10 +2041,11 @@ final class ArchvowPanel extends JPanel {
         String header = compatHeader.getText().isBlank() ? "" : "<p><small>" + escape(compatHeader.getText()) + "</small></p>";
         String advice = "ok".equals(compat.state()) || status.ready() || compat.text().isBlank() ? "" : "<p><b>" + escape(compat.text()) + "</b></p>";
         welcomeText.setText(htmlHead() + ArchvowHtml.heading(escape(title), 1.3, "margin:4px 0 8px 0;") + "<p>" + escape(detail)
-            + "</p><p><small>" + escape(status.root()) + "</small></p>" + header + runs + advice + extra
+            + "</p>" + migHtml + "<p><small>" + escape(status.root()) + "</small></p>" + header + runs + advice + extra
             + (ArchvowRole.offered(project, "init") ? "" : "<p>" + escape(ArchvowI18n.text(project, "An architect sets archvow up in this project (your role: Developer).",
                 "Un architecte installe archvow dans ce projet (ton rôle : Développeur).")) + "</p>") + "</body></html>");
         welcomeText.setCaretPosition(0);
+        welcomeText.revalidate();
         boolean upgrading = pendingUpgrade != null;
         welcomeInit.setEnabled(status.canInitialize());
         welcomeInit.setVisible(!upgrading && ArchvowRole.offered(project, "init"));  // 1.6.0: an architect sets archvow up
@@ -2977,11 +3022,15 @@ final class ArchvowPanel extends JPanel {
         examplesView = new ArchvowExamplesView(new ArchvowExamplesView.Actions() {
             @Override public void openFile(String relative, int line) { openViolationFile(relative, line); }
             @Override public void openBrief(String ref) { ArchvowPanel.this.openBrief(ref); }
-            @Override public void copy(String text) {
-                Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(text), null);
-                message(ArchvowI18n.text(project, "Copied.", "Copié."));
-            }
+            @Override public void copy(String text) { copyPlainText(text); }
             @Override public void record(String component) { openCommand("example add", Map.of("component", component)); }
+            @Override public void recordFor(String scope, String target, String lockedId) {
+                Map<String, String> vals = new LinkedHashMap<>();
+                vals.put("component", target);
+                if (lockedId != null && !lockedId.isBlank()) { vals.put("name", lockedId); vals.put("locked", "true"); }
+                openCommand("example add", vals);
+            }
+            @Override public void removeExample(String scope, String target, String id) { removeExampleAction(scope, target, id); }
         });
         addComponentView(viewBar, detailCards, 8, ArchvowI18n.text(project, "Examples", "Exemples"), examplesView, 5);
         // 1.7.1: Drift, view 9, right after Safety - shown only while the component drifts
@@ -4129,10 +4178,18 @@ final class ArchvowPanel extends JPanel {
         }
         // changes / diff with Save to a file: the button says what it does
         if (formRunButton != null) {
-            String verb = ArchvowForms.verb(command.label, fr);
-            formRunButton.setText(!output.isEmpty() ? ArchvowI18n.text(project, "Save the report", "Enregistrer le rapport")
-                : ("init".equals(command.label) && initAdoptMode) ? ArchvowI18n.text(project, "Adopt", "Adopter")
-                : verb.isEmpty() ? ArchvowI18n.text(project, "Run command", "Exécuter la commande") : verb);
+            if ("example add".equals(command.label) && exampleAddPanel != null && exampleAddPanel.isSaved()) {
+                if (!exampleSavedFields.equals(exampleFieldSignature())) {
+                    exampleAddPanel.markModified();
+                }
+                syncExampleRunButton();
+            } else {
+                String verb = ArchvowForms.verb(command.label, fr);
+                formRunButton.setEnabled(true);
+                formRunButton.setText(!output.isEmpty() ? ArchvowI18n.text(project, "Save the report", "Enregistrer le rapport")
+                    : ("init".equals(command.label) && initAdoptMode) ? ArchvowI18n.text(project, "Adopt", "Adopter")
+                    : verb.isEmpty() ? ArchvowI18n.text(project, "Run command", "Exécuter la commande") : verb);
+            }
         }
         refreshFormStepIndicators();
     }
@@ -4314,6 +4371,9 @@ final class ArchvowPanel extends JPanel {
         templateSettings = null;
         formAttachments = null;
         planBox = null;
+        exampleAddPanel = null;
+        exampleSavedFields = "";
+        if (formRunButton != null) formRunButton.setEnabled(true);
         signatureField = null;
         signatureHint = null;
         codeWhereHint = null;
@@ -4357,6 +4417,9 @@ final class ArchvowPanel extends JPanel {
             formStageOf.keySet().removeAll(Set.of("draft", "with_tool", "prompt", "stdin"));
             planAutoName = "";
             planAutoDesc = "";
+        }
+        if ("example add".equals(name)) {
+            formStageOf.keySet().removeAll(Set.of("package", "feature", "component", "name"));
         }
         boolean guided = "init".equals(name) || "template new".equals(name) || new LinkedHashSet<>(formStageOf.values()).size() > 1;
         String extra = switch (name) {
@@ -4439,8 +4502,20 @@ final class ArchvowPanel extends JPanel {
             form.add(initAdoptBanner, wide(y++, 4));
             if (guided) formStageComponents.computeIfAbsent("Project", unused -> new ArrayList<>()).add(initAdoptBanner);
         }
+        if ("example add".equals(name)) {
+            fields.put("package", new JTextField(values.getOrDefault("package", "")));
+            fields.put("feature", new JTextField(values.getOrDefault("feature", "")));
+            fields.put("component", new JTextField(values.getOrDefault("component", "")));
+            fields.put("name", new JTextField(values.getOrDefault("name", "")));
+            List<ArchvowChoices.Choice> compChoices = offered.get("component") != null && offered.get("component").choices != null
+                ? offered.get("component").choices : List.of();
+            exampleAddPanel = new ArchvowExampleAddPanel(exampleAddHost(compChoices), values);
+            syncExampleFieldsFromPanel(exampleAddPanel.scope(), exampleAddPanel.target(), exampleAddPanel.exampleId(), "", "");
+            form.add(exampleAddPanel.topPanel(), wide(y++, 6));
+        }
         for (ArchvowGrammar.Param param : orderedParams) {
             if (hideOo && Set.of("implements", "method", "extends").contains(param.name)) continue;
+            if ("example add".equals(name) && Set.of("package", "feature", "component", "name").contains(param.name)) continue;
             // init: the template is chosen once, in "Template and its questions" (under the package); pack template:
             // its answers and layer folders are in "Settings of <base>", under --extends
             if ("init".equals(name) && "answer".equals(param.name)) continue;
@@ -4810,6 +4885,15 @@ final class ArchvowPanel extends JPanel {
                         "Le catalogue ne liste pas « " + text + " » : ses réglages ne peuvent pas être montrés ici ; archvow les vérifie à l'exécution.")), wide(y++, 6));
                 }
             }
+        }
+        if ("example add".equals(name) && exampleAddPanel != null) {
+            syncExampleFieldsFromPanel(exampleAddPanel.scope(), exampleAddPanel.target(), exampleAddPanel.exampleId(),
+                exampleAddPanel.suggestedTicket(), exampleAddPanel.suggestedSource());
+            String exTitle = exampleAddPanel.suggestedTitle();
+            if (!exTitle.isBlank() && fields.get("title") instanceof JTextField tf && tf.getText().isBlank()) {
+                tf.setText(exTitle);
+            }
+            form.add(exampleAddPanel.filesPanel(), wide(y++, 8));
         }
         if ("dependency allow".equals(name)) {
             form.add(formAlert(
@@ -5811,6 +5895,24 @@ final class ArchvowPanel extends JPanel {
             if (value("name").isBlank()) { message(ArchvowI18n.text(project, "Required field: name", "Champ obligatoire : name")); return; }
             if (value("description").isBlank()) { message(ArchvowI18n.text(project, "Required field: description", "Champ obligatoire : description")); return; }
         }
+        boolean isExampleCmd = "example add".equals(command.label) || "example remove".equals(command.label);
+        if (isExampleCmd) {
+            boolean pkg = "true".equals(value("package").trim());
+            String feat = pkg ? "" : value("feature").trim();
+            String comp = (pkg || !feat.isEmpty()) ? "" : value("component").trim();
+            if (!pkg && feat.isEmpty() && comp.isEmpty()) {
+                message(ArchvowI18n.text(project, "Choose a target: Package, Feature, or Component.",
+                    "Choisis une cible : Paquet, Fonctionnalité ou Composant."));
+                return;
+            }
+            if ("example remove".equals(command.label) && value("name").isBlank()) {
+                message(ArchvowI18n.text(project, "Required field: name", "Champ obligatoire : name"));
+                return;
+            }
+            if ("example add".equals(command.label) && exampleAddPanel != null) {
+                exampleAddPanel.saveScenarioIfDirty();
+            }
+        }
         if ("specify".equals(command.label)) {
             String id = value("component");
             if (id.isBlank() && selectedComponent != null) id = selectedComponent.id;
@@ -5834,6 +5936,12 @@ final class ArchvowPanel extends JPanel {
         String output = "";
         for (ArchvowGrammar.Param param : command.parameters) {
             String text = value(param.name);
+            if (isExampleCmd) {
+                boolean pkg = "true".equals(value("package").trim());
+                boolean feat = !pkg && !value("feature").trim().isEmpty();
+                if (pkg && ("feature".equals(param.name) || "component".equals(param.name))) text = "";
+                else if (feat && "component".equals(param.name)) text = "";
+            }
             if (param.plugin) {  // the plugin's own field (Save to a file): never on archvow's line
                 if ("output".equals(param.name)) output = text.trim();
                 continue;
@@ -6405,6 +6513,13 @@ final class ArchvowPanel extends JPanel {
                 }
             }
             else if (refreshAfter && result.ok()) {
+                if ("example add".equals(label) && exampleAddPanel != null && origin == 2) {
+                    exampleSavedFields = exampleFieldSignature();
+                    exampleAddPanel.markRecorded(exampleAddPanel.exampleId());
+                } else if ("example remove".equals(label) && exampleAddPanel != null && origin == 2 && exampleAddPanel.isSaved()) {
+                    exampleSavedFields = "";
+                    exampleAddPanel.markRemoved(exampleAddPanel.savedId());
+                }
                 ownLoad = true;  // the vow change that follows is this action's: the watcher stays quiet
                 ownChangeUntil = System.currentTimeMillis() + 3000;
                 reload(false);
@@ -6908,10 +7023,16 @@ final class ArchvowPanel extends JPanel {
         ArchvowDataView.renderRules(rulesOnlyDetails, data, aiView.rules, ArchvowI18n.isFrench(project));
         if (examplesView != null) {
             examplesView.show(data, fr);
+            int[] counts = ArchvowExamples.counts(data);
+            int unrecCount = ArchvowGrammar.objects(data, "unrecorded_examples").size();
+            boolean takesExamples = !data.has("takes_examples") || !data.get("takes_examples").isJsonPrimitive()
+                || data.get("takes_examples").getAsBoolean();
+            boolean showExamplesTab = takesExamples || counts[0] > 0 || unrecCount > 0;
+            if (componentViewNav != null) componentViewNav.setShown(8, showExamplesTab);
+            if (!showExamplesTab && componentViewNav != null && componentViewNav.activeIndex() == 8) selectComponentView(0);
             if (componentViewButtons.size() > 8) {
                 JToggleButton chip = componentViewButtons.get(8);
-                int[] counts = ArchvowExamples.counts(data);
-                chip.setText(ArchvowExamples.label(data, fr));  // always shown, as Decisions and Questions
+                chip.setText(ArchvowExamples.label(data, fr));
                 chip.setForeground(counts[2] > 0 ? new Color(207, 34, 46) : null);
             }
         }
@@ -6920,11 +7041,9 @@ final class ArchvowPanel extends JPanel {
         refreshDataActions(data);
         ArchvowVowViewer.display(vowDetails,
             ArchvowVowViewer.read(project.getBasePath(), ArchvowGrammar.str(data, "component")));
-        readCard(ArchvowGrammar.str(data, "component"));
         boolean frFiles = ArchvowI18n.isFrench(project);
         componentFilesView.showRows(ArchvowFilePlan.componentFiles(manifest, ArchvowGrammar.str(data, "component"), frFiles), frFiles,
-            frFiles ? "Où il est" : "Where it is");
-        cardDetails.setCaretPosition(0);
+            frFiles ? "Fichiers du composant" : "Component files");
         assumptionDetails.setCaretPosition(0);
         rulesOnlyDetails.setCaretPosition(0);
         vowDetails.setCaretPosition(0);
@@ -7202,7 +7321,8 @@ final class ArchvowPanel extends JPanel {
         if (!feature.isBlank()) html.append("<p style='color:").append(mutedHex()).append("; margin:3px 0 0 0'>").append(escape(ArchvowI18n.text(project,
             "In the feature", "Dans la fonctionnalité"))).append(" <a href='").append(ArchvowLinks.FEATURE).append(escape(feature)).append("'>")
             .append(escape(feature)).append("</a></p>");
-        html.append(ArchvowBriefs.drawnFromHtml(data, fr, attach));
+        boolean hasBriefs = !ArchvowBriefs.choices(ArchvowBriefs.files(project.getBasePath(), ArchvowBriefs.folders(manifest))).isEmpty();
+        html.append(ArchvowBriefs.drawnFromHtml(data, fr, attach, hasBriefs));
         html.append(ArchvowLinks.html(data,
             ArchvowLinks.depBadges(check, pendingByComponent, ArchvowLinks.names(data, "uses"), fr), fr, darkTheme()));
         java.util.List<String> exposed = ArchvowExposePicker.existingFrom(data, null);
@@ -8696,42 +8816,38 @@ final class ArchvowPanel extends JPanel {
     String walkKindForTest() { return walk == null ? "" : walk.kind; }
 
     /**
-     * Spec: one view of the component's spec - the task the AI implements (archvow prompt: nothing generated is
-     * committed since archvow 2.0) and the vow it is written from. One place to read them.
+     * Spec: read-only view of the component's {@code .vow} source alongside its {@code Component files} tree.
+     * The AI build task lives in the shared {@link ArchvowPromptPreviewPane} drawer (one renderer, one cache).
      */
     private JComponent specPanel() {
-        boolean fr = ArchvowI18n.isFrench(project);
-        specPart = new ArchvowSegmented(List.of(fr ? "La tâche que l'IA implémente" : "The task the AI implements",
-            fr ? "Le vow dont elle est écrite" : "The vow it is written from"), fr ? "La tâche que l'IA implémente" : "The task the AI implements", true);
-        cardDetails.setEditable(false); cardDetails.setLineWrap(true); cardDetails.setWrapStyleWord(true);
-        cardDetails.setFont(new Font(Font.MONOSPACED, Font.PLAIN, cardDetails.getFont().getSize()));
-        specCards.add(scroll(cardDetails), "card");
-        specCards.add(scroll(vowDetails), "vow");
-        // 1.1.0: on the task, the button copies it (as VS Code's Copy); on the vow, it opens the file
-        JButton openOrCopy = button("", () -> {
-            if (specPart.buttons().get(0).isSelected()) copyText(cardDetails.getText()); else openVowFile();
-        });
-        Runnable label = () -> openOrCopy.setText(specPart.buttons().get(0).isSelected()
-            ? ArchvowI18n.text(project, "Copy", "Copier") : ArchvowI18n.text(project, "Open in the editor", "Ouvrir dans l'éditeur"));
-        label.run();
-        specPart.onChange(() -> {
-            ((CardLayout) specCards.getLayout()).show(specCards, specPart.buttons().get(0).isSelected() ? "card" : "vow");
-            label.run();
-        });
-        languageRefreshers.add(() -> {  // the switch follows the language; which one is pressed stays
-            specPart.buttons().get(0).setText(ArchvowI18n.text(project, "The task the AI implements", "La tâche que l'IA implémente"));
-            specPart.buttons().get(1).setText(ArchvowI18n.text(project, "The vow it is written from", "Le vow dont elle est écrite"));
-            label.run();
-        });
-        // 1.2.1: the row wraps (the segmented switch and two buttons are wider than a narrow tab) and the
-        // read-only note is a line of its own that wraps too: it was cut off at the right edge
+        JScrollPane vowScroll = scroll(vowDetails);
+        JButton previewTaskBtn = button(ArchvowI18n.text(project, "◧ Preview task", "◧ Aperçu de la tâche"), this::openTaskPreview);
+        previewTaskBtn.setName("archvow.spec.previewTask");
+        previewTaskBtn.putClientProperty(ArchvowUiIcons.NO_ICON, Boolean.TRUE);
+        previewTaskBtn.setIcon(null);
+        previewTaskBtn.setToolTipText(ArchvowI18n.text(project,
+            "Open the component build task in the Prompt preview drawer",
+            "Ouvrir la tâche de construction du composant dans l'aperçu Prompt"));
+        JButton openVowBtn = button(ArchvowI18n.text(project, "Open in the editor", "Ouvrir dans l'éditeur"), this::openVowFile);
+        JButton projectVowBtn = button(ArchvowI18n.text(project, "Project vow", "Vow du projet"), this::openProjectVow);
+        // 1.2.1: the row wraps on narrow tabs and the read-only note wraps on its own line
         JPanel buttonsRow = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 6, 2));
-        buttonsRow.add(specPart);
-        buttonsRow.add(openOrCopy);
-        buttonsRow.add(button(ArchvowI18n.text(project, "Project vow", "Vow du projet"), this::openProjectVow));
+        buttonsRow.add(previewTaskBtn);
+        buttonsRow.add(openVowBtn);
+        buttonsRow.add(projectVowBtn);
         ArchvowWrapLabel readOnly = new ArchvowWrapLabel();
-        readOnly.setText(ArchvowI18n.text(project, "Read only: change it with the commands (Edit spec, + Question, + Rule...)",
-            "En lecture seule : la changer avec les commandes (Modifier la spec, + Question, + Règle...)"));
+        Runnable refreshSpecLabels = () -> {
+            previewTaskBtn.setText(ArchvowI18n.text(project, "◧ Preview task", "◧ Aperçu de la tâche"));
+            previewTaskBtn.setToolTipText(ArchvowI18n.text(project,
+                "Open the component build task in the Prompt preview drawer",
+                "Ouvrir la tâche de construction du composant dans l'aperçu Prompt"));
+            openVowBtn.setText(ArchvowI18n.text(project, "Open in the editor", "Ouvrir dans l'éditeur"));
+            projectVowBtn.setText(ArchvowI18n.text(project, "Project vow", "Vow du projet"));
+            readOnly.setText(ArchvowI18n.text(project, "Read only: change it with the commands (Edit spec, + Question, + Rule...)",
+                "En lecture seule : la changer avec les commandes (Modifier la spec, + Question, + Règle...)"));
+        };
+        refreshSpecLabels.run();
+        languageRefreshers.add(refreshSpecLabels);
         readOnly.setForeground(mutedTextColor());
         readOnly.setOpaque(false);
         readOnly.setBorder(BorderFactory.createEmptyBorder(0, 8, 2, 8));
@@ -8743,18 +8859,18 @@ final class ArchvowPanel extends JPanel {
             @Override public void reveal(String path) { revealProjectFile(path); }
             @Override public void copyPath(String path) { copyText(path); }
         });
-        // 1.1.0: "Where it is" on the right of the text, with its own title, divider and scroll; under the bar when
-        // the window is narrow
+        // 1.1.0 + 0106 + 0107: "Component files" on the right of the .vow source with the shared slim 6px
+        // theme-matched SplitHost divider (no wide white Swing JSplitPane); stacked above when narrow
         JPanel where = new JPanel(new BorderLayout());
-        where.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 6));
+        where.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
         where.add(componentFilesView, BorderLayout.NORTH);
         JScrollPane whereScroll = new JScrollPane(where);
         whereScroll.setBorder(BorderFactory.createEmptyBorder());
-        whereScroll.setMinimumSize(new Dimension(200, 0));
+        whereScroll.setMinimumSize(new Dimension(180, 0));
         whereScroll.setPreferredSize(new Dimension(SPEC_FILES_WIDTH, 0));
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, true);
-        split.setResizeWeight(1.0);
-        split.setBorder(BorderFactory.createEmptyBorder());
+        ArchvowPromptPreviewPane.SplitHost split = new ArchvowPromptPreviewPane.SplitHost(
+            vowScroll, whereScroll, SPEC_FILES_WIDTH, 180, 460, SPEC_DIVIDER_WIDTH);
+        split.setDockVisible(true);
         JPanel panel = new JPanel(new BorderLayout(0, 4));
         panel.add(bar, BorderLayout.NORTH);
         boolean[] stacked = {false};
@@ -8764,23 +8880,20 @@ final class ArchvowPanel extends JPanel {
             stacked[0] = narrow;
             for (Component c : panel.getComponents()) if (c != bar) panel.remove(c);
             if (narrow) {
-                split.setLeftComponent(null); split.setRightComponent(null);
                 JPanel above = new JPanel(new BorderLayout(0, 4));
                 whereScroll.setPreferredSize(null);
+                whereScroll.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, borderColor()));
                 above.add(whereScroll, BorderLayout.NORTH);
-                above.add(specCards, BorderLayout.CENTER);
+                above.add(vowScroll, BorderLayout.CENTER);
                 panel.add(above, BorderLayout.CENTER);
             } else {
                 whereScroll.setPreferredSize(new Dimension(SPEC_FILES_WIDTH, 0));
-                split.setLeftComponent(specCards);
-                split.setRightComponent(whereScroll);
+                whereScroll.setBorder(BorderFactory.createEmptyBorder());
+                split.reattach();
                 panel.add(split, BorderLayout.CENTER);
-                split.setDividerLocation(Math.max(200, panel.getWidth() - SPEC_FILES_WIDTH));
             }
             panel.revalidate(); panel.repaint();
         };
-        split.setLeftComponent(specCards);
-        split.setRightComponent(whereScroll);
         panel.add(split, BorderLayout.CENTER);
         panel.addComponentListener(new java.awt.event.ComponentAdapter() {
             @Override public void componentResized(java.awt.event.ComponentEvent e) { layout.run(); }
@@ -8788,8 +8901,17 @@ final class ArchvowPanel extends JPanel {
         return panel;
     }
 
-    /** The width of "Where it is" beside the spec text, and the width under which it goes above it (1.1.0). */
-    static final int SPEC_FILES_WIDTH = 280, SPEC_NARROW = 720;
+    /** The width of "Component files" beside the .vow source, its slim divider width, and the narrow stacking threshold. */
+    static final int SPEC_FILES_WIDTH = 280, SPEC_DIVIDER_WIDTH = 6, SPEC_NARROW = 720;
+
+    /** Opens or switches the shared Prompt preview drawer to this component's Build task (zero duplication). */
+    private void openTaskPreview() {
+        promptPreviewOpen = true;
+        promptPreviewKind = "build";
+        promptPreviewScope = "component";
+        refreshPromptPreview(false);
+        if (promptPreviewFloating && promptFloatDialog != null) promptFloatDialog.toFront();
+    }
 
     /** A project file named by its path from the project's root, opened in the editor. */
     private void openProjectFile(String relative) {
@@ -8804,18 +8926,6 @@ final class ArchvowPanel extends JPanel {
         var file = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(Path.of(project.getBasePath()).resolve(relative).toFile());
         if (file == null) { message(ArchvowI18n.text(project, "Not found: ", "Introuvable : ") + relative); return; }
         revealProjectFolder(file);
-    }
-
-    /** The task the AI implements, as {@code archvow prompt <component>} gives it (nothing generated is committed since 2.0). */
-    private void readCard(String component) {
-        if (component == null || component.isBlank()) { cardDetails.setText(""); return; }
-        cardDetails.setText(ArchvowI18n.text(project, "Loading the task…", "Chargement de la tâche…"));
-        cli.executeAction("prompt", List.of("prompt", component), null, r -> {
-            if (r.ok()) promptPreviewCache.put("component:" + component, new PromptCacheEntry(true, r.stdout));
-            if (selectedComponent == null || !component.equals(selectedComponent.id)) return;
-            cardDetails.setText(r.ok() ? r.stdout : r.output);
-            cardDetails.setCaretPosition(0);
-        });
     }
 
     // ------------------------------------------------------------------ 0070: Live prompt Markdown preview
@@ -10438,24 +10548,40 @@ final class ArchvowPanel extends JPanel {
                     "Emplacement du diagnostic introuvable : ") + relative);
                 return; // Never reset the selected diagnostic when its path is missing.
             }
-            var virtual = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file);
-            if (virtual == null) {
-                message(ArchvowI18n.text(project, "Cannot locate: ", "Emplacement introuvable : ") + relative);
+            var localFs = LocalFileSystem.getInstance();
+            var virtual = localFs.findFileByIoFile(file);
+            if (virtual != null) {
+                navigateToVirtualFile(file, virtual, line, relative);
                 return;
             }
-            if (file.isDirectory()) {
-                // ARCH040 may point to .claude itself: switch the sidebar to Project,
-                // instead of leaving it split between Project and Archvow.
-                revealProjectFolder(virtual);
-            } else if (file.isFile() && line > 0) {
-                new OpenFileDescriptor(project, virtual, line - 1, 0).navigate(true);
-            } else if (file.isFile()) {
-                new OpenFileDescriptor(project, virtual).navigate(true);
-            } else {
-                message(ArchvowI18n.text(project, "Unsupported diagnostic location: ",
-                    "Emplacement du diagnostic non pris en charge : ") + relative);
-            }
+            // Newly written file (e.g. from example add before VFS sync): refresh off the Swing EDT so the UI never freezes.
+            com.intellij.openapi.application.ApplicationManager.getApplication().executeOnPooledThread(() -> {
+                var refreshed = localFs.refreshAndFindFileByIoFile(file);
+                com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater(() -> {
+                    if (project.isDisposed()) return;
+                    if (refreshed == null) {
+                        message(ArchvowI18n.text(project, "Cannot locate: ", "Emplacement introuvable : ") + relative);
+                        return;
+                    }
+                    navigateToVirtualFile(file, refreshed, line, relative);
+                });
+            });
         } catch(IOException ex) { message(ex.getMessage()); }
+    }
+
+    private void navigateToVirtualFile(File file, com.intellij.openapi.vfs.VirtualFile virtual, int line, String relative) {
+        if (file.isDirectory()) {
+            // ARCH040 may point to .claude itself: switch the sidebar to Project,
+            // instead of leaving it split between Project and Archvow.
+            revealProjectFolder(virtual);
+        } else if (file.isFile() && line > 0) {
+            new OpenFileDescriptor(project, virtual, line - 1, 0).navigate(true);
+        } else if (file.isFile()) {
+            new OpenFileDescriptor(project, virtual).navigate(true);
+        } else {
+            message(ArchvowI18n.text(project, "Unsupported diagnostic location: ",
+                "Emplacement du diagnostic non pris en charge : ") + relative);
+        }
     }
 
     /** Reveal a configuration directory as VS Code's revealInExplorer does: Project takes over
@@ -10709,7 +10835,239 @@ final class ArchvowPanel extends JPanel {
         for (String[] it : items)
             rows.add(new ArchvowMenu.Item(ArchvowI18n.text(project, it[0], it[1]), "", it[2], () -> withComponent(c -> openCommand(it[2],
                 "rule add".equals(it[2]) ? Map.of("words", c.id + "\n") : Map.of("component", c.id)))));
+        JsonObject snap = selectedComponent == null ? null : componentSnapshots.get(selectedComponent.id);
+        boolean canExample = snap == null || !snap.has("takes_examples") || !snap.get("takes_examples").isJsonPrimitive()
+            || snap.get("takes_examples").getAsBoolean();
+        if (canExample) {
+            rows.add(new ArchvowMenu.Item(ArchvowI18n.text(project, "A business example", "Un exemple métier"), "", "example add",
+                () -> withComponent(c -> openCommand("example add", Map.of("component", c.id)))));
+        }
         showMenu(ArchvowMenu.create(null, List.of(rows)), anchor);
+    }
+
+    private void copyPlainText(String text) {
+        if (text == null || text.isEmpty()) return;
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(text), null);
+        message(ArchvowI18n.text(project, "Copied.", "Copié."));
+    }
+
+    private void removeExampleAction(String scope, String target, String id) {
+        if (id == null || id.isBlank()) return;
+        List<String> args = "package".equals(scope) ? List.of("example", "remove", "--package", id, "--yes", "--json")
+            : "feature".equals(scope) ? List.of("example", "remove", "--feature", target, id, "--yes", "--json")
+            : List.of("example", "remove", target, id, "--yes", "--json");
+        executeDirect("example remove", args, null, true);
+    }
+
+    private void showLinkBriefMenu(String compId, HyperlinkEvent event) {
+        if (compId == null || compId.isBlank()) return;
+        List<String> choices = ArchvowBriefs.choices(ArchvowBriefs.files(project.getBasePath(), ArchvowBriefs.folders(manifest)));
+        if (choices.isEmpty()) return;
+        JPopupMenu menu = new JPopupMenu();
+        for (String ref : choices) {
+            JMenuItem item = new JMenuItem(ref);
+            item.addActionListener(e -> executeDirect("component edit", List.of("component", "edit", compId, "--from", ref, "--json"), null, true));
+            menu.add(item);
+        }
+        Point at = event != null && event.getInputEvent() instanceof java.awt.event.MouseEvent m
+            ? m.getPoint() : new Point(20, Math.max(20, componentDetails.getHeight() / 2));
+        menu.show(componentDetails, at.x, at.y);
+    }
+
+    private void syncExampleFieldsFromPanel(String scope, String target, String id, String suggestedTicket, String suggestedSource) {
+        if (fields.get("package") instanceof JTextField f) f.setText("package".equals(scope) ? "true" : "");
+        if (fields.get("feature") instanceof JTextField f) f.setText("feature".equals(scope) ? target : "");
+        if (fields.get("component") instanceof JTextField f) f.setText("component".equals(scope) ? target : "");
+        if (fields.get("name") instanceof JTextField f) f.setText(id == null ? "" : id);
+        if (suggestedTicket != null && !suggestedTicket.isBlank() && fields.get("ticket") instanceof JTextField tf && tf.getText().isBlank()) {
+            tf.setText(suggestedTicket);
+        }
+        if (suggestedSource != null && !suggestedSource.isBlank() && fields.get("source") instanceof JComboBox<?> cb) {
+            Object cur = cb.isEditable() ? cb.getEditor().getItem() : cb.getSelectedItem();
+            if (cur == null || cur.toString().isBlank()) {
+                if (cb.isEditable()) cb.getEditor().setItem(suggestedSource);
+                else cb.setSelectedItem(suggestedSource);
+            }
+        }
+        updatePreview();
+    }
+
+    private ArchvowExampleAddPanel.Host exampleAddHost(List<ArchvowChoices.Choice> compChoices) {
+        return new ArchvowExampleAddPanel.Host() {
+            @Override public java.nio.file.Path projectRoot() {
+                String base = project.getBasePath();
+                return base == null ? null : java.nio.file.Path.of(base);
+            }
+            @Override public boolean french() { return ArchvowI18n.isFrench(project); }
+            @Override public String packageName() {
+                JsonObject sys = manifest != null && manifest.has("system") && manifest.get("system").isJsonObject()
+                    ? manifest.getAsJsonObject("system") : null;
+                String n = sys == null ? "" : ArchvowGrammar.str(sys, "name");
+                return n.isBlank() ? "package" : n;
+            }
+            @Override public List<String> featureNames() {
+                List<String> out = new ArrayList<>();
+                for (String k : projectFeatures.keySet()) if (!"shared".equals(k)) out.add(k);
+                out.sort(String::compareTo);
+                return out;
+            }
+            @Override public List<ArchvowChoices.Choice> componentChoices() { return compChoices; }
+            @Override public List<String> recordedIds(String scope, String target) { return exampleNamesFromScope(scope, target, "examples"); }
+            @Override public List<String> unrecordedIds(String scope, String target) { return exampleNamesFromScope(scope, target, "unrecorded_examples"); }
+            @Override public String defaultTicket(String component) {
+                JsonObject snap = componentSnapshots.get(component);
+                return snap == null ? "" : ArchvowGrammar.str(snap, "spec");
+            }
+            @Override public String defaultSource(String scope, String target) {
+                if ("feature".equals(scope)) {
+                    JsonObject f = projectFeatures.get(target);
+                    return f == null ? "" : ArchvowGrammar.str(f, "brief");
+                }
+                if ("component".equals(scope)) {
+                    JsonObject snap = componentSnapshots.get(target);
+                    return snap == null ? "" : ArchvowBriefs.drawnFrom(snap);
+                }
+                return "";
+            }
+            @Override public void openFile(String relativePath) { openViolationFile(relativePath, 0); }
+            @Override public File[] pickExternalFiles(String bucket) {
+                return ArchvowChooser.chooseFiles(project,
+                    ArchvowI18n.text(project, "Choose file(s) for " + bucket + "/", "Choisir des fichiers pour " + bucket + "/"),
+                    project.getBasePath());
+            }
+            @Override public void onStateChanged(String scope, String target, String id, String suggestedTicket, String suggestedSource) {
+                syncExampleFieldsFromPanel(scope, target, id, suggestedTicket, suggestedSource);
+            }
+            @Override public ArchvowExampleFiles.FolderSnapshot knownSnapshot(String scope, String target, String id) {
+                return exampleKnownSnapshot(scope, target, id);
+            }
+            @Override public Map<String, String> existingMetadata(String scope, String target, String id) {
+                return exampleExistingMetadata(scope, target, id);
+            }
+            @Override public void notifyFilesChanged(String relativeFolder) {
+                String base = project.getBasePath();
+                if (base == null || relativeFolder == null || relativeFolder.isBlank()) return;
+                File dir = new File(base, relativeFolder);
+                // Always run off-EDT: VfsUtil.markDirtyAndRefresh(..., File...) resolves File on the caller thread
+                // and can stall or throw on EDT in IntelliJ 2025+, which would abort UI updates if called synchronously.
+                com.intellij.openapi.application.ApplicationManager.getApplication().executeOnPooledThread(() -> {
+                    try {
+                        com.intellij.openapi.vfs.VfsUtil.markDirtyAndRefresh(true, true, true, dir);
+                    } catch (Throwable ignored) { }
+                });
+            }
+            @Override public void onSavedStateChanged() { syncExampleRunButton(); }
+            @Override public void openOwnerExamples(String scope, String target) {
+                if ("package".equals(scope)) showPackage("examples");
+                else if ("feature".equals(scope) && target != null && !target.isBlank()) showFeatureTab(target, "examples");
+                else if (target != null && !target.isBlank()) showComponent(target, 8);
+            }
+            @Override public void resetForAnotherExample() {
+                if (fields.get("title") instanceof JTextField tf) tf.setText("");
+                if (commandResultCard != null) commandResultCard.setVisible(false);
+                exampleSavedFields = "";
+                if (exampleAddPanel != null) exampleAddPanel.startRecordAnother();
+            }
+            @Override public void removeRecordedExample(String scope, String target, String id) {
+                if (id == null || id.isBlank()) return;
+                List<String> args = "package".equals(scope) ? List.of("example", "remove", "--package", id, "--yes", "--json")
+                    : "feature".equals(scope) ? List.of("example", "remove", "--feature", target, id, "--yes", "--json")
+                    : List.of("example", "remove", target, id, "--yes", "--json");
+                requestConfirmation("example remove", ArchvowConfirmPanel.preview(args),
+                    () -> executeDirect("example remove", args, null, true), false);
+            }
+        };
+    }
+
+    private String exampleFieldSignature() {
+        return value("title") + "\u0000" + value("ticket") + "\u0000" + value("source");
+    }
+
+    private void syncExampleRunButton() {
+        if (formRunButton == null) return;
+        ArchvowGrammar.Command cmd = commandList.getSelectedValue();
+        if (cmd == null || !"example add".equals(cmd.label) || exampleAddPanel == null) {
+            formRunButton.setEnabled(true);
+            return;
+        }
+        boolean fr = ArchvowI18n.isFrench(project);
+        if (exampleAddPanel.isSavedClean()) {
+            formRunButton.setEnabled(false);
+            formRunButton.setText(fr ? "✓ " + exampleAddPanel.savedId() + " enregistré" : "✓ Recorded " + exampleAddPanel.savedId());
+        } else if (exampleAddPanel.isSaved()) {
+            formRunButton.setEnabled(true);
+            formRunButton.setText(fr ? "Mettre à jour " + exampleAddPanel.savedId() : "Update " + exampleAddPanel.savedId());
+        } else {
+            formRunButton.setEnabled(true);
+            String verb = ArchvowForms.verb(cmd.label, fr);
+            formRunButton.setText(verb.isEmpty() ? ArchvowI18n.text(project, "Record example", "Enregistrer l'exemple") : verb);
+        }
+    }
+
+    private List<String> exampleNamesFromScope(String scope, String target, String key) {
+        List<String> out = new ArrayList<>();
+        if ("package".equals(scope)) {
+            if (workspaceJson != null) {
+                String k = "examples".equals(key) ? "package_examples" : "package_unrecorded_examples";
+                for (JsonObject o : ArchvowGrammar.objects(workspaceJson, k)) out.add(ArchvowGrammar.str(o, "name"));
+            }
+            return out;
+        }
+        JsonObject holder = "feature".equals(scope) ? projectFeatures.get(target) : componentSnapshots.get(target);
+        for (JsonObject o : ArchvowGrammar.objects(holder, key)) out.add(ArchvowGrammar.str(o, "name"));
+        return out;
+    }
+
+    /** 0115: Look up known folder/files/scenario for an unrecorded or recorded EX<n> from archvow's workspace snapshot. */
+    private ArchvowExampleFiles.FolderSnapshot exampleKnownSnapshot(String scope, String target, String id) {
+        if (id == null || id.isBlank()) return null;
+        JsonObject unrec = findExampleObject(scope, target, id, true);
+        if (unrec != null) {
+            String f = ArchvowGrammar.str(unrec, "folder");
+            List<String> inp = ArchvowGrammar.strings(unrec, "input");
+            List<String> exp = ArchvowGrammar.strings(unrec, "expected");
+            boolean hasScen = ArchvowGrammar.flag(unrec, "has_scenario") || ArchvowGrammar.flag(unrec, "scenario");
+            return new ArchvowExampleFiles.FolderSnapshot(f, inp, exp, hasScen, "");
+        }
+        JsonObject rec = findExampleObject(scope, target, id, false);
+        if (rec != null) {
+            String f = ArchvowGrammar.str(rec, "folder");
+            List<String> inp = ArchvowGrammar.strings(rec, "input_files");
+            List<String> exp = ArchvowGrammar.strings(rec, "expected_files");
+            String scen = ArchvowGrammar.str(rec, "scenario");
+            return new ArchvowExampleFiles.FolderSnapshot(f, inp, exp, !scen.isBlank(), scen);
+        }
+        return null;
+    }
+
+    /** 0115: Existing recorded title, ticket, and source brief ref when loading a recorded EX<n> (e.g. Accept updated files…). */
+    private Map<String, String> exampleExistingMetadata(String scope, String target, String id) {
+        JsonObject rec = findExampleObject(scope, target, id, false);
+        if (rec == null) return Map.of();
+        Map<String, String> meta = new LinkedHashMap<>();
+        String title = ArchvowGrammar.str(rec, "title");
+        String ticket = ArchvowGrammar.str(rec, "ticket");
+        String ref = ArchvowBriefs.drawnFrom(rec);
+        if (!title.isBlank()) meta.put("title", title);
+        if (!ticket.isBlank()) meta.put("ticket", ticket);
+        if (!ref.isBlank()) meta.put("source", ref);
+        return meta;
+    }
+
+    private JsonObject findExampleObject(String scope, String target, String id, boolean unrecorded) {
+        if (id == null || id.isBlank()) return null;
+        List<JsonObject> rows;
+        if ("package".equals(scope)) {
+            if (workspaceJson == null) return null;
+            rows = ArchvowGrammar.objects(workspaceJson, unrecorded ? "package_unrecorded_examples" : "package_examples");
+        } else {
+            JsonObject holder = "feature".equals(scope) ? projectFeatures.get(target) : componentSnapshots.get(target);
+            rows = ArchvowGrammar.objects(holder, unrecorded ? "unrecorded_examples" : "examples");
+        }
+        for (JsonObject o : rows) {
+            if (id.equalsIgnoreCase(ArchvowGrammar.str(o, "name"))) return o;
+        }
+        return null;
     }
 
     /** A menu under its button (or under the actions when the button went into More actions). */

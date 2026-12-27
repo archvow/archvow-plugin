@@ -199,7 +199,7 @@ PASTED_ERRORS = {"python-app": "Traceback (most recent call last):\n  File \"src
                                "line 28, in mark_paid\nValueError: invoice F-1 is a draft: send it before it is paid"}
 SEARCHES = {"python-app": ("InvoiceNotFoundError", "US-001", "mark_payd"),
             "fastapi-service": ("get_current_user", "amount"), "pyspark-pipeline": ("US-002-zero-amount-kept",)}
-EXAMPLE = "tests/examples/invoices_cli/EX1"
+EXAMPLE = "tests/examples/components/invoices_cli/EX1"
 TEST = ("tests.p4_entrypoints.test_invoices_cli", "test_example_pay_a_sent_invoice")
 
 

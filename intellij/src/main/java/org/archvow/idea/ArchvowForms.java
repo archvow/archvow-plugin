@@ -152,12 +152,28 @@ final class ArchvowForms {
             if (values.getOrDefault("name", "").trim().isEmpty()) return (fr ? "Champ obligatoire : " : "Required field: ") + "name";
             if (values.getOrDefault("description", "").trim().isEmpty()) return (fr ? "Champ obligatoire : " : "Required field: ") + "description";
         }
+        boolean isExampleCmd = "example add".equals(command.label) || "example remove".equals(command.label);
+        Map<String, String> effective = isExampleCmd ? new java.util.LinkedHashMap<>(values) : values;
+        if (isExampleCmd) {
+            boolean pkg = "true".equals(effective.getOrDefault("package", "").trim());
+            String feat = pkg ? "" : effective.getOrDefault("feature", "").trim();
+            String comp = (pkg || !feat.isEmpty()) ? "" : effective.getOrDefault("component", "").trim();
+            if (pkg) { effective.put("feature", ""); effective.put("component", ""); }
+            else if (!feat.isEmpty()) { effective.put("component", ""); }
+            if (!pkg && feat.isEmpty() && comp.isEmpty()) {
+                return fr ? "Choisis une cible : Paquet, Fonctionnalité ou Composant."
+                    : "Choose a target: Package, Feature, or Component.";
+            }
+            if ("example remove".equals(command.label) && effective.getOrDefault("name", "").trim().isEmpty()) {
+                return (fr ? "Champ obligatoire : " : "Required field: ") + "name";
+            }
+        }
         List<String> args = new ArrayList<>(command.path);
-        String output = output(command, values);
+        String output = output(command, effective);
         boolean edit = "component edit".equals(command.label);
         for (ArchvowGrammar.Param param : command.parameters) {
             if (param.plugin) continue;
-            String text = values.getOrDefault(param.name, "").trim();
+            String text = effective.getOrDefault(param.name, "").trim();
             if (edit && !param.required && !text.isEmpty() && baseline != null && baseline.containsKey(param.name)
                 && text.equals(baseline.getOrDefault(param.name, "").trim())) continue;
             boolean clearableEdit = edit && baseline != null
@@ -292,6 +308,7 @@ final class ArchvowForms {
             ? "Template basics" : "Other options";
         if ("check".equals(command)) return Set.of("base", "complete", "file", "stdin").contains(parameter)
             ? "Scope" : "Validation options";
+        if ("example add".equals(command)) return "Business example";
         return essential ? "Main settings" : "Other options";
     }
 
@@ -306,7 +323,7 @@ final class ArchvowForms {
 
     /** 1.7.7: when {@code hasUnadopted} is true on {@code component add}, promote {@code file} to Step 1 (Basics). */
     static Map<String, String> stages(String command, List<ArchvowGrammar.Param> params, boolean hasUnadopted) {
-        boolean own = Set.of("init", "component add", "component edit", "template new", "check").contains(command);
+        boolean own = Set.of("init", "component add", "component edit", "template new", "check", "example add").contains(command);
         Map<String, String> out = new java.util.LinkedHashMap<>();
         Map<String, Integer> counts = new java.util.HashMap<>();
         for (ArchvowGrammar.Param param : params) {

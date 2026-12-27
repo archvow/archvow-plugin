@@ -15,6 +15,7 @@ import * as vscode from 'vscode';
 import { ArchvowCli, CliResult, CliSettings, failure, prepareShellExecution, resolveRunPython } from './cli';
 import { aiView, AiView } from './aiSkills';
 import { Briefs, locate, readBriefs } from './briefs';
+import { copyExampleFile, createExampleFile, deleteExampleFile, ExampleBucket, inspectExampleFolder, isScenarioStub, saveExampleScenario } from './exampleFiles';
 import { bestBase, Book, choiceBook, entryPointTypes, missingRef, refKinds, refNames } from './choices';
 import { renderResult } from './formatter';
 import { alerts, Command, featurePromptCommand, findCommand, inline, isMutating, itemId, needsFullCard, planForm, prefill, preview, previewWithOutput, promptCommand,
@@ -115,6 +116,10 @@ export interface State {
   reviewers: Json[];
   /** 1.7.7: existing unadopted source files with inferred hints (`workspace --json` unadopted). */
   unadopted: Json[];
+  /** 1.7.8: package-level business examples (recorded + unrecorded on disk + rule texts). */
+  packageExamples: Json[];
+  packageUnrecordedExamples: Json[];
+  packageRuleTexts: Record<string, string>;
   /** 1.7.7: read-only `init --adopt --dry-run --json` scan of the workspace root (for NOT_INITIALIZED welcome). */
   initScan: Json | null;
   /** What the Overview's cards show (overview.ts, 0.25.0): first steps, own items, first finding. */
@@ -173,7 +178,7 @@ export class ArchvowProject {
   private readonly changed = new vscode.EventEmitter<void>();
   /** Fired when the state changes: the sidebar tree follows it. */
   readonly onDidChange = this.changed.event;
-  private pendingConfirmations = new Map<string, { args: string[]; stdin?: string; label: string; target: Target; then?: (result: CliResult) => void }>();
+  private pendingConfirmations = new Map<string, { args: string[]; stdin?: string; label: string; target: Target; then?: (result: CliResult) => void; from?: From }>();
   private refreshing = false;
   /** The last `workspace --json` answer's digest, and the CLI settings it came from (--since, 0.21.0). */
   private answered: { digest: string; by: string } | null = null;
@@ -294,7 +299,7 @@ export class ArchvowProject {
       install: { reason: '', version: this.known, python: '', command: '', source: '' }, briefs: { folders: [], files: [] },
       runs: { program: '', source: '', version: '' }, compat: { state: 'ok', text: '', header: '' },
       refs: [], refKinds: {}, base: '', choices: {}, addable: {}, entryTypes: [], ai: {},
-      launched: this.context.workspaceState.get<Record<string, string[]>>('archvow.launched', {}), briefStatus: null, templates: [], features: {}, aiTools: [], firstSteps: [], aiDrafts: null, aiSkills: null, reviewers: [], unadopted: [], initScan: null,
+      launched: this.context.workspaceState.get<Record<string, string[]>>('archvow.launched', {}), briefStatus: null, templates: [], features: {}, aiTools: [], firstSteps: [], aiDrafts: null, aiSkills: null, reviewers: [], unadopted: [], packageExamples: [], packageUnrecordedExamples: [], packageRuleTexts: {}, initScan: null,
       overview: overview(buildWork(null, null, '', {}, false), null, []),
       walks: walkState({}),
     };
@@ -367,6 +372,8 @@ export class ArchvowProject {
       s.welcomeError = '';
       s.spec = null;
       s.loading = '';
+      // Keep the upgrade card in the sidebar only (no duplicate editor tab).
+      if (this.nav !== undefined) this.panel?.dispose();
       this.recompute();
       this.publish();
       return;
@@ -404,6 +411,9 @@ export class ArchvowProject {
     s.aiSkills = answer.aiSkills;
     s.reviewers = answer.reviewers;
     s.unadopted = answer.unadopted;
+    s.packageExamples = answer.packageExamples;
+    s.packageUnrecordedExamples = answer.packageUnrecordedExamples;
+    s.packageRuleTexts = answer.packageRuleTexts;
     s.initScan = null;
     // the project's catalog: its templates' types and kinds (component add, template new)
     if (answer.catalog !== null && objects(answer.catalog, 'templates').length > 0) this.projectCatalog = answer.catalog;
@@ -841,7 +851,7 @@ export class ArchvowProject {
     if (this.panel !== undefined && this.editorReady) void this.panel.webview.postMessage(message);
   }
 
-  private sendResult(target: Target, labelText: string, result: CliResult): void {
+  private sendResult(target: Target, labelText: string, result: CliResult, from?: From): void {
     const fr = this.state.fr;
     const rules = fs.readFileSync(path.join(this.resources, fr ? 'rules.fr.md' : 'rules.md'), 'utf8');
     const archCmds = Array.isArray(this.forms.architect_commands) ? this.forms.architect_commands : [];
@@ -856,6 +866,10 @@ export class ArchvowProject {
     const message = { type: 'result', target, label: labelText, html, raw: (result.stdout + (result.stderr ? '\n' + result.stderr : '')).trim(),
       args: ['archvow', ...result.args].join(' '), ok: result.exitCode === 0 && !result.timedOut && result.startError === undefined,
       ...alerts(result) };
+    if (from === 'nav' && target === 'welcome') {
+      this.toNav(message);
+      return;
+    }
     this.toOpenEditor(message);
     // The welcome page is in the sidebar too: a result posted to the editor tab alone left the sidebar, where the
     // person clicked Try it, unchanged - nothing seemed to happen (0.26.1)
@@ -1001,6 +1015,12 @@ export class ArchvowProject {
       case 'run':
         return this.runDirect(String(m.label), stringList(m.args), (m.target as Target) ?? 'overview');
       case 'form':
+        if (String(m.command) === 'example add' && typeof m.exampleFolder === 'string' && m.exampleFolder.trim() && m.exampleScenarioDirty === true) {
+          const scenText = String(m.exampleScenario ?? '');
+          if (!scenText.trim() || !isScenarioStub(scenText)) {
+            saveExampleScenario(this.root, m.exampleFolder.trim(), scenText);
+          }
+        }
         return this.runForm(String(m.command), planValues(m), stringList(m.initAnswers ?? []), String(m.selected ?? ''),
           (m.baseline ?? {}) as Record<string, string>, stringList(m.files ?? []), String(m.planText ?? ''));
       case 'formPreview':
@@ -1018,7 +1038,7 @@ export class ArchvowProject {
         if (this.pendingInstall.has(String(m.token))) return this.runInstall(String(m.token), from);
         const job = this.pendingConfirmations.get(String(m.token));
         this.pendingConfirmations.delete(String(m.token));
-        if (job) await this.execute(job.label, job.args, job.target, job.stdin, true, job.then);
+        if (job) await this.execute(job.label, job.args, job.target, job.stdin, true, job.then, job.from);
         return;
       }
       case 'cancelled':
@@ -1157,6 +1177,78 @@ export class ArchvowProject {
         const where = locate(this.state.briefs, String(m.ref ?? ''));
         return this.openProjectFile(where.file, where.line);
       }
+      case 'linkComponentBrief': {  // 0108: link an existing brief section to a component via component edit --from
+        const comp = String(m.component ?? '').trim();
+        const ref = String(m.ref ?? '').trim();
+        if (!comp || !ref) return;
+        return this.execute('component edit', ['component', 'edit', comp, '--from', ref, '--json'], 'component', undefined, true);
+      }
+      case 'inspectExampleFolder': {  // 0108: list input/, expected/, scenario.feature for the example add form
+        const folder = String(m.folder ?? '').trim();
+        if (!folder) return;
+        this.toEditor({ type: 'exampleFolder', ...inspectExampleFolder(this.root, folder) });
+        return;
+      }
+      case 'pickExampleFile': {  // 0108: copy an existing file into input/ or expected/
+        const folder = String(m.folder ?? '').trim();
+        const bucket = m.bucket === 'expected' ? 'expected' : 'input';
+        const picked = await vscode.window.showOpenDialog({
+          canSelectMany: true,
+          openLabel: tr(fr, 'Load into ' + bucket + '/', 'Charger dans ' + bucket + '/'),
+          title: tr(fr, 'Choose file(s) for ' + bucket + '/', 'Choisir un ou plusieurs fichiers pour ' + bucket + '/'),
+          defaultUri: vscode.Uri.file(this.root),
+        });
+        if (!picked || !picked.length) return;
+        let last = inspectExampleFolder(this.root, folder);
+        for (const uri of picked) {
+          const res = copyExampleFile(this.root, folder, bucket, uri.fsPath, fr);
+          last = res.snapshot;
+          if (!res.ok && res.error) void vscode.window.showWarningMessage(res.error);
+        }
+        this.toEditor({ type: 'exampleFolder', ...last });
+        return;
+      }
+      case 'createExampleFile': {  // 0108: create a UTF-8 text file in input/ or expected/
+        const folder = String(m.folder ?? '').trim();
+        const bucket: ExampleBucket = m.bucket === 'expected' ? 'expected' : 'input';
+        const filename = String(m.filename ?? '').trim();
+        const content = String(m.content ?? '');
+        const res = createExampleFile(this.root, folder, bucket, filename, content, fr);
+        this.toEditor({ type: 'exampleFolder', ...res.snapshot, error: res.error || '', bucket });
+        return;
+      }
+      case 'deleteExampleFile': {  // 0108: remove a file from input/ or expected/ inside tests/examples/
+        const folder = String(m.folder ?? '').trim();
+        const bucket: ExampleBucket = m.bucket === 'expected' ? 'expected' : 'input';
+        const file = String(m.file ?? '').trim();
+        const snap = deleteExampleFile(this.root, folder, bucket, file);
+        this.toEditor({ type: 'exampleFolder', ...snap });
+        return;
+      }
+      case 'saveExampleScenario': {  // 0108: save or clear scenario.feature in the example folder
+        const folder = String(m.folder ?? '').trim();
+        const content = String(m.content ?? '');
+        const snap = saveExampleScenario(this.root, folder, content);
+        this.toEditor({ type: 'exampleFolder', ...snap });
+        return;
+      }
+      case 'removeExample': {  // 0108 + 0111: detach an example (package, feature, or component) — files stay on disk
+        const scope = String(m.scope ?? 'component');
+        const target = String(m.target ?? '').trim();
+        const id = String(m.id ?? '').trim();
+        if (!id) return;
+        const args = scope === 'package' ? ['example', 'remove', '--package', id, '--yes', '--json']
+          : scope === 'feature' ? ['example', 'remove', '--feature', target, id, '--yes', '--json']
+          : ['example', 'remove', target, id, '--yes', '--json'];
+        const viewTarget: Target = m.fromCommand === true ? 'command' : (scope === 'component' ? 'component' : 'brief');
+        if (m.fromCommand === true) {
+          this.confirm('example remove', args, viewTarget, tr(fr,
+            `Detach ${id} from the spec? The files on disk stay intact.`,
+            `Détacher ${id} de la spec ? Les fichiers sur disque restent intacts.`));
+          return;
+        }
+        return this.execute('example remove', args, viewTarget, undefined, true);
+      }
       case 'openSkill':
         this.toEditor({ type: 'skill', skill: String(m.skill), values: (m.values ?? {}) as Record<string, string> });
         return;
@@ -1199,11 +1291,12 @@ export class ArchvowProject {
         return;
       }
       case 'upgradeDryRun':
-        return this.execute('upgrade --dry-run', ['upgrade', '--dry-run'], 'welcome', undefined, false);
+        return this.execute('upgrade --dry-run', ['upgrade', '--dry-run'], 'welcome', undefined, false, undefined, from);
       case 'upgradeRun':
         this.confirm('upgrade', ['upgrade'], 'welcome',
           tr(fr, 'Upgrade this project\'s .archvow/ files, example folders, and pytest marks to the current vow format? Review with git diff after.',
-            'Mettre à niveau les fichiers .archvow/, dossiers d\'exemples et marques pytest de ce projet vers le format vow actuel ? Relis avec git diff ensuite.'));
+            'Mettre à niveau les fichiers .archvow/, dossiers d\'exemples et marques pytest de ce projet vers le format vow actuel ? Relis avec git diff ensuite.'),
+          undefined, undefined, from);
         return;
       case 'openSettings':  // 1.6.1: the Overview's Open settings - archvow's settings, as IntelliJ; Configure Python stays the chooser
         await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:archvow.archvow');
@@ -1503,21 +1596,28 @@ export class ArchvowProject {
       && !this.commands.some((longer) => longer.path.length > c.path.length && longer.path.every((w, i) => args[i] === w)));
   }
 
-  private confirm(labelText: string, args: string[], target: Target, summary: string, stdin?: string, then?: (result: CliResult) => void): void {
+  private confirm(labelText: string, args: string[], target: Target, summary: string, stdin?: string,
+    then?: (result: CliResult) => void, from?: From): void {
     const token = crypto.randomBytes(8).toString('hex');
-    this.pendingConfirmations.set(token, { args, stdin, label: labelText, target, then });
-    this.toEditor({ type: 'confirm', token, title: labelText, summary, target, command: preview(args) });
+    this.pendingConfirmations.set(token, { args, stdin, label: labelText, target, then, from });
+    const message = { type: 'confirm', token, title: labelText, summary, target, command: preview(args) };
+    if (from === 'nav' && target === 'welcome') this.toNav(message);
+    else this.toEditor(message);
   }
 
   private async execute(labelText: string, args: string[], target: Target, stdin: string | undefined, change: boolean,
-    then?: (result: CliResult) => void): Promise<void> {
+    then?: (result: CliResult) => void, from?: From): Promise<void> {
     // 1.2.0: try says what to do about each finding in the page's language
     if (args[0] === 'try' && !args.includes('--language')) args = [...args, '--language', this.state.fr ? 'fr' : 'en'];
     const running = { type: 'running', target, label: labelText, args: ['archvow', ...args].join(' ') };
-    this.toEditor(running);
-    if (target === 'welcome') this.toNav(running);  // Try it on the sidebar's welcome page shows its result there too (0.26.1)
+    if (from === 'nav' && target === 'welcome') {
+      this.toNav(running);
+    } else {
+      this.toEditor(running);
+      if (target === 'welcome') this.toNav(running);  // Try it on the sidebar's welcome page shows its result there too (0.26.1)
+    }
     const result = await this.cli.run(args, stdin, true);
-    this.sendResult(target, labelText, result);
+    this.sendResult(target, labelText, result, from);
     if (args[0] === 'check' && !result.timedOut) {
       const parsed = parse(result.stdout);
       if (parsed !== null && Array.isArray(parsed.violations) && !args.includes('--file')) {
@@ -2130,11 +2230,7 @@ export class ArchvowProject {
     } catch {
       this.state.vows[component] = '';
     }
-    // the Spec view shows the task the AI implements (archvow prompt: nothing generated is committed in 2.0) and
-    // the vow it is written from, side by side
-    const prompt = await this.cli.run(['prompt', component], undefined, true);
-    const card = prompt.exitCode === 0 ? prompt.stdout : '';
-    this.reply(from, { type: 'vow', component, text: this.state.vows[component], card });
+    this.reply(from, { type: 'vow', component, text: this.state.vows[component] });
   }
 
   /** 0070: read-only live prompt Markdown preview for a component, feature, or package (free mode). */

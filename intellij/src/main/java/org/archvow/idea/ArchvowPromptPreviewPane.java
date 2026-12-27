@@ -586,21 +586,34 @@ final class ArchvowPromptPreviewPane extends JPanel {
     // ------------------------------------------------------------------ sleek theme-matched docked split host (no white Swing JSplitPane)
 
     /**
-     * 0071: Custom split container pairing the untouched main workspace with the docked preview
-     * pane and a subtle theme-aware 10px resize handle (matching {@link ArchvowSplitView.Bar}).
+     * 0071 + 0107: Custom split container pairing a main pane with a right pane and a slim
+     * theme-matched resize handle (reused by both Prompt/Command preview and Spec view — no white Swing JSplitPane).
      */
     static final class SplitHost extends JPanel {
         private static final int BAR_WIDTH = 10;
         private final Component mainComponent;
         private final JComponent dockComponent;
         private final ResizeBar resizeBar;
+        private final int defaultWidth;
+        private final int minWidth;
+        private final int maxWidth;
+        private final int barWidth;
         private boolean dockVisible = false;
-        private int previewWidth = DEFAULT_WIDTH;
+        private int previewWidth;
 
         SplitHost(Component mainComponent, JComponent dockComponent) {
+            this(mainComponent, dockComponent, DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH, BAR_WIDTH);
+        }
+
+        SplitHost(Component mainComponent, JComponent dockComponent, int defaultWidth, int minWidth, int maxWidth, int barWidth) {
             super(null);
             this.mainComponent = mainComponent;
             this.dockComponent = dockComponent;
+            this.defaultWidth = defaultWidth;
+            this.minWidth = minWidth;
+            this.maxWidth = maxWidth;
+            this.barWidth = Math.max(4, barWidth);
+            this.previewWidth = defaultWidth;
             this.resizeBar = new ResizeBar();
             setOpaque(false);
             add(mainComponent);
@@ -617,11 +630,21 @@ final class ArchvowPromptPreviewPane extends JPanel {
             repaint();
         }
 
+        /** Re-attaches panes if they were temporarily moved to a stacked narrow layout. */
+        void reattach() {
+            if (mainComponent.getParent() != this) add(mainComponent);
+            if (resizeBar.getParent() != this) add(resizeBar);
+            if (dockComponent.getParent() != this) add(dockComponent);
+            revalidate();
+            repaint();
+        }
+
         boolean isDockVisible() { return dockVisible; }
         int previewWidth() { return previewWidth; }
+        int barWidth() { return barWidth; }
 
         void setPreviewWidth(int width) {
-            previewWidth = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width));
+            previewWidth = Math.min(maxWidth, Math.max(minWidth, width));
             revalidate();
             repaint();
         }
@@ -631,13 +654,13 @@ final class ArchvowPromptPreviewPane extends JPanel {
             int x = in.left, y = in.top;
             int w = Math.max(0, getWidth() - in.left - in.right);
             int h = Math.max(0, getHeight() - in.top - in.bottom);
-            if (!dockVisible || w < MIN_WIDTH + 160) {
-                if (dockVisible && w < MIN_WIDTH + 160) {
-                    int pw = Math.max(180, Math.min(previewWidth, w / 2));
-                    int mw = Math.max(0, w - pw - BAR_WIDTH);
+            if (!dockVisible || w < minWidth + 160) {
+                if (dockVisible && w < minWidth + 160) {
+                    int pw = Math.max(Math.min(180, minWidth), Math.min(previewWidth, w / 2));
+                    int mw = Math.max(0, w - pw - barWidth);
                     mainComponent.setBounds(x, y, mw, h);
-                    resizeBar.setBounds(x + mw, y, BAR_WIDTH, h);
-                    dockComponent.setBounds(x + mw + BAR_WIDTH, y, pw, h);
+                    resizeBar.setBounds(x + mw, y, barWidth, h);
+                    dockComponent.setBounds(x + mw + barWidth, y, pw, h);
                 } else {
                     mainComponent.setBounds(x, y, w, h);
                     resizeBar.setBounds(0, 0, 0, 0);
@@ -645,11 +668,11 @@ final class ArchvowPromptPreviewPane extends JPanel {
                 }
                 return;
             }
-            int pw = Math.min(previewWidth, Math.max(MIN_WIDTH, w - 260));
-            int mw = Math.max(0, w - pw - BAR_WIDTH);
+            int pw = Math.min(previewWidth, Math.max(minWidth, w - 260));
+            int mw = Math.max(0, w - pw - barWidth);
             mainComponent.setBounds(x, y, mw, h);
-            resizeBar.setBounds(x + mw, y, BAR_WIDTH, h);
-            dockComponent.setBounds(x + mw + BAR_WIDTH, y, pw, h);
+            resizeBar.setBounds(x + mw, y, barWidth, h);
+            dockComponent.setBounds(x + mw + barWidth, y, pw, h);
         }
 
         private final class ResizeBar extends JComponent {
@@ -658,7 +681,7 @@ final class ArchvowPromptPreviewPane extends JPanel {
             ResizeBar() {
                 setName("archvow.prompt.resizer");
                 setCursor(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR));
-                setToolTipText("Drag to resize preview · double-click to reset");
+                setToolTipText("Drag to resize · double-click to reset");
                 MouseAdapter mouse = new MouseAdapter() {
                     @Override public void mouseEntered(MouseEvent e) { hover = true; repaint(); }
                     @Override public void mouseExited(MouseEvent e) { hover = false; repaint(); }
@@ -668,7 +691,7 @@ final class ArchvowPromptPreviewPane extends JPanel {
                         setPreviewWidth(rightEdge - p.x);
                     }
                     @Override public void mouseClicked(MouseEvent e) {
-                        if (e.getClickCount() == 2) setPreviewWidth(DEFAULT_WIDTH);
+                        if (e.getClickCount() == 2) setPreviewWidth(defaultWidth);
                     }
                 };
                 addMouseListener(mouse);
@@ -681,14 +704,14 @@ final class ArchvowPromptPreviewPane extends JPanel {
                     g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                     Color panel = color("Panel.background", Color.WHITE);
                     Color ink = color("Label.foreground", Color.BLACK);
-                    Color line = hover
-                        ? (ArchvowMotion.dark() ? new Color(0x5B, 0x9B, 0xFF) : new Color(0x25, 0x63, 0xEB))
-                        : blend(panel, ink, 0.22);
+                    Color accent = ArchvowMotion.dark() ? new Color(0x5B, 0x9B, 0xFF) : new Color(0x25, 0x63, 0xEB);
+                    Color pill = hover ? accent : blend(panel, ink, 0.24);
                     int cx = getWidth() / 2;
-                    g.setColor(blend(panel, ink, 0.14));
+                    g.setColor(hover ? accent : blend(panel, ink, 0.14));
                     g.fillRect(cx, 0, 1, getHeight());
-                    g.setColor(line);
-                    g.fillRoundRect(cx - 1, Math.max(6, getHeight() / 2 - 18), 3, Math.min(36, Math.max(12, getHeight() - 12)), 3, 3);
+                    int pillH = Math.min(hover ? 36 : 28, Math.max(12, getHeight() - 12));
+                    g.setColor(pill);
+                    g.fillRoundRect(cx - 1, Math.max(6, (getHeight() - pillH) / 2), 3, pillH, 3, 3);
                 } finally {
                     g.dispose();
                 }

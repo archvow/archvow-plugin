@@ -111,8 +111,17 @@
         "section": "vat",
         "hash": "7cd02699bae2"
       },
+      "scope": "component",
+      "target": "compute_vat",
+      "mark": "EX1",
       "level": "unit",
-      "folder": "tests/examples/compute_vat/EX1",
+      "folder": "tests/examples/components/compute_vat/EX1",
+      "input_files": [
+        "orders.csv"
+      ],
+      "expected_files": [
+        "orders.csv"
+      ],
       "tested": false,
       "unchanged": true,
       "result": "no_test",
@@ -131,6 +140,8 @@
       "on": "2026-11-11"
     }
   ],
+  "takes_examples": true,
+  "unrecorded_examples": [],
   "rule_texts": {
     "compute_vat.INV1": "vat = amount * 0.2 for every row"
   },

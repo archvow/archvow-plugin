@@ -35,6 +35,10 @@ final class ArchvowPackageView extends JPanel {
         /** 1.7.7: run local pytest suite and open the shared AI Review view in the Editor tab. */
         default void runTests() { }
         default void openReview() { reviewChanges(); }
+        /** 0108: shared Examples tab actions (open brief, copy command, detach example). */
+        default void openBrief(String ref) { openFile(ref.split("#", 2)[0]); }
+        default void copyText(String text) { }
+        default void removeExample(String scope, String target, String id) { }
     }
 
     private static final Set<String> BUILT_STATES = Set.of("tested", "verified");
@@ -49,6 +53,9 @@ final class ArchvowPackageView extends JPanel {
     private final JPanel tabButtons = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 10, 0));
     private final JButton quietAddFeature = new JButton("+ Feature");
     private final JEditorPane bodyPane = new JEditorPane("text/html", "");
+    private final CardLayout centerCards = new CardLayout();
+    private final JPanel centerBody = new JPanel(centerCards);
+    private final ArchvowExamplesView examplesView;
 
     private String activeTab = "features";
     private boolean copiedOnce;
@@ -110,9 +117,24 @@ final class ArchvowPackageView extends JPanel {
         top.add(tabBar);
 
         add(top, BorderLayout.NORTH);
+        examplesView = new ArchvowExamplesView(new ArchvowExamplesView.Actions() {
+            @Override public void openFile(String relative, int line) { actions.openFile(relative); }
+            @Override public void openBrief(String ref) { actions.openBrief(ref); }
+            @Override public void copy(String text) { actions.copyText(text); }
+            @Override public void record(String component) { actions.openCommand("example add", Map.of("package", "true")); }
+            @Override public void recordFor(String scope, String target, String lockedId) {
+                Map<String, String> vals = new LinkedHashMap<>();
+                vals.put("package", "true");
+                if (lockedId != null && !lockedId.isBlank()) { vals.put("name", lockedId); vals.put("locked", "true"); }
+                actions.openCommand("example add", vals);
+            }
+            @Override public void removeExample(String scope, String target, String id) { actions.removeExample("package", target, id); }
+        });
         JScrollPane scroll = new JScrollPane(bodyPane);
         scroll.setBorder(BorderFactory.createEmptyBorder());
-        add(scroll, BorderLayout.CENTER);
+        centerBody.add(scroll, "html");
+        centerBody.add(examplesView, "examples");
+        add(centerBody, BorderLayout.CENTER);
     }
 
     private void configurePane(JEditorPane pane) {
@@ -315,10 +337,18 @@ final class ArchvowPackageView extends JPanel {
         // Tabs
         boolean showReview = toReview > 0;
         if ("review".equals(activeTab) && !showReview) activeTab = "features";
+        JsonObject pkgExView = new JsonObject();
+        if (lastWorkspace != null) {
+            if (lastWorkspace.has("package_examples")) pkgExView.add("examples", lastWorkspace.get("package_examples"));
+            if (lastWorkspace.has("package_unrecorded_examples")) pkgExView.add("unrecorded_examples", lastWorkspace.get("package_unrecorded_examples"));
+            if (lastWorkspace.has("package_rule_texts")) pkgExView.add("rule_texts", lastWorkspace.get("package_rule_texts"));
+        }
+        int[] pkgExCounts = ArchvowExamples.counts(pkgExView);
         tabButtons.removeAll();
         addTabButton("features", features.isEmpty() ? (fr ? "Fonctionnalités" : "Features") : (fr ? "Fonctionnalités · " : "Features · ") + features.size(), false);
         if (showReview) addTabButton("review", (fr ? "À relire · " : "To review · ") + toReview, true);
         addTabButton("open", openAndDrift > 0 ? (fr ? "Ouvert · " : "Open · ") + openAndDrift : (features.isEmpty() ? (fr ? "Ouvert" : "Open") : (fr ? "Ouvert ✓" : "Open ✓")), openAndDrift > 0);
+        addTabButton("examples", ArchvowExamples.label(pkgExView, fr), pkgExCounts[2] > 0);
         addTabButton("map", fr ? "Briefs et Carte" : "Briefs & Map", false);
         tabBar.remove(quietAddFeature);
         if ("features".equals(activeTab) && !features.isEmpty()) {
@@ -327,6 +357,12 @@ final class ArchvowPackageView extends JPanel {
         }
         tabBar.revalidate();
         tabBar.repaint();
+        if ("examples".equals(activeTab)) {
+            examplesView.show(pkgExView, "package", pkg, fr);
+            centerCards.show(centerBody, "examples");
+        } else {
+            centerCards.show(centerBody, "html");
+        }
 
         // Header HTML (inline 0-height MR budget shown in free mode!)
         String statusBadge = features.isEmpty()

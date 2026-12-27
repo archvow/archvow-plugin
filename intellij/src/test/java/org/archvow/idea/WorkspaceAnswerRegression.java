@@ -68,6 +68,9 @@ public final class WorkspaceAnswerRegression {
         WorkspaceAnswer legacy = WorkspaceAnswer.read("{\"contract\": \"3.5\", \"needs_upgrade\": true, \"vow_format\": 1, \"expected_vow_format\": 2, \"upgrade\": {\"command\": \"archvow upgrade\", \"dry_run_command\": \"archvow upgrade --dry-run\"}}");
         check(legacy != null && legacy.needsUpgrade && legacy.vowFormat == 1 && legacy.expectedVowFormat == 2
             && legacy.upgrade != null && "archvow upgrade".equals(ArchvowGrammar.str(legacy.upgrade, "command")), "needs_upgrade");
+        WorkspaceAnswer layoutUp = WorkspaceAnswer.read("{\"contract\": \"3.6\", \"needs_upgrade\": true, \"vow_format\": 2, \"expected_vow_format\": 2, \"upgrade\": {\"command\": \"archvow upgrade\", \"dry_run_command\": \"archvow upgrade --dry-run\", \"message\": \"Move examples\", \"migrations\": [{\"id\": \"example_layout_v2\", \"summary\": \"Move examples\"}]}}");
+        check(layoutUp != null && layoutUp.needsUpgrade && layoutUp.vowFormat == 2 && layoutUp.expectedVowFormat == 2
+            && layoutUp.upgrade != null && layoutUp.upgrade.getAsJsonArray("migrations").size() == 1, "needs_upgrade v2 layout");
         String failure = JsonParser.parseString(text(CLI.resolve("errors").resolve("no-spec.json"))).getAsJsonObject().get("stdout").getAsString();
         check(WorkspaceAnswer.read(failure) == null, "the error envelope read as an answer");
         check(WorkspaceAnswer.read("{\"digest\": \"4f2a\", \"project\": {}}") == null, "a part missing");

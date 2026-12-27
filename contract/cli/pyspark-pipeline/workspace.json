@@ -1102,6 +1102,9 @@
       }
     ]
   },
+  "package_examples": [],
+  "package_unrecorded_examples": [],
+  "package_rule_texts": {},
   "features": {
     "shared": {
       "feature": "shared",
@@ -1110,6 +1113,9 @@
       "owners": [],
       "mode": "strict",
       "to_review": 0,
+      "examples": [],
+      "unrecorded_examples": [],
+      "rule_texts": {},
       "components": [
         {
           "id": "config",
@@ -1167,6 +1173,9 @@
       "owners": [],
       "mode": "strict",
       "to_review": 0,
+      "examples": [],
+      "unrecorded_examples": [],
+      "rule_texts": {},
       "components": [
         {
           "id": "clean_orders",
@@ -1290,6 +1299,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "planned",
       "drift": [],
@@ -1353,6 +1364,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "planned",
       "drift": [],
@@ -1406,6 +1419,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "planned",
       "drift": [],
@@ -1554,8 +1569,17 @@
             "section": "cleaning",
             "hash": "6b25cb7402c7"
           },
+          "scope": "component",
+          "target": "clean_orders",
+          "mark": "EX1",
           "level": "unit",
-          "folder": "tests/examples/clean_orders/EX1",
+          "folder": "tests/examples/components/clean_orders/EX1",
+          "input_files": [
+            "orders.csv"
+          ],
+          "expected_files": [
+            "orders.csv"
+          ],
           "tested": false,
           "unchanged": true,
           "result": "no_test",
@@ -1583,8 +1607,17 @@
             "section": "cleaning",
             "hash": "6b25cb7402c7"
           },
+          "scope": "component",
+          "target": "clean_orders",
+          "mark": "EX2",
           "level": "unit",
-          "folder": "tests/examples/clean_orders/EX2",
+          "folder": "tests/examples/components/clean_orders/EX2",
+          "input_files": [
+            "orders.csv"
+          ],
+          "expected_files": [
+            "orders.csv"
+          ],
           "tested": false,
           "unchanged": true,
           "result": "no_test",
@@ -1603,6 +1636,8 @@
           "on": "2026-11-11"
         }
       ],
+      "takes_examples": true,
+      "unrecorded_examples": [],
       "rule_texts": {
         "clean_orders.INV1": "every order_id of an input row with amount >= 0 appears in the output"
       },
@@ -2079,8 +2114,17 @@
             "section": "vat",
             "hash": "7cd02699bae2"
           },
+          "scope": "component",
+          "target": "compute_vat",
+          "mark": "EX1",
           "level": "unit",
-          "folder": "tests/examples/compute_vat/EX1",
+          "folder": "tests/examples/components/compute_vat/EX1",
+          "input_files": [
+            "orders.csv"
+          ],
+          "expected_files": [
+            "orders.csv"
+          ],
           "tested": false,
           "unchanged": true,
           "result": "no_test",
@@ -2099,6 +2143,8 @@
           "on": "2026-11-11"
         }
       ],
+      "takes_examples": true,
+      "unrecorded_examples": [],
       "rule_texts": {
         "compute_vat.INV1": "vat = amount * 0.2 for every row"
       },
@@ -2475,6 +2521,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": true,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "planned",
       "drift": [],
@@ -2782,6 +2830,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "planned",
       "drift": [],
@@ -2926,6 +2976,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "planned",
       "drift": [],
@@ -3095,6 +3147,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": true,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "planned",
       "drift": [],
@@ -3317,6 +3371,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "planned",
       "drift": [],
@@ -3579,6 +3635,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": true,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "planned",
       "drift": [],
@@ -3724,6 +3782,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "planned",
       "drift": [],
@@ -3821,7 +3881,7 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 2260
+      "tokens": 2266
     },
     {
       "component": "compute_vat",
@@ -3833,7 +3893,7 @@
         "done": 0,
         "next": "T1"
       },
-      "tokens": 2033
+      "tokens": 2036
     },
     {
       "component": "order_totals",
@@ -4948,6 +5008,7 @@
             "symbols": [],
             "implicit_dependency": true,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "utility": {
@@ -4966,6 +5027,7 @@
             ],
             "implicit_dependency": true,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "protocol": {
@@ -4983,6 +5045,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "schema": {
@@ -5001,6 +5064,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "transformation": {
@@ -5019,6 +5083,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "reader": {
@@ -5037,6 +5102,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": true,
             "kinds": [
               {
                 "name": "files",
@@ -5081,6 +5147,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": [
               {
                 "name": "files",
@@ -5125,6 +5192,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": true,
             "kinds": []
           },
           "entrypoint": {
@@ -5143,6 +5211,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           }
         },
@@ -5575,6 +5644,7 @@
             "symbols": [],
             "implicit_dependency": true,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "utility": {
@@ -5592,6 +5662,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "model": {
@@ -5609,6 +5680,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "error": {
@@ -5626,6 +5698,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "logic": {
@@ -5643,6 +5716,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "protocol": {
@@ -5660,6 +5734,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "dependency": {
@@ -5677,6 +5752,7 @@
             ],
             "implicit_dependency": true,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "repository": {
@@ -5694,6 +5770,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "client": {
@@ -5711,6 +5788,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "service": {
@@ -5728,6 +5806,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "router": {
@@ -5746,6 +5825,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": true,
             "kinds": []
           },
           "app": {
@@ -5764,6 +5844,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           }
         },
@@ -6218,6 +6299,7 @@
             "symbols": [],
             "implicit_dependency": true,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "utility": {
@@ -6235,6 +6317,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "protocol": {
@@ -6252,6 +6335,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "state": {
@@ -6269,6 +6353,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "schema": {
@@ -6286,6 +6371,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "prompt": {
@@ -6303,6 +6389,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "chunker": {
@@ -6321,6 +6408,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": true,
             "kinds": []
           },
           "tool": {
@@ -6338,6 +6426,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "retriever": {
@@ -6356,6 +6445,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "mcp_client": {
@@ -6373,6 +6463,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "client": {
@@ -6390,6 +6481,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "router": {
@@ -6407,6 +6499,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "node": {
@@ -6424,6 +6517,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "agent": {
@@ -6441,6 +6535,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "graph": {
@@ -6458,6 +6553,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "api": {
@@ -6481,6 +6577,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": true,
             "kinds": []
           },
           "mcp_server": {
@@ -6498,6 +6595,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "index_job": {
@@ -6515,6 +6613,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           }
         },
@@ -6937,6 +7036,7 @@
             "symbols": [],
             "implicit_dependency": true,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "utility": {
@@ -6954,6 +7054,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "model": {
@@ -6971,6 +7072,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "error": {
@@ -6988,6 +7090,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "logic": {
@@ -7005,6 +7108,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "protocol": {
@@ -7022,6 +7126,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "repository": {
@@ -7039,6 +7144,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "client": {
@@ -7056,6 +7162,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "service": {
@@ -7073,6 +7180,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "cli": {
@@ -7091,6 +7199,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": true,
             "kinds": []
           }
         },

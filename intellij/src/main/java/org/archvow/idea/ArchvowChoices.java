@@ -290,9 +290,16 @@ final class ArchvowChoices {
                 String p = param.name;
                 Field field = null;
                 if ("component".equals(p) && !"component add".equals(name)) {
+                    boolean exampleCmd = "example add".equals(name) || "example remove".equals(name);
                     List<Choice> choices = new ArrayList<>();
                     for (JsonObject c : all) {
                         String id = str(c, "id");
+                        if (exampleCmd) {
+                            JsonObject snap = input.snapshots().get(id);
+                            boolean takes = snap == null || !isBoolean(snap, "takes_examples") || isTrue(snap, "takes_examples");
+                            boolean hasExisting = !objects(view.apply(id), "examples").isEmpty();
+                            if (!takes && !hasExisting) continue;
+                        }
                         Map<String, String> fill = null;
                         if ("component edit".equals(name)) {
                             fill = new LinkedHashMap<>(ArchvowCommandPrefill.prepare("component edit", Map.of("component", id), "",
@@ -301,7 +308,9 @@ final class ArchvowChoices {
                         }
                         choices.add(item(id, str(c, "type"), fill));
                     }
-                    field = select(choices, tr(fr, "No component yet: add one with component add.", "Aucun composant : en ajouter un avec component add."));
+                    field = select(choices, exampleCmd
+                        ? tr(fr, "No component type takes business examples here.", "Aucun type de composant ne prend d'exemple métier ici.")
+                        : tr(fr, "No component yet: add one with component add.", "Aucun composant : en ajouter un avec component add."));
                 } else if ("feature".equals(p) && "feature accept".equals(name)) {
                     // contract 2.3: only a feature an AI agent added (origin ai) waits for a person to accept it
                     List<Choice> choices = new ArrayList<>();

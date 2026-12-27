@@ -11,7 +11,7 @@ from hypothesis import strategies as st
 from orders_api.p4_api.main import create_app
 
 client = TestClient(create_app())
-EXAMPLE = Path(__file__).parents[1] / "examples/orders_router"
+EXAMPLE = Path(__file__).parents[1] / "examples/components/orders_router"
 
 
 @pytest.mark.integration

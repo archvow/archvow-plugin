@@ -138,6 +138,17 @@ test('workspace --json is every command the extension reads, in one answer (arch
   assert.equal(readWorkspace({ unchanged: true, digest: 'abc' }), 'unchanged');
   const legacy = readWorkspace({ needs_upgrade: true, vow_format: 1, expected_vow_format: 2, upgrade: 'archvow upgrade', digest: 'old' });
   assert.ok(legacy !== null && legacy !== 'unchanged' && legacy.needsUpgrade?.vowFormat === 1 && legacy.needsUpgrade?.expectedVowFormat === 2);
+  const layoutUp = readWorkspace({
+    needs_upgrade: true, vow_format: 2, expected_vow_format: 2,
+    upgrade: {
+      command: 'archvow upgrade', dry_run_command: 'archvow upgrade --dry-run',
+      message: 'Move business examples to symmetric folders.',
+      migrations: [{ id: 'example_layout_v2', summary: 'Move business examples' }],
+    },
+  });
+  assert.ok(layoutUp !== null && layoutUp !== 'unchanged'
+    && layoutUp.needsUpgrade?.vowFormat === 2 && layoutUp.needsUpgrade?.expectedVowFormat === 2
+    && layoutUp.needsUpgrade?.migrations.length === 1 && layoutUp.needsUpgrade.migrations[0].id === 'example_layout_v2');
   assert.equal(readWorkspace(JSON.parse(read<{ stdout: string }>('errors', 'no-spec.json').stdout) as View), null);  // the error envelope
   assert.equal(readWorkspace({ digest: 'abc', project: {} }), null);  // a part missing
   assert.equal(readWorkspace(null), null);

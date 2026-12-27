@@ -116,8 +116,17 @@
         "section": "cleaning",
         "hash": "6b25cb7402c7"
       },
+      "scope": "component",
+      "target": "clean_orders",
+      "mark": "EX1",
       "level": "unit",
-      "folder": "tests/examples/clean_orders/EX1",
+      "folder": "tests/examples/components/clean_orders/EX1",
+      "input_files": [
+        "orders.csv"
+      ],
+      "expected_files": [
+        "orders.csv"
+      ],
       "tested": false,
       "unchanged": true,
       "result": "no_test",
@@ -145,8 +154,17 @@
         "section": "cleaning",
         "hash": "6b25cb7402c7"
       },
+      "scope": "component",
+      "target": "clean_orders",
+      "mark": "EX2",
       "level": "unit",
-      "folder": "tests/examples/clean_orders/EX2",
+      "folder": "tests/examples/components/clean_orders/EX2",
+      "input_files": [
+        "orders.csv"
+      ],
+      "expected_files": [
+        "orders.csv"
+      ],
       "tested": false,
       "unchanged": true,
       "result": "no_test",
@@ -165,6 +183,8 @@
       "on": "2026-11-11"
     }
   ],
+  "takes_examples": true,
+  "unrecorded_examples": [],
   "rule_texts": {
     "clean_orders.INV1": "every order_id of an input row with amount >= 0 appears in the output"
   },

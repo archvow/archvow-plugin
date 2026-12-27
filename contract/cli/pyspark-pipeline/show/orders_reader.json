@@ -66,6 +66,8 @@
     }
   ],
   "examples": [],
+  "takes_examples": true,
+  "unrecorded_examples": [],
   "rule_texts": {},
   "status": "planned",
   "drift": [],

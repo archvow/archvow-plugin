@@ -171,8 +171,10 @@ const MAX_EACH = 6;
 function holds(condition: string, name: string, values: Record<string, string>, ctx: PlanContext): boolean {
   if (!condition) return true;
   const [kind, field] = condition.split(':');
-  if (kind === 'with') return !!(values[field] ?? '').trim();
-  if (kind === 'without') return !(values[field] ?? '').trim();
+  const raw = (values[field] ?? '').trim();
+  const present = !!raw && raw !== 'false';
+  if (kind === 'with') return present;
+  if (kind === 'without') return !present;
   if (kind === 'new-feature') {
     const feature = (values.feature ?? '').trim() || (name === 'component add' ? defaultFeature(ctx.spec) : '');
     return !!feature && !objects(ctx.spec, 'features').some((f) => str(f, 'name') === feature);

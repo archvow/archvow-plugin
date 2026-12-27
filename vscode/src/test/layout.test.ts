@@ -344,3 +344,14 @@ test('1.7.1: no style="..." in the page\'s HTML - the CSP drops it (the table of
   assert.match(page, /app\.innerHTML = page\(\) \+ contextMenu\(\);\n\s*applyStyles\(app\);/);
   assert.match(page, /e\.style\.cssText = e\.dataset\.style/);
 });
+
+test('1.7.7: Spec view shows .vow + Component files and opens the shared Prompt preview drawer without task duplication', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'media', 'workspace.css'), 'utf8');
+  assert.match(page, /t\('◧ Preview task', '◧ Aperçu de la tâche'\), 'openTaskPreview'/);
+  assert.match(page, /t\('Component files', 'Fichiers du composant'\)/);
+  assert.match(page, /openTaskPreview:\s*\(\)\s*=>\s*\{[\s\S]*ui\.promptOpen = true;[\s\S]*ui\.promptKind = 'build';[\s\S]*ui\.promptScope = 'component';/);
+  assert.doesNotMatch(page, /specPart|ui\.cards|card-md/, 'no duplicate task view or secondary task cache in Spec');
+  assert.doesNotMatch(css, /pre\.card-md/, 'no leftover raw task CSS');
+  const readVowBody = host.slice(host.indexOf('private async readVow('), host.indexOf('private async readVow(') + 450);
+  assert.doesNotMatch(readVowBody, /\['prompt', component\]/, 'readVow does not spawn a redundant archvow prompt subprocess');
+});

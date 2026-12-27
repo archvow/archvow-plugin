@@ -199,8 +199,22 @@
     "dependency disallow": [["updated", ".archvow/project.vow", ["removes this package from approved dependencies", "retire ce paquet des dépendances approuvées"]]],
     "dependency add": [["updated", ".archvow/project.vow", ["the third-party register", "le registre des tiers"]]],
     "dependency remove": [["updated", ".archvow/project.vow", null]],
-    "example add": [["updated", ".archvow/features/{home}/components/{component}.vow", ["the example's fingerprint", "l'empreinte de l'exemple"]], ["kept", "tests/examples/{component}/{name}/", ["input/, expected/ and scenario.feature, yours; actual/ is written by its test", "input/, expected/ et scenario.feature, les vôtres ; actual/ est écrit par son test"]]],
-    "example remove": [["updated", ".archvow/features/{home}/components/{component}.vow", null], ["kept", "tests/examples/{component}/{name}/", ["its files stay", "ses fichiers restent"]]],
+    "example add": [
+      ["updated", ".archvow/project.vow", ["the example's fingerprint", "l'empreinte de l'exemple"], "with:package"],
+      ["kept", "tests/examples/package/{name}/", ["input/, expected/ and scenario.feature, yours; actual/ is written by its test", "input/, expected/ et scenario.feature, les vôtres ; actual/ est écrit par son test"], "with:package"],
+      ["updated", ".archvow/features/{feature}/{feature}.vow", ["the example's fingerprint", "l'empreinte de l'exemple"], "with:feature"],
+      ["kept", "tests/examples/features/{feature}/{name}/", ["input/, expected/ and scenario.feature, yours; actual/ is written by its test", "input/, expected/ et scenario.feature, les vôtres ; actual/ est écrit par son test"], "with:feature"],
+      ["updated", ".archvow/features/{home}/components/{component}.vow", ["the example's fingerprint", "l'empreinte de l'exemple"]],
+      ["kept", "tests/examples/components/{component}/{name}/", ["input/, expected/ and scenario.feature, yours; actual/ is written by its test", "input/, expected/ et scenario.feature, les vôtres ; actual/ est écrit par son test"]]
+    ],
+    "example remove": [
+      ["updated", ".archvow/project.vow", null, "with:package"],
+      ["kept", "tests/examples/package/{name}/", ["its files stay", "ses fichiers restent"], "with:package"],
+      ["updated", ".archvow/features/{feature}/{feature}.vow", null, "with:feature"],
+      ["kept", "tests/examples/features/{feature}/{name}/", ["its files stay", "ses fichiers restent"], "with:feature"],
+      ["updated", ".archvow/features/{home}/components/{component}.vow", null],
+      ["kept", "tests/examples/components/{component}/{name}/", ["its files stay", "ses fichiers restent"]]
+    ],
     "brief accept": [["updated", ".archvow/features/", ["what was drawn from the brief, its fingerprint again", "ce qui a été tiré du brief, son empreinte à nouveau"]]],
     "brief plan": [["new", "briefs/{name}.md", ["the plan: a section per feature - then Draft from a brief", "le plan : une section par fonctionnalité - puis Rédiger depuis un brief"]]],
     "doc": [["updated", ".archvow/doc/project.md", ["the whole project on one page - the docs are ignored by Git, never read back", "tout le projet sur une page - les docs sont ignorées par Git, jamais relues"], "without:feature"], ["updated", ".archvow/doc/{each_feature}.md", ["one page per feature", "une page par fonctionnalité"], "without:feature"], ["updated", ".archvow/doc/{feature}.md", ["the feature's page; with a base, what the branch changed", "la page de la fonctionnalité ; avec une base, ce que la branche a changé"], "with:feature"], ["updated", ".archvow/doc/status.md", ["what the code does today", "ce que fait le code aujourd'hui"]]],
@@ -261,8 +275,32 @@
     "dependency disallow": {"title": ["Disallow an approved dependency", "Retirer une dépendance approuvée"], "verb": ["Disallow dependency", "Retirer la dépendance"], "does": ["Removes the package from approved dependencies in .archvow/project.vow only. Use this to undo an accidental dependency allow.", "Retire le paquet des dépendances approuvées dans .archvow/project.vow uniquement. Utile pour annuler un dependency allow fait par erreur."], "essential": ["name"]},
     "dependency add": {"title": ["Add a third party (DORA)", "Ajouter un tiers (DORA)"], "verb": ["Add", "Ajouter"], "does": ["Goes into the third-party register.", "Va dans le registre des tiers."]},
     "dependency remove": {"title": ["Remove a third party", "Retirer un tiers"], "verb": ["Remove", "Retirer"], "does": ["Leaves the register.", "Quitte le registre."]},
-    "example add": {"title": ["Record a business example", "Enregistrer un exemple métier"], "verb": ["Record", "Enregistrer"], "does": ["Locks input/, expected/ and scenario.feature by their fingerprint; --from links it to its brief section (archvow never reads the rows from it).", "Verrouille input/, expected/ et scenario.feature par leur empreinte ; --from le relie à sa section de brief (archvow n'y lit jamais les lignes)."], "essential": ["component", "name", "title", "ticket", "source"]},
-    "example remove": {"title": ["Remove a business example", "Retirer un exemple métier"], "verb": ["Remove", "Retirer"], "does": ["Its files stay.", "Ses fichiers restent."], "essential": ["component", "name"]},
+    "example add": {
+      "title": ["Record a business example", "Enregistrer un exemple métier"],
+      "verb": ["Record example", "Enregistrer l'exemple"],
+      "does": ["Locks input/, expected/ and scenario.feature by their fingerprint; works at package, feature, or component level.", "Verrouille input/, expected/ et scenario.feature par leur empreinte ; fonctionne au niveau paquet, fonctionnalité ou composant."],
+      "essential": ["package", "feature", "component", "name", "title", "ticket", "source"],
+      "labels": {
+        "name": ["Example ID", "Identifiant"],
+        "package": ["Package scope", "Portée paquet"],
+        "feature": ["Feature", "Fonctionnalité"]
+      },
+      "hints": {
+        "component": ["Only types that take business examples are listed.", "Seuls les types acceptant des exemples métier sont proposés."],
+        "feature": ["Feature that owns this end-to-end example.", "Fonctionnalité propriétaire de cet exemple bout-en-bout."],
+        "package": ["Whole-package end-to-end example stored in project.vow.", "Exemple bout-en-bout du paquet enregistré dans project.vow."],
+        "name": ["Assigned automatically (EX1, EX2…). Matches the folder on disk.", "Attribué automatiquement (EX1, EX2…). Correspond au dossier sur disque."],
+        "title": ["Short plain-English summary of what this example verifies.", "Courte description de ce que cet exemple vérifie."],
+        "ticket": ["Optional story or Jira ticket.", "Ticket ou story facultatif."],
+        "source": ["Optional link to the brief section (warned by ARCH039 if that section changes).", "Lien facultatif vers la section du brief (averti par ARCH039 si la section change)."]
+      }
+    },
+    "example remove": {
+      "title": ["Remove a business example", "Retirer un exemple métier"],
+      "verb": ["Remove", "Retirer"],
+      "does": ["Detaches the example from the vow; its files on disk stay untouched.", "Détache l'exemple du vow ; ses fichiers sur disque restent intacts."],
+      "essential": ["package", "feature", "component", "name"]
+    },
     "upgrade": {"title": ["Upgrade project to current vow format", "Mettre à niveau le projet vers le format vow actuel"], "verb": ["Upgrade", "Mettre à niveau"], "does": ["Rewrites .archvow/**/*.vow to the current vow format, renames legacy example folders to EX1, EX2..., and updates pytest decision/example marks. Use --dry-run to preview first.", "Réécrit .archvow/**/*.vow au format vow actuel, renomme les anciens dossiers d'exemples en EX1, EX2... et met à jour les marques pytest. Utilise --dry-run pour prévisualiser d'abord."], "essential": ["dry_run"]},
     "skill": {"title": ["An AI skill on the spec, in the background", "Un skill IA sur la spec, en arrière-plan"], "verb": ["Run it", "Le lancer"], "does": ["One of the project's AI assistants does the skill while you go on: it may read the project and run archvow, nothing else. What it adds is the AI's, To review. Implement and Review give their instructions only (--prompt).", "Un des assistants IA du projet fait le skill pendant que tu continues : il peut lire le projet et lancer archvow, rien d'autre. Ce qu'il ajoute est de l'IA, À relire. Implémenter et Relire donnent seulement leurs consignes (--prompt)."]},
     "draft": {"title": ["An AI draft of an answer", "Un brouillon IA d'une réponse"], "verb": ["Draft it", "Le rédiger"], "does": ["One of the project's AI assistants writes a draft answer, text only. Nothing is saved: you read it and save it with the answer.", "Un des assistants IA du projet rédige un brouillon de réponse, en texte seul. Rien n'est enregistré : tu le relis et l'enregistres avec la réponse."]},

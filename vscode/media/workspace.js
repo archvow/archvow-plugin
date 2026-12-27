@@ -47,13 +47,13 @@
     mode: 'empty', resultLabel: '', title: '', tryForm: {}, tryLast: {},
     tryIssue: { open: false, component: '', question: '', detected: '', saving: false, error: '', savedComp: '', savedQuestion: '' },
     component: '', view: 0, filter: 'all',
-    sel: { decision: '', question: '', safety: '', assumption: '', data: '', example: '', other: -1 },
+    sel: { decision: '', question: '', safety: '', assumption: '', data: '', example: '', packageExample: '', featureExample: {}, other: -1 },
     /** 0.18.0: the output file shown per example (Examples view); the search (show <name> --json), its
      *  group filter and selected hit, and the text typed in the sidebar's find field. */
-    exampleFile: {}, search: null, searchName: '', searchGroup: '', searchSel: 0, findText: '',
+    exampleFile: {}, exampleRemove: null, linkBrief: null,
+    exampleForm: { scope: 'component', lockedId: '', folder: '', input: [], expected: [], hasScenario: false, scenario: '', story: { scenario: '', rule: '', given: '', when: '', then: '' }, scenarioDirty: false, scenarioOpen: false, newBucket: '', newName: '', newContent: '', newError: '', savedId: '', savedDirty: false, justRecorded: {} },
+    search: null, searchName: '', searchGroup: '', searchSel: 0, findText: '',
     otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, copiedComponents: {}, resumeNeeded: {}, hadDrift: {}, copiedFeatures: {}, resumeNeededFeatures: {}, budgetWasFull: {}, waiting: {}, driftNotes: {},
-    /** The Spec view: the task the AI implements (archvow prompt) or the vow, and the tasks read. */
-    specPart: 'card', cards: {},
     /** The editor tab: the component (and its view) a command was opened from, for Back; 0044: backStack for in-page links. */
     back: null, backArmed: null, backStack: [], goingBack: false,
     command: NAV ? '' : 'check', commandFilter: '', commandGroupsOpen: {}, formSections: {}, form: {}, formHelp: '', formStep: 0, skillStep: 0,
@@ -467,6 +467,22 @@
             if (ui.walk && ui.walk.current === cid) { ui.walk.copied = false; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
           }
         }
+        if (m.ok && m.target === 'command' && m.label === 'example add' && ui.command === 'example add') {
+          const ef = ui.exampleForm;
+          const id = (ui.form.name || 'EX1').trim();
+          const key = exampleScopeKey(ef.scope, exampleCurrentTarget(ef.scope));
+          ef.savedId = id;
+          ef.savedDirty = false;
+          if (!Array.isArray(ef.justRecorded[key])) ef.justRecorded[key] = [];
+          if (!ef.justRecorded[key].includes(id)) ef.justRecorded[key].push(id);
+        }
+        if (m.ok && m.target === 'command' && m.label === 'example remove' && ui.command === 'example add') {
+          const ef = ui.exampleForm;
+          const key = exampleScopeKey(ef.scope, exampleCurrentTarget(ef.scope));
+          if (Array.isArray(ef.justRecorded[key])) ef.justRecorded[key] = ef.justRecorded[key].filter((x) => x !== ef.savedId);
+          ef.savedId = '';
+          ef.savedDirty = false;
+        }
         if (m.target === 'welcome') ui.reveal = 'welcome';  // Try it: its result shows under the cards, maybe below the fold
         if (m.target === 'overview') { pushBack({ mode: 'result' }); ui.mode = 'result'; ui.resultLabel = m.label || ''; ui.back = null; }
         break;
@@ -497,6 +513,22 @@
             ui.resumeNeeded[cid] = true;
             if (ui.walk && ui.walk.current === cid) { ui.walk.copied = false; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
           }
+        }
+        if (m.ok && m.target === 'command' && m.label === 'example add' && ui.command === 'example add') {
+          const ef = ui.exampleForm;
+          const id = (ui.form.name || 'EX1').trim();
+          const key = exampleScopeKey(ef.scope, exampleCurrentTarget(ef.scope));
+          ef.savedId = id;
+          ef.savedDirty = false;
+          if (!Array.isArray(ef.justRecorded[key])) ef.justRecorded[key] = [];
+          if (!ef.justRecorded[key].includes(id)) ef.justRecorded[key].push(id);
+        }
+        if (m.ok && m.target === 'command' && m.label === 'example remove' && ui.command === 'example add') {
+          const ef = ui.exampleForm;
+          const key = exampleScopeKey(ef.scope, exampleCurrentTarget(ef.scope));
+          if (Array.isArray(ef.justRecorded[key])) ef.justRecorded[key] = ef.justRecorded[key].filter((x) => x !== ef.savedId);
+          ef.savedId = '';
+          ef.savedDirty = false;
         }
         if (m.target === 'welcome') ui.reveal = 'welcome';
         if (ui.confirm && ui.confirm.target === m.target) ui.confirm = null;
@@ -590,9 +622,30 @@
         break;
       case 'vow':
         if (S) S.vows[m.component] = m.text;
-        ui.cards[m.component] = m.card || '';
-        if (m.card) ui.promptCache['component:' + m.component] = { ok: true, text: m.card };
         break;
+      case 'exampleFolder': {  // 0108 + 0111: live folder listing (input/, expected/, scenario.feature) for example add
+        const ef = ui.exampleForm;
+        if (ef && m.folder === ef.folder) {
+          const prevSig = `${ef.input.join('|')}::${ef.expected.join('|')}::${ef.hasScenario ? ef.scenario : ''}`;
+          ef.input = Array.isArray(m.input) ? m.input : [];
+          ef.expected = Array.isArray(m.expected) ? m.expected : [];
+          ef.hasScenario = m.hasScenario === true;
+          if (!ef.scenarioDirty) {
+            ef.scenario = String(m.scenario || '');
+            ef.story = parseExampleScenario(ef.scenario);
+          }
+          if (ef.hasScenario && ef.scenario.trim()) ef.scenarioOpen = true;
+          const nextSig = `${ef.input.join('|')}::${ef.expected.join('|')}::${ef.hasScenario ? ef.scenario : ''}`;
+          if (ef.savedId && prevSig !== nextSig) ef.savedDirty = true;
+          ef.newError = String(m.error || '');
+          if (!ef.newError && m.bucket && ef.newBucket === m.bucket) {
+            ef.newBucket = '';
+            ef.newName = '';
+            ef.newContent = '';
+          }
+        }
+        break;
+      }
       case 'promptPreview': {  // 0070 + 0093: live prompt Markdown preview payload (Build & Review)
         const kind = m.kind || 'build';
         const baseKey = `${m.scope || 'component'}:${m.target || ''}`;
@@ -976,10 +1029,6 @@
   function requestPromptPreview(spec) {
     if (!spec || spec.kind === 'resume') return;
     if (ui.promptCache[spec.key] || ui.promptPending[spec.key]) return;
-    if (spec.kind === 'build' && spec.scope === 'component' && ui.cards && ui.cards[spec.target]) {
-      ui.promptCache[spec.key] = { ok: true, text: ui.cards[spec.target] };
-      return;
-    }
     ui.promptPending[spec.key] = true;
     if (spec.kind === 'review') {
       post({ type: 'promptPreview', kind: 'review', scope: spec.scope, target: spec.target, base: spec.base || '' });
@@ -1455,14 +1504,26 @@
       const up = S.upgrade;
       const dryCmd = up.dryRunCommand || 'archvow upgrade --dry-run';
       const runCmd = up.command || 'archvow upgrade';
-      const heading = t(`Project upgrade needed (vow ${up.vowFormat} → vow ${up.expectedVowFormat})`,
-        `Mise à niveau du projet requise (vow ${up.vowFormat} → vow ${up.expectedVowFormat})`);
-      const detail = up.message || t(
-        `This project uses .vow format version ${up.vowFormat}, while the installed archvow uses format version ${up.expectedVowFormat}. Preview the changes first, then upgrade on a branch and review with git diff.`,
-        `Ce projet utilise le format .vow version ${up.vowFormat}, tandis que l'archvow installé utilise la version ${up.expectedVowFormat}. Prévisualise d'abord les changements, puis mets à niveau sur une branche et relis avec git diff.`
-      );
+      const sameFmt = up.vowFormat === up.expectedVowFormat;
+      const migs = Array.isArray(up.migrations) ? up.migrations.filter((m) => m && m.id) : [];
+      const heading = sameFmt
+        ? t('Project upgrade needed', 'Mise à niveau du projet requise')
+        : t(`Project upgrade needed (vow ${up.vowFormat} → vow ${up.expectedVowFormat})`,
+            `Mise à niveau du projet requise (vow ${up.vowFormat} → vow ${up.expectedVowFormat})`);
+      const localized = sameFmt
+        ? t('This project has pending layout or configuration migrations. Preview the changes first, then upgrade on a branch and review with git diff.',
+            'Ce projet a des migrations de structure ou de configuration en attente. Prévisualise d\'abord les changements, puis mets à niveau sur une branche et relis avec git diff.')
+        : t(
+            `This project uses .vow format version ${up.vowFormat}, while the installed archvow uses format version ${up.expectedVowFormat}. Preview the changes first, then upgrade on a branch and review with git diff.`,
+            `Ce projet utilise le format .vow version ${up.vowFormat}, tandis que l'archvow installé utilise la version ${up.expectedVowFormat}. Prévisualise d'abord les changements, puis mets à niveau sur une branche et relis avec git diff.`
+          );
+      // Avoid repeating migration summaries when the structured list is shown (also keeps FR intro intact).
+      const detail = migs.length ? localized : (up.message || localized);
+      const migList = migs.length
+        ? `<ul class="small">${migs.map((m) => `<li><code>${esc(m.id)}</code> — ${esc(m.summary || '')}</li>`).join('')}</ul>`
+        : '';
       return `<section class="welcome"><h2>${esc(t('Archvow · Upgrade required', 'Archvow · Mise à niveau requise'))}</h2>
-  <section class="card"><h3>${esc(heading)}</h3><p>${esc(detail)}</p><p class="mono small muted">${esc(S.project.root)}</p>
+  <section class="card"><h3>${esc(heading)}</h3><p>${esc(detail)}</p>${migList}<p class="mono small muted">${esc(S.project.root)}</p>
   ${runsLine()}
   <pre class="mono small">${esc(dryCmd + '\n' + runCmd)}</pre>
   <div class="row wrap">${btn(t('Preview upgrade (--dry-run)', 'Prévisualiser (--dry-run)'), 'upgradeDryRun', '', false, 'secondary')}
@@ -3289,12 +3350,15 @@
       btn(t('Open doc', 'Ouvrir la doc'), 'featureDoc', attrs({ id: name }) + ` title="${esc(t(`archvow doc ${name}: its page, written into .archvow/doc/ (ignored by Git)`, `archvow doc ${name} : sa page, écrite dans .archvow/doc/ (ignoré par Git)`))}"`, false, 'secondary'),
     ].filter(Boolean).join('');
 
-    // Tabs: Components, To review (when > 0), Open, Map & Vow
+    // Tabs: Components, To review (when > 0), Open, Examples, Map & Vow
     const showReviewTab = toReviewCount > 0;
-    const validTabs = showReviewTab ? ['components', 'review', 'open', 'map'] : ['components', 'open', 'map'];
+    const validTabs = showReviewTab ? ['components', 'review', 'open', 'examples', 'map'] : ['components', 'open', 'examples', 'map'];
     const curTab = validTabs.includes(ui.featureTab) ? ui.featureTab : 'components';
+    const fEx = exampleCounts(f);
+    const fUnrec = list(f, 'unrecorded_examples').length;
+    const fExLabel = t('Examples', 'Exemples') + (fEx.total ? ' ' + fEx.total + (fEx.failing ? ' · ' + fEx.failing + ' ✖' : fEx.passing === fEx.total ? ' ✓' : '') : fUnrec ? ' · ' + fUnrec : '');
     const tabBtn = (id, label, warn) => `<button class="tab ${curTab === id ? 'current' : ''} ${warn ? 'has-pending' : ''}" data-a="featureTab" data-tab="${id}">${esc(label)}</button>`;
-    const tabBar = `<nav class="tabs views">${tabBtn('components', comps.length ? t(`Components · ${comps.length}`, `Composants · ${comps.length}`) : t('Components', 'Composants'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', openAndDrift > 0 ? t(`Open · ${openAndDrift}`, `Ouvert · ${openAndDrift}`) : comps.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), openAndDrift > 0)}${tabBtn('map', t('Map & Vow', 'Carte et Vow'), false)}${!strict && curTab === 'components' && comps.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Component', '+ Composant'), 'addToFeature', attrs({ id: name }), false, 'link small')}` : ''}</nav>`;
+    const tabBar = `<nav class="tabs views">${tabBtn('components', comps.length ? t(`Components · ${comps.length}`, `Composants · ${comps.length}`) : t('Components', 'Composants'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', openAndDrift > 0 ? t(`Open · ${openAndDrift}`, `Ouvert · ${openAndDrift}`) : comps.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), openAndDrift > 0)}${tabBtn('examples', fExLabel, fEx.failing > 0)}${tabBtn('map', t('Map & Vow', 'Carte et Vow'), false)}${!strict && curTab === 'components' && comps.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Component', '+ Composant'), 'addToFeature', attrs({ id: name }), false, 'link small')}` : ''}</nav>`;
 
     // Tab bodies
     let tabBody = '';
@@ -3376,6 +3440,8 @@
         : (totalOpen > 0 || driftRows.length || openCompRows.length)
           ? `${openWalkBar(totalOpen || (driftRows.length + openCompRows.length), openCompIds.size, 'feature', name)}<ul class="plain-list">${driftRows.join('')}${openCompRows.join('')}</ul>`
           : `<p class="muted small tone-good">✓ ${esc(t('Nothing open: every decision is made.', "Rien d'ouvert : chaque décision est prise."))}</p>`;
+    } else if (curTab === 'examples') {
+      tabBody = examplesView(f, { scope: 'feature', target: name });
     } else {
       const chip = (n, cls) => `<button class="chip-feature ${cls}" data-a="pickFeature" data-id="${esc(n)}">${esc(n)}</button>`;
       tabBody = `<div class="card feature-map"><h3>${esc(t('Feature map', 'Carte des fonctionnalités'))}</h3>
@@ -3582,10 +3648,14 @@ ${tabBar}
     ].join('');
 
     const showReviewTab = toReviewCount > 0;
-    const validTabs = showReviewTab ? ['features', 'review', 'open', 'map'] : ['features', 'open', 'map'];
+    const validTabs = showReviewTab ? ['features', 'review', 'open', 'examples', 'map'] : ['features', 'open', 'examples', 'map'];
     const curTab = validTabs.includes(ui.packageTab) ? ui.packageTab : 'features';
+    const pkgExView = { examples: S.packageExamples || [], unrecorded_examples: S.packageUnrecordedExamples || [], rule_texts: S.packageRuleTexts || {} };
+    const pEx = exampleCounts(pkgExView);
+    const pUnrec = list(pkgExView, 'unrecorded_examples').length;
+    const pExLabel = t('Examples', 'Exemples') + (pEx.total ? ' ' + pEx.total + (pEx.failing ? ' · ' + pEx.failing + ' ✖' : pEx.passing === pEx.total ? ' ✓' : '') : pUnrec ? ' · ' + pUnrec : '');
     const tabBtn = (id, label, warn) => `<button class="tab ${curTab === id ? 'current' : ''} ${warn ? 'has-pending' : ''}" data-a="packageTab" data-tab="${id}">${esc(label)}</button>`;
-    const tabBar = `<nav class="tabs views">${tabBtn('features', allFeatures.length ? t(`Features · ${allFeatures.length}`, `Fonctionnalités · ${allFeatures.length}`) : t('Features', 'Fonctionnalités'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', pkgOpenAndDrift > 0 ? t(`Open · ${pkgOpenAndDrift}`, `Ouvert · ${pkgOpenAndDrift}`) : allFeatures.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), pkgOpenAndDrift > 0)}${tabBtn('map', t('Briefs & Map', 'Briefs et Carte'), false)}${curTab === 'features' && allFeatures.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Feature', '+ Fonctionnalité'), 'addFeature', '', false, 'link small')}` : ''}</nav>`;
+    const tabBar = `<nav class="tabs views">${tabBtn('features', allFeatures.length ? t(`Features · ${allFeatures.length}`, `Fonctionnalités · ${allFeatures.length}`) : t('Features', 'Fonctionnalités'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', pkgOpenAndDrift > 0 ? t(`Open · ${pkgOpenAndDrift}`, `Ouvert · ${pkgOpenAndDrift}`) : allFeatures.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), pkgOpenAndDrift > 0)}${tabBtn('examples', pExLabel, pEx.failing > 0)}${tabBtn('map', t('Briefs & Map', 'Briefs et Carte'), false)}${curTab === 'features' && allFeatures.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Feature', '+ Fonctionnalité'), 'addFeature', '', false, 'link small')}` : ''}</nav>`;
 
     let tabBody = '';
     if (curTab === 'features') {
@@ -3640,6 +3710,8 @@ ${tabBar}
         : (totalOpen > 0 || driftRows.length || openCompRows.length)
           ? `${openWalkBar(totalOpen || (driftRows.length + openCompRows.length), openCompIds.size, 'package', pkg)}<ul class="plain-list">${driftRows.join('')}${openCompRows.join('')}</ul>`
           : `<p class="muted small tone-good">✓ ${esc(t('Nothing open: every decision across all features is answered or has an AI proposal.', "Rien d'ouvert : chaque décision de toutes les fonctionnalités est répondue ou proposée par l'IA."))}</p>`;
+    } else if (curTab === 'examples') {
+      tabBody = examplesView(pkgExView, { scope: 'package', target: pkg });
     } else {
       const chips = allFeatures.map((f) => `<button class="chip-feature" data-a="pickFeature" data-id="${esc(str(f, 'feature'))}">${esc(str(f, 'feature'))}</button>`).join('');
       const briefRows = briefFiles.length
@@ -3685,19 +3757,23 @@ ${tabBar}
     const localOtherResolved = S.work.otherResolved.filter((item) => isLocalOther(item)).length;
     const aiCount = (i) => (!ai ? 0 : i === 0 ? ai.toReview.decisions : i === 2 ? ai.toReview.safety : i === 3 ? ai.toReview.assumptions : i === 4 ? ai.toReview.rules : 0);
     const ex = exampleCounts(view);
+    const unrec = list(view, 'unrecorded_examples').length;
+    const showExamplesTab = !(view && view.takes_examples === false && !ex.total && !unrec);
+    if (ui.view === 8 && !showExamplesTab) ui.view = 0;
     const drift = list(view, 'drift');
     if (ui.view === 9 && !drift.length) ui.view = 2;
     const driftDot = (place) => drift.some((r) => str(r, 'place') === place) ? '<span class="drift-dot">●</span>' : '';
     const hasPlaceDrift = (i) => (i === 0 && drift.some((r) => str(r, 'place') === 'decisions'))
       || (i === 2 && drift.some((r) => str(r, 'place') === 'safety'));
-    const viewBar = VIEW_ORDER.map((i) => {  // every view always shows, Examples too (before Tasks); Drift only while drifting
+    const viewBar = VIEW_ORDER.map((i) => {  // every view always shows, Examples hidden only on examples:false types; Drift only while drifting
       const name = names[i];
+      if (i === 8 && !showExamplesTab) return '';
       if (i === 9) {
         return drift.length ? `<button class="tab drift-tab ${ui.view === 9 ? 'current' : ''}" data-a="view" data-i="9" title="${esc(t('Why this component drifts, place by place', 'Pourquoi ce composant dérive, endroit par endroit'))}">${esc(name + ' · ' + drift.length)}</button>` : '';
       }
       const label = i < 6 ? name + (counts.pending[i] > 0 ? ' · ' + counts.pending[i] + (i === 5 ? t(' to build', ' à construire') : '') : counts.total[i] > 0 && !hasPlaceDrift(i) ? ' ✓' : '')
         : i === 7 ? name + (localOtherPending ? ' · ' + localOtherPending : localOtherResolved ? ' ✓' : '')
-        : i === 8 ? name + (!ex.total ? '' : ' ' + ex.total + (ex.failing ? ' · ' + ex.failing + ' ✖' : ex.passing === ex.total ? ' ✓' : '')) : name;
+        : i === 8 ? name + (!ex.total ? '' : ' ' + ex.total + (ex.failing ? ' · ' + ex.failing + ' ✖' : ex.passing === ex.total ? ' ✓' : '')) + (!ex.total && unrec ? ' · ' + unrec : '') : name;
       const dot = aiCount(i);
       const tip = i === 5 ? (counts.pending[i] > 0 ? t(`${counts.pending[i]} to build: the AI (or you) writes the code and its marked tests; each task is done when they exist`,
           `${counts.pending[i]} à construire : l'IA (ou toi) écrit le code et ses tests marqués ; chaque tâche est faite quand ils existent`) : t('Nothing to build', 'Rien à construire'))
@@ -3789,10 +3865,13 @@ ${tabBar}
 
   /** "+ Add": what a person adds to this component (a new component is added from the Components tab). */
   function addMenu() {
+    const view = snapshot();
+    const canExample = !view || view.takes_examples !== false;
     const item = (label, cmd, does) => `<button class="ai-item" role="menuitem" ${cmd}><span class="grow"><b>${esc(label)}</b></span><span class="mono small muted">${esc(does)}</span></button>`;
     return `<div class="ai-menu add-menu" role="menu">${item(t('A question', 'Une question'), `data-a="openCommand" data-command="question add" data-component="${esc(ui.component)}"`, 'question add')}
   ${item(t('A rule', 'Une règle'), 'data-a="addRule"', 'rule add')}
-  ${item(t('An assumption', 'Une hypothèse'), `data-a="openCommand" data-command="assumption add" data-component="${esc(ui.component)}"`, 'assumption add')}</div>`;
+  ${item(t('An assumption', 'Une hypothèse'), `data-a="openCommand" data-command="assumption add" data-component="${esc(ui.component)}"`, 'assumption add')}${canExample ? `
+  ${item(t('A business example', 'Un exemple métier'), `data-a="openCommand" data-command="example add" data-component="${esc(ui.component)}"`, 'example add')}` : ''}</div>`;
   }
 
   /** "All AI skills": the five, in the order of the work, plain names, the skill small, and why one cannot run yet. */
@@ -4138,28 +4217,61 @@ ${tabBar}
     return ordered.map((rule) => ({ rule, text: rule ? str(texts, rule) : '', items: rows.filter((e) => str(e, 'rule') === rule) }));
   }
 
-  /** The Examples view (0.18.0): the examples as cards grouped by rule, left; the selected one, right - its
-   *  scenario, then each output file expected/ | actual/ side by side, by kind, with the differences marked. */
-  function examplesView(view) {
+  /** The Examples view (0.18.0 + 0108): shared across Component, Feature, and Package scopes.
+   *  Cards grouped by rule (with title beside EX<n>) + vertical Found on disk list with per-row Load EX<n> left;
+   *  the selected example right (Open-in-editor vertical file lists, ARCH055 Accept updated files…, bottom Remove…). */
+  function examplesView(view, scopeOpt) {
+    const scope = (scopeOpt && scopeOpt.scope) || 'component';
+    const target = (scopeOpt && scopeOpt.target) || ui.component || '';
     const rows = list(view, 'examples');
-    if (!rows.length) {
-      return split(`<p class="muted">${esc(t('No business example on this component.', "Aucun exemple métier sur ce composant."))}</p>
-  <div class="row">${btn(t('Record an example…', 'Enregistrer un exemple…'), 'openCommand', attrs({ command: 'example add', component: ui.component }), false, 'secondary')}</div>`, '');
+    const unrecorded = list(view, 'unrecorded_examples');
+    const openBase = scope === 'package' ? { command: 'example add', package: 'true' }
+      : scope === 'feature' ? { command: 'example add', feature: target }
+      : { command: 'example add', component: target };
+    const emptyText = scope === 'package'
+      ? t('No package-level business example yet.', 'Aucun exemple métier au niveau paquet.')
+      : scope === 'feature'
+        ? t('No feature-level business example yet.', 'Aucun exemple métier sur cette fonctionnalité.')
+        : t('No business example on this component.', 'Aucun exemple métier sur ce composant.');
+    if (!rows.length && !unrecorded.length) {
+      return split(`<p class="muted">${esc(emptyText)}</p>
+  <div class="row">${btn(t('Record an example…', 'Enregistrer un exemple…'), 'openCommand', attrs(openBase), false, 'secondary')}</div>`, '');
     }
-    if (!rows.some((e) => str(e, 'name') === ui.sel.example)) {
+    const selKey = scope === 'package' ? 'packageExample' : scope === 'feature' ? 'featureExample:' + target : 'example';
+    const getSel = () => (scope === 'feature' ? (ui.sel.featureExample && ui.sel.featureExample[target]) || '' : ui.sel[selKey] || '');
+    const setSel = (v) => {
+      if (scope === 'feature') {
+        if (!ui.sel.featureExample) ui.sel.featureExample = {};
+        ui.sel.featureExample[target] = v;
+      } else {
+        ui.sel[selKey] = v;
+      }
+    };
+    if (rows.length && !rows.some((e) => str(e, 'name') === getSel())) {
       const first = rows.find((e) => exampleState(e).result === 'failing') || rows[0];
-      ui.sel.example = str(first, 'name');
+      setSel(str(first, 'name'));
     }
-    const grouped = exampleGroups(view).map((g) => `<div class="example-rule"><b class="mono">${esc(g.rule || t('No rule named', 'Aucune règle nommée'))}</b>${g.text ? ` <span class="muted small">${esc(g.text)}</span>` : ''}</div>
+    const curSel = getSel();
+    const headAction = `<div class="row examples-head-row">${btn(t('+ Record example…', '+ Enregistrer un exemple…'), 'openCommand', attrs(openBase), false, 'secondary small')}</div>`;
+    const grouped = rows.length ? exampleGroups(view).map((g) => `<div class="example-rule"><b class="mono">${esc(g.rule || t('No rule named', 'Aucune règle nommée'))}</b>${g.text ? ` <span class="muted small">${esc(g.text)}</span>` : ''}</div>
   <ul class="cards" data-scroll="cards-example-${esc(g.rule || 'none')}">${g.items.map((e) => {
     const state = exampleState(e);
     const name = str(e, 'name');
-    return `<li class="item-card example-card ${ui.sel.example === name ? 'selected' : ''} ${state.result === 'passing' ? 'done' : 'open'}" data-a="sel" data-kind="example" data-key="${esc(name)}">
-  <div class="card-q" title="${esc(name)}"><b class="mark tone-${state.tone}">${esc(state.mark)}</b> ${esc(name)}</div>
+    const title = str(e, 'title');
+    return `<li class="item-card example-card ${curSel === name ? 'selected' : ''} ${state.result === 'passing' ? 'done' : 'open'}" data-a="selExample" data-scope="${esc(scope)}" data-target="${esc(target)}" data-key="${esc(name)}">
+  <div class="card-q" title="${esc(title ? name + ' — ' + title : name)}"><b class="mark tone-${state.tone}">${esc(state.mark)}</b> <span class="mono">${esc(name)}</span>${title ? ` <span class="example-card-title">${esc(title)}</span>` : ''}</div>
   <div class="card-note tone-${state.tone}" title="${esc(state.text)}">${esc(state.result === 'passing' ? [str(e, 'level'), byOn(e)].filter(Boolean).join(' · ') : state.text)}</div></li>`;
-  }).join('')}</ul>`).join('');
-    const selected = rows.find((e) => str(e, 'name') === ui.sel.example);
-    return split(grouped, exampleDetail(view, selected));
+  }).join('')}</ul>`).join('') : `<p class="muted small">${esc(t('No example recorded in the vow yet.', 'Aucun exemple enregistré dans le vow.'))}</p>`;
+    const diskList = unrecorded.length ? `<div class="example-disk"><div class="example-disk-head">${esc(t(`Found on disk (${unrecorded.length})`, `Trouvés sur disque (${unrecorded.length})`))}</div>
+  <ul class="plain-list example-disk-list">${unrecorded.map((u) => {
+    const id = str(u, 'name');
+    const inCount = Array.isArray(u.input) ? u.input.length : (Number(u.input_count) || 0);
+    const expCount = Array.isArray(u.expected) ? u.expected.length : (Number(u.expected_count) || 0);
+    const counts = `${inCount} in · ${expCount} exp${(u.has_scenario || u.scenario) ? ' · scenario' : ''}`;
+    return `<li class="example-disk-row"><span><b class="mono">${esc(id)}</b> <span class="muted small">${esc(counts)}</span></span>${btn(t(`Load ${id}`, `Charger ${id}`), 'openCommand', attrs({ ...openBase, name: id, locked: 'true' }), false, 'secondary small')}</li>`;
+  }).join('')}</ul></div>` : '';
+    const selected = rows.find((e) => str(e, 'name') === curSel);
+    return split(headAction + grouped + diskList, selected ? exampleDetail(view, selected, { scope, target }) : `<p class="muted small">${esc(t('Load a folder from "Found on disk" or record a new example.', 'Charge un dossier depuis « Trouvés sur disque » ou enregistre un nouvel exemple.'))}</p>`);
   }
 
   /** The test of an example, from show --json `evidence` ("example NAME" -> ["file::test"]). */
@@ -4170,8 +4282,11 @@ ${tabBar}
   }
 
   /** The selected example: what the business team said, and what the code gave. */
-  function exampleDetail(view, e) {
+  function exampleDetail(view, e, scopeOpt) {
+    const scope = (scopeOpt && scopeOpt.scope) || 'component';
+    const target = (scopeOpt && scopeOpt.target) || ui.component || '';
     const name = str(e, 'name');
+    const title = str(e, 'title');
     const state = exampleState(e);
     const folder = str(e, 'folder');
     const files = list(e, 'files');
@@ -4180,7 +4295,22 @@ ${tabBar}
     const src = e.source && typeof e.source === 'object' ? e.source : null;
     const ref = src && str(src, 'file') ? (str(src, 'section') ? `${str(src, 'file')}#${str(src, 'section')}` : str(src, 'file')) : '';
     const test = exampleTest(view, name);
-    const command = `archvow example add ${ui.component} ${name}`;
+    const command = scope === 'package' ? `archvow example add --package ${name}`
+      : scope === 'feature' ? `archvow example add --feature ${target} ${name}`
+      : `archvow example add ${target} ${name}`;
+    const markName = scope === 'package' ? `package:${name}` : scope === 'feature' ? `${target}:${name}` : name;
+    const openBase = scope === 'package' ? { command: 'example add', package: 'true', name, locked: 'true' }
+      : scope === 'feature' ? { command: 'example add', feature: target, name, locked: 'true' }
+      : { command: 'example add', component: target, name, locked: 'true' };
+    const inputFiles = Array.isArray(e.input_files) ? e.input_files.map(String) : [];
+    const expectedFiles = Array.isArray(e.expected_files) ? e.expected_files.map(String) : files.filter((f) => str(f, 'state') !== 'extra').map((f) => str(f, 'name'));
+    const pathRows = [
+      ...inputFiles.map((f) => ({ rel: `input/${f}`, full: `${folder}/input/${f}` })),
+      ...expectedFiles.map((f) => ({ rel: `expected/${f}`, full: `${folder}/expected/${f}` })),
+      ...(str(e, 'scenario') ? [{ rel: 'scenario.feature', full: `${folder}/scenario.feature` }] : []),
+    ];
+    const filePathList = pathRows.length ? `<div class="example-paths"><div class="example-paths-head muted small">${esc(t('Files', 'Fichiers'))} <span class="mono">${esc(folder)}/</span></div>
+  <ul class="plain-list example-path-list">${pathRows.map((p) => `<li class="example-path-row"><span class="mono small">${esc(p.rel)}</span>${btn(t('Open', 'Ouvrir'), 'openFile', attrs({ file: p.full, line: 0 }), false, 'secondary small')}</li>`).join('')}</ul></div>` : '';
     const fileButtons = files.length > 1 ? `<div class="row wrap example-files">${files.map((f) => btn(str(f, 'name'), 'exampleFile', attrs({ id: name, key: str(f, 'name') })
       + ` title="${esc(str(f, 'kind') + ' · ' + str(f, 'state'))}"`, false, shown && str(shown, 'name') === str(f, 'name') ? 'on small' : 'secondary small')).join('')}</div>` : '';
     const opens = [
@@ -4188,21 +4318,32 @@ ${tabBar}
       shown && e.actual ? btn(t('Open actual/', 'Ouvrir actual/'), 'openFile', attrs({ file: `${folder}/actual/${str(shown, 'name')}`, line: 0 }), str(shown, 'state') === 'missing', 'secondary small') : '',
       test ? btn(t('Open test', 'Ouvrir le test'), 'openFile', attrs({ file: test, line: 0 }), false, 'secondary small') : '',
     ].join('');
+    const acceptUpdated = e.unchanged === false
+      ? `<div class="alert bad"><b>${esc(t('Files changed since recorded (ARCH055).', 'Fichiers modifiés depuis leur enregistrement (ARCH055).'))}</b>
+  <div>${esc(t('Put the files back, or accept the updated files as the new expected fingerprint.', 'Remets les fichiers en place, ou accepte les fichiers modifiés comme nouvelle empreinte attendue.'))}</div>
+  <div class="row">${btn(t('Accept updated files…', 'Accepter les fichiers modifiés…'), 'openCommand', attrs(openBase), false, 'secondary small')}</div></div>` : '';
     const fix = state.result === 'failing' ? `<div class="alert bad"><b>${esc(t('Fix the code, not the example.', "Corrige le code, pas l'exemple."))}</b> ${esc(t('Click ↻ Resume AI so the AI fixes the code.', "Clique sur ↻ Reprendre l'IA pour que l'IA corrige le code."))}
   <div>${esc(t('The AI is told the same. If the business team says the expected result is wrong, a person replaces the files and records them again:', "L'IA a la même consigne. Si le métier dit que le résultat attendu est faux, une personne remplace les fichiers et les enregistre à nouveau :"))}</div>
   <div class="row">${terminalCommand(command, { copy: false })}${btn(t('Copy command', 'Copier la commande'), 'copyText', attrs({ text: command }), false, 'small')}</div></div>`
       : state.result === 'no_test' ? `<div class="alert warn"><b>${esc(t('No test yet, so no actual/.', "Pas encore de test, donc pas d'actual/."))}</b>
-  <div>${esc(t(`Ask the AI: implement the test of example ${name}. Its card lists the files and the mark @pytest.mark.example("${name}").`,
-    `Demande à l'IA : implémente le test de l'exemple ${name}. Sa fiche donne les fichiers et la marque @pytest.mark.example("${name}").`))}</div></div>` : '';
+  <div>${esc(t(`Ask the AI: implement the test of example ${name}. Its card lists the files and the mark @pytest.mark.example("${markName}").`,
+    `Demande à l'IA : implémente le test de l'exemple ${name}. Sa fiche donne les fichiers et la marque @pytest.mark.example("${markName}").`))}</div></div>` : '';
+    const rmOpen = ui.exampleRemove && ui.exampleRemove.scope === scope && ui.exampleRemove.target === target && ui.exampleRemove.id === name;
+    const removeBlock = rmOpen
+      ? `<div class="alert warn example-remove-confirm"><b>${esc(t(`Remove ${name} from the spec?`, `Retirer ${name} de la spec ?`))}</b>
+  <div>${esc(t(`Detaches ${name} from the vow. Its files in ${folder}/ stay on disk.`, `Détache ${name} du vow. Ses fichiers dans ${folder}/ restent sur disque.`))}</div>
+  <div class="row end">${btn(t('Cancel', 'Annuler'), 'removeExampleCancel', '', false, 'secondary small')}${btn(t('Remove', 'Retirer'), 'removeExampleConfirm', attrs({ scope, target, id: name }), false, 'small')}</div></div>`
+      : `<div class="row end example-remove-bar">${btn(t('Remove…', 'Retirer…'), 'removeExampleAsk', attrs({ scope, target, id: name }), false, 'secondary small remove-quiet')}</div>`;
     return `${answerHead(t('Example', 'Exemple') + (str(e, 'ticket') ? ' · ' + str(e, 'ticket') : ''), state.mark + ' ' + (state.result === 'failing' ? t('failing', 'en échec') : state.result === 'passing' ? t('passing', 'réussi') : state.result === 'no_test' ? t('no test yet', 'pas encore de test') : t('not run', 'pas lancé')), state.tone)}
-  <h3 class="example-name">${esc(name)}</h3>
+  <h3 class="example-name"><span class="mono">${esc(name)}</span>${title ? ` <span class="example-detail-title">— ${esc(title)}</span>` : ''}</h3>
   <p class="muted small">${esc([str(e, 'rule') ? t('rule ', 'règle ') + str(e, 'rule') : t('no rule named', 'aucune règle nommée'), str(e, 'level'), byOn(e),
     str(e, 'run_on') ? t('last run ', 'dernier lancement ') + str(e, 'run_on') : ''].filter(Boolean).join(' · '))}</p>
   ${ref ? `<p class="drawn-from muted small">${esc(t('Drawn from', 'Tiré de'))}: <span class="link" data-a="openBrief" data-ref="${esc(ref)}">${esc(ref)}</span></p>` : ''}
-  ${e.unchanged === false ? `<p class="tone-bad small">${esc(t('Its files changed since they were recorded (ARCH055): put them back, or a person records them again.', 'Ses fichiers ont changé depuis leur enregistrement (ARCH055) : les remettre, ou une personne les enregistre à nouveau.'))}</p>` : ''}
+  ${acceptUpdated}
   ${str(e, 'scenario') ? `<pre class="plain scenario">${esc(str(e, 'scenario'))}</pre>` : ''}
+  ${filePathList}
   ${fileButtons}${shown ? exampleDiff(shown, e) : ''}
-  <div class="row wrap">${opens}</div>${fix}`;
+  <div class="row wrap">${opens}</div>${fix}${removeBlock}`;
   }
 
   /** One output file, expected/ | actual/ side by side (show --json `files`): a table (CSV, JSON Lines) row by
@@ -4465,16 +4606,21 @@ ${tabBar}
   function drawnFrom(view) {
     const src = view && typeof view.source === 'object' && view.source ? view.source : null;
     const file = src ? str(src, 'file') : '';
-    if (!file) {  // 1.7.3: no brief yet - Add file… writes its section in the feature's brief
+    if (!file) {  // 1.7.3 + 0108: Link brief… (component edit --from) beside Attach file… (brief attach)
       const id = str(view, 'component');
       if (!id) return '';
-      return `<div class="drawn-from muted small row wrap">${esc(t('No brief yet', 'Pas encore de brief'))} · ${btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key: 'component:' + id, brief: id, section: '' }), false, 'secondary small')}</div>
-  ${attachArea('component:' + id, id, [], '', true, true)}`;
+      const linking = ui.linkBrief && ui.linkBrief.component === id;
+      const choices = briefChoices();
+      const linkBox = linking ? `<div class="attach-area"><div class="row wrap"><label class="small muted">${esc(t('Brief or section', 'Brief ou section'))}</label>
+  <select data-change="linkBriefPick"><option value="">${esc(t('Choose a brief section…', 'Choisir une section de brief…'))}</option>${choices.map((c) => `<option value="${esc(c)}" ${ui.linkBrief.ref === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+  <div class="row">${btn(t('Link', 'Lier'), 'linkBriefSave', attrs({ component: id }), !ui.linkBrief.ref)}${btn(t('Cancel', 'Annuler'), 'linkBriefCancel', '', false, 'secondary')}</div></div>` : '';
+      return `<div class="drawn-from muted small row wrap">${esc(t('No brief yet', 'Pas encore de brief'))} · ${choices.length ? btn(t('Link brief…', 'Lier un brief…'), 'linkBriefOpen', attrs({ component: id }), false, 'secondary small') + ' · ' : ''}${btn(t('Attach file…', 'Joindre un fichier…'), 'attachOpen', attrs({ key: 'component:' + id, brief: id, section: '' }), false, 'secondary small')}</div>
+  ${linkBox}${attachArea('component:' + id, id, [], '', true, true)}`;
     }
     const ref = str(src, 'section') ? `${file}#${str(src, 'section')}` : file;
-    // 1.7.2: the section's files, and Add file… for that section (no pick)
+    // 1.7.2: the section's files, and Attach file… for that section (no pick)
     const key = 'component:' + ref;
-    const add = file.endsWith('.md') ? btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key, brief: file, section: str(src, 'section') }), false, 'secondary small') : '';
+    const add = file.endsWith('.md') ? btn(t('Attach file…', 'Joindre un fichier…'), 'attachOpen', attrs({ key, brief: file, section: str(src, 'section') }), false, 'secondary small') : '';
     return `<div class="drawn-from muted small row wrap">${esc(t('Drawn from', 'Tiré de'))}: <span class="link" data-a="openBrief" data-ref="${esc(ref)}" title="${esc(t('Open the brief at this heading', 'Ouvrir la brief à ce titre'))}">${esc(ref)}</span> <span class="spec-role role-brief" title="${esc(t('Brief context — the component spec always wins', 'Contexte du brief — la spec du composant prime toujours'))}">${esc(t('CONTEXT', 'CONTEXTE'))}</span>${fileChips(list(src, 'attachments'), ref, true)}${add}</div>
   ${attachArea(key, file, [], str(src, 'section'), true)}`;
   }
@@ -5622,8 +5768,8 @@ ${tabBar}
   }
 
   /**
-   * Spec: one view of the component's spec - the task the AI implements (archvow prompt: nothing generated is
-   * committed since archvow 2.0) and the vow it is written from. One place to read them; both read only.
+   * Spec: read-only view of the component's .vow source alongside its Component files tree.
+   * The AI build task lives in the shared Prompt preview drawer (one renderer, one cache).
    */
   function vowView() {
     const text = S.vows[ui.component];
@@ -5631,20 +5777,12 @@ ${tabBar}
       post({ type: 'vow', component: ui.component });
       return `<p class="muted">${esc(t('Loading', 'Chargement'))}…</p>`;
     }
-    const part = ui.specPart === 'vow' ? 'vow' : 'card';
-    const toggle = `<div class="segmented" role="radiogroup">${[['card', t('The task the AI implements', "La tâche que l'IA implémente")], ['vow', t('The vow it is written from', 'Le vow dont elle est écrite')]]
-      .map(([id, l]) => `<button type="button" role="radio" aria-checked="${part === id}" class="${part === id ? 'on' : 'secondary'}" data-a="specPart" data-id="${id}">${esc(l)}</button>`).join('')}</div>`;
     const entry = list(S.spec, 'containers').flatMap((c) => list(c, 'components')).find((x) => str(x, 'id') === ui.component) || {};
-    const file = part === 'vow' ? `.archvow/features/${str(entry, 'feature') || '…'}/components/${ui.component}.vow` : `archvow prompt ${ui.component}`;
-    const bar = `<div class="row wrap">${toggle}<span class="muted small"><code>${esc(file)}</code> - ${esc(t('read only: change it with the commands (Edit, + Question, + Rule...)', 'en lecture seule : la changer avec les commandes (Modifier, + Question, + Règle...)'))}</span>
-  ${part === 'vow' ? btn(t('Open in the editor', "Ouvrir dans l'éditeur"), 'openVowFile', '', false, 'secondary') : btn(t('Copy', 'Copier'), 'aiPrompt', '', false, 'secondary')}${btn(t('Project vow', 'Vow du projet'), 'openProjectVow', '', false, 'secondary')}</div>`;
-    // 1.1.0: "Where it is" on the right of the text, its own title and scroll; above it when the panel is narrow
-    const where = filesBlock(componentFiles(ui.component), t('Where it is', 'Où il est'), true);
+    const file = `.archvow/features/${str(entry, 'feature') || '…'}/components/${ui.component}.vow`;
+    const bar = `<div class="row wrap">${btn(t('◧ Preview task', '◧ Aperçu de la tâche'), 'openTaskPreview', '', false, 'secondary')}${btn(t('Open in the editor', "Ouvrir dans l'éditeur"), 'openVowFile', '', false, 'secondary')}${btn(t('Project vow', 'Vow du projet'), 'openProjectVow', '', false, 'secondary')}<span class="muted small"><code>${esc(file)}</code> - ${esc(t('read only: change it with the commands (Edit, + Question, + Rule...)', 'en lecture seule : la changer avec les commandes (Modifier, + Question, + Règle...)'))}</span></div>`;
+    // 1.1.0 + 0106: "Component files" on the right of the .vow source, its own title and scroll; above it when narrow
+    const where = filesBlock(componentFiles(ui.component), t('Component files', 'Fichiers du composant'), true);
     const split = (inner) => `<div class="spec-split"><div class="spec-text">${inner}</div>${where ? `<aside class="spec-where">${where}</aside>` : ''}</div>`;
-    if (part === 'card') {
-      const card = ui.cards[ui.component] || '';
-      return bar + split(card ? `<pre class="plain card-md">${esc(card)}</pre>` : `<p class="muted">${esc(t('archvow prompt gave nothing for this component.', "archvow prompt n'a rien donné pour ce composant."))}</p>`);
-    }
     if (!text) return bar + split(`<p class="muted">${esc(t('No vow for this component.', 'Pas de vow pour ce composant.'))}</p>`);
     const lines = text.split('\n').map((line) => {
       const m = /^(\s*)("(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z0-9_./-]*)(.*)$/.exec(line);
@@ -6028,6 +6166,295 @@ ${tabBar}
     }
     // template new: the templates to extend and their settings, from the installed archvow
     if (name === 'template new') post({ type: 'catalog', template: '' });
+    if (name === 'example add') initExampleForm(values);
+  }
+
+  function exampleScopeKey(scope, target) { return `${scope || 'component'}:${target || ''}`; }
+
+  function exampleCurrentTarget(scope) {
+    if (scope === 'package') return (S && S.project && S.project.name) || str(S && S.spec && S.spec.system, 'name') || 'package';
+    return scope === 'feature' ? (ui.form.feature || '') : (ui.form.component || '');
+  }
+
+  function parseExampleScenario(content) {
+    const out = { scenario: '', rule: '', given: '', when: '', then: '' };
+    const strip = (line, words) => {
+      for (const w of words) if (line.startsWith(w)) return line.slice(w.length).trim();
+      return null;
+    };
+    for (const raw of String(content || '').split(/\r?\n/)) {
+      const l = raw.trim();
+      if (!l || l.startsWith('#')) continue;
+      let v;
+      if ((v = strip(l, ['Scenario:', 'Example:', 'Scénario:', 'Exemple:'])) !== null && !out.scenario) out.scenario = v;
+      else if ((v = strip(l, ['Rule:', 'Règle:'])) !== null && !out.rule) out.rule = v;
+      else if ((v = strip(l, ['Given ', 'Soit ', 'Étant donné '])) !== null) out.given = out.given ? `${out.given}; ${v}` : v;
+      else if ((v = strip(l, ['When ', 'Quand ', 'Lorsque '])) !== null) out.when = out.when ? `${out.when}; ${v}` : v;
+      else if ((v = strip(l, ['Then ', 'Alors '])) !== null) out.then = out.then ? `${out.then}; ${v}` : v;
+    }
+    if (out.given === '...') out.given = '';
+    if (out.when === '...') out.when = '';
+    if (out.then === '...') out.then = '';
+    return out;
+  }
+
+  function formatExampleScenario(story, fallbackId) {
+    const g = String((story && story.given) || '').trim();
+    const w = String((story && story.when) || '').trim();
+    const th = String((story && story.then) || '').trim();
+    const r = String((story && story.rule) || '').trim();
+    if (!g && !w && !th && !r) return '';
+    const title = String((story && story.scenario) || '').trim() || String(fallbackId || 'EX1').trim();
+    const french = fr();
+    const lines = [`${french ? 'Scénario: ' : 'Scenario: '}${title}`];
+    if (r) lines.push(`${french ? '  Règle: ' : '  Rule: '}${r}`);
+    if (g) lines.push(`${french ? '  Étant donné ' : '  Given '}${g}`);
+    if (w) lines.push(`${french ? '  Quand ' : '  When '}${w}`);
+    if (th) lines.push(`${french ? '  Alors ' : '  Then '}${th}`);
+    return lines.join('\n') + '\n';
+  }
+
+  function exampleStoryPlaceholders(inputFiles, expectedFiles, target) {
+    const pick = (bucket, files) => (!Array.isArray(files) || !files.length ? ''
+      : files.length === 1 ? `${bucket}/${files[0]}` : `${bucket}/${files[0]} (+${files.length - 1})`);
+    const inRef = pick('input', inputFiles);
+    const expRef = pick('expected', expectedFiles);
+    const cleanTarget = String(target || '').trim();
+    return {
+      given: inRef
+        ? t(`e.g. ${inRef} — describe the starting case`, `ex. ${inRef} — décris le cas d'entrée`)
+        : t('initial state or input (describe the starting case)', "état initial ou entrée (décris le cas d'entrée)"),
+      when: cleanTarget
+        ? t(`e.g. ${cleanTarget} runs — describe the action`, `ex. ${cleanTarget} s'exécute — décris l'action`)
+        : t('action that runs (call, request, job, command)', "action qui s'exécute (appel, requête, traitement, commande)"),
+      then: expRef
+        ? t(`e.g. ${expRef} — describe the expected outcome`, `ex. ${expRef} — décris le résultat attendu`)
+        : t('expected business outcome', 'résultat métier attendu'),
+    };
+  }
+
+  function exampleStoryHint(story) {
+    const g = String((story && story.given) || '').trim();
+    const w = String((story && story.when) || '').trim();
+    const th = String((story && story.then) || '').trim();
+    const r = String((story && story.rule) || '').trim();
+    if ((!g && !w && !th && !r) || (g && w && th)) return '';
+    const missing = [];
+    if (!g) missing.push(t('Given', 'Étant donné'));
+    if (!w) missing.push(t('When', 'Quand'));
+    if (!th) missing.push(t('Then', 'Alors'));
+    return t(
+      `Fill ${missing.join(', ')} — or click Remove to skip the story.`,
+      `Complète ${missing.join(', ')} — ou clique sur Retirer pour ignorer le scénario.`);
+  }
+
+  function markExampleSavedDirty() {
+    const ef = ui.exampleForm;
+    if (ui.command !== 'example add' || !ef.savedId || ef.savedDirty) return;
+    ef.savedDirty = true;
+    const runBtn = document.querySelector('[data-a="runForm"]');
+    if (runBtn) {
+      runBtn.disabled = false;
+      runBtn.textContent = t(`Update ${ef.savedId}`, `Mettre à jour ${ef.savedId}`);
+    }
+    const bar = document.getElementById('example-saved-bar');
+    if (bar) {
+      bar.classList.add('dirty');
+      const status = bar.querySelector('.example-saved-status');
+      if (status) status.textContent = t(`Modified — click Update ${ef.savedId} to save changes`, `Modifié — clique sur Mettre à jour ${ef.savedId} pour enregistrer`);
+    }
+  }
+
+  /** 0108 + 0111: compute next unused EX<n> across recorded + unrecorded + justRecorded for (scope, target). */
+  function nextExampleIdFor(scope, target) {
+    const used = new Set();
+    const addName = (n) => {
+      const m = /^EX(\d+)$/i.exec(String(n || '').trim());
+      if (m) used.add(Number(m[1]));
+    };
+    const take = (arr) => { for (const x of (Array.isArray(arr) ? arr : [])) addName(str(x, 'name')); };
+    if (scope === 'package') {
+      take(S && S.packageExamples);
+      take(S && S.packageUnrecordedExamples);
+    } else if (scope === 'feature') {
+      const f = featureOf(target);
+      take(f && f.examples);
+      take(f && f.unrecorded_examples);
+    } else {
+      const snap = S && S.snapshots && S.snapshots[target];
+      take(snap && snap.examples);
+      take(snap && snap.unrecorded_examples);
+    }
+    const extra = ui.exampleForm && ui.exampleForm.justRecorded && ui.exampleForm.justRecorded[exampleScopeKey(scope, target)];
+    if (Array.isArray(extra)) for (const id of extra) addName(id);
+    let n = 1;
+    while (used.has(n)) n++;
+    return 'EX' + n;
+  }
+
+  function exampleFolderFor(scope, target, id) {
+    const clean = String(id || '').trim();
+    if (!clean) return '';
+    if (scope === 'package') return `tests/examples/package/${clean}`;
+    if (scope === 'feature') return target ? `tests/examples/features/${target}/${clean}` : '';
+    return target ? `tests/examples/components/${target}/${clean}` : '';
+  }
+
+  function findExampleEntry(scope, target, id, unrecorded) {
+    const clean = String(id || '').trim().toUpperCase();
+    if (!clean) return null;
+    let pool = [];
+    if (scope === 'package') {
+      pool = unrecorded ? (S && S.packageUnrecordedExamples) : (S && S.packageExamples);
+    } else if (scope === 'feature') {
+      const f = featureOf(target);
+      pool = unrecorded ? (f && f.unrecorded_examples) : (f && f.examples);
+    } else {
+      const snap = S && S.snapshots && S.snapshots[target];
+      pool = unrecorded ? (snap && snap.unrecorded_examples) : (snap && snap.examples);
+    }
+    return (Array.isArray(pool) ? pool : []).find((x) => str(x, 'name').toUpperCase() === clean) || null;
+  }
+
+  function syncExampleFormTarget(lockedId) {
+    const ef = ui.exampleForm;
+    const scope = ef.scope;
+    const compChoices = choicesNow(fieldOf('example add', 'component'));
+    const featNames = Object.keys((S && S.features) || {}).filter((f) => f && f !== 'shared').sort();
+    let target = '';
+    if (scope === 'package') {
+      ui.form.package = 'true';
+      ui.form.feature = '';
+      ui.form.component = '';
+      target = (S && S.project && S.project.name) || str(S && S.spec && S.spec.system, 'name') || 'package';
+    } else if (scope === 'feature') {
+      ui.form.package = '';
+      ui.form.component = '';
+      if (!ui.form.feature || !featNames.includes(ui.form.feature)) {
+        ui.form.feature = (ui.feature && featNames.includes(ui.feature)) ? ui.feature : (featNames[0] || '');
+      }
+      target = ui.form.feature || '';
+      const f = featureOf(target);
+      if (f && !ui.form.source && str(f, 'brief')) ui.form.source = str(f, 'brief');
+    } else {
+      ui.form.package = '';
+      ui.form.feature = '';
+      const valid = compChoices.map((c) => c.value);
+      if (!ui.form.component || (valid.length && !valid.includes(ui.form.component))) {
+        ui.form.component = (ui.component && valid.includes(ui.component)) ? ui.component : (valid[0] || '');
+      }
+      target = ui.form.component || '';
+      const snap = S && S.snapshots && S.snapshots[target];
+      const entry = list(S && S.spec, 'containers').flatMap((c) => list(c, 'components')).find((c) => str(c, 'id') === target);
+      if (!ui.form.ticket) {
+        const tk = str(snap, 'spec') || str(entry, 'spec');
+        if (tk) ui.form.ticket = tk;
+      }
+      if (!ui.form.source && snap && snap.source && typeof snap.source === 'object' && str(snap.source, 'file')) {
+        ui.form.source = str(snap.source, 'section') ? `${str(snap.source, 'file')}#${str(snap.source, 'section')}` : str(snap.source, 'file');
+      }
+    }
+    const id = lockedId || nextExampleIdFor(scope, target);
+    ef.lockedId = lockedId || '';
+    ef.savedId = '';
+    ef.savedDirty = false;
+    ui.form.name = id;
+    const unrecEntry = findExampleEntry(scope, target, id, true);
+    const recEntry = findExampleEntry(scope, target, id, false);
+    if (recEntry) {
+      if (!ui.form.title && str(recEntry, 'title')) ui.form.title = str(recEntry, 'title');
+      if (!ui.form.ticket && str(recEntry, 'ticket')) ui.form.ticket = str(recEntry, 'ticket');
+      if (!ui.form.source && recEntry.source && typeof recEntry.source === 'object' && str(recEntry.source, 'file')) {
+        ui.form.source = str(recEntry.source, 'section')
+          ? `${str(recEntry.source, 'file')}#${str(recEntry.source, 'section')}`
+          : str(recEntry.source, 'file');
+      }
+    }
+    const knownFolder = str(unrecEntry, 'folder') || str(recEntry, 'folder');
+    const folder = knownFolder || exampleFolderFor(scope, target, id);
+    ef.folder = folder;
+    ef.input = unrecEntry && Array.isArray(unrecEntry.input) ? unrecEntry.input.map(String)
+      : (recEntry && Array.isArray(recEntry.input_files) ? recEntry.input_files.map(String) : []);
+    ef.expected = unrecEntry && Array.isArray(unrecEntry.expected) ? unrecEntry.expected.map(String)
+      : (recEntry && Array.isArray(recEntry.expected_files) ? recEntry.expected_files.map(String) : []);
+    const knownScen = str(recEntry, 'scenario');
+    ef.hasScenario = !!((unrecEntry && (unrecEntry.has_scenario || unrecEntry.scenario)) || knownScen);
+    ef.scenario = knownScen;
+    ef.story = parseExampleScenario(knownScen);
+    ef.scenarioDirty = false;
+    ef.scenarioOpen = !!knownScen.trim();
+    ef.newBucket = ''; ef.newName = ''; ef.newContent = ''; ef.newError = '';
+    if (folder) post({ type: 'inspectExampleFolder', folder });
+    askPreview(0);
+  }
+
+  function initExampleForm(values) {
+    const scope = values.package === 'true' ? 'package' : values.feature ? 'feature' : 'component';
+    const locked = values.locked === 'true' && values.name ? String(values.name).trim() : '';
+    delete ui.form.locked;
+    ui.exampleForm.scope = scope;
+    syncExampleFormTarget(locked);
+  }
+
+  /** 0108: Top of unified example add form — Scope switcher, target selector, and read-only auto-assigned EX<n>. */
+  function exampleAddTop() {
+    const ef = ui.exampleForm;
+    const scope = ef.scope;
+    const locked = !!ef.lockedId;
+    const pkgName = (S && S.project && S.project.name) || str(S && S.spec && S.spec.system, 'name') || 'package';
+    const featNames = Object.keys((S && S.features) || {}).filter((f) => f && f !== 'shared').sort();
+    const compChoices = choicesNow(fieldOf('example add', 'component'));
+    const scopeBtn = (id, label) => `<button type="button" class="scope-pill ${scope === id ? 'on' : ''}" data-a="exampleScope" data-scope="${id}" ${locked ? 'disabled' : ''}>${esc(label)}</button>`;
+    const targetRow = scope === 'package'
+      ? `<div class="field"><label>${esc(t('Package', 'Paquet'))}</label><div class="mono small example-readonly">${esc(pkgName)}</div><div class="muted small">${esc(t('Whole-package end-to-end example stored in project.vow.', 'Exemple bout-en-bout du paquet enregistré dans project.vow.'))}</div></div>`
+      : scope === 'feature'
+        ? `<div class="field"><label for="ex-feature">${esc(t('Feature', 'Fonctionnalité'))}</label><select id="ex-feature" data-change="exampleTarget" data-scope="feature" ${locked ? 'disabled' : ''}>${featNames.length ? featNames.map((f) => `<option value="${esc(f)}" ${ui.form.feature === f ? 'selected' : ''}>${esc(f)}</option>`).join('') : `<option value="">${esc(t('No feature yet', 'Aucune fonctionnalité'))}</option>`}</select><div class="muted small">${esc(t('Feature that owns this end-to-end example.', 'Fonctionnalité propriétaire de cet exemple bout-en-bout.'))}</div></div>`
+        : `<div class="field"><label for="ex-component">${esc(t('Component', 'Composant'))}</label><select id="ex-component" data-change="exampleTarget" data-scope="component" ${locked ? 'disabled' : ''}>${compChoices.length ? compChoices.map((c) => `<option value="${esc(c.value)}" ${ui.form.component === c.value ? 'selected' : ''}>${esc(c.label)}</option>`).join('') : `<option value="">${esc(t('No component type takes business examples here.', "Aucun type de composant ne prend d'exemple métier ici."))}</option>`}</select><div class="muted small">${esc(t('Only types that take business examples are listed.', 'Seuls les types acceptant des exemples métier sont proposés.'))}</div></div>`;
+    return `<div class="field"><label>${esc(t('Scope', 'Portée'))}</label><div class="row wrap example-scopes">${scopeBtn('package', t('Package', 'Paquet'))}${scopeBtn('feature', t('Feature', 'Fonctionnalité'))}${scopeBtn('component', t('Component', 'Composant'))}</div></div>
+  ${targetRow}
+  <div class="field"><label>${esc(t('Example ID', 'Identifiant'))}</label><div class="row wrap"><span class="example-id-badge mono">${esc(ui.form.name || 'EX1')}</span><span class="muted small">${esc(locked ? t('Locked to folder on disk', 'Verrouillé sur le dossier sur disque') : t('Assigned automatically — next unused EX<n>', 'Attribué automatiquement — prochain EX<n> libre'))}</span></div></div>`;
+  }
+
+  /** 0108–0110: Unified Example files card matching approved mockup — full relative paths in bordered banners + Write story / Remove. */
+  function exampleAddFiles() {
+    const ef = ui.exampleForm;
+    const folder = ef.folder;
+    const inCount = ef.input.length;
+    const expCount = ef.expected.length;
+    const ready = inCount > 0 && expCount > 0;
+    const bucketHtml = (bucket, heading) => {
+      const files = bucket === 'input' ? ef.input : ef.expected;
+      const creating = ef.newBucket === bucket;
+      const rows = files.length
+        ? `<ul class="plain-list example-path-list">${files.map((f) => {
+          const fullRel = `${folder}/${bucket}/${f}`;
+          return `<li class="example-file-banner"><span class="mono small ellipsis" title="${esc(fullRel)}">${esc(fullRel)}</span><span class="row tight example-banner-acts"><button type="button" class="link small" data-a="openFile" ${attrs({ file: fullRel, line: 0 })}>${esc(t('Open', 'Ouvrir'))}</button><button type="button" class="example-banner-x" data-a="exampleDeleteFile" ${attrs({ bucket, file: f })} title="${esc(t('Remove file', 'Supprimer ce fichier'))}">×</button></span></li>`;
+        }).join('')}</ul>`
+        : `<div class="mono small muted example-none">${esc(t('none yet', 'aucun fichier'))}</div>`;
+      const creator = creating ? `<div class="example-new-file"><div class="small"><b>${esc(t(`New file in ${bucket}/`, `Nouveau fichier dans ${bucket}/`))}</b></div><input class="mono" data-input="exampleNewName" data-keep="exampleNewName" placeholder="${esc(bucket === 'input' ? t('e.g. data.csv, payload.json, stdin.txt', 'ex. data.csv, payload.json, stdin.txt') : t('e.g. result.csv, response.json, stdout.txt', 'ex. result.csv, response.json, stdout.txt'))}" value="${esc(ef.newName)}">
+  <textarea rows="4" class="mono" data-input="exampleNewContent" data-keep="exampleNewContent" placeholder="${esc(t('Type or paste content here…', 'Saisis ou colle le contenu ici…'))}">${esc(ef.newContent)}</textarea>
+  ${ef.newError ? `<div class="tone-bad small">${esc(ef.newError)}</div>` : ''}
+  <div class="row">${btn(t(`Save into ${bucket}/`, `Enregistrer dans ${bucket}/`), 'exampleNewCreate', attrs({ bucket }), !ef.newName.trim(), 'small')}${btn(t('Cancel', 'Annuler'), 'exampleNewCancel', '', false, 'secondary small')}</div></div>` : '';
+      return `<div class="example-bucket-group"><div class="row example-bucket-head"><b class="mono ${files.length ? 'tone-good' : 'tone-bad'}">${files.length ? '✓' : '✖'} ${esc(heading)}</b><span class="grow"></span>${btn(t('Load file…', 'Charger un fichier…'), 'examplePickFile', attrs({ bucket }), !folder, 'secondary small')}${btn(t('+ New file', '+ Nouveau fichier'), 'exampleNewOpen', attrs({ bucket }), !folder, 'secondary small')}</div>${rows}${creator}</div>`;
+    };
+    const st = ef.story || { scenario: '', rule: '', given: '', when: '', then: '' };
+    const storyHint = ef.scenarioOpen ? exampleStoryHint(st) : '';
+    const ph = exampleStoryPlaceholders(ef.input, ef.expected, exampleCurrentTarget(ef.scope));
+    const storyRow = (part, kw, placeholder, req) => `<div class="example-story-row"><span class="example-story-kw mono${req ? ' req-kw' : ' muted'}">${esc(kw)}</span><input class="mono" data-input="exampleStoryField" data-part="${part}" data-keep="exampleStory-${part}" placeholder="${esc(placeholder)}" value="${esc(st[part] || '')}"></div>`;
+    const story = `<div class="example-story-section"><div class="row example-story-head"><div><span class="${ef.scenarioOpen ? 'tone-good' : 'muted'}">${ef.scenarioOpen ? `<b>✓ ${esc(t('Business story (Given, When, Then)', 'Scénario métier (Étant donné, Quand, Alors)'))}</b>` : esc(t('Optional: Business story (Given, When, Then)', 'Facultatif : Scénario métier (Étant donné, Quand, Alors)'))}</span> <span class="mono small muted">scenario.feature</span></div><span class="grow"></span>${btn(ef.scenarioOpen ? t('Remove', 'Retirer') : t('+ Write story', '+ Écrire un scénario'), 'exampleToggleStory', '', false, 'secondary small')}</div>
+  ${ef.scenarioOpen
+    ? `<div class="example-story-grid">${storyRow('scenario', t('Scenario:', 'Scénario :'), ui.form.name || 'EX1', false)}${storyRow('given', t('Given', 'Étant donné'), ph.given, true)}${storyRow('when', t('When', 'Quand'), ph.when, true)}${storyRow('then', t('Then', 'Alors'), ph.then, true)}${storyRow('rule', t('Rule:', 'Règle :'), t('optional — e.g. R1 or INV1', 'facultatif — ex. R1 ou INV1'), false)}</div><div id="example-story-warn" class="example-story-warn tone-warn small"${storyHint ? '' : ' hidden'}>${esc(storyHint)}</div>`
+    : `<div class="muted small">${esc(t('Explains the case in plain words (optional Rule: line links it to an invariant or project rule).', 'Explique le cas en mots simples (une ligne Rule: facultative le relie à un invariant ou une règle).'))}</div>`}</div>`;
+    const nextId = ef.savedId ? nextExampleIdFor(ef.scope, exampleCurrentTarget(ef.scope)) : '';
+    const savedBar = ef.savedId
+      ? `<div id="example-saved-bar" class="example-saved-bar${ef.savedDirty ? ' dirty' : ''}"><span class="example-saved-status ${ef.savedDirty ? 'tone-warn' : 'tone-good'}"><b>${esc(ef.savedDirty ? t(`Modified — click Update ${ef.savedId} to save changes`, `Modifié — clique sur Mettre à jour ${ef.savedId} pour enregistrer`) : t(`✓ Recorded ${ef.savedId}`, `✓ ${ef.savedId} enregistré`))}</b></span><span class="row tight">${btn(t('Open in Examples', 'Ouvrir dans Exemples'), 'exampleOpenOwner', '', false, 'secondary small')}${btn(t(`+ Record another (${nextId})`, `+ Enregistrer un autre (${nextId})`), 'exampleRecordAnother', '', false, 'secondary small')}${btn(t(`Remove ${ef.savedId}…`, `Retirer ${ef.savedId}…`), 'exampleRemoveSaved', '', false, 'secondary small')}</span></div>`
+      : '';
+    return `<div class="field"><div class="row example-files-head"><label>${esc(t('Example files', "Fichiers de l'exemple"))} <span class="req">*</span></label>${folder ? `<span class="mono small muted">${esc(folder)}/</span>` : ''}<span class="grow"></span>${btn(t('↻ Refresh', '↻ Actualiser'), 'exampleRefreshFolder', '', !folder, 'secondary small')}</div>
+  <div class="example-files-card ${ready ? 'ready' : 'pending'}">
+  <div class="example-ready-line ${ready ? 'tone-good' : 'tone-warn'}"><b>${esc(ready ? t(`✓ Ready (${inCount} input · ${expCount} expected)`, `✓ Prêt (${inCount} input · ${expCount} expected)`) : t('Add at least 1 input file and 1 expected output file', 'Ajoute au moins 1 fichier dans input/ et 1 fichier dans expected/'))}</b></div>
+  ${bucketHtml('input', 'input/')}
+  ${bucketHtml('expected', 'expected/')}
+  ${story}</div>${savedBar}</div>`;
   }
 
   /** The init form's own button (1.5.0): in a project, Undo archvow init (archvow's list, then the confirmation).
@@ -6435,6 +6862,9 @@ ${tabBar}
     } else if (name === 'brief plan') {  // 1.7.5 + 0084: select/import an existing brief OR write a new brief (yours, or an AI draft you keep)
       stages.push(stage('Plan', 'Plan', ['from_file', 'name', 'description'], 'plan'));
       ['draft', 'with_tool', 'prompt', 'stdin'].forEach((key) => seen.add(key));  // the form does these itself
+    } else if (name === 'example add') {  // 0108: unified 3-scope example form with read-only auto EX<n> and inline file manager
+      stages.push(stage('Business example', 'Exemple métier', ['title', 'ticket', 'source'], 'example-add'));
+      ['package', 'feature', 'component', 'name'].forEach((key) => seen.add(key));
     } else if (name === 'check') {
       stages.push(stage('Scope', 'Périmètre', ['base', 'complete', 'file', 'stdin']));
       stages.push(stage('Validation options', 'Options de validation', ['accept_weakening', 'all', 'test_report']));
@@ -6488,6 +6918,7 @@ ${tabBar}
     if (stage.extra === 'template-answers') html += templateWizard(stage.questions || [], false, false);
     if (stage.extra === 'files') html += formFiles(name);
     if (stage.extra === 'plan') html += planBrief();
+    if (stage.extra === 'example-add') html = exampleAddTop() + html + exampleAddFiles();
     if (stage.extra === 'adopt') html = `<p class="muted small">${esc(t('Only when the code is already written: archvow records the module where it is, instead of planning a new one. Leave empty for a new component.',
       "Seulement quand le code est déjà écrit : archvow enregistre le module là où il est, au lieu d'en prévoir un nouveau. Laisser vide pour un nouveau composant."))}</p>` + html;
     if (['decision make', 'decision propose', 'decision accept', 'question remove'].includes(name)
@@ -6561,9 +6992,15 @@ ${tabBar}
     const title = name === 'init' && ui.initAdoptMode
       ? t('Adopt existing code into Archvow', 'Adopter du code existant dans Archvow')
       : (pair(entry.title) || command.description);
-    const verb = (ui.form.output || '').trim() && command.parameters.some((p) => p.plugin && p.name === 'output')
-      ? t('Save the report', 'Enregistrer le rapport')
-      : (name === 'init' && ui.initAdoptMode ? t('Adopt', 'Adopter') : pair(entry.verb) || t('Run command', 'Exécuter la commande'));
+    const exSavedClean = name === 'example add' && !!ui.exampleForm.savedId && !ui.exampleForm.savedDirty;
+    const exSavedDirty = name === 'example add' && !!ui.exampleForm.savedId && ui.exampleForm.savedDirty;
+    const verb = exSavedClean
+      ? t(`✓ Recorded ${ui.exampleForm.savedId}`, `✓ ${ui.exampleForm.savedId} enregistré`)
+      : exSavedDirty
+        ? t(`Update ${ui.exampleForm.savedId}`, `Mettre à jour ${ui.exampleForm.savedId}`)
+        : ((ui.form.output || '').trim() && command.parameters.some((p) => p.plugin && p.name === 'output')
+          ? t('Save the report', 'Enregistrer le rapport')
+          : (name === 'init' && ui.initAdoptMode ? t('Adopt', 'Adopter') : pair(entry.verb) || t('Run command', 'Exécuter la commande')));
     const showDockedPreview = ui.promptOpen && !ui.promptFloating;
     const pane = showDockedPreview ? commandPreviewHtml(command) : '';
     const depNotice = name === 'dependency allow'
@@ -6573,7 +7010,7 @@ ${tabBar}
     // affect only the visible form fields, never the command submitted.
     return `<div class="form-head"><h3>${esc(title)}</h3><div class="muted small"><code>archvow ${esc(name)}</code> - ${esc(command.description)}${extra ? ' ' + esc(extra) : ''}</div>${ui.formHelp ? `<pre class="help">${esc(ui.formHelp)}</pre>` : ''}</div>
   <div class="form-grid guided-command-layout${showDockedPreview ? '' : ' no-preview'}${ui.confirm && ui.confirm.target === 'command' ? ' has-confirm' : ''}"><div class="form guided-command-column">${nav}<div class="guided-command-fields" data-scroll="command-fields"><section class="guided-panel">${counter}${fields}</section></div>${depNotice}${formAlerts()}
-  <div class="row end guided-actions">${name === 'init' ? initButtons() : ''}${previous}${next}${btn(t('Cancel', 'Annuler'), 'cancelForm', '', false, 'secondary')}${btn(verb, 'runForm')}</div></div>${pane}${confirmation('command')}</div>${resultCard('command')}${tryFollowUp('command', false)}`;
+  <div class="row end guided-actions">${name === 'init' ? initButtons() : ''}${previous}${next}${btn(t('Cancel', 'Annuler'), 'cancelForm', '', false, 'secondary')}${btn(verb, 'runForm', '', exSavedClean)}</div></div>${pane}${confirmation('command')}</div>${resultCard('command')}${tryFollowUp('command', false)}`;
   }
 
   /** The files the command writes (filePlan.ts): a small tree per folder, then the code it plans. */
@@ -7752,7 +8189,89 @@ ${tabBar}
     install: () => post({ type: 'install' }),
     openBrief: (e) => post({ type: 'openBrief', ref: e.dataset.ref }),
     // 1.7.2: a brief section's files - Add file… in place, a chip's Open / Remove…
-    attachOpen: (e) => { ui.attach = ui.attach && ui.attach.key === e.dataset.key ? null : { key: e.dataset.key, section: e.dataset.section || '', file: '' }; },
+    attachOpen: (e) => { ui.attach = ui.attach && ui.attach.key === e.dataset.key ? null : { key: e.dataset.key, section: e.dataset.section || '', file: '' }; ui.linkBrief = null; },
+    linkBriefOpen: (e) => { ui.linkBrief = ui.linkBrief && ui.linkBrief.component === e.dataset.component ? null : { component: e.dataset.component, ref: '' }; ui.attach = null; },
+    linkBriefCancel: () => { ui.linkBrief = null; },
+    linkBriefSave: (e) => { if (ui.linkBrief && ui.linkBrief.ref) post({ type: 'linkComponentBrief', component: e.dataset.component, ref: ui.linkBrief.ref }); ui.linkBrief = null; },
+    selExample: (e) => {
+      const scope = e.dataset.scope || 'component';
+      if (scope === 'package') ui.sel.packageExample = e.dataset.key || '';
+      else if (scope === 'feature') {
+        if (!ui.sel.featureExample) ui.sel.featureExample = {};
+        ui.sel.featureExample[e.dataset.target || ''] = e.dataset.key || '';
+      } else ui.sel.example = e.dataset.key || '';
+      ui.exampleRemove = null;
+    },
+    removeExampleAsk: (e) => { ui.exampleRemove = { scope: e.dataset.scope || 'component', target: e.dataset.target || '', id: e.dataset.id || '' }; },
+    removeExampleCancel: () => { ui.exampleRemove = null; },
+    removeExampleConfirm: (e) => {
+      ui.exampleRemove = null;
+      post({ type: 'removeExample', scope: e.dataset.scope || 'component', target: e.dataset.target || '', id: e.dataset.id || '' });
+    },
+    exampleScope: (e) => {
+      if (ui.exampleForm.lockedId) return;
+      ui.exampleForm.scope = e.dataset.scope || 'component';
+      ui.form.ticket = '';
+      ui.form.source = '';
+      syncExampleFormTarget('');
+    },
+    examplePickFile: (e) => { if (ui.exampleForm.folder) post({ type: 'pickExampleFile', folder: ui.exampleForm.folder, bucket: e.dataset.bucket || 'input' }); },
+    exampleRefreshFolder: () => { if (ui.exampleForm.folder) post({ type: 'inspectExampleFolder', folder: ui.exampleForm.folder }); },
+    exampleDeleteFile: (e) => { if (ui.exampleForm.folder) post({ type: 'deleteExampleFile', folder: ui.exampleForm.folder, bucket: e.dataset.bucket || 'input', file: e.dataset.file || '' }); },
+    exampleNewOpen: (e) => {
+      const b = e.dataset.bucket || 'input';
+      ui.exampleForm.newBucket = ui.exampleForm.newBucket === b ? '' : b;
+      ui.exampleForm.newName = '';
+      ui.exampleForm.newContent = '';
+      ui.exampleForm.newError = '';
+    },
+    exampleNewCancel: () => { ui.exampleForm.newBucket = ''; ui.exampleForm.newName = ''; ui.exampleForm.newContent = ''; ui.exampleForm.newError = ''; },
+    exampleNewCreate: (e) => {
+      const ef = ui.exampleForm;
+      if (!ef.folder) return;
+      post({ type: 'createExampleFile', folder: ef.folder, bucket: e.dataset.bucket || 'input', filename: ef.newName, content: ef.newContent });
+    },
+    exampleToggleStory: () => {
+      const ef = ui.exampleForm;
+      if (ef.scenarioOpen) {
+        ef.scenarioOpen = false;
+        ef.scenario = '';
+        ef.story = { scenario: '', rule: '', given: '', when: '', then: '' };
+        ef.scenarioDirty = false;
+        if (ef.folder && ef.hasScenario) {
+          post({ type: 'saveExampleScenario', folder: ef.folder, content: '' });
+          if (ef.savedId) ef.savedDirty = true;
+        }
+      } else {
+        ef.scenarioOpen = true;
+        if (!ef.story) ef.story = { scenario: '', rule: '', given: '', when: '', then: '' };
+        ef.scenarioDirty = false;
+      }
+    },
+    exampleOpenOwner: () => {
+      const ef = ui.exampleForm;
+      const target = exampleCurrentTarget(ef.scope);
+      if (ef.scope === 'package') {
+        ui.mode = 'package'; ui.packageTab = 'examples'; ui.back = null;
+      } else if (ef.scope === 'feature' && target) {
+        ui.mode = 'feature'; ui.feature = target; ui.featureTab = 'examples'; ui.back = null;
+      } else if (target) {
+        ui.mode = 'component'; ui.component = target; ui.view = 8; ui.back = null;
+      }
+    },
+    exampleRecordAnother: () => {
+      const ef = ui.exampleForm;
+      ui.form.title = '';
+      delete ui.results.command;
+      ef.savedId = '';
+      ef.savedDirty = false;
+      syncExampleFormTarget('');
+    },
+    exampleRemoveSaved: () => {
+      const ef = ui.exampleForm;
+      if (!ef.savedId) return;
+      post({ type: 'removeExample', scope: ef.scope, target: exampleCurrentTarget(ef.scope), id: ef.savedId, fromCommand: true });
+    },
     attachSection: (e) => { if (ui.attach) ui.attach.section = e.dataset.section || ''; },
     attachBrowse: () => post({ type: 'browse', field: 'attach' }),
     formFilesBrowse: () => post({ type: 'browse', field: 'formFiles' }),
@@ -8093,7 +8612,17 @@ ${tabBar}
     quickPrimary, quickSecondary,
     openSpec: () => { if (ui.component) post({ type: 'openSpec', component: ui.component }); },
     openVowFile: () => { if (ui.component) post({ type: 'openVowFile', component: ui.component }); },
-    specPart: (e) => { ui.specPart = e.dataset.id; },
+    openTaskPreview: () => {
+      ui.promptOpen = true;
+      ui.promptKind = 'build';
+      ui.promptScope = 'component';
+      keep({ promptOpen: true });
+      const spec = activePromptSpec();
+      if (spec) {
+        requestPromptPreview(spec);
+        if (ui.promptFloating) post({ type: 'promptPopout', ...promptPopoutPayload(spec) });
+      }
+    },
     togglePromptPreview: () => {
       ui.promptOpen = !ui.promptOpen;
       if (!ui.promptOpen && ui.promptFloating) {
@@ -8184,6 +8713,8 @@ ${tabBar}
     openCommand: (e) => {
       const values = {};
       if (e.dataset.component) values.component = e.dataset.component;
+      if (e.dataset.package) values.package = e.dataset.package;  // 0108: package-level example add
+      if (e.dataset.locked) values.locked = e.dataset.locked;  // 0108: lock EX<n> from Found on disk / Accept updated files…
       if (e.dataset.uses) values.uses = e.dataset.uses;  // 0034: ARCH006 Add '<target>' to uses… from Drift
       if (e.dataset.expose !== undefined) values.expose = e.dataset.expose;  // 0046: ARCH002 Expose ▾ from Drift
       if (e.dataset.type) values.type = e.dataset.type;  // 0032: + Add <entry point> from Overview
@@ -8482,7 +9013,10 @@ ${tabBar}
       }
       post({ type: 'form', command: ui.command, values, initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline,
         files: ['component add', 'component edit', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [],
-        planText: ui.command === 'brief plan' ? planSent() : '' });
+        planText: ui.command === 'brief plan' ? planSent() : '',
+        exampleFolder: ui.command === 'example add' ? ui.exampleForm.folder : '',
+        exampleScenario: ui.command === 'example add' ? ui.exampleForm.scenario : '',
+        exampleScenarioDirty: ui.command === 'example add' && ui.exampleForm.scenarioDirty === true });
     },
     undoInit: () => {
       post({ type: 'form', command: 'init', values: { undo: 'true', dir: (ui.form.dir || '').trim() }, initAnswers: [], selected: '', baseline: {} });
@@ -8756,6 +9290,31 @@ ${tabBar}
         ui.planTouched = true;
         askPreview();
         return;
+      case 'exampleNewName': {
+        ui.exampleForm.newName = e.value;
+        ui.exampleForm.newError = '';
+        const b = document.querySelector('[data-a="exampleNewCreate"]');
+        if (b) b.disabled = !e.value.trim();
+        return;
+      }
+      case 'exampleNewContent':
+        ui.exampleForm.newContent = e.value;
+        return;
+      case 'exampleStoryField': {
+        const ef = ui.exampleForm;
+        if (!ef.story) ef.story = { scenario: '', rule: '', given: '', when: '', then: '' };
+        ef.story[e.dataset.part] = e.value;
+        ef.scenario = formatExampleScenario(ef.story, ui.form.name);
+        ef.scenarioDirty = true;
+        const warn = document.getElementById('example-story-warn');
+        if (warn) {
+          const hint = exampleStoryHint(ef.story);
+          warn.textContent = hint;
+          warn.hidden = !hint;
+        }
+        markExampleSavedDirty();
+        return;
+      }
       case 'draft': {
         ui.drafts[e.dataset.key] = e.value;
         if ('missing' in e.dataset) {
@@ -8841,6 +9400,7 @@ ${tabBar}
           if (document.getElementById('code-where')) document.getElementById('code-where').textContent = codeWhere(e.value);
           if (applyUnadoptedHint(e.value)) { askPreview(0); render(); return; }
         }
+        if (ui.command === 'example add') markExampleSavedDirty();
         askPreview();
         refreshCommandStepIndicators();
         if (['component', 'question', 'number', 'type', 'extends'].includes(e.dataset.name)
@@ -8918,10 +9478,20 @@ ${tabBar}
       case 'tryPick': tryPick(e.value); render(); return;
       case 'tryIssueComp': ui.tryIssue.component = e.value; ui.tryIssue.detected = ''; render(); return;
       case 'reviewInlineComp': ui.reviewInline.comp = e.value; render(); return;
+      case 'linkBriefPick': if (ui.linkBrief) ui.linkBrief.ref = e.value; render(); return;
+      case 'exampleTarget':
+        if (e.dataset.scope === 'feature') ui.form.feature = e.value;
+        else ui.form.component = e.value;
+        ui.form.ticket = '';
+        ui.form.source = '';
+        syncExampleFormTarget('');
+        render();
+        return;
       case 'severity': ui.severity[e.dataset.key] = e.value; watchSave(); return;
       case 'askWith': ui.asking[e.dataset.key + ':with'] = e.value; return;
       case 'form':
         ui.form[e.dataset.name] = e.value;
+        if (ui.command === 'example add') markExampleSavedDirty();
         if (ui.command === 'init' && e.dataset.name === 'template') post({ type: 'catalog', template: e.value });
         askPreview(0);
         render();

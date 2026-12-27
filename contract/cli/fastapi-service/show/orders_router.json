@@ -110,8 +110,17 @@
         "section": "reading-an-order",
         "hash": "a70f6aed477a"
       },
+      "scope": "component",
+      "target": "orders_router",
+      "mark": "EX1",
       "level": "integration",
-      "folder": "tests/examples/orders_router/EX1",
+      "folder": "tests/examples/components/orders_router/EX1",
+      "input_files": [
+        "request.json"
+      ],
+      "expected_files": [
+        "response.json"
+      ],
       "tested": true,
       "unchanged": true,
       "result": "not_run",
@@ -130,6 +139,8 @@
       "on": "2026-11-05"
     }
   ],
+  "takes_examples": true,
+  "unrecorded_examples": [],
   "rule_texts": {
     "orders_router.INV1": "a customer only ever reads their own orders"
   },
