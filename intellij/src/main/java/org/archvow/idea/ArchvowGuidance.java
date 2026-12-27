@@ -200,7 +200,7 @@ final class ArchvowGuidance {
 
     private static final List<String> PERSON_ONLY = List.of("component", "decision make", "decision add", "decision accept",
         "question remove", "assumption accept", "assumption reject", "hazard", "invariant", "rule", "column", "dependency",
-        "brief", "example", "specify", "freeze");
+        "brief", "example", "specify", "freeze", "layer");
     private static final Set<String> ARCHITECT_CODES = Set.of("ARCH012", "ARCH020", "ARCH023", "ARCH024", "ARCH040", "ARCH041");
     private static final Set<String> PERSON_CODES = Set.of("ARCH009", "ARCH014", "ARCH036", "ARCH039", "ARCH043", "ARCH051",
         "ARCH052", "ARCH054");

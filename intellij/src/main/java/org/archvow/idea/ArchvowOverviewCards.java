@@ -614,6 +614,7 @@ final class ArchvowOverviewCards {
             case "Commit": return "Commiter";
             case "Freeze existing findings": return "Geler les constats existants";
             case "Adopt existing modules": return "Adopter les modules existants";
+            case "Adopt or freeze existing code": return "Adopter ou geler l'existant";
             case "A brief: what to build, one section per feature": return "Un brief : quoi construire, une section par fonctionnalité";
             case "A brief: what the package must do, one section per feature": return "Un brief : ce que le package doit faire, une section par fonctionnalité";
             case "What the product does": return "Ce que fait le produit";
@@ -630,9 +631,17 @@ final class ArchvowOverviewCards {
         String out = text;
         out = out.replaceFirst("^Draft & review (.+) with AI$", "Rédiger et relire $1 avec l'IA");
         out = out.replaceFirst("^Build (.+), then Check$", "Construire $1, puis Contrôler");
+        out = out.replaceFirst("^1 existing finding \\(1 unadopted\\) — adopt, fix, or freeze$", "1 constat existant (1 non adopté) — adopte, corrige ou gèle");
+        out = out.replaceFirst("^(\\d+) existing findings? \\((\\d+) unadopted\\) — adopt, fix, or freeze$", "$1 constats existants ($2 non adoptés) — adopte, corrige ou gèle");
+        out = out.replaceFirst("^1 existing finding — fix or freeze so only new issues block$", "1 constat existant — corrige ou gèle pour ne bloquer que les nouveaux");
+        out = out.replaceFirst("^(\\d+) existing findings — fix or freeze so only new issues block$", "$1 constats existants — corrige ou gèle pour ne bloquer que les nouveaux");
         out = out.replaceFirst("^1 existing finding — freeze so only new issues block$", "1 constat existant — gèle pour ne bloquer que les nouveaux");
         out = out.replaceFirst("^(\\d+) existing findings — freeze so only new issues block$", "$1 constats existants — gèle pour ne bloquer que les nouveaux");
+        out = out.replaceFirst("^(\\d+) frozen in \\.archvow/frozen\\.json · 1 unadopted — adopt or unfreeze when ready$", "$1 gelés dans .archvow/frozen.json · 1 non adopté — adopte ou dégèle quand tu es prêt");
+        out = out.replaceFirst("^(\\d+) frozen in \\.archvow/frozen\\.json · (\\d+) unadopted — adopt or unfreeze when ready$", "$1 gelés dans .archvow/frozen.json · $2 non adoptés — adopte ou dégèle quand tu es prêt");
         out = out.replaceFirst("^(\\d+) frozen in \\.archvow/frozen\\.json — only new issues block$", "$1 gelés dans .archvow/frozen.json — seuls les nouveaux bloquent");
+        out = out.replaceFirst("^1 unadopted module — adopt when ready$", "1 module non adopté — adopte quand tu es prêt");
+        out = out.replaceFirst("^(\\d+) unadopted modules — adopt when ready$", "$1 modules non adoptés — adopte quand tu es prêt");
         out = out.replaceFirst("^1 unadopted module · next: (.+)$", "1 module non adopté · suivant : $1");
         out = out.replaceFirst("^(\\d+) unadopted modules · next: (.+)$", "$1 modules non adoptés · suivant : $2");
         out = out.replaceFirst("^Change budget reached \\((.+?)/(.+?) files · (.+?)/(.+?) lines\\) - commit this slice, then continue$",
@@ -678,7 +687,7 @@ final class ArchvowOverviewCards {
         if (cmd.startsWith("archvow specify ")) return t(fr, "Specify", "Spécifier");
         if (cmd.startsWith("archvow prompt ")) return t(fr, "Build ▸", "Construire ▸");  // step 4 while one is to build
         return switch (step.step()) {
-            case "freeze" -> t(fr, "Freeze", "Geler");
+            case "freeze" -> t(fr, "Adopt / Freeze", "Adopter / Geler");
             case "adopt" -> t(fr, "Adopt", "Adopter");
             case "plan" -> t(fr, "Plan", "Planifier");  // 1.7.5
             case "feature" -> t(fr, "Add feature", "Ajouter une feature");

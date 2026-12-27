@@ -51,9 +51,9 @@
     /** 0.18.0: the output file shown per example (Examples view); the search (show <name> --json), its
      *  group filter and selected hit, and the text typed in the sidebar's find field. */
     exampleFile: {}, exampleRemove: null, linkBrief: null,
-    exampleForm: { scope: 'component', lockedId: '', folder: '', input: [], expected: [], hasScenario: false, scenario: '', story: { scenario: '', rule: '', given: '', when: '', then: '' }, scenarioDirty: false, scenarioOpen: false, newBucket: '', newName: '', newContent: '', newError: '', savedId: '', savedDirty: false, justRecorded: {} },
+    exampleForm: { scope: 'component', lockedId: '', folder: '', input: [], expected: [], hasScenario: false, scenario: '', story: { scenario: '', rule: '', given: '', when: '', then: '' }, scenarioDirty: false, scenarioOpen: false, newBucket: '', newName: '', newContent: '', newError: '', savedId: '', savedDirty: false, savedDismissed: false, justRecorded: {} },
     search: null, searchName: '', searchGroup: '', searchSel: 0, findText: '',
-    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, copiedComponents: {}, resumeNeeded: {}, hadDrift: {}, copiedFeatures: {}, resumeNeededFeatures: {}, budgetWasFull: {}, waiting: {}, driftNotes: {},
+    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, dismissedBranchWarning: '', dismissedDepNotice: false, copiedComponents: {}, resumeNeeded: {}, hadDrift: {}, copiedFeatures: {}, resumeNeededFeatures: {}, budgetWasFull: {}, waiting: {}, driftNotes: {},
     /** The editor tab: the component (and its view) a command was opened from, for Back; 0044: backStack for in-page links. */
     back: null, backArmed: null, backStack: [], goingBack: false,
     command: NAV ? '' : 'check', commandFilter: '', commandGroupsOpen: {}, formSections: {}, form: {}, formHelp: '', formStep: 0, skillStep: 0,
@@ -63,7 +63,9 @@
     initScan: null, initScanLoading: false, initScanTarget: 0, initScanTimer: null,
     initAuto: { pkg: '', src: '', template: '', adopt: false },
     initAdoptMode: false, initEditOverride: false, initLayerMap: {}, initOpenUnmapped: '',
-    initTemplateTouched: false, initAdoptTouched: false, adoptAuto: {},
+    initTemplateTouched: false, initAdoptTouched: false, initPkgTouched: false, initSrcTouched: false, adoptAuto: {},
+    /** 1.7.8: unified Adopt/Freeze workbench state (fed by `archvow freeze --dry-run --json`). */
+    freeze: { loading: false, plan: null, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {} },
     catalog: null, catalogSource: '', initTemplate: '', initAnswers: {}, initTouched: {}, advanced: false,
     /** Edit spec: the values the form opened with (only the changed ones are sent); template new: its settings. */
     formBaseline: {}, tplAnswers: {}, tplLayers: {}, smartRows: {}, smartQuestions: {}, paramRows: {},
@@ -473,6 +475,7 @@
           const key = exampleScopeKey(ef.scope, exampleCurrentTarget(ef.scope));
           ef.savedId = id;
           ef.savedDirty = false;
+          ef.savedDismissed = false;
           if (!Array.isArray(ef.justRecorded[key])) ef.justRecorded[key] = [];
           if (!ef.justRecorded[key].includes(id)) ef.justRecorded[key].push(id);
         }
@@ -482,6 +485,11 @@
           if (Array.isArray(ef.justRecorded[key])) ef.justRecorded[key] = ef.justRecorded[key].filter((x) => x !== ef.savedId);
           ef.savedId = '';
           ef.savedDirty = false;
+          ef.savedDismissed = false;
+        }
+        if (m.ok && m.target === 'command' && ui.mode === 'command' && ui.command === 'freeze') {
+          ui.freeze.loading = true;
+          post({ type: 'loadFreezePlan' });
         }
         if (m.target === 'welcome') ui.reveal = 'welcome';  // Try it: its result shows under the cards, maybe below the fold
         if (m.target === 'overview') { pushBack({ mode: 'result' }); ui.mode = 'result'; ui.resultLabel = m.label || ''; ui.back = null; }
@@ -492,7 +500,7 @@
         askPreview();
         break;
       case 'result':
-        ui.results[m.target] = { html: m.html, raw: m.raw, args: m.args, ok: m.ok, label: m.label, refusal: m.refusal || '', warnings: m.warnings || [] };
+        ui.results[m.target] = { html: m.html, raw: m.raw, args: m.args, ok: m.ok, label: m.label, refusal: m.refusal || '', warnings: Array.isArray(m.warnings) ? m.warnings.slice() : [] };
         ui.raw[m.target] = false;
         if (m.ok && m.label === 'question add' && ui.askingMissingKey) {
           const k = ui.askingMissingKey;
@@ -520,6 +528,7 @@
           const key = exampleScopeKey(ef.scope, exampleCurrentTarget(ef.scope));
           ef.savedId = id;
           ef.savedDirty = false;
+          ef.savedDismissed = false;
           if (!Array.isArray(ef.justRecorded[key])) ef.justRecorded[key] = [];
           if (!ef.justRecorded[key].includes(id)) ef.justRecorded[key].push(id);
         }
@@ -529,6 +538,11 @@
           if (Array.isArray(ef.justRecorded[key])) ef.justRecorded[key] = ef.justRecorded[key].filter((x) => x !== ef.savedId);
           ef.savedId = '';
           ef.savedDirty = false;
+          ef.savedDismissed = false;
+        }
+        if (m.ok && m.target === 'command' && ui.mode === 'command' && ui.command === 'freeze') {
+          ui.freeze.loading = true;
+          post({ type: 'loadFreezePlan' });
         }
         if (m.target === 'welcome') ui.reveal = 'welcome';
         if (ui.confirm && ui.confirm.target === m.target) ui.confirm = null;
@@ -731,6 +745,11 @@
         ui.initScanLoading = false;
         applyInitScan(m.data || null, 0);
         break;
+      case 'freezePlan':
+        ui.freeze.loading = false;
+        ui.freeze.plan = m.ok ? (m.plan || null) : null;
+        ui.freeze.error = m.ok ? '' : String(m.error || t('Could not load the freeze plan.', 'Impossible de charger le plan de gel.'));
+        break;
       case 'planBriefLoaded':
         if (ui.command === 'brief plan' && String(ui.form.from_file || '').trim() === String(m.path || '').trim()) {
           applyLoadedPlanBrief(m.path, typeof m.content === 'string' ? m.content : '');
@@ -925,6 +944,12 @@
     <div><div class="kind">${esc(kind ? 'Archvow · ' + kind : 'Archvow')}</div>${named ? '' : `<div class="title">${esc(what || t('Specifications → understandable components', 'Des specs aux composants compréhensibles'))}</div>`}
     <div class="project" title="${esc(S.project.root)}">⌂ ${esc(S.project.name)}</div></div></div>
   <div class="right">${promptToggle}${reload}${log}</div></header>${progress}${noticeBanner()}`;
+  }
+
+  /** Shared compact × dismiss button for inline success, warning, and refusal messages. */
+  function dismissBtn(action, extra = '') {
+    const label = t('Dismiss', 'Fermer');
+    return `<button type="button" class="icon alert-close" data-a="${esc(action)}"${extra} title="${esc(label)}" aria-label="${esc(label)}">×</button>`;
   }
 
   /** 0036: non-blocking colour-coded inline notice (replaces modal popups, e.g. rule explanations). */
@@ -1961,6 +1986,7 @@
       'Commit': 'Commiter',
       'Freeze existing findings': 'Geler les constats existants',
       'Adopt existing modules': 'Adopter les modules existants',
+      'Adopt or freeze existing code': "Adopter ou geler l'existant",
       'A brief: what to build, one section per feature': 'Un brief : quoi construire, une section par fonctionnalité',
       'A brief: what the package must do, one section per feature': 'Un brief : ce que le package doit faire, une section par fonctionnalité',
       'What the product does': 'Ce que fait le produit',
@@ -1977,8 +2003,16 @@
     let out = s;
     out = out.replace(/^Draft & review (.+) with AI$/, "Rédiger et relire $1 avec l'IA");
     out = out.replace(/^Build (.+), then Check$/, 'Construire $1, puis Contrôler');
+    out = out.replace(/^(\d+) existing findings? \((\d+) unadopted\) — adopt, fix, or freeze$/, (_, n, u) =>
+      `${n} ${n === '1' ? 'constat existant' : 'constats existants'} (${u} non ${u === '1' ? 'adopté' : 'adoptés'}) — adopte, corrige ou gèle`);
+    out = out.replace(/^(\d+) existing findings? — fix or freeze so only new issues block$/, (_, n) =>
+      `${n} ${n === '1' ? 'constat existant' : 'constats existants'} — corrige ou gèle pour ne bloquer que les nouveaux`);
     out = out.replace(/^(\d+) existing findings? — freeze so only new issues block$/, (_, n) => `${n} ${n === '1' ? 'constat existant' : 'constats existants'} — gèle pour ne bloquer que les nouveaux`);
+    out = out.replace(/^(\d+) frozen in \.archvow\/frozen\.json · (\d+) unadopted — adopt or unfreeze when ready$/, (_, n, u) =>
+      `${n} gelés dans .archvow/frozen.json · ${u} non ${u === '1' ? 'adopté' : 'adoptés'} — adopte ou dégèle quand tu es prêt`);
     out = out.replace(/^(\d+) frozen in \.archvow\/frozen\.json — only new issues block$/, '$1 gelés dans .archvow/frozen.json — seuls les nouveaux bloquent');
+    out = out.replace(/^(\d+) unadopted modules? — adopt when ready$/, (_, n) =>
+      `${n} ${n === '1' ? 'module non adopté' : 'modules non adoptés'} — adopte quand tu es prêt`);
     out = out.replace(/^(\d+) unadopted modules? · next: (.+)$/, (_, n, f) => `${n} ${n === '1' ? 'module non adopté' : 'modules non adoptés'} · suivant : ${f}`);
     out = out.replace(/^Change budget reached \((.+?)\/(.+?) files · (.+?)\/(.+?) lines\) - commit this slice, then continue$/,
       'Budget de changement atteint ($1/$2 fichiers · $3/$4 lignes) — commite cette tranche, puis continue');
@@ -2046,7 +2080,7 @@
         : btn(t('Specify', 'Spécifier'), 'walk', attrs({ kind: 'specify', scope: 'feature', value: (W().featureOf || {})[specify[1]] || '' }));
       const build = /^archvow prompt --feature (\S+)$/.exec(step.command);
       if (build) return btn(t('Build ▸', 'Construire ▸'), 'walk', attrs({ kind: 'build', scope: 'feature', value: build[1] }));
-      if (step.step === 'freeze') return btn(t('Freeze', 'Geler'), 'run', attrs({ label: 'freeze', args: 'freeze', target: 'overview' }));
+      if (step.step === 'freeze') return btn(t('Adopt / Freeze', 'Adopter / Geler'), 'openCommand', attrs({ command: 'freeze' }));
       if (step.step === 'adopt') return btn(t('Adopt', 'Adopter'), 'adoptNext', '');
       if (step.step === 'plan') return btn(t('Plan', 'Planifier'), 'planProduct', '');  // 1.7.5: the card starts here
       if (step.step === 'feature') return btn(t('Add feature', 'Ajouter une feature'), 'addFeature', '');
@@ -2206,7 +2240,7 @@
       const s = ri.saved;
       if (s.isDecision) {
         return `<div class="try-issue-panel try-issue-saved"><div class="try-saved-body">
-          <div class="try-saved-title">✓ ${esc(t(`Decision recorded on ${s.comp}`, `Décision enregistrée sur ${s.comp}`))}</div>
+          <div class="try-saved-head"><div class="try-saved-title">✓ ${esc(t(`Decision recorded on ${s.comp}`, `Décision enregistrée sur ${s.comp}`))}</div>${dismissBtn('reviewInlineClose')}</div>
           <div class="try-saved-quote"><b>Q:</b> “${esc(s.question)}”<br><b>A:</b> ${esc(s.answer)}</div>
           <div class="row">${btn(t('↻ Copy Resume AI', "↻ Copier Reprendre l'IA"), 'reviewInlineResume', attrs({ id: s.comp }))}
             ${btn(t(`Open ${s.comp} →`, `Ouvrir ${s.comp} →`), 'reviewInlineOpenComp', attrs({ id: s.comp }), false, 'secondary')}
@@ -2214,7 +2248,7 @@
         </div></div>`;
       }
       return `<div class="try-issue-panel try-issue-saved"><div class="try-saved-body">
-        <div class="try-saved-title">✓ ${esc(t(`Open question saved on ${s.comp}`, `Question ouverte enregistrée sur ${s.comp}`))}</div>
+        <div class="try-saved-head"><div class="try-saved-title">✓ ${esc(t(`Open question saved on ${s.comp}`, `Question ouverte enregistrée sur ${s.comp}`))}</div>${dismissBtn('reviewInlineClose')}</div>
         <div class="try-saved-quote">“${esc(s.question)}”</div>
         <div class="row">${btn(t(`Go to ${s.comp} to answer →`, `Aller répondre sur ${s.comp} →`), 'reviewInlineOpenComp', attrs({ id: s.comp }))}
           ${btn(t('Done', 'Terminer'), 'reviewInlineClose', '', false, 'secondary')}</div>
@@ -2305,10 +2339,12 @@
   }
 
   function overviewTab() {
-    const branchCmd = needsFeatureBranch(S.branch) ? featureBranchCommand(S.branch, S.spec, S.refs, S.fr) : '';
+    const sharedBranch = needsFeatureBranch(S.branch);
+    if (!sharedBranch) ui.dismissedBranchWarning = '';
+    const branchCmd = sharedBranch && ui.dismissedBranchWarning !== S.branch ? featureBranchCommand(S.branch, S.spec, S.refs, S.fr) : '';
     const branchWarning = branchCmd ? `<div class="warning branch-warning" title="${esc(t('Advice only. Archvow does not automatically change Git branches.',
-      'Conseil uniquement. Archvow ne change pas automatiquement de branche Git.'))}"><p class="branch-warning-line">${esc(t(`⚠ You are on ${S.branch}. Create a feature branch before developing:`,
-      `⚠ Branche ${S.branch} : crée une branche de fonctionnalité avant de développer :`))}</p>${terminalCommand(branchCmd, { label: 'Terminal — git' })}</div>` : '';
+      'Conseil uniquement. Archvow ne change pas automatiquement de branche Git.'))}"><div class="alert-head"><p class="branch-warning-line">${esc(t(`⚠ You are on ${S.branch}. Create a feature branch before developing:`,
+      `⚠ Branche ${S.branch} : crée une branche de fonctionnalité avant de développer :`))}</p>${dismissBtn('dismissBranchWarning')}</div>${terminalCommand(branchCmd, { label: 'Terminal — git' })}</div>` : '';
     // 1.7.5 + 0019 + 1.7.7: the Overview stays ultra-compact - zero extra cards; 1-line Review row opens Review in Editor
     return `<section class="overview">
   ${branchWarning}
@@ -2404,7 +2440,7 @@
     if (!st.open) return '';
     if (st.savedComp) {
       return `<div class="try-issue-panel try-issue-saved"><div class="try-saved-body">
-        <div class="try-saved-title">✓ ${esc(t(`Question saved on ${st.savedComp}`, `Question enregistrée sur ${st.savedComp}`))}</div>
+        <div class="try-saved-head"><div class="try-saved-title">✓ ${esc(t(`Question saved on ${st.savedComp}`, `Question enregistrée sur ${st.savedComp}`))}</div>${dismissBtn('tryIssueClose')}</div>
         <div class="try-saved-quote">“${esc(st.savedQuestion)}”</div>
         <div class="row">${btn(t(`Go to ${st.savedComp} to answer →`, `Aller répondre sur ${st.savedComp} →`), 'tryIssueOpenComp', attrs({ id: st.savedComp }))}
           ${btn(t('Add another question', 'Ajouter une autre question'), 'tryIssueAnother', '', false, 'secondary')}
@@ -4018,9 +4054,9 @@ ${tabBar}
     const failed = r.status !== 'done';
     const next = !failed && r.review ? btn(t('Open the report ›', 'Ouvrir le rapport ›'), 'reviewOpen', '', false, 'link')
       : !failed && r.added ? btn(t('Review them ›', 'Les relire ›'), 'runReview', '', false, 'link') : '';
-    return `<div class="run-result ${failed ? 'bad' : ''}"><b class="${failed ? 'tone-bad' : 'tone-good'}">${failed ? '✗' : '✓'}</b> ${esc(r.message)}`
-      + `${next ? ' · ' + next : ''}${failed && !r.review ? `<div class="muted small">${esc(t('Copy instructions gives the same task to an AI you start yourself.', "Copier les consignes donne la même tâche à une IA que tu lances toi-même."))}</div>` : ''}`
-      + `${r.log ? ' ' + btn(t('Show log', 'Voir le journal'), 'skillLog', '', false, 'link') : ''}</div>`;
+    return `<div class="run-result ${failed ? 'bad' : ''}"><div class="run-result-head"><span><b class="${failed ? 'tone-bad' : 'tone-good'}">${failed ? '✗' : '✓'}</b> ${esc(r.message)}`
+      + `${next ? ' · ' + next : ''}${r.log ? ' ' + btn(t('Show log', 'Voir le journal'), 'skillLog', '', false, 'link') : ''}</span>${dismissBtn('dismissSkillRun')}</div>`
+      + `${failed && !r.review ? `<div class="muted small">${esc(t('Copy instructions gives the same task to an AI you start yourself.', "Copier les consignes donne la même tâche à une IA que tu lances toi-même."))}</div>` : ''}</div>`;
   }
   if (typeof setInterval === "function") setInterval(() => {
     if (!ui.skillRun || ui.skillRun.status !== 'running') return;
@@ -4419,11 +4455,15 @@ ${tabBar}
     const hint = unadoptedHintFor(file);
     if (!hint) return false;
     const pre = unadoptedPrefill(hint);
+    const hintLayer = hint.mapped === true ? str(hint, 'layer') : '';
+    const byLayer = (S && S.addable) || {};
+    const validTypes = hintLayer && Array.isArray(byLayer[hintLayer]) ? byLayer[hintLayer].map((x) => str(x, 'type')).filter(Boolean) : [];
     let changed = false;
     for (const key of ['type', 'name', 'description', 'uses']) {
       if (!pre[key]) continue;
       const cur = String(ui.form[key] || '').trim();
-      if (!cur || cur === String(ui.adoptAuto[key] || '')) {
+      const invalidLayerType = key === 'type' && validTypes.length > 0 && !!cur && !validTypes.includes(cur);
+      if (!cur || cur === String(ui.adoptAuto[key] || '') || invalidLayerType) {
         ui.form[key] = pre[key];
         ui.adoptAuto[key] = pre[key];
         changed = true;
@@ -4877,7 +4917,7 @@ ${tabBar}
         : t('The draft says what is missing — write the answer itself or keep this decision open.', 'Le brouillon dit ce qui manque — écris la réponse elle-même ou laisse cette décision ouverte.'))}</p>`
       : ai ? `<p class="ai-draft-note${ai.source === 'brief' ? ' brief' : ''} small">${esc(draftOriginNote(ai))}</p>` : '';
     const r = ui.results[target];
-    const refusal = r && r.refusal ? `<p class="tone-bad small answer-refusal" role="alert">${esc(r.refusal)}</p>` : '';
+    const refusal = r && r.refusal ? `<div class="answer-refusal-row" role="alert"><p class="tone-bad small answer-refusal">${esc(r.refusal)}</p>${dismissBtn('dismissAnswerRefusal', attrs({ target }))}</div>` : '';
     const suggestBtn = canSuggest ? btn(t('✦ Suggest a concrete answer', '✦ Proposer une réponse concrète'), 'suggestMissing', attrs({ key, target }) + ` title="${esc(t('Ask the AI for a concrete default answer you can review, edit and save (archvow draft --suggest)', 'Demander à l\'IA une réponse concrète par défaut que tu pourras relire, modifier et enregistrer (archvow draft --suggest)'))}"`, !!ui.aiDrafting[key], 'secondary') : '';
     const keepBtn = btn(t('Keep it open', 'Laisser ouverte'), 'keepOpen', attrs({ key, target }) + ` title="${esc(t('Drop the draft and keep this decision open', 'Abandonner le brouillon et laisser cette décision ouverte'))}"`);
     const actionsRow = missing
@@ -5942,25 +5982,47 @@ ${tabBar}
     return layers && typeof layers === 'object' ? Object.keys(layers) : [];
   }
 
+  /** 1.7.8: auto-mapped entries `{ path, layer }` proposed by `init --adopt --dry-run`. */
+  function adoptMappedEntries(adopt) {
+    const out = [];
+    if (!adopt || !adopt.layers || typeof adopt.layers !== 'object') return out;
+    for (const [layer, items] of Object.entries(adopt.layers)) {
+      for (const p of (Array.isArray(items) ? items : [items])) {
+        const clean = String(p || '').trim();
+        if (clean) out.push({ path: clean, layer });
+      }
+    }
+    return out;
+  }
+
+  /** 1.7.8: whether the Adopt Layer map step has anything to review (unmapped folders OR proposed auto-mappings). */
+  function hasAdoptMappings(adopt) {
+    return unmappedFolders(adopt).length > 0 || adoptMappedEntries(adopt).length > 0;
+  }
+
   /** 1.7.7: keep `ui.form.layer_path` synced with `ui.initLayerMap` ONLY when --adopt is enabled. */
   function syncLayerPathField() {
     if (ui.command !== 'init' || ui.form.adopt !== 'true') {
       ui.form.layer_path = '';
       return;
     }
-    const valid = new Set(unmappedFolders(ui.initScan && ui.initScan.adopt).map((f) => f.dir));
+    const adopt = ui.initScan && ui.initScan.adopt;
+    const validUnmapped = new Set(unmappedFolders(adopt).map((f) => f.dir));
+    const proposedByPath = new Map(adoptMappedEntries(adopt).map((e) => [e.path, e.layer]));
     ui.form.layer_path = Object.entries(ui.initLayerMap || {})
-      .filter(([dir, layer]) => layer && valid.has(dir))
+      .filter(([dir, layer]) => layer && (validUnmapped.has(dir) || (proposedByPath.has(dir) && proposedByPath.get(dir) !== layer)))
       .map(([dir, layer]) => `${layer}=${dir}`)
       .join('\n');
   }
 
-  /** 1.7.7: optional folder-level Layer map step (shown only in Adopt mode when unmapped folders exist). */
+  /** 1.7.7 + 1.7.8: Layer map step (shown in Adopt mode when unmapped OR auto-mapped entries exist). */
   function initLayerMapStep() {
-    const folders = unmappedFolders(ui.initScan && ui.initScan.adopt);
-    if (!folders.length) return `<p class="muted small">${esc(t('All folders are mapped.', 'Tous les dossiers sont mappés.'))}</p>`;
+    const adopt = ui.initScan && ui.initScan.adopt;
+    const folders = unmappedFolders(adopt);
+    const mapped = adoptMappedEntries(adopt);
+    if (!folders.length && !mapped.length) return `<p class="muted small">${esc(t('No files inside the package to map yet.', 'Aucun fichier dans le paquet à mapper pour le moment.'))}</p>`;
     const layers = initTemplateLayers();
-    const rows = folders.map((f) => {
+    const unmappedRows = folders.map((f) => {
       const val = (ui.initLayerMap && ui.initLayerMap[f.dir]) || '';
       const opts = `<option value="" ${!val ? 'selected' : ''}>${esc(t('Leave frozen (skip)', 'Laisser gelé (ignorer)'))}</option>`
         + layers.map((l) => `<option value="${esc(l)}" ${val === l ? 'selected' : ''}>${esc(l)}</option>`).join('');
@@ -5968,9 +6030,21 @@ ${tabBar}
       return `<tr><td class="mono"><b>${esc(f.dir)}</b></td><td class="muted">${f.count}</td>
         <td><select data-change="initLayerAssign" data-dir="${esc(f.dir)}">${opts}</select></td><td>${badge}</td></tr>`;
     }).join('');
-    return `<p class="muted small">${esc(t('Optional — assign unmapped folders to a template layer, or leave them frozen for later.',
-      'Facultatif — assigne les dossiers non mappés à une couche du modèle, ou laisse-les gelés pour plus tard.'))}</p>
-      <table class="lmap-table"><thead><tr><th>${esc(t('Folder', 'Dossier'))}</th><th>${esc(t('Files', 'Fichiers'))}</th><th>${esc(t('Layer (--layer-path)', 'Couche (--layer-path)'))}</th><th>${esc(t('Status', 'Statut'))}</th></tr></thead><tbody>${rows}</tbody></table>`;
+    const mappedRows = mapped.map((m) => {
+      const override = (ui.initLayerMap && ui.initLayerMap[m.path]) || '';
+      const current = override || m.layer;
+      const changed = !!override && override !== m.layer;
+      const rowLayers = layers.includes(m.layer) ? layers : [...layers, m.layer];
+      const opts = rowLayers.map((l) => `<option value="${esc(l === m.layer ? '' : l)}" ${current === l ? 'selected' : ''}>${esc(l)}${l === m.layer ? t(' (auto)', ' (auto)') : ''}</option>`).join('');
+      const badge = changed
+        ? `<span class="lmap-badge mapped">${esc(current)}</span>`
+        : `<span class="lmap-badge mapped">${esc(t('auto', 'auto'))}</span>`;
+      return `<tr><td class="mono"><b>${esc(m.path)}</b></td><td class="muted">—</td>
+        <td><select data-change="initLayerAssign" data-dir="${esc(m.path)}">${opts}</select></td><td>${badge}</td></tr>`;
+    }).join('');
+    return `<p class="muted small">${esc(t('Review proposed layer mappings and optionally assign unmapped folders (or leave unmapped ones frozen for later).',
+      'Vérifie les couches proposées et assigne éventuellement les dossiers non mappés (ou laisse-les gelés pour plus tard).'))}</p>
+      <table class="lmap-table"><thead><tr><th>${esc(t('Path', 'Chemin'))}</th><th>${esc(t('Files', 'Fichiers'))}</th><th>${esc(t('Layer (--layer-path)', 'Couche (--layer-path)'))}</th><th>${esc(t('Status', 'Statut'))}</th></tr></thead><tbody>${unmappedRows}${mappedRows}</tbody></table>`;
   }
 
   /** 1.7.7: uniform 4-state summary card for `archvow init` Step 1 (merged with Edit ▾ in Adopt mode; no duplicate CLI strip). */
@@ -6036,8 +6110,13 @@ ${tabBar}
     for (const l of order) byLayer.set(l, []);
     if (adopt.layers && typeof adopt.layers === 'object') {
       for (const [layer, items] of Object.entries(adopt.layers)) {
-        if (!byLayer.has(layer)) byLayer.set(layer, []);
-        for (const p of (Array.isArray(items) ? items : [items])) byLayer.get(layer).push({ path: String(p), added: false });
+        for (const raw of (Array.isArray(items) ? items : [items])) {
+          const p = String(raw);
+          const override = ui.initLayerMap && ui.initLayerMap[p];
+          const dest = override || layer;
+          if (!byLayer.has(dest)) byLayer.set(dest, []);
+          byLayer.get(dest).push({ path: p, added: !!override && override !== layer });
+        }
       }
     }
     for (const f of folders) {
@@ -6079,7 +6158,12 @@ ${tabBar}
       ui.initScanLoading = true;
       const box = document.getElementById('init-scan-box');
       if (box && !ui.initScan) box.innerHTML = initScanBox();
-      post({ type: 'scanInitDir', dir: String(ui.form.dir || ''), template: ui.initTemplateTouched ? String(ui.form.template || ui.initTemplate || '') : '' });
+      const customEdit = !!(ui.initPkgTouched || ui.initSrcTouched);
+      const customPkg = customEdit ? String(ui.form.package || '').trim() : '';
+      const customSrc = customEdit ? String(ui.form.src || '').trim() : '';
+      post({ type: 'scanInitDir', dir: String(ui.form.dir || ''),
+        template: ui.initTemplateTouched ? String(ui.form.template || ui.initTemplate || '') : '',
+        pkg: customPkg, src: customSrc });
     };
     if (immediate) go(); else ui.initScanTimer = setTimeout(go, 250);
   }
@@ -6128,6 +6212,7 @@ ${tabBar}
 
   function setCommand(name, values, help, adoptMode = false) {
     ui.command = name;
+    ui.dismissedDepNotice = false;
     ui.form = Object.assign({}, values);
     ui.formFiles = [];
     const newProjectOnExisting = name === 'init' && !adoptMode && !values.adopt
@@ -6135,7 +6220,8 @@ ${tabBar}
     Object.assign(ui, { planText: '', planDrafting: false, planDraftBy: '', planError: '', planTouched: false, planBefore: null, planMenu: false, planReady: false,
       initScan: null, initScanLoading: false, initScanTarget: 0, initAuto: { pkg: '', src: '', template: '', adopt: false },
       initAdoptMode: name === 'init' && adoptMode, initEditOverride: false, initLayerMap: {}, initOpenUnmapped: '',
-      initTemplateTouched: false, initAdoptTouched: newProjectOnExisting || (name === 'init' && adoptMode), adoptAuto: {} });
+      initTemplateTouched: false, initAdoptTouched: newProjectOnExisting || (name === 'init' && adoptMode),
+      initPkgTouched: false, initSrcTouched: false, adoptAuto: {} });
     if (name === 'init' && adoptMode) ui.form.adopt = 'true';
     if (newProjectOnExisting) { ui.form.adopt = ''; ui.form.layer_path = ''; }
     ui.autoPackage = '';
@@ -6167,6 +6253,9 @@ ${tabBar}
     // template new: the templates to extend and their settings, from the installed archvow
     if (name === 'template new') post({ type: 'catalog', template: '' });
     if (name === 'example add') initExampleForm(values);
+    if (name === 'freeze') {
+      ui.freeze = { loading: true, plan: null, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {} };
+    }
   }
 
   function exampleScopeKey(scope, target) { return `${scope || 'component'}:${target || ''}`; }
@@ -6358,6 +6447,7 @@ ${tabBar}
     ef.lockedId = lockedId || '';
     ef.savedId = '';
     ef.savedDirty = false;
+    ef.savedDismissed = false;
     ui.form.name = id;
     const unrecEntry = findExampleEntry(scope, target, id, true);
     const recEntry = findExampleEntry(scope, target, id, false);
@@ -6446,8 +6536,8 @@ ${tabBar}
     ? `<div class="example-story-grid">${storyRow('scenario', t('Scenario:', 'Scénario :'), ui.form.name || 'EX1', false)}${storyRow('given', t('Given', 'Étant donné'), ph.given, true)}${storyRow('when', t('When', 'Quand'), ph.when, true)}${storyRow('then', t('Then', 'Alors'), ph.then, true)}${storyRow('rule', t('Rule:', 'Règle :'), t('optional — e.g. R1 or INV1', 'facultatif — ex. R1 ou INV1'), false)}</div><div id="example-story-warn" class="example-story-warn tone-warn small"${storyHint ? '' : ' hidden'}>${esc(storyHint)}</div>`
     : `<div class="muted small">${esc(t('Explains the case in plain words (optional Rule: line links it to an invariant or project rule).', 'Explique le cas en mots simples (une ligne Rule: facultative le relie à un invariant ou une règle).'))}</div>`}</div>`;
     const nextId = ef.savedId ? nextExampleIdFor(ef.scope, exampleCurrentTarget(ef.scope)) : '';
-    const savedBar = ef.savedId
-      ? `<div id="example-saved-bar" class="example-saved-bar${ef.savedDirty ? ' dirty' : ''}"><span class="example-saved-status ${ef.savedDirty ? 'tone-warn' : 'tone-good'}"><b>${esc(ef.savedDirty ? t(`Modified — click Update ${ef.savedId} to save changes`, `Modifié — clique sur Mettre à jour ${ef.savedId} pour enregistrer`) : t(`✓ Recorded ${ef.savedId}`, `✓ ${ef.savedId} enregistré`))}</b></span><span class="row tight">${btn(t('Open in Examples', 'Ouvrir dans Exemples'), 'exampleOpenOwner', '', false, 'secondary small')}${btn(t(`+ Record another (${nextId})`, `+ Enregistrer un autre (${nextId})`), 'exampleRecordAnother', '', false, 'secondary small')}${btn(t(`Remove ${ef.savedId}…`, `Retirer ${ef.savedId}…`), 'exampleRemoveSaved', '', false, 'secondary small')}</span></div>`
+    const savedBar = ef.savedId && !ef.savedDismissed
+      ? `<div id="example-saved-bar" class="example-saved-bar${ef.savedDirty ? ' dirty' : ''}"><span class="example-saved-status ${ef.savedDirty ? 'tone-warn' : 'tone-good'}"><b>${esc(ef.savedDirty ? t(`Modified — click Update ${ef.savedId} to save changes`, `Modifié — clique sur Mettre à jour ${ef.savedId} pour enregistrer`) : t(`✓ Recorded ${ef.savedId}`, `✓ ${ef.savedId} enregistré`))}</b></span><span class="row tight">${btn(t('Open in Examples', 'Ouvrir dans Exemples'), 'exampleOpenOwner', '', false, 'secondary small')}${btn(t(`+ Record another (${nextId})`, `+ Enregistrer un autre (${nextId})`), 'exampleRecordAnother', '', false, 'secondary small')}${btn(t(`Remove ${ef.savedId}…`, `Retirer ${ef.savedId}…`), 'exampleRemoveSaved', '', false, 'secondary small')}${dismissBtn('exampleDismissSaved')}</span></div>`
       : '';
     return `<div class="field"><div class="row example-files-head"><label>${esc(t('Example files', "Fichiers de l'exemple"))} <span class="req">*</span></label>${folder ? `<span class="mono small muted">${esc(folder)}/</span>` : ''}<span class="grow"></span>${btn(t('↻ Refresh', '↻ Actualiser'), 'exampleRefreshFolder', '', !folder, 'secondary small')}</div>
   <div class="example-files-card ${ready ? 'ready' : 'pending'}">
@@ -6699,6 +6789,28 @@ ${tabBar}
     }
     const field = p.boolean ? null : fieldOf(name, p.name);
     if (field) control = choiceControl(p, field, value, id, control);
+    if (name === 'component add' && p.name === 'type' && (ui.form.file || '').trim()) {
+      const fileHint = unadoptedHintFor(ui.form.file);
+      const hintLayer = fileHint && fileHint.mapped === true ? str(fileHint, 'layer') : '';
+      const byLayer = (S && S.addable) || {};
+      const layerTypes = hintLayer && Array.isArray(byLayer[hintLayer]) ? byLayer[hintLayer].map((x) => str(x, 'type')).filter(Boolean) : [];
+      if (layerTypes.length && field && field.kind === 'select') {
+        const allChoices = choicesNow(field);
+        const inLayer = allChoices.filter((c) => layerTypes.includes(c.value));
+        if (inLayer.length) {
+          const opt = (c) => `<option value="${esc(c.value)}" ${c.value === value ? 'selected' : ''}>${esc(c.label)}</option>`;
+          control = `<select data-change="choice" data-name="type" data-keep="${id}"><option value="">${esc(t('— choose —', '— choisir —'))}</option>`
+            + inLayer.map(opt).join('') + '</select>'
+            + `<div class="muted small">${esc(t(`Filtered to layer ${hintLayer} (mapped for this file). To use another layer's type, remap first with archvow layer map.`,
+              `Filtré sur la couche ${hintLayer} (mappée pour ce fichier). Pour un type d'une autre couche, remappe d'abord avec archvow layer map.`))}</div>`;
+        }
+      }
+    }
+    const fieldHintPh = pair((formEntry(name).hints || {})[p.name]);
+    if (fieldHintPh && !control.includes('placeholder=')) {
+      if (control.startsWith('<textarea ')) control = control.replace('<textarea ', `<textarea placeholder="${esc(fieldHintPh)}" `);
+      else if (control.startsWith('<input ')) control = control.replace('<input ', `<input placeholder="${esc(fieldHintPh)}" `);
+    }
     if (name === 'component add' && p.name === 'type') {
       const def = I.types[value];
       control += `<div class="muted small">${esc(def ? `${value} — ${def.description}${def.hint ? ' | ' + t('Name', 'Nom') + ': ' + def.hint : ''}${def.pattern ? ' | name_pattern: ' + def.pattern : ''}`
@@ -6771,9 +6883,17 @@ ${tabBar}
   function formAlerts() {
     const r = ui.results.command;
     if (!r || r.running) return '';
-    const refusal = r.refusal ? `<div class="alert error" role="alert"><b>${esc(t('archvow refuses:', 'archvow refuse :'))}</b><div>${esc(r.refusal)}</div></div>` : '';
-    const warnings = (r.warnings || []).map((w) => `<div class="alert warn" role="status"><b>${esc(t('Written, but:', 'Écrit, mais :'))}</b><div>${esc(w)}</div></div>`).join('');
-    return refusal + warnings;
+    const warnList = Array.isArray(r.warnings) ? r.warnings : [];
+    const total = (r.refusal ? 1 : 0) + warnList.length;
+    if (!total) return '';
+    const clearAll = total > 1
+      ? `<div class="form-alerts-bar"><button type="button" class="link small" data-a="dismissAllFormAlerts">${esc(t('Dismiss all ×', 'Tout fermer ×'))}</button></div>`
+      : '';
+    const refusal = r.refusal
+      ? `<div class="alert error" role="alert"><div class="alert-head"><b>${esc(t('archvow refuses:', 'archvow refuse :'))}</b>${dismissBtn('dismissFormAlert', attrs({ kind: 'refusal' }))}</div><div>${esc(r.refusal)}</div></div>`
+      : '';
+    const warnings = warnList.map((w, i) => `<div class="alert warn" role="status"><div class="alert-head"><b>${esc(t('Written, but:', 'Écrit, mais :'))}</b>${dismissBtn('dismissFormAlert', attrs({ kind: 'warning', index: String(i) }))}</div><div>${esc(w)}</div></div>`).join('');
+    return clearAll + refusal + warnings;
   }
 
   // Guided forms change presentation only. Command values, preview, validation and
@@ -6821,7 +6941,7 @@ ${tabBar}
       } else {
         stages.push(stage('Project', 'Projet', ['dir', 'package', 'description', 'src', 'adopt'], 'init-template'));
       }
-      if (ui.form.adopt === 'true' && unmappedFolders(ui.initScan && ui.initScan.adopt).length > 0) {
+      if (ui.form.adopt === 'true' && hasAdoptMappings(ui.initScan && ui.initScan.adopt)) {
         stages.push({ title: t('Layer map', 'Couches'), names: [], extra: 'init-layer-map' });
       }
       const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
@@ -6967,8 +7087,249 @@ ${tabBar}
     });
   }
 
+  /** 1.7.8: Unified, template-agnostic Adopt / Freeze workbench fed by `archvow freeze --dry-run --json`. */
+  function freezeMatchesQuery(q, ...parts) {
+    if (!q) return true;
+    const needle = q.toLowerCase();
+    return parts.some((p) => String(p || '').toLowerCase().includes(needle));
+  }
+
+  function freezeStatusPill(frozen) {
+    return frozen
+      ? `<span class="fz-pill frozen">${esc(t('Frozen', 'Gelé'))}</span>`
+      : `<span class="fz-pill active">${esc(t('Active', 'Actif'))}</span>`;
+  }
+
+  function freezeFixAction(item) {
+    const cmd = item && item.command && typeof item.command === 'object' ? item.command : null;
+    if (cmd && cmd.name === 'dependency allow' && cmd.values && cmd.values.name) {
+      const pkg = String(cmd.values.name);
+      return btn(t(`Allow ${pkg}`, `Autoriser ${pkg}`), 'freezeAllowPkg', attrs({ pkg }), false, 'secondary small');
+    }
+    if (cmd && cmd.name && !cmd.readOnly && Array.isArray(cmd.missing) && cmd.missing.length === 0) {
+      return btn(t('Prepare fix…', 'Préparer…'), 'openCommand', attrs({ command: cmd.name, ...(cmd.values || {}) }), false, 'secondary small');
+    }
+    const file = str(item, 'file');
+    if (file) {
+      const line = Math.max(0, (Number(item.line) || 0) - 1);
+      return btn(t('↗ Open in editor', "↗ Ouvrir dans l'éditeur"), 'openFile', attrs({ file, line: String(line) }), false, 'secondary small');
+    }
+    return '';
+  }
+
+  function freezeToggleButton(item, extraAttrs = {}) {
+    const frozen = item && item.frozen === true;
+    const file = str(item, 'file');
+    const code = str(item, 'code');
+    const multi = Array.isArray(item.files) && item.files.length > 1;
+    const scope = Object.assign({ unfreeze: frozen ? '1' : '' }, multi ? { rule: code } : { file, rule: code }, extraAttrs);
+    return frozen
+      ? btn(t('↺ Unfreeze', '↺ Dégeler'), 'freezeScope', attrs(scope), false, 'secondary small')
+      : btn(t('❄ Freeze', '❄ Geler'), 'freezeScope', attrs(scope), false, 'secondary small');
+  }
+
+  function freezeSection(id, title, subtitle, rowsHtml, headerActions = '') {
+    const collapsed = !!ui.freeze.collapsed[id];
+    return `<section class="fz-section${collapsed ? ' collapsed' : ''}" data-section="${esc(id)}">
+      <div class="fz-sec-head">
+        <button type="button" class="fz-sec-toggle" data-a="freezeToggleSection" data-id="${esc(id)}" aria-expanded="${!collapsed}">
+          <span class="fz-chev" aria-hidden="true">${collapsed ? '▸' : '▾'}</span>
+          <b>${esc(title)}</b>
+          <span class="muted small">${esc(subtitle)}</span>
+        </button>
+        <div class="fz-sec-actions">${headerActions}</div>
+      </div>
+      ${collapsed ? '' : `<div class="fz-sec-body">${rowsHtml}</div>`}
+    </section>`;
+  }
+
+  function freezeWorkbench() {
+    const fz = ui.freeze || { loading: false, plan: null, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {} };
+    const plan = fz.plan;
+    const head = `<div class="form-head fz-head">
+      <div class="fz-head-main">
+        <div><h3>${esc(t('Adopt or freeze existing code', "Adopter ou geler l'existant"))}</h3>
+        <div class="muted small">${esc(t('Map or adopt existing modules, fix what you want now, or freeze remaining findings so only new issues block.',
+          'Mappe ou adopte les modules existants, corrige ce que tu veux maintenant, ou gèle le reste pour ne bloquer que les nouveaux problèmes.'))}${plan && plan.template ? ` · <code>${esc(plan.template)}</code>` : ''}</div></div>
+        <div class="fz-head-btns">${btn(t('↻ Refresh', '↻ Actualiser'), 'freezeRefresh', '', !!fz.loading, 'secondary small')}</div>
+      </div>
+    </div>`;
+
+    if (fz.loading && !plan) {
+      return `${head}<div class="fz-loading muted">${esc(t('Scanning existing findings…', 'Analyse des constats existants…'))}</div>${confirmation('command')}${resultCard('command')}`;
+    }
+    if (fz.error && !plan) {
+      return `${head}<div class="alert error" role="alert"><b>${esc(t('Could not inspect freeze plan:', 'Impossible de charger le plan de gel :'))}</b> ${esc(fz.error)}</div>${confirmation('command')}${resultCard('command')}`;
+    }
+    if (!plan) {
+      return `${head}<div class="fz-loading muted">${esc(t('No freeze plan loaded.', 'Aucun plan de gel chargé.'))}</div>${confirmation('command')}${resultCard('command')}`;
+    }
+
+    const counts = plan.counts || {};
+    const activeCount = Number(counts.active_freezable) || 0;
+    const frozenCount = Number(counts.frozen) || 0;
+    const staleCount = Number(counts.stale_frozen) || 0;
+    const floorList = list(plan, 'floor');
+    const warnCount = Number(counts.warnings) || 0;
+    const layers = names(plan, 'layers');
+    const unmapped = list(plan, 'unmapped');
+    const mapped = list(plan, 'mapped');
+    const legacy = list(plan, 'legacy');
+    const families = list(plan, 'families');
+    const q = String(fz.query || '').trim();
+    const filter = fz.filter || 'all';
+
+    const topBar = `<div class="fz-topbar">
+      <div class="fz-stats">
+        <span class="fz-stat${activeCount ? ' warn' : ' ok'}"><b>${activeCount}</b> ${esc(t('to resolve or freeze', 'à résoudre ou geler'))}</span>
+        <span class="fz-stat"><b>${frozenCount}</b> ${esc(t('frozen', 'gelés'))}</span>
+        ${floorList.length ? `<span class="fz-stat err"><b>${floorList.length}</b> ${esc(t('must fix (FLOOR)', 'à corriger (FLOOR)'))}</span>` : ''}
+        ${warnCount ? `<span class="fz-stat muted"><b>${warnCount}</b> ${esc(t('warnings (never frozen)', 'avertissements (jamais gelés)'))}</span>` : ''}
+      </div>
+      <div class="fz-top-actions">
+        ${btn(t(`❄ Freeze all (${activeCount})`, `❄ Tout geler (${activeCount})`), 'freezeAll', '', activeCount === 0)}
+        ${(frozenCount > 0 || staleCount > 0) ? btn(t('↺ Undo freeze', '↺ Annuler le gel'), 'freezeUndo', '', false, 'secondary') : ''}
+      </div>
+    </div>`;
+
+    const allClean = activeCount === 0 && frozenCount === 0 && staleCount === 0 && floorList.length === 0 && unmapped.length === 0 && mapped.length === 0;
+    if (allClean) {
+      return `${head}${topBar}<div class="fz-clean"><b>✓ ${esc(t('Everything is resolved!', 'Tout est résolu !'))}</b>
+        <span>${esc(t('No active or frozen findings remain. .archvow/frozen.json is removed and Step 1 clears automatically.',
+          'Plus aucun constat actif ni gelé. .archvow/frozen.json est retiré et l’étape 1 disparaît automatiquement.'))}</span></div>${confirmation('command')}${resultCard('command')}`;
+    }
+
+    const floorHtml = floorList.length ? `<div class="fz-floor" role="alert">
+      <div class="fz-floor-head"><b>${esc(t(`Must fix now (${floorList.length}) — FLOOR rules cannot be frozen`, `À corriger maintenant (${floorList.length}) — les règles FLOOR ne peuvent pas être gelées`))}</b></div>
+      <ul class="fz-list">${floorList.map((item) => `<li class="fz-row">
+        <div class="fz-row-main"><span class="fz-code err">${esc(str(item, 'code'))}</span> <code class="fz-file">${esc(str(item, 'file'))}${Number(item.line) > 0 ? ':' + Number(item.line) : ''}</code>
+        <div class="fz-msg">${esc(str(item, 'message'))}</div></div>
+        <div class="fz-row-actions">${freezeFixAction(item)}</div>
+      </li>`).join('')}</ul></div>` : '';
+
+    const pills = [
+      ['all', t('All', 'Tout'), activeCount + frozenCount],
+      ...(unmapped.length ? [['unmapped', t('Unmapped', 'Non mappés'), unmapped.length]] : []),
+      ...(mapped.length ? [['mapped', t('Mapped', 'Mappés'), mapped.length]] : []),
+      ...(legacy.length ? [['legacy', t('Legacy', 'Héritage'), legacy.length]] : []),
+      ...families.map((fam) => [`fam:${str(fam, 'family')}`, str(fam, 'family'), list(fam, 'items').length]),
+      ...(frozenCount ? [['frozen', t('Frozen', 'Gelés'), frozenCount]] : []),
+    ];
+    const filterBar = `<div class="fz-controls">
+      <div class="fz-pills" role="group" aria-label="${esc(t('Filter findings', 'Filtrer les constats'))}">
+        ${pills.map(([id, lbl, n]) => `<button type="button" class="fz-filter${filter === id ? ' on' : ''}" data-a="freezeFilter" data-id="${esc(id)}">${esc(lbl)} <span>${n}</span></button>`).join('')}
+      </div>
+      <div class="fz-search-row">
+        <input type="search" class="fz-search" data-input="freezeSearch" data-keep="fz-search" value="${esc(fz.query || '')}" placeholder="${esc(t('Filter by file, code or message…', 'Filtrer par fichier, code ou message…'))}">
+        <button type="button" class="link small" data-a="freezeExpandAll">${esc(Object.values(fz.collapsed || {}).some(Boolean) ? t('Expand all', 'Tout déplier') : t('Collapse all', 'Tout replier'))}</button>
+      </div>
+    </div>`;
+
+    const wantItem = (item) => (filter !== 'frozen' || item.frozen === true);
+    const sections = [];
+
+    if (unmapped.length && (filter === 'all' || filter === 'unmapped' || filter === 'frozen')) {
+      const rows = unmapped.filter((u) => wantItem(u) && freezeMatchesQuery(q, u.file, u.folder, u.message));
+      if (rows.length) {
+        const activeIn = rows.filter((r) => !r.frozen).length;
+        const secAct = activeIn > 0 ? btn(t(`❄ Freeze unmapped (${activeIn})`, `❄ Geler les non mappés (${activeIn})`), 'freezeScope', attrs({ unmapped: '1' }), false, 'secondary small') : '';
+        const body = `<ul class="fz-list">${rows.map((u) => {
+          const f = str(u, 'file');
+          const picked = (fz.layerChoice || {})[f] || '';
+          const selectHtml = `<select class="fz-layer-sel" data-change="freezeLayer" data-file="${esc(f)}" aria-label="${esc(t('Target layer', 'Couche cible'))}">
+            <option value="">${esc(t('Select layer…', 'Choisir une couche…'))}</option>
+            ${layers.map((l) => `<option value="${esc(l)}" ${l === picked ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+          </select>`;
+          return `<li class="fz-row${u.frozen ? ' is-frozen' : ''}">
+            <div class="fz-row-main">
+              <div class="fz-row-top"><button type="button" class="link fz-file-link" data-a="openFile" ${attrs({ file: f, line: '0' })}>${esc(f)}</button>${freezeStatusPill(u.frozen)}</div>
+              <div class="fz-msg muted small">${esc(t('Unmapped module — choose a template layer to map it, or freeze for now.', 'Module non mappé — choisis une couche du modèle pour le mapper, ou gèle pour l’instant.'))}</div>
+            </div>
+            <div class="fz-row-actions">${selectHtml}${btn(t('→ Map', '→ Mapper'), 'freezeMapLayer', attrs({ file: f }), !picked, 'secondary small')}${freezeToggleButton(u)}</div>
+          </li>`;
+        }).join('')}</ul>`;
+        sections.push(freezeSection('unmapped', t('Unmapped modules', 'Modules non mappés'),
+          t(`${rows.length} outside layer_paths`, `${rows.length} hors layer_paths`), body, secAct));
+      }
+    }
+
+    if (mapped.length && (filter === 'all' || filter === 'mapped' || filter === 'frozen')) {
+      const rows = mapped.filter((m) => wantItem(m) && freezeMatchesQuery(q, m.file, m.layer, m.type, m.name, m.description));
+      if (rows.length) {
+        const activeIn = rows.filter((r) => !r.frozen).length;
+        const secAct = activeIn > 0 ? btn(t(`❄ Freeze mapped (${activeIn})`, `❄ Geler les mappés (${activeIn})`), 'freezeScope', attrs({ mapped: '1' }), false, 'secondary small') : '';
+        const body = `<ul class="fz-list">${rows.map((m) => {
+          const f = str(m, 'file');
+          const lyr = str(m, 'layer');
+          return `<li class="fz-row${m.frozen ? ' is-frozen' : ''}">
+            <div class="fz-row-main">
+              <div class="fz-row-top"><button type="button" class="link fz-file-link" data-a="openFile" ${attrs({ file: f, line: '0' })}>${esc(f)}</button>${lyr ? `<span class="fz-layer-tag">${esc(lyr)}</span>` : ''}${freezeStatusPill(m.frozen)}</div>
+              <div class="fz-msg muted small">${esc(str(m, 'description') || t('Mapped to layer — adopt as a component or freeze for now.', 'Mappé vers une couche — adopte comme composant ou gèle pour l’instant.'))}</div>
+            </div>
+            <div class="fz-row-actions">${btn(t('+ Adopt', '+ Adopter'), 'freezeAdoptFile', attrs({ file: f }), false, '')}${freezeToggleButton(m)}</div>
+          </li>`;
+        }).join('')}</ul>`;
+        sections.push(freezeSection('mapped', t('Mapped unadopted modules', 'Modules mappés non adoptés'),
+          t(`${rows.length} ready to adopt`, `${rows.length} prêts à adopter`), body, secAct));
+      }
+    }
+
+    if (legacy.length && (filter === 'all' || filter === 'legacy' || filter === 'frozen')) {
+      const rows = legacy.filter((x) => wantItem(x) && freezeMatchesQuery(q, x.code, x.file, x.message));
+      if (rows.length) {
+        const body = `<ul class="fz-list">${rows.map((item) => `<li class="fz-row${item.frozen ? ' is-frozen' : ''}">
+          <div class="fz-row-main">
+            <div class="fz-row-top"><span class="fz-code">${esc(str(item, 'code'))}</span><code class="fz-file">${esc(str(item, 'file'))}${Number(item.line) > 0 ? ':' + Number(item.line) : ''}</code>${freezeStatusPill(item.frozen)}</div>
+            <div class="fz-msg">${esc(str(item, 'message'))}</div>
+          </div>
+          <div class="fz-row-actions">${freezeFixAction(item)}${freezeToggleButton(item)}</div>
+        </li>`).join('')}</ul>`;
+        sections.push(freezeSection('legacy', t('Legacy & outside files', 'Fichiers hérités et hors paquet'),
+          `${rows.length}`, body));
+      }
+    }
+
+    for (const fam of families) {
+      const famId = str(fam, 'family');
+      if (filter !== 'all' && filter !== 'frozen' && filter !== `fam:${famId}`) continue;
+      const items = list(fam, 'items').filter((x) => wantItem(x) && freezeMatchesQuery(q, x.code, x.file, x.message, famId));
+      if (!items.length) continue;
+      const activeIn = items.filter((r) => !r.frozen).length;
+      const frozenIn = items.filter((r) => r.frozen).length;
+      const secAct = [
+        activeIn > 0 ? btn(t(`❄ Freeze ${famId}`, `❄ Geler ${famId}`), 'freezeScope', attrs({ family: famId }), false, 'secondary small') : '',
+        frozenIn > 0 ? btn(t(`↺ Unfreeze ${famId}`, `↺ Dégeler ${famId}`), 'freezeScope', attrs({ family: famId, unfreeze: '1' }), false, 'secondary small') : '',
+      ].filter(Boolean).join('');
+      const body = `<ul class="fz-list">${items.map((item) => {
+        const occ = Number(item.occurrences) || 1;
+        const where = occ > 1
+          ? t(`${str(item, 'file')} (+${occ - 1} more)`, `${str(item, 'file')} (+${occ - 1} autres)`)
+          : `${str(item, 'file')}${Number(item.line) > 0 ? ':' + Number(item.line) : ''}`;
+        return `<li class="fz-row${item.frozen ? ' is-frozen' : ''}">
+          <div class="fz-row-main">
+            <div class="fz-row-top"><span class="fz-code">${esc(str(item, 'code'))}</span><code class="fz-file">${esc(where)}</code>${freezeStatusPill(item.frozen)}</div>
+            <div class="fz-msg">${esc(str(item, 'message'))}</div>
+          </div>
+          <div class="fz-row-actions">${freezeFixAction(item)}${freezeToggleButton(item)}</div>
+        </li>`;
+      }).join('')}</ul>`;
+      sections.push(freezeSection(`fam:${famId}`, `${famId} — ${str(fam, 'title') || famId}`,
+        t(`${activeIn} active · ${frozenIn} frozen`, `${activeIn} actifs · ${frozenIn} gelés`), body, secAct));
+    }
+
+    const emptyFiltered = !sections.length && !floorList.length
+      ? `<p class="muted small fz-empty">${esc(t('No findings match this filter.', 'Aucun constat ne correspond à ce filtre.'))}</p>` : '';
+    const staleNote = staleCount > 0
+      ? `<div class="fz-note muted small">${esc(t(`${staleCount} stale frozen entries will be cleaned up on the next Freeze or Undo freeze.`, `${staleCount} entrées gelées obsolètes seront nettoyées au prochain gel ou à l’annulation.`))}</div>` : '';
+    const warnNote = warnCount > 0
+      ? `<div class="fz-note muted small">${esc(t(`${warnCount} advisory warnings are never frozen.`, `${warnCount} avertissements informatifs ne sont jamais gelés.`))}</div>` : '';
+
+    return `<div class="fz-workbench">${head}${topBar}${floorHtml}${filterBar}<div class="fz-sections" data-scroll="freeze-sections">${sections.join('')}${emptyFiltered}</div>${staleNote}${warnNote}${confirmation('command')}${resultCard('command')}</div>`;
+  }
+
   function commandForm(command) {
     const name = command.path.join(' ');
+    if (name === 'freeze') return freezeWorkbench();
     const entry = formEntry(name);
     const extra = name === 'specify' ? t('IDE mode: clarification without interactive terminal.', 'Mode IDE : clarification sans terminal interactif.')
       : name === 'rule add' ? t('One argument per line in words.', 'Un argument par ligne dans le champ words.') : '';
@@ -7003,13 +7364,19 @@ ${tabBar}
           : (name === 'init' && ui.initAdoptMode ? t('Adopt', 'Adopter') : pair(entry.verb) || t('Run command', 'Exécuter la commande')));
     const showDockedPreview = ui.promptOpen && !ui.promptFloating;
     const pane = showDockedPreview ? commandPreviewHtml(command) : '';
-    const depNotice = name === 'dependency allow'
-      ? `<div class="alert warn"><b>${esc(t('Architect approval in MR:', 'Approbation architecte dans la MR :'))}</b> ${esc(t('This edits .archvow/project.vow only (no archvow init, no guard files touched). An architect approves .archvow/project.vow in the merge request via CODEOWNERS & ARCH020.', 'Modifie uniquement .archvow/project.vow (aucun archvow init, aucun fichier de garde touché). Un architecte approuve .archvow/project.vow dans la merge request via CODEOWNERS et ARCH020.'))}</div>`
+    const depNotice = name === 'dependency allow' && !ui.dismissedDepNotice
+      ? `<div class="alert warn"><div class="alert-head"><b>${esc(t('Architect approval in MR:', 'Approbation architecte dans la MR :'))}</b>${dismissBtn('dismissDepNotice')}</div><div>${esc(t('This edits .archvow/project.vow only (no archvow init, no guard files touched). An architect approves .archvow/project.vow in the merge request via CODEOWNERS & ARCH020.', 'Modifie uniquement .archvow/project.vow (aucun archvow init, aucun fichier de garde touché). Un architecte approuve .archvow/project.vow dans la merge request via CODEOWNERS et ARCH020.'))}</div></div>`
       : '';
+    const adoptFilesInline = name === 'component add' && !showDockedPreview && ui.preview && Array.isArray(ui.preview.files) && ui.preview.files.length > 0
+      ? `<div class="fz-adopt-files"><div class="muted small"><b>${esc(t('Files written / kept:', 'Fichiers créés / conservés :'))}</b></div>${filesBlock(ui.preview.files, '', false, true)}</div>` : '';
+    const adoptFrozenNote = name === 'component add' && (ui.form.file || '').trim()
+      && ui.freeze && ui.freeze.plan && list(ui.freeze.plan, 'mapped').some((m) => str(m, 'file') === (ui.form.file || '').trim() && m.frozen)
+      ? `<div class="fz-note muted small">${esc(t('This file is currently frozen in .archvow/frozen.json — adopting it removes its frozen ARCH001 entry automatically.',
+        'Ce fichier est actuellement gelé dans .archvow/frozen.json — l’adopter retire automatiquement son entrée ARCH001 gelée.'))}</div>` : '';
     // Keep Cancel, Run and the result in their original location. Next/Previous
     // affect only the visible form fields, never the command submitted.
     return `<div class="form-head"><h3>${esc(title)}</h3><div class="muted small"><code>archvow ${esc(name)}</code> - ${esc(command.description)}${extra ? ' ' + esc(extra) : ''}</div>${ui.formHelp ? `<pre class="help">${esc(ui.formHelp)}</pre>` : ''}</div>
-  <div class="form-grid guided-command-layout${showDockedPreview ? '' : ' no-preview'}${ui.confirm && ui.confirm.target === 'command' ? ' has-confirm' : ''}"><div class="form guided-command-column">${nav}<div class="guided-command-fields" data-scroll="command-fields"><section class="guided-panel">${counter}${fields}</section></div>${depNotice}${formAlerts()}
+  <div class="form-grid guided-command-layout${showDockedPreview ? '' : ' no-preview'}${ui.confirm && ui.confirm.target === 'command' ? ' has-confirm' : ''}"><div class="form guided-command-column">${nav}<div class="guided-command-fields" data-scroll="command-fields"><section class="guided-panel">${counter}${fields}${adoptFilesInline}${adoptFrozenNote}</section></div>${depNotice}${formAlerts()}
   <div class="row end guided-actions">${name === 'init' ? initButtons() : ''}${previous}${next}${btn(t('Cancel', 'Annuler'), 'cancelForm', '', false, 'secondary')}${btn(verb, 'runForm', '', exSavedClean)}</div></div>${pane}${confirmation('command')}</div>${resultCard('command')}${tryFollowUp('command', false)}`;
   }
 
@@ -8265,7 +8632,32 @@ ${tabBar}
       delete ui.results.command;
       ef.savedId = '';
       ef.savedDirty = false;
+      ef.savedDismissed = false;
       syncExampleFormTarget('');
+    },
+    exampleDismissSaved: () => { ui.exampleForm.savedDismissed = true; },
+    dismissFormAlert: (e) => {
+      const r = ui.results.command;
+      if (!r) return;
+      if (e.dataset.kind === 'refusal') {
+        r.refusal = '';
+      } else if (e.dataset.kind === 'warning' && Array.isArray(r.warnings)) {
+        const idx = Number(e.dataset.index);
+        if (Number.isInteger(idx) && idx >= 0 && idx < r.warnings.length) r.warnings.splice(idx, 1);
+      }
+    },
+    dismissAllFormAlerts: () => {
+      const r = ui.results.command;
+      if (!r) return;
+      r.refusal = '';
+      r.warnings = [];
+    },
+    dismissDepNotice: () => { ui.dismissedDepNotice = true; },
+    dismissBranchWarning: () => { ui.dismissedBranchWarning = (S && S.branch) || ''; },
+    dismissSkillRun: () => { ui.skillRun = null; },
+    dismissAnswerRefusal: (e) => {
+      const target = e.dataset.target || '';
+      if (ui.results[target]) ui.results[target].refusal = '';
     },
     exampleRemoveSaved: () => {
       const ef = ui.exampleForm;
@@ -8528,6 +8920,44 @@ ${tabBar}
     filter: (e) => { ui.filterMenu = false; ui.filter = e.dataset.filter; ui.tab = 'components'; },
     addComponent: () => post({ type: 'openCommand', command: 'component add', values: {}, selected: '' }),
     adoptNext: () => post({ type: 'openCommand', command: 'component add', values: unadoptedPrefill(unadoptedHints()[0]), selected: '' }),
+    freezeFilter: (e) => { ui.freeze.filter = e.dataset.id || 'all'; },
+    freezeToggleSection: (e) => { const id = e.dataset.id; if (id) ui.freeze.collapsed[id] = !ui.freeze.collapsed[id]; },
+    freezeExpandAll: () => {
+      const anyCollapsed = Object.values(ui.freeze.collapsed || {}).some(Boolean);
+      const ids = ['unmapped', 'mapped', 'legacy', ...list(ui.freeze.plan, 'families').map((f) => `fam:${str(f, 'family')}`)];
+      ui.freeze.collapsed = anyCollapsed ? {} : Object.fromEntries(ids.map((id) => [id, true]));
+    },
+    freezeRefresh: () => { ui.freeze.loading = true; post({ type: 'loadFreezePlan' }); },
+    freezeAll: () => post({ type: 'run', label: 'freeze', args: ['freeze', '--json'], target: 'command' }),
+    freezeUndo: () => post({ type: 'run', label: 'freeze --undo', args: ['freeze', '--undo', '--json'], target: 'command' }),
+    freezeScope: (e) => {
+      const args = ['freeze'];
+      if (e.dataset.unfreeze === '1') args.push('--unfreeze');
+      if (e.dataset.file) args.push('--file', e.dataset.file);
+      if (e.dataset.rule) args.push('--rule', e.dataset.rule);
+      if (e.dataset.family) args.push('--family', e.dataset.family);
+      if (e.dataset.mapped === '1') args.push('--mapped');
+      if (e.dataset.unmapped === '1') args.push('--unmapped');
+      args.push('--json');
+      post({ type: 'run', label: e.dataset.unfreeze === '1' ? 'freeze --unfreeze' : 'freeze', args, target: 'command' });
+    },
+    freezeMapLayer: (e) => {
+      const file = e.dataset.file || '';
+      const layer = (ui.freeze.layerChoice || {})[file] || '';
+      if (!file || !layer) return;
+      post({ type: 'run', label: 'layer map', args: ['layer', 'map', layer, file, '--json'], target: 'command' });
+    },
+    freezeAdoptFile: (e) => {
+      const file = e.dataset.file || '';
+      const hint = unadoptedHintFor(file) || list(ui.freeze.plan, 'mapped').find((m) => str(m, 'file') === file);
+      const pre = hint ? unadoptedPrefill(hint) : { file };
+      post({ type: 'openCommand', command: 'component add', values: pre, selected: '' });
+    },
+    freezeAllowPkg: (e) => {
+      const pkg = e.dataset.pkg || '';
+      if (!pkg) return;
+      post({ type: 'run', label: 'dependency allow', args: ['dependency', 'allow', pkg, '--json'], target: 'command' });
+    },
     groupBy: (e) => { ui.group = e.dataset.id === 'layer' ? 'layer' : 'feature'; },
     fold: (e) => { ui.folded[e.dataset.id] = !ui.folded[e.dataset.id]; },
     pickFeature: (e) => { if (!NAV) ui.backArmed = here(); ui.feature = e.dataset.id; post({ type: 'showFeature', feature: e.dataset.id }); },
@@ -9368,6 +9798,7 @@ ${tabBar}
       }
       case 'base': ui.base = e.value; ui.baseTouched = true; return;
       case 'commandFilter': ui.commandFilter = e.value; render(); return;
+      case 'freezeSearch': ui.freeze.query = e.value; render(); return;
       case 'skill': {
         ui.skillValues[e.dataset.name] = e.value;
         render();  // archvow writes the instructions for the new target (skillPrompt)
@@ -9380,6 +9811,11 @@ ${tabBar}
             const pkg = document.querySelector('[data-input="form"][data-name="package"]');
             if (pkg) pkg.value = ui.form.package;
           }
+          requestInitScan(false);
+        }
+        if (ui.command === 'init' && (e.dataset.name === 'package' || e.dataset.name === 'src')) {
+          if (e.dataset.name === 'package') ui.initPkgTouched = true;
+          else ui.initSrcTouched = true;
           requestInitScan(false);
         }
         if (ui.command === 'try' && document.getElementById('try-where')) document.getElementById('try-where').textContent = tryWhere();
@@ -9535,6 +9971,13 @@ ${tabBar}
           else delete ui.initLayerMap[e.dataset.dir];
           syncLayerPathField();
           askPreview(0);
+          render();
+        }
+        return;
+      case 'freezeLayer':
+        if (e.dataset.file) {
+          if (e.value) ui.freeze.layerChoice[e.dataset.file] = e.value;
+          else delete ui.freeze.layerChoice[e.dataset.file];
           render();
         }
         return;

@@ -84,6 +84,7 @@ final class ArchvowExampleAddPanel {
     private final JButton openExamplesBtn = new JButton();
     private final JButton recordAnotherBtn = new JButton();
     private final JButton removeRecordedBtn = new JButton();
+    private final JButton dismissSavedBtn = ArchvowCompactButtons.dismissButton(false, this::dismissSavedBanner);
 
     private String scope = "component";
     private String target = "";
@@ -92,6 +93,7 @@ final class ArchvowExampleAddPanel {
     private String folder = "";
     private String savedId = "";
     private boolean savedDirty;
+    private boolean savedBannerDismissed;
     private final Map<String, Set<String>> justRecorded = new LinkedHashMap<>();
     private boolean storyOpen;
     private boolean storyDirty;
@@ -146,6 +148,7 @@ final class ArchvowExampleAddPanel {
         String clean = (id == null || id.isBlank()) ? exampleId : id.trim();
         savedId = clean;
         savedDirty = false;
+        savedBannerDismissed = false;
         justRecorded.computeIfAbsent(scopeKey(), unused -> new LinkedHashSet<>()).add(clean);
         updateSavedBanner();
         host.onSavedStateChanged();
@@ -163,6 +166,7 @@ final class ArchvowExampleAddPanel {
     void startRecordAnother() {
         savedId = "";
         savedDirty = false;
+        savedBannerDismissed = false;
         lockedId = "";
         for (JToggleButton b : List.of(pkgBtn, featBtn, compBtn)) b.setEnabled(true);
         applyScopeAndTarget(true);
@@ -176,8 +180,18 @@ final class ArchvowExampleAddPanel {
         if (set != null) set.remove(id);
         savedId = "";
         savedDirty = false;
+        savedBannerDismissed = false;
         updateSavedBanner();
         host.onSavedStateChanged();
+    }
+
+    private void dismissSavedBanner() {
+        savedBannerDismissed = true;
+        savedBanner.setVisible(false);
+        if (savedBanner.getParent() != null) {
+            savedBanner.getParent().revalidate();
+            savedBanner.getParent().repaint();
+        }
     }
 
     private String scopeKey() { return scope + ":" + target; }
@@ -417,6 +431,8 @@ final class ArchvowExampleAddPanel {
             b.setIcon(null);
             btns.add(b);
         }
+        dismissSavedBtn.setName("archvow.example.savedClose");
+        btns.add(dismissSavedBtn);
         openExamplesBtn.addActionListener(e -> host.openOwnerExamples(scope, target));
         recordAnotherBtn.addActionListener(e -> host.resetForAnotherExample());
         removeRecordedBtn.addActionListener(e -> {
@@ -429,7 +445,7 @@ final class ArchvowExampleAddPanel {
 
     private void updateSavedBanner() {
         boolean fr = host.french();
-        if (savedId.isEmpty()) {
+        if (savedId.isEmpty() || savedBannerDismissed) {
             savedBanner.setVisible(false);
             return;
         }
@@ -441,6 +457,7 @@ final class ArchvowExampleAddPanel {
         openExamplesBtn.setText(fr ? "Ouvrir dans Exemples" : "Open in Examples");
         recordAnotherBtn.setText(fr ? "+ Enregistrer un autre (" + nextId + ")" : "+ Record another (" + nextId + ")");
         removeRecordedBtn.setText(fr ? "Retirer " + savedId + "…" : "Remove " + savedId + "…");
+        dismissSavedBtn.setToolTipText(fr ? "Fermer" : "Dismiss");
         savedBanner.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(savedDirty ? AMBER : GREEN),
             BorderFactory.createEmptyBorder(7, 10, 7, 10)));
@@ -633,6 +650,7 @@ final class ArchvowExampleAddPanel {
         boolean fr = host.french();
         savedId = "";
         savedDirty = false;
+        savedBannerDismissed = false;
         exampleId = !lockedId.isEmpty() ? lockedId : nextIdIncludingJustRecorded();
         idBadge.setText(exampleId);
         idHint.setText(!lockedId.isEmpty()

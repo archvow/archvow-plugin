@@ -80,6 +80,11 @@ for (const cmd of commands) {
     : name === 'init' ? { package: 'sales-pipeline' } : {};
   audit.setCommand(name, values, '');
   const pages = audit.commandStages(cmd, cmd.parameters);
+  if (name === 'freeze') {
+    const html = audit.commandForm(cmd);
+    assert.match(html, /class="form-head fz-head"/, 'freeze: renders unified Adopt / Freeze workbench');
+    continue;
+  }
   for (let index = 0; index < Math.max(1, pages.length); index++) {
     audit.ui.formStep = index;
     const html = audit.commandForm(cmd);

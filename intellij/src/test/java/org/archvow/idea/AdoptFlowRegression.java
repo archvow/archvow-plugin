@@ -86,6 +86,20 @@ public final class AdoptFlowRegression {
         String mappedHtml = ArchvowInitScan.adoptPreviewHtml(sGroup, true, List.of("p0_common", "p3_services"), userMap, "lib", ".", false, false);
         check(mappedHtml.contains("p3_services") && mappedHtml.contains("lib/monitor/") && mappedHtml.contains("mapped") && mappedHtml.contains("4 test files excluded"), "mappedHtml");
 
+        // Auto-mapped only (0 unmapped, e.g. scripts/entrypoint.py -> p4_entrypoints) exposes mappedEntries & override --layer-path
+        String autoOnlyJson = """
+            {"scan":{"state":"existing","has_package":true,"counts":{"in_package":1,"outside":0,"tests":0},
+                     "package":"scripts","src":".","dir":".","template":"python-app","targets":[],"kept":["Makefile"],"merged":[]},
+             "adopt":{"layers":{"p4_entrypoints":["scripts/entrypoint.py"]},"unmapped":[]}}""";
+        ArchvowInitScan.Scan sAuto = ArchvowInitScan.parse(autoOnlyJson);
+        check(ArchvowInitScan.mappedEntries(sAuto).size() == 1
+            && "scripts/entrypoint.py".equals(ArchvowInitScan.mappedEntries(sAuto).get(0).path()), "mappedEntries");
+        Map<String, String> overrideMap = Map.of("scripts/entrypoint.py", "p3_services");
+        check("p3_services=scripts/entrypoint.py".equals(
+            ArchvowInitScan.layerPathText(sAuto, "scripts", ".", overrideMap, true)), "override auto-mapped layerPathText");
+        String overrideHtml = ArchvowInitScan.adoptPreviewHtml(sAuto, true, List.of("p3_services", "p4_entrypoints"), overrideMap, "scripts", ".", false, false);
+        check(overrideHtml.contains("p3_services") && !overrideHtml.contains("p4_entrypoints"), "override moves path without duplicating");
+
         // Miniature Files tree omits per-file descriptions in compact preview mode
         ArchvowFilePlanView compactFiles = new ArchvowFilePlanView();
         compactFiles.setCompactPreview(true);
@@ -103,12 +117,15 @@ public final class AdoptFlowRegression {
         check("Adopt".equals(ArchvowForms.stages("component add", ArchvowForms.ordered(compAdd), false).get("file")),
             "file stays on Adopt when unadopted empty");
 
-        ArchvowOverview.FirstStep freeze = new ArchvowOverview.FirstStep("freeze", "Freeze", "d", "archvow freeze", false, 0, 0, "", "");
+        ArchvowOverview.FirstStep freeze = new ArchvowOverview.FirstStep("freeze", "Adopt or freeze existing code", "d", "archvow freeze", false, 0, 0, "", "");
         ArchvowOverview.FirstStep adopt = new ArchvowOverview.FirstStep("adopt", "Adopt", "d", "archvow component add", false, 0, 0, "", "");
-        check("Freeze".equals(ArchvowOverviewCards.stepVerb(freeze, false))
-            && "Geler".equals(ArchvowOverviewCards.stepVerb(freeze, true)), "freeze verb EN/FR");
+        check("Adopt / Freeze".equals(ArchvowOverviewCards.stepVerb(freeze, false))
+            && "Adopter / Geler".equals(ArchvowOverviewCards.stepVerb(freeze, true)), "freeze verb EN/FR");
         check("Adopt".equals(ArchvowOverviewCards.stepVerb(adopt, false))
             && "Adopter".equals(ArchvowOverviewCards.stepVerb(adopt, true)), "adopt verb EN/FR");
+        check("Adopter ou geler l'existant".equals(ArchvowOverviewCards.stepText("Adopt or freeze existing code", true)), "adopt/freeze step title FR");
+        check("12 constats existants (4 non adoptés) — adopte, corrige ou gèle"
+            .equals(ArchvowOverviewCards.stepText("12 existing findings (4 unadopted) — adopt, fix, or freeze", true)), "adopt/freeze detail FR");
 
         // Also ensure empty unadopted JSON array is handled cleanly
         check(ArchvowInitScan.firstHint(new JsonArray()) == null, "empty unadopted hints");
@@ -150,6 +167,19 @@ public final class AdoptFlowRegression {
         compactShell.doLayout();
         check(compactShell.getPreferredSize().height <= 36, "1-line compact preview command stays 1 row tall (no blank rows): " + compactShell.getPreferredSize().height);
         check(panel.contains("formFiles.setCompactPreview(true)"), "compact miniature Files tree in form preview");
+        check(panel.contains("lastInitPkg = pf.getText().trim();") && panel.contains("lastInitSrc = sf.getText().trim();"),
+            "applyInitScan syncs lastInitPkg/lastInitSrc so auto-fill never triggers a false user override scan");
+        check(panel.contains("boolean customEdit = initPkgTouched || initSrcTouched;"),
+            "editing Package preserves --src (e.g. '.') during live re-scan");
+        check(panel.contains("filterComponentTypesForFile("),
+            "component add filters Type choices strictly to the mapped file's layer");
+        List<ArchvowChoices.Choice> allTypes = List.of(
+            new ArchvowChoices.Choice("cli", "cli — CLI entry point", null),
+            new ArchvowChoices.Choice("client", "client — External client", null),
+            new ArchvowChoices.Choice("logic", "logic — Domain logic", null));
+        List<ArchvowChoices.Choice> p4Only = ArchvowInitScan.filterTypesForLayer(allTypes, java.util.Set.of("cli"));
+        check(p4Only.size() == 1 && "cli".equals(p4Only.get(0).value()),
+            "filterTypesForLayer hides cross-layer types like client for p4_entrypoints files");
 
         // 5. Overview first_steps French translations & ArchvowReviewView French inline labels
         check("Plan the product".equals(ArchvowOverviewCards.stepText("Plan the product", false)), "EN untouched");
@@ -164,7 +194,75 @@ public final class AdoptFlowRegression {
             java.nio.file.Path.of("src/main/java/org/archvow/idea/ArchvowReviewView.java"),
             java.nio.charset.StandardCharsets.UTF_8);
         check(reviewViewSrc.contains("Enregistrer dans la spec — Composant :"), "ReviewView inline form localized");
+
+        // 6. 1.7.8: Unified Adopt / Freeze triage model & pure Swing workbench (unselected Map, FLOOR no-freeze, zero dialogs)
+        String triageJson = """
+            {"dry_run":true,"file":".archvow/frozen.json","template":"pyspark-pipeline@3.7.7",
+             "layers":["p0_common","p1_domain","p2_io","p3_jobs","p4_entrypoints"],
+             "counts":{"active_freezable":4,"frozen":1,"stale_frozen":0,"floor":1,"warnings":2,"unmapped":1,"mapped":1,"unadopted":2},
+             "unmapped":[{"file":"scripts/process_bmc_bpc.py","folder":"scripts/","code":"ARCH001","line":0,"message":"not mapped","frozen":false}],
+             "mapped":[{"file":"scripts/main_bmc_bpc.py","layer":"p4_entrypoints","code":"ARCH001","line":0,"name":"main_bmc_bpc","type":"job","description":"Main job","uses":[],"frozen":true}],
+             "legacy":[{"code":"ARCH016","file":"tests/test_legacy.py","line":12,"message":"legacy test","fix":"fix","command":null,"frozen":false}],
+             "families":[{"family":"SPARK","title":"PySpark rules","items":[
+               {"code":"ARCH023","file":"scripts/main_bmc_bpc.py","line":4,"message":"unapproved dep","fix":"allow","occurrences":3,"files":["a.py","b.py","c.py"],"frozen":false,
+                "command":{"name":"dependency allow","values":{"name":"spark_helper"},"text":"archvow dependency allow spark_helper","missing":[],"readOnly":false}},
+               {"code":"SPK007","file":"scripts/process_bmc_bpc.py","line":88,"message":"collect()","fix":"avoid","command":null,"frozen":false}]}],
+             "floor":[{"code":"SEC001","file":"scripts/secrets.py","line":5,"message":"Hardcoded secret","fix":"remove","command":null}]}""";
+        ArchvowFreezeTriage.Plan triagePlan = ArchvowFreezeTriage.parse(triageJson);
+        check(triagePlan != null && triagePlan.layers().size() == 5 && triagePlan.counts().activeFreezable() == 4, "triage plan parsed");
+        check(ArchvowFreezeTriage.mapLayerArgs("p1_domain", "scripts/process_bmc_bpc.py")
+            .equals(List.of("layer", "map", "p1_domain", "scripts/process_bmc_bpc.py", "--json")), "mapLayerArgs");
+        check(ArchvowFreezeTriage.scopedFreezeArgs(true, "scripts/main_bmc_bpc.py", "ARCH001", null, false, false)
+            .equals(List.of("freeze", "--unfreeze", "--file", "scripts/main_bmc_bpc.py", "--rule", "ARCH001", "--json")), "scopedFreezeArgs");
+
+        List<String> actions = new java.util.ArrayList<>();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            ArchvowFreezePanel fp = new ArchvowFreezePanel(new ArchvowFreezePanel.Host() {
+                @Override public void refreshPlan() { actions.add("refresh"); }
+                @Override public void confirmCli(String title, List<String> cmdArgs) { actions.add("cli:" + String.join(" ", cmdArgs)); }
+                @Override public void openFile(String path, int line) { actions.add("open:" + path + ":" + line); }
+                @Override public void adoptFile(String path) { actions.add("adopt:" + path); }
+                @Override public void openCommand(String name, Map<String, String> values) { actions.add("cmd:" + name); }
+            }, false);
+            fp.showPlan(triagePlan, "");
+            javax.swing.JComboBox<?> layerCombo = findByName(fp, "archvow.freeze.layer.scripts/process_bmc_bpc.py", javax.swing.JComboBox.class);
+            javax.swing.JButton mapBtn = findByName(fp, "archvow.freeze.map.scripts/process_bmc_bpc.py", javax.swing.JButton.class);
+            check(layerCombo != null && layerCombo.getSelectedIndex() == 0 && "Select layer…".equals(layerCombo.getSelectedItem()),
+                "Map layer dropdown starts unselected");
+            check(mapBtn != null && !mapBtn.isEnabled(), "Map button disabled until a layer is chosen");
+            layerCombo.setSelectedItem("p1_domain");
+            check(mapBtn.isEnabled(), "Map button enables after picking a layer");
+            mapBtn.doClick();
+            check(actions.contains("cli:layer map p1_domain scripts/process_bmc_bpc.py --json"), "Map triggers layer map CLI");
+
+            javax.swing.JButton allowBtn = findByName(fp, "archvow.freeze.allow.spark_helper", javax.swing.JButton.class);
+            check(allowBtn != null, "1-click Allow spark_helper button present");
+            allowBtn.doClick();
+            check(actions.contains("cli:dependency allow spark_helper --json"), "Allow triggers dependency allow");
+
+            javax.swing.JButton openBtn = findByName(fp, "archvow.freeze.open.SPK007", javax.swing.JButton.class);
+            check(openBtn != null, "Open in editor button present for SPK007");
+            openBtn.doClick();
+            check(actions.contains("open:scripts/process_bmc_bpc.py:88"), "Open navigates directly to file:line");
+
+            javax.swing.JPanel floorCard = findByName(fp, "archvow.freeze.floor", javax.swing.JPanel.class);
+            check(floorCard != null && !collectTexts(floorCard).contains("❄ Freeze"), "FLOOR banner never offers Freeze");
+            check(findByName(fp, "archvow.freeze.all", javax.swing.JButton.class) != null
+                && findByName(fp, "archvow.freeze.undo", javax.swing.JButton.class) != null, "Freeze all & Undo freeze buttons present");
+        });
         System.out.println("AdoptFlowRegression OK");
+    }
+
+    private static <T extends java.awt.Component> T findByName(java.awt.Container root, String name, Class<T> type) {
+        if (name.equals(root.getName()) && type.isInstance(root)) return type.cast(root);
+        for (java.awt.Component c : root.getComponents()) {
+            if (name.equals(c.getName()) && type.isInstance(c)) return type.cast(c);
+            if (c instanceof java.awt.Container sub) {
+                T found = findByName(sub, name, type);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static String collectTexts(java.awt.Container root) {

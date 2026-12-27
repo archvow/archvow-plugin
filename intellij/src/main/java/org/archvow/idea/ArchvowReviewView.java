@@ -62,6 +62,7 @@ final class ArchvowReviewView extends JPanel {
     private final JButton inlineSavedPrimary = ArchvowSplitView.primary("Go to component →");
     private final JButton inlineSavedSecondary = new JButton("Open component →");
     private final JButton inlineSavedDone = new JButton("Done");
+    private final JButton inlineSavedClose = ArchvowCompactButtons.dismissButton(false, this::hideInlinePanel);
 
     private String scope = "";
     private String target = "";
@@ -177,6 +178,7 @@ final class ArchvowReviewView extends JPanel {
         inlineSavedBody.setOpaque(false);
         inlineSavedTitle.setFont(inlineSavedTitle.getFont().deriveFont(Font.BOLD, 12.5f));
         inlineSavedTitle.setForeground(new Color(46, 160, 67));
+        inlineSavedClose.setName("archvow.review.savedClose");
         JPanel savedBtns = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         savedBtns.setOpaque(false);
         inlineSavedPrimary.addActionListener(e -> {
@@ -188,7 +190,7 @@ final class ArchvowReviewView extends JPanel {
         savedBtns.add(inlineSavedPrimary);
         savedBtns.add(inlineSavedSecondary);
         savedBtns.add(inlineSavedDone);
-        inlineSavedBody.add(inlineSavedTitle, BorderLayout.NORTH);
+        inlineSavedBody.add(ArchvowCompactButtons.dismissHeader(inlineSavedTitle, inlineSavedClose), BorderLayout.NORTH);
         inlineSavedBody.add(inlineSavedQuote, BorderLayout.CENTER);
         inlineSavedBody.add(savedBtns, BorderLayout.SOUTH);
     }
@@ -279,6 +281,7 @@ final class ArchvowReviewView extends JPanel {
         inlineCancelBtn.setText(fr ? "Annuler" : "Cancel");
         inlineSavedSecondary.setText(fr ? "Ouvrir le composant →" : "Open component →");
         inlineSavedDone.setText(fr ? "Terminé" : "Done");
+        inlineSavedClose.setToolTipText(fr ? "Fermer" : "Dismiss");
 
         JsonObject latest = latestReport(workspace);
         lastFindings = new ArrayList<>();

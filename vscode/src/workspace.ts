@@ -174,6 +174,8 @@ export class ArchvowProject {
   private fullPromptSeq = 0;
   /** 1.7.7: sequence guard for read-only init folder scans so stale replies are discarded. */
   private initScanSeq = 0;
+  /** 1.7.8: sequence guard for read-only freeze triage plans so stale replies are discarded. */
+  private freezePlanSeq = 0;
   private readonly problems: vscode.DiagnosticCollection;
   private readonly changed = new vscode.EventEmitter<void>();
   /** Fired when the state changes: the sidebar tree follows it. */
@@ -965,7 +967,9 @@ export class ArchvowProject {
       case 'initCommand':
         return this.openCommand('init', m.adopt === true ? { adopt: 'true' } : {}, '', m.adopt === true);
       case 'scanInitDir':
-        return this.scanInitDir(String(m.dir ?? ''), String(m.template ?? ''), 'editor');
+        return this.scanInitDir(String(m.dir ?? ''), String(m.template ?? ''), 'editor', String(m.pkg ?? ''), String(m.src ?? ''));
+      case 'loadFreezePlan':
+        return this.loadFreezePlan(from);
       case 'browse': {
         if (m.field === 'attach' || m.field === 'formFiles') {  // 1.7.2: a brief's file; 1.7.3: documents, text, several in a form
           const many = m.field === 'formFiles';
@@ -1751,11 +1755,14 @@ export class ArchvowProject {
    * 1.7.7: read-only folder scan via `archvow init --adopt --dry-run --json` (never writes anything).
    * Used on NOT_INITIALIZED welcome (for the workspace root) and on the init form whenever Folder or Template changes.
    */
-  private async scanInitDir(dir: string, template = '', target: 'welcome' | 'editor' = 'editor'): Promise<void> {
+  private async scanInitDir(dir: string, template = '', target: 'welcome' | 'editor' = 'editor', pkg = '', src = ''): Promise<void> {
     const seq = ++this.initScanSeq;
     const rawDir = dir.trim();
     const resolved = rawDir ? path.resolve(this.root, rawDir) : this.root;
-    const args = ['init', '--adopt', '--dry-run', '--json', '--dir', resolved];
+    const rawPkg = pkg.trim();
+    const rawSrc = src.trim();
+    const args = ['init', ...(rawPkg ? [rawPkg] : []), '--adopt', '--dry-run', '--json', '--dir', resolved];
+    if (rawSrc && (rawPkg || rawSrc !== 'src')) args.push('--src', rawSrc);
     if (template.trim()) args.push('--template', template.trim());
     const result = await this.cli.run(args, undefined, true);
     if (target === 'editor' && seq !== this.initScanSeq) return;
@@ -1767,6 +1774,21 @@ export class ArchvowProject {
       return;
     }
     this.toOpenEditor({ type: 'initScanned', dir, template, data });
+  }
+
+  /**
+   * 1.7.8: read-only Adopt/Freeze triage model via `archvow freeze --dry-run --json` (single source of truth).
+   * Groups unmapped/mapped/legacy/dynamic rule families + FLOOR rules without duplicating logic in the IDE.
+   */
+  private async loadFreezePlan(from: From = 'editor'): Promise<void> {
+    const seq = ++this.freezePlanSeq;
+    const result = await this.cli.run(['freeze', '--dry-run', '--json'], undefined, true);
+    if (seq !== this.freezePlanSeq) return;
+    const plan = result.exitCode === 0 ? parse(result.stdout) : null;
+    const ok = result.exitCode === 0 && plan !== null;
+    const error = ok ? '' : (failure(result)
+      || tr(this.state.fr, 'Could not load the freeze plan.', 'Impossible de charger le plan de gel.'));
+    this.reply(from, { type: 'freezePlan', ok, plan, error });
   }
 
   /** 0085: safely read an existing .md/.txt brief (<= 10 MB, UTF-8) for the Plan form preview & description. */
@@ -2147,6 +2169,7 @@ export class ArchvowProject {
     }
     this.toEditor({ type: 'openCommand', command: name, values: known, help, adoptMode });
     this.toNav({ type: 'commandSelected', command: name });
+    if (name === 'freeze') void this.loadFreezePlan('editor');
   }
 
   /** A choice the IntelliJ workspace asks in a dialog: a rule, a hazard, an invariant. */

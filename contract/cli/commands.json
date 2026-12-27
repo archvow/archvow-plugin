@@ -3664,7 +3664,164 @@
       ],
       "description": "Accept today's violations; only new ones fail from now on.",
       "json": true,
-      "parameters": []
+      "parameters": [
+        {
+          "name": "dry_run",
+          "flags": [
+            "--dry-run"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "preview grouped findings to freeze without writing",
+          "hidden": false,
+          "metavar": "dry_run"
+        },
+        {
+          "name": "undo",
+          "flags": [
+            "--undo"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "remove .archvow/frozen.json and restore all frozen findings",
+          "hidden": false,
+          "metavar": "undo"
+        },
+        {
+          "name": "unfreeze",
+          "flags": [
+            "--unfreeze"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "remove matching entries from .archvow/frozen.json",
+          "hidden": false,
+          "metavar": "unfreeze"
+        },
+        {
+          "name": "file",
+          "flags": [
+            "--file"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "limit freeze/unfreeze to one file or folder prefix",
+          "hidden": false,
+          "metavar": "PATH"
+        },
+        {
+          "name": "rule",
+          "flags": [
+            "--rule"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "limit freeze/unfreeze to one rule code (e.g. ARCH023)",
+          "hidden": false,
+          "metavar": "CODE"
+        },
+        {
+          "name": "family",
+          "flags": [
+            "--family"
+          ],
+          "required": false,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "limit freeze/unfreeze to one rule family (e.g. SPK, FAPI)",
+          "hidden": false,
+          "metavar": "NAME"
+        },
+        {
+          "name": "mapped",
+          "flags": [
+            "--mapped"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "limit to mapped unadopted ARCH001 modules",
+          "hidden": false,
+          "metavar": "mapped"
+        },
+        {
+          "name": "unmapped",
+          "flags": [
+            "--unmapped"
+          ],
+          "required": false,
+          "boolean": true,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "limit to unmapped ARCH001 modules",
+          "hidden": false,
+          "metavar": "unmapped"
+        }
+      ]
+    },
+    {
+      "path": [
+        "layer",
+        "map"
+      ],
+      "description": "Map an existing file or folder into a template layer in .archvow/project.vow.",
+      "json": true,
+      "parameters": [
+        {
+          "name": "layer",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "target template layer name (e.g. p1_domain, p2_io, p3_services)",
+          "hidden": false,
+          "metavar": "layer"
+        },
+        {
+          "name": "path",
+          "flags": [],
+          "required": true,
+          "boolean": false,
+          "append": false,
+          "multiToken": false,
+          "optionalValue": false,
+          "choices": [],
+          "help": "project-relative file or folder path (e.g. pkg/legacy/)",
+          "hidden": false,
+          "metavar": "path"
+        }
+      ]
     },
     {
       "path": [

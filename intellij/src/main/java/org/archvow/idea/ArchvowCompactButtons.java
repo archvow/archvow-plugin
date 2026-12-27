@@ -129,6 +129,28 @@ final class ArchvowCompactButtons {
         return button;
     }
 
+    /** Crisp × dismiss button with localized tooltip and accessible label for inline messages and banners. */
+    static JButton dismissButton(boolean french, Runnable onDismiss) {
+        JButton button = iconButton("×", ICON_SIZE);
+        String tip = french ? "Fermer" : "Dismiss";
+        button.setToolTipText(tip);
+        button.getAccessibleContext().setAccessibleName(tip);
+        if (onDismiss != null) button.addActionListener(e -> onDismiss.run());
+        return button;
+    }
+
+    /** Transparent header row placing a leading component on the left and a top-aligned × dismiss button on the right. */
+    static JPanel dismissHeader(JComponent leading, JButton dismiss) {
+        JPanel row = new JPanel(new BorderLayout(6, 0));
+        row.setOpaque(false);
+        row.add(leading, BorderLayout.CENTER);
+        JPanel east = new JPanel(new BorderLayout());
+        east.setOpaque(false);
+        east.add(dismiss, BorderLayout.NORTH);
+        row.add(east, BorderLayout.EAST);
+        return row;
+    }
+
     private static void configurePill(AbstractButton button, int padX, boolean primary) {
         button.putClientProperty("archvow.button.hoverInstalled", Boolean.TRUE);
         button.putClientProperty("JButton.buttonType", "borderless");

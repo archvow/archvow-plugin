@@ -243,7 +243,7 @@ test('0051: generalized check solver covers all 5 check families and renders act
   const devHtml = renderResult('full check', 1, leakReport, '', false, false, {
     components: known,
     solve: (v, list) => solveCheck(v, RULES.en, COMMANDS, list, false),
-    offered: (cmd) => !['init', 'feature edit', 'freeze', 'template new', 'template rule', 'template question', 'template agent', 'template update', 'template check'].includes(cmd),
+    offered: (cmd) => !['init', 'feature edit', 'freeze', 'layer map', 'template new', 'template rule', 'template question', 'template agent', 'template update', 'template check'].includes(cmd),
   });
   assert.doesNotMatch(devHtml, /data-command="init"/, '0060: Developer full check must not offer Prepare: init');
   assert.match(devHtml, /Architect command: <\/div>|Architect command: .*archvow init/, '0060: Developer full check shows architect note for init');

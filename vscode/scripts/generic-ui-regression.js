@@ -504,7 +504,7 @@ console.log('First steps: + Feature, + Component, Build the N specified beside t
 
 // 1.6.0: the role (1.6.1: per project). Asked once on the Overview; a developer is not offered the commands that set
 // archvow up in the project (forms.json architect_commands), every spec command stays; workspace is never offered.
-assert.deepEqual(forms.architect_commands, ['init', 'feature edit', 'freeze', 'template new', 'template rule', 'template question', 'template agent', 'template update', 'template check']);
+assert.deepEqual(forms.architect_commands, ['init', 'feature edit', 'freeze', 'layer map', 'template new', 'template rule', 'template question', 'template agent', 'template update', 'template check']);
 assert.ok(forms.hidden_commands.includes('workspace'), 'workspace: the call an editor makes, not a person\'s command');
 const roleAsk = make('nav');
 assert.match(roleAsk.app.innerHTML, /How do you work on this project\?/, 'not chosen yet: the Overview asks');
@@ -1569,3 +1569,95 @@ w92.click('setPromptScope', { scope: 'package' });
 const revPkgReq = w92.posted.find((m) => m.type === 'promptPreview' && m.kind === 'review' && m.scope === 'package');
 assert.ok(revPkgReq, '0093: Switching scope to Pkg in Review tab requests package/branch review prompt preview');
 console.log('1.7.7 + 0093: per-component test freshness, static 4-button Build strips, 3-prompt Preview, clean AI Review & inline Answer/Ask: OK');
+
+// Dismissible × buttons on every inline success, warning, and refusal message
+const wDismiss = make('editor');
+wDismiss.message({ type: 'state', state: { ...base92, branch: 'main' } });
+// 1. Command form alerts (Written, but: warnings + archvow refuses:) with per-item × and Dismiss all ×
+wDismiss.message({ type: 'openCommand', command: 'init', values: {} });
+wDismiss.message({
+  type: 'result', target: 'command', ok: true, label: 'init', args: 'archvow init',
+  html: '<p>ok</p>', raw: 'ok',
+  refusal: 'Refusal detail',
+  warnings: ['Foundations left out: config', 'Code Owners: @acme - only one'],
+});
+assert.match(wDismiss.app.innerHTML, /data-a="dismissAllFormAlerts"/, 'Stacked form alerts offer Dismiss all ×');
+assert.match(wDismiss.app.innerHTML, /data-a="dismissFormAlert"[^>]*data-kind="refusal"/, 'Form refusal has × close button');
+assert.match(wDismiss.app.innerHTML, /data-a="dismissFormAlert"[^>]*data-kind="warning"[^>]*data-index="0"/, 'Form warning 0 has × close button');
+wDismiss.click('dismissFormAlert', { kind: 'warning', index: '0' });
+assert.doesNotMatch(wDismiss.app.innerHTML, /Foundations left out/, 'Closing warning 0 removes it');
+assert.match(wDismiss.app.innerHTML, /Code Owners: @acme/, 'Remaining warning stays visible');
+wDismiss.click('dismissAllFormAlerts');
+assert.doesNotMatch(wDismiss.app.innerHTML, /Code Owners: @acme|Refusal detail|dismissAllFormAlerts/, 'Dismiss all × clears every form alert');
+
+// 2. dependency allow MR approval warning has × and resets when reopening command
+wDismiss.message({ type: 'openCommand', command: 'dependency allow', values: {} });
+assert.match(wDismiss.app.innerHTML, /Architect approval in MR:[\s\S]*data-a="dismissDepNotice"/, 'dependency allow warning has ×');
+wDismiss.click('dismissDepNotice');
+assert.doesNotMatch(wDismiss.app.innerHTML, /Architect approval in MR:/, 'Clicking × hides dependency allow warning');
+wDismiss.message({ type: 'openCommand', command: 'dependency allow', values: {} });
+assert.match(wDismiss.app.innerHTML, /Architect approval in MR:/, 'Reopening dependency allow restores warning');
+
+// 3. Overview Git branch warning has × and stays hidden for that branch until branch changes
+const wBranchSide = make('sidebar');
+wBranchSide.message({ type: 'state', state: { ...base92, branch: 'main' } });
+assert.match(wBranchSide.app.innerHTML, /class="warning branch-warning"[\s\S]*data-a="dismissBranchWarning"/, 'Overview branch warning has ×');
+wBranchSide.click('dismissBranchWarning');
+assert.doesNotMatch(wBranchSide.app.innerHTML, /class="warning branch-warning"/, 'Clicking × hides branch warning for main');
+wBranchSide.message({ type: 'state', state: { ...base92, branch: 'main' } });
+assert.doesNotMatch(wBranchSide.app.innerHTML, /class="warning branch-warning"/, 'Reload on same branch keeps warning dismissed');
+wBranchSide.message({ type: 'state', state: { ...base92, branch: 'master' } });
+assert.match(wBranchSide.app.innerHTML, /class="warning branch-warning"/, 'Switching to another protected branch shows warning again');
+
+// 4. example add saved banner has × and hides without breaking recorded state
+wDismiss.message({ type: 'openCommand', command: 'example add', values: { component: 'price_order' } });
+wDismiss.message({ type: 'result', target: 'command', ok: true, label: 'example add', args: 'archvow example add', html: '<p>ok</p>', raw: 'ok' });
+assert.match(wDismiss.app.innerHTML, /id="example-saved-bar"[\s\S]*data-a="exampleDismissSaved"/, 'example add saved bar has ×');
+wDismiss.click('exampleDismissSaved');
+assert.doesNotMatch(wDismiss.app.innerHTML, /id="example-saved-bar"/, 'Clicking × hides example saved bar');
+assert.match(wDismiss.app.innerHTML, /✓ Recorded EX1/, 'Dismissing example saved bar preserves recorded submit state');
+
+// 5. AI Review saved success card exposes top-right ×
+wDismiss.message({ type: 'reviewView', scope: 'feature', target: 'orders' });
+wDismiss.click('reviewInlineOpen', { id: 'q:0', comp: 'price_order', question: 'Negative discount?' });
+wDismiss.message({ type: 'reviewSpecSaved', ok: true, component: 'price_order', question: 'Negative discount?', answer: 'Raise ValueError', isDecision: true });
+assert.match(wDismiss.app.innerHTML, /class="try-saved-head"[\s\S]*data-a="reviewInlineClose"/, 'AI Review saved card has top-right ×');
+wDismiss.click('reviewInlineClose');
+assert.doesNotMatch(wDismiss.app.innerHTML, /Decision recorded on price_order/, 'Clicking × closes AI Review saved card');
+
+// 6. AI skill finished result strip exposes ×
+wDismiss.message({
+  type: 'state',
+  state: {
+    ...base92,
+    branch: 'main',
+    aiSkills: { on: true, tools: [{ name: 'copilot', title: 'GitHub Copilot', program: 'copilot', installed: true }] },
+  },
+});
+wDismiss.message({ type: 'skill', skill: 'clarify', values: { component: 'price_order' } });
+wDismiss.click('skillRun', { key: 'clarify|price_order|5' });
+wDismiss.message({ type: 'skillDone', key: 'clarify|price_order|5', status: 'done', message: 'Added 2 decisions.', added: true, log: true });
+assert.match(wDismiss.app.innerHTML, /class="run-result-head"[\s\S]*data-a="dismissSkillRun"/, 'Skill finished banner has ×');
+wDismiss.click('dismissSkillRun');
+assert.doesNotMatch(wDismiss.app.innerHTML, /Added 2 decisions\./, 'Clicking × clears skill finished banner');
+
+// 7. Inline answer refusal under Save exposes ×
+wDismiss.message({
+  type: 'state',
+  state: {
+    ...base92,
+    snapshots: {
+      ...base92.snapshots,
+      price_order: {
+        ...base92.snapshots.price_order,
+        decisions: [{ number: 'D1', question: 'Rounding?', answer: '' }],
+      },
+    },
+  },
+});
+wDismiss.message({ type: 'select', component: 'price_order', view: 0 });
+wDismiss.message({ type: 'result', target: 'decision', ok: false, label: 'decision make', args: 'archvow decision make', html: '', raw: '', refusal: 'Answer too vague' });
+assert.match(wDismiss.app.innerHTML, /class="answer-refusal-row"[\s\S]*data-a="dismissAnswerRefusal"/, 'Inline answer refusal has ×');
+wDismiss.click('dismissAnswerRefusal', { target: 'decision' });
+assert.doesNotMatch(wDismiss.app.innerHTML, /Answer too vague/, 'Clicking × clears inline answer refusal');
+console.log('Dismissible × buttons across form alerts, branch warning, saved banners, skill results, and refusals: OK');

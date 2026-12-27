@@ -38,7 +38,7 @@ function scanHelpers(ui: any, S: any, fr = false) {
     document: { getElementById: () => null },
   };
   const keys = Object.keys(helpers);
-  const fns = new Function(...keys, `${source}; return { scanCountsText, welcomeScanNotice, unmappedFolders, syncLayerPathField, initLayerMapStep, initScanBox, initAdoptPreview, applyInitScan };`)(...keys.map((k) => helpers[k]));
+  const fns = new Function(...keys, `${source}; return { scanCountsText, welcomeScanNotice, unmappedFolders, adoptMappedEntries, hasAdoptMappings, syncLayerPathField, initLayerMapStep, initScanBox, initAdoptPreview, applyInitScan };`)(...keys.map((k) => helpers[k]));
   return { fns, posted };
 }
 
@@ -182,6 +182,21 @@ test('initScanBox renders all 4 uniform states without raw ARCH codes and suppor
   fns.syncLayerPathField();
   assert.equal(uiExisting.form.layer_path, '');
   assert.equal(fns.initAdoptPreview(), '');
+
+  // Auto-mapped only (0 unmapped, e.g. scripts/entrypoint.py -> p4_entrypoints) still shows Layer map step & supports override
+  uiExisting.initTemplate = uiExisting.form.template = 'python-app';
+  uiExisting.form.adopt = 'true';
+  uiExisting.initScan.adopt = { layers: { p4_entrypoints: ['scripts/entrypoint.py'] }, unmapped: [] };
+  uiExisting.initLayerMap = {};
+  assert.equal(fns.hasAdoptMappings(uiExisting.initScan.adopt), true);
+  assert.match(fns.initLayerMapStep(), /scripts\/entrypoint\.py/);
+  assert.match(fns.initLayerMapStep(), /p4_entrypoints \(auto\)/);
+  uiExisting.initLayerMap['scripts/entrypoint.py'] = 'p3_services';
+  fns.syncLayerPathField();
+  assert.equal(uiExisting.form.layer_path, 'p3_services=scripts/entrypoint.py');
+  const overriddenPreview = fns.initAdoptPreview();
+  assert.match(overriddenPreview, /p3_services/);
+  assert.doesNotMatch(overriddenPreview, /p4_entrypoints/);
 });
 
 test('init Step 1 puts Folder first in New project, hides --dir & duplicate strip in Adopt, and omits file notes in preview', () => {
@@ -202,13 +217,13 @@ test('init Step 1 puts Folder first in New project, hides --dir & duplicate stri
   assert.match(page, /function commandPopoutPayload\(/);
   assert.match(page, /t\('◧ Preview', '◧ Aperçu'\)/);
   assert.match(page, /stage\('Advanced CLI', 'Options CLI avancées'/);
-  assert.match(page, /if \(step\.step === 'freeze'\) return btn\(t\('Freeze', 'Geler'\)/);
+  assert.match(page, /if \(step\.step === 'freeze'\) return btn\(t\('Adopt \/ Freeze', 'Adopter \/ Geler'\)/);
   assert.match(page, /if \(step\.step === 'adopt'\) return btn\(t\('Adopt', 'Adopter'\), 'adoptNext'/);
   assert.match(page, /hasUnadopted \? \['file', 'type', 'name', 'description', 'feature'\] : \['type', 'name', 'description', 'feature'\]/);
 
   const ui: any = { form: { file: 'src/shop/domain/pricing.py' }, adoptAuto: {} };
-  const S = {
-    unadopted: [{ file: 'src/shop/domain/pricing.py', layer: 'domain', type: 'logic', name: 'pricing', description: 'Compute totals', uses: ['config'] }],
+  const S: any = {
+    unadopted: [{ file: 'src/shop/domain/pricing.py', layer: 'domain', mapped: true, type: 'logic', name: 'pricing', description: 'Compute totals', uses: ['config'] }],
     check: { violations: [] },
   };
   const h = unadoptedHelpers(ui, S);
@@ -221,10 +236,20 @@ test('init Step 1 puts Folder first in New project, hides --dir & duplicate stri
 
   // Manual edit is preserved when switching files
   ui.form.name = 'my_custom_name';
-  S.unadopted.push({ file: 'src/shop/io/loader.py', layer: 'io', type: 'reader', name: 'loader', description: 'Load CSV', uses: [] });
+  S.unadopted.push({ file: 'src/shop/io/loader.py', layer: 'io', mapped: true, type: 'reader', name: 'loader', description: 'Load CSV', uses: [] });
   h.applyUnadoptedHint('src/shop/io/loader.py');
   assert.equal(ui.form.name, 'my_custom_name');
   assert.equal(ui.form.type, 'reader');
+
+  // Switching to a mapped file replaces a stale cross-layer type with the valid mapped layer type
+  S.addable = { p4_entrypoints: [{ type: 'cli', description: 'CLI' }], p2_io: [{ type: 'client', description: 'Client' }] };
+  S.unadopted.push({ file: 'scripts/entrypoint.py', layer: 'p4_entrypoints', mapped: true, type: 'cli', name: 'entrypoint', description: '', uses: [] });
+  ui.form.type = 'client';
+  ui.adoptAuto.type = 'other';
+  h.applyUnadoptedHint('scripts/entrypoint.py');
+  assert.equal(ui.form.type, 'cli');
+  assert.match(page, /Filtered to layer \$\{hintLayer\} \(mapped for this file\)/);
+  assert.doesNotMatch(page, /Other layers/);
 });
 
 test('Welcome offers 1-click Switch to Architect when Developer role hides Initialize, and role switch clears conflicting settings', () => {
@@ -248,5 +273,75 @@ test('Overview first_steps titles and details translate to French when fr is ena
     '1 fonctionnalité · 6 composants construits et vérifiés');
   assert.equal(fr('Freeze existing findings'), 'Geler les constats existants');
   assert.equal(fr('Adopt existing modules'), 'Adopter les modules existants');
+  assert.equal(fr('Adopt or freeze existing code'), "Adopter ou geler l'existant");
+  assert.equal(fr('12 existing findings (4 unadopted) — adopt, fix, or freeze'),
+    '12 constats existants (4 non adoptés) — adopte, corrige ou gèle');
+  assert.equal(fr('5 frozen in .archvow/frozen.json · 2 unadopted — adopt or unfreeze when ready'),
+    '5 gelés dans .archvow/frozen.json · 2 non adoptés — adopte ou dégèle quand tu es prêt');
+});
+
+test('1.7.8: Unified Adopt / Freeze workbench renders template-agnostic plan without dialogs and keeps Map unselected', () => {
+  const source = piece('  /** 1.7.8: Unified, template-agnostic Adopt / Freeze workbench', '  function commandForm(command)');
+  const mkBtn = (label: string, a: string, extra = '', disabled = false, cls = '') =>
+    `<button class="${cls}" data-a="${a}" ${extra}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+  const attrs = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
+  const plan = {
+    template: 'pyspark-pipeline@3.7.7',
+    layers: ['p0_common', 'p1_domain', 'p2_io', 'p3_jobs', 'p4_entrypoints'],
+    counts: { active_freezable: 4, frozen: 1, stale_frozen: 0, floor: 1, warnings: 2, unmapped: 1, mapped: 1, unadopted: 2 },
+    unmapped: [{ file: 'scripts/process_bmc_bpc.py', folder: 'scripts/', code: 'ARCH001', line: 0, message: 'not mapped', frozen: false }],
+    mapped: [{ file: 'scripts/main_bmc_bpc.py', layer: 'p4_entrypoints', code: 'ARCH001', line: 0, description: 'Main job', frozen: true }],
+    legacy: [{ code: 'ARCH016', file: 'tests/test_legacy.py', line: 12, message: 'legacy test', frozen: false, command: null }],
+    families: [{
+      family: 'SPARK', title: 'PySpark rules',
+      items: [
+        { code: 'ARCH023', file: 'scripts/main_bmc_bpc.py', line: 4, message: 'unapproved dep', occurrences: 3, files: ['a.py', 'b.py', 'c.py'], frozen: false,
+          command: { name: 'dependency allow', values: { name: 'spark_helper' }, text: 'archvow dependency allow spark_helper', missing: [], readOnly: false } },
+        { code: 'SPK007', file: 'scripts/process_bmc_bpc.py', line: 88, message: 'collect()', frozen: false, command: null },
+      ],
+    }],
+    floor: [{ code: 'SEC001', file: 'scripts/secrets.py', line: 5, message: 'Hardcoded secret', command: null }],
+  };
+  const ui: any = { freeze: { loading: false, plan, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {} } };
+  const fns = new Function('t', 'esc', 'str', 'list', 'names', 'btn', 'attrs', 'ui', 'confirmation', 'resultCard',
+    `${source}; return { freezeWorkbench };`)(
+    (en: string) => en, esc, str, list, names, mkBtn, attrs, ui, () => '', () => '',
+  );
+  const html: string = fns.freezeWorkbench();
+
+  // Unmapped: Select layer… unselected by default, Map button disabled until selected
+  assert.match(html, /<option value="">Select layer…<\/option>/);
+  assert.match(html, /data-a="freezeMapLayer" data-file="scripts\/process_bmc_bpc\.py" disabled>→ Map<\/button>/);
+
+  // Mapped: + Adopt and ↺ Unfreeze (since frozen: true)
+  assert.match(html, /data-a="freezeAdoptFile" data-file="scripts\/main_bmc_bpc\.py"[^>]*>\+ Adopt<\/button>/);
+  assert.match(html, /↺ Unfreeze/);
+
+  // Deduplicated ARCH023 offers 1-click Allow spark_helper; SPK007 opens directly in editor (no dialog)
+  assert.match(html, /data-a="freezeAllowPkg" data-pkg="spark_helper"[^>]*>Allow spark_helper<\/button>/);
+  assert.match(html, /data-a="openFile" data-file="scripts\/process_bmc_bpc\.py" data-line="87"[^>]*>↗ Open in editor<\/button>/);
+
+  // FLOOR rule has Fix/Open action and NEVER a Freeze button
+  const floorSection = html.slice(html.indexOf('class="fz-floor"'), html.indexOf('class="fz-controls"'));
+  assert.match(floorSection, /SEC001/);
+  assert.match(floorSection, /↗ Open in editor/);
+  assert.doesNotMatch(floorSection, /freezeScope|❄ Freeze/);
+
+  // Top bar has Freeze all (4) and Undo freeze
+  assert.match(html, /❄ Freeze all \(4\)/);
+  assert.match(html, /↺ Undo freeze/);
+
+  // Selecting a layer enables the Map button
+  ui.freeze.layerChoice['scripts/process_bmc_bpc.py'] = 'p1_domain';
+  const enabledHtml: string = fns.freezeWorkbench();
+  assert.match(enabledHtml, /data-a="freezeMapLayer" data-file="scripts\/process_bmc_bpc\.py">→ Map<\/button>/);
+
+  // All-clean state shows completion banner
+  ui.freeze.plan = {
+    template: 'pyspark-pipeline@3.7.7', layers: ['p1_domain'],
+    counts: { active_freezable: 0, frozen: 0, stale_frozen: 0, floor: 0, warnings: 0, unmapped: 0, mapped: 0, unadopted: 0 },
+    unmapped: [], mapped: [], legacy: [], families: [], floor: [],
+  };
+  assert.match(fns.freezeWorkbench(), /Everything is resolved!/);
 });
 

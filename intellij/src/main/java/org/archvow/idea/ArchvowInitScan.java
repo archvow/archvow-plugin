@@ -37,6 +37,9 @@ final class ArchvowInitScan {
     record UnadoptedHint(String file, String layer, boolean mapped, String type, String name,
                          String description, List<String> uses, List<String> symbols) {}
 
+    /** Auto-mapped layer entry proposed by {@code init --adopt --dry-run}. */
+    record MappedEntry(String path, String layer) {}
+
     private ArchvowInitScan() {}
 
     /** Parse {@code archvow init --adopt --dry-run --json} stdout; returns null when invalid or absent. */
@@ -121,17 +124,35 @@ final class ArchvowInitScan {
         return out;
     }
 
+    /** Auto-mapped entries proposed by {@code init --adopt --dry-run}. */
+    static List<MappedEntry> mappedEntries(Scan scan) {
+        if (scan == null || scan.layers().isEmpty()) return List.of();
+        List<MappedEntry> out = new ArrayList<>();
+        for (Map.Entry<String, List<String>> e : scan.layers().entrySet()) {
+            for (String p : e.getValue()) {
+                if (p != null && !p.isBlank()) out.add(new MappedEntry(p.trim(), e.getKey()));
+            }
+        }
+        return out;
+    }
+
     /** Format newline-separated {@code LAYER=PATH} values for {@code --layer-path} ONLY when adopt is enabled. */
     static String layerPathText(Scan scan, String pkg, String src, Map<String, String> userMap, boolean adoptEnabled) {
         if (!adoptEnabled || userMap == null || userMap.isEmpty()) return "";
-        Set<String> valid = new LinkedHashSet<>();
-        for (UnmappedFolder f : unmappedFolders(scan, pkg, src)) valid.add(f.dir());
+        Set<String> validUnmapped = new LinkedHashSet<>();
+        for (UnmappedFolder f : unmappedFolders(scan, pkg, src)) validUnmapped.add(f.dir());
+        Map<String, String> proposed = new LinkedHashMap<>();
+        for (MappedEntry m : mappedEntries(scan)) proposed.put(m.path(), m.layer());
         List<String> lines = new ArrayList<>();
         for (Map.Entry<String, String> e : userMap.entrySet()) {
             String dir = e.getKey();
             String layer = e.getValue();
-            if (layer != null && !layer.isBlank() && (valid.isEmpty() || valid.contains(dir))) {
-                lines.add(layer.trim() + "=" + dir);
+            if (layer == null || layer.isBlank()) continue;
+            String trimmed = layer.trim();
+            boolean okUnmapped = validUnmapped.contains(dir);
+            boolean okOverride = proposed.containsKey(dir) && !trimmed.equals(proposed.get(dir));
+            if (okUnmapped || okOverride || (validUnmapped.isEmpty() && proposed.isEmpty())) {
+                lines.add(trimmed + "=" + dir);
             }
         }
         return String.join("\n", lines);
@@ -252,10 +273,16 @@ final class ArchvowInitScan {
         List<UnmappedFolder> folders = unmappedFolders(scan, pkg, src);
         Map<String, List<String>> merged = new LinkedHashMap<>();
         for (String l : templateLayers) merged.put(l, new ArrayList<>());
-        for (Map.Entry<String, List<String>> e : scan.layers().entrySet()) {
-            merged.computeIfAbsent(e.getKey(), unused -> new ArrayList<>()).addAll(e.getValue());
-        }
         Set<String> addedPaths = new LinkedHashSet<>();
+        for (Map.Entry<String, List<String>> e : scan.layers().entrySet()) {
+            for (String p : e.getValue()) {
+                String override = userMap != null ? userMap.get(p) : null;
+                boolean changed = override != null && !override.isBlank() && !override.equals(e.getKey());
+                String dest = changed ? override : e.getKey();
+                merged.computeIfAbsent(dest, unused -> new ArrayList<>()).add(p);
+                if (changed) addedPaths.add(p);
+            }
+        }
         if (userMap != null) {
             for (UnmappedFolder f : folders) {
                 String chosen = userMap.get(f.dir());
@@ -382,6 +409,16 @@ final class ArchvowInitScan {
         if (!hint.description().isBlank()) out.put("description", hint.description());
         if (!hint.uses().isEmpty()) out.put("uses", String.join(",", hint.uses()));
         return out;
+    }
+
+    /** Filter template component-type choices strictly to {@code allowedTypes} when adopting a mapped file. */
+    static List<ArchvowChoices.Choice> filterTypesForLayer(List<ArchvowChoices.Choice> all, Set<String> allowedTypes) {
+        if (all == null || all.isEmpty() || allowedTypes == null || allowedTypes.isEmpty()) return all == null ? List.of() : all;
+        List<ArchvowChoices.Choice> filtered = new ArrayList<>();
+        for (ArchvowChoices.Choice c : all) {
+            if (allowedTypes.contains(c.value())) filtered.add(c);
+        }
+        return filtered.isEmpty() ? all : filtered;
     }
 
     /** Concise 1-line hint shown under --file when matched to an unadopted file. */
