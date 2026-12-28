@@ -27,9 +27,13 @@ final class ArchvowFilePlanView extends JPanel {
     }
 
     private FileActions actions;
+    private boolean compactPreview;
 
     /** Files that open on a click, with a right-click menu: Open, Show in the project view, Copy path. */
     void clickable(FileActions actions) { this.actions = actions; }
+
+    /** Miniature Prompt-Preview typography and clean tree without per-file descriptions (for form previews). */
+    void setCompactPreview(boolean compact) { this.compactPreview = compact; }
 
     ArchvowFilePlanView() {
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
@@ -60,8 +64,9 @@ final class ArchvowFilePlanView extends JPanel {
                 ? (fr ? "Prévus - écrits plus tard par l'IA ou un développeur (archvow n'écrit jamais de code)"
                       : "Planned - written later by the AI or a developer (archvow never writes code)")
                 : title != null ? title : (fr ? "Fichiers" : "Files");
-            ArchvowWrapLabel head = wrapped(text, muted(), false);
-            head.setBorder(BorderFactory.createEmptyBorder(6, 0, 2, 0));
+            ArchvowWrapLabel head = wrapped(text, compactPreview ? headingGreen() : muted(), compactPreview);
+            if (compactPreview) head.setFont(head.getFont().deriveFont(Font.BOLD, 10f));
+            head.setBorder(BorderFactory.createEmptyBorder(compactPreview ? 5 : 6, 0, 2, 0));
             add(head);
             boolean compact = part.stream().allMatch(r -> "location".equals(r.change()));
             for (ArchvowFilePlan.TreeLine line : ArchvowFilePlan.treeLines(part, compact)) {
@@ -70,31 +75,32 @@ final class ArchvowFilePlanView extends JPanel {
                 file.setLayout(new BoxLayout(file, BoxLayout.X_AXIS));
                 file.setOpaque(false);
                 file.setAlignmentX(LEFT_ALIGNMENT);
-                file.setBorder(BorderFactory.createEmptyBorder(1, 0, 0, 0));
+                file.setBorder(BorderFactory.createEmptyBorder(compactPreview ? 0 : 1, 0, 0, 0));
                 file.add(guide(line.guide()));
                 // VS Code renders file names as code chips, distinct from the muted description below.
                 // Keep the icon OUTSIDE the chip, as in its filesBlock tree.
-                JLabel icon = iconLabel(line.dir() ? "folder" : "document", row == null ? line.name() : "", false);
+                JLabel icon = iconLabel(line.dir() ? "folder" : "document", row == null ? line.name() : "", false, compactPreview);
                 if (row == null) icon.setForeground(muted());  // a folder only passed through: no badge
                 file.add(icon);
-                file.add(Box.createHorizontalStrut(5));
+                file.add(Box.createHorizontalStrut(compactPreview ? 3 : 5));
                 if (row != null) {
-                    JLabel name = fileName(line.name());
+                    JLabel name = fileName(line.name(), compactPreview);
                     if (actions != null && !"planned".equals(row.change())) menuOn(name, row.path(), fr);
                     file.add(name);
-                    file.add(Box.createHorizontalStrut(5));
+                    file.add(Box.createHorizontalStrut(compactPreview ? 4 : 5));
                     String statusText = "location".equals(row.change()) ? row.note()
                         : (fr ? FR : EN).getOrDefault(row.change(), "");  // "here": a file that exists, no badge
                     if (!statusText.isBlank()) {
                         JLabel status = new JLabel(statusText);
                         status.putClientProperty("html.disable", Boolean.TRUE);
+                        if (compactPreview) status.setFont(status.getFont().deriveFont(9f));
                         status.setForeground(changeColor(row.change()));
                         file.add(status);
                     }
                 }
                 file.add(Box.createHorizontalGlue());
                 add(file);
-                if (row != null && !"location".equals(row.change()) && !row.note().isBlank()) {
+                if (!compactPreview && row != null && !"location".equals(row.change()) && !row.note().isBlank()) {
                     JPanel note = new JPanel(new BorderLayout());
                     note.setOpaque(false);
                     note.setAlignmentX(LEFT_ALIGNMENT);
@@ -214,24 +220,25 @@ final class ArchvowFilePlanView extends JPanel {
         return label;
     }
 
-    private static JLabel iconLabel(String kind, String text, boolean code) {
+    private static JLabel iconLabel(String kind, String text, boolean code, boolean miniature) {
         JLabel label = new JLabel(text, ArchvowTreeIcons.icon(kind, null), SwingConstants.LEFT);
         // Paths are plain text, including when a user-supplied name starts with <html>.
         label.putClientProperty("html.disable", Boolean.TRUE);
-        label.setIconTextGap(6);
-        if (code) label.setFont(new Font(Font.MONOSPACED, Font.PLAIN, label.getFont().getSize()));
+        label.setIconTextGap(miniature ? 4 : 6);
+        if (miniature) label.setFont(new Font(code ? Font.MONOSPACED : label.getFont().getName(), Font.PLAIN, 9));
+        else if (code) label.setFont(new Font(Font.MONOSPACED, Font.PLAIN, label.getFont().getSize()));
         return label;
     }
 
     /** A compact code-style filename badge that adapts its contrast to IntelliJ's theme. */
-    private static JLabel fileName(String filename) {
+    private static JLabel fileName(String filename, boolean miniature) {
         JLabel label = new JLabel(filename) {
             @Override protected void paintComponent(Graphics graphics) {
                 Graphics2D g = (Graphics2D) graphics.create();
                 try {
                     g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                     g.setColor(ArchvowMotion.dark() ? new Color(62, 61, 66) : new Color(237, 237, 237));
-                    g.fillRoundRect(0, 0, getWidth(), getHeight(), 5, 5);
+                    g.fillRoundRect(0, 0, getWidth(), getHeight(), 4, 4);
                 } finally {
                     g.dispose();
                 }
@@ -241,9 +248,13 @@ final class ArchvowFilePlanView extends JPanel {
         };
         label.putClientProperty("html.disable", Boolean.TRUE);
         label.setOpaque(false);
-        label.setFont(new Font(Font.MONOSPACED, Font.PLAIN, label.getFont().getSize()));
-        label.setBorder(BorderFactory.createEmptyBorder(2, 5, 2, 5));
+        label.setFont(new Font(Font.MONOSPACED, Font.PLAIN, miniature ? 9 : label.getFont().getSize()));
+        label.setBorder(miniature ? BorderFactory.createEmptyBorder(1, 4, 1, 4) : BorderFactory.createEmptyBorder(2, 5, 2, 5));
         return label;
+    }
+
+    private static Color headingGreen() {
+        return ArchvowMotion.dark() ? new Color(0x57, 0xC4, 0x82) : new Color(0x16, 0x65, 0x34);
     }
 
     private static ArchvowWrapLabel wrapped(String text, Color ink, boolean compact) {

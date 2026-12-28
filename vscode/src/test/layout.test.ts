@@ -189,7 +189,8 @@ test('the editor tab goes back to the component a command was opened from (0.11.
   // 1.4.1: from the tool window too, back to what the editor showed (a component, briefs, a feature, its home page)
   assert.match(page, /if \(ui\.mode === 'component' && ui\.component && ui\.view !== 7\) return \{ component: ui\.component, view: ui\.view \};/);
   assert.match(page, /if \(!NAV && \(m\.type === 'openCommand' \|\| \(m\.type === 'choose' && ui\.mode === 'component'\)\)\) ui\.backArmed = here\(\);/);
-  assert.match(page, /case 'openCommand':\s*ui\.forceWorkspace = true;\s*\/\/[^\n]*\n\s*ui\.back = ui\.backArmed \|\| \(ui\.mode === 'command' \|\| ui\.mode === 'skill' \? ui\.back : here\(\)\);\s*ui\.backArmed = null;/);
+  assert.match(page, /const commandBackTarget = \(\) => ui\.backArmed \|\| \(\(\(ui\.mode === 'command' && !isFreezePage\(\)\) \|\| ui\.mode === 'skill'\) \? ui\.back : here\(\)\);/);
+  assert.match(page, /case 'openCommand':\s*ui\.forceWorkspace = true;[\s\S]*?ui\.back = commandBackTarget\(\);[\s\S]*?ui\.backArmed = null;/);
   assert.match(page, /case 'select':\s*ui\.forceWorkspace = true;\s*ui\.mode = 'component';\s*ui\.back = null;/);
   assert.match(page, /<button class="secondary back" data-a="back"/);
   assert.match(page, /ui\.view = to\.view;\s*post\(\{ type: 'show', component: to\.component \}\);/);
@@ -340,7 +341,18 @@ test('1.7.1: no style="..." in the page\'s HTML - the CSP drops it (the table of
   const host = fs.readFileSync(path.join(ROOT, 'src', 'workspace.ts'), 'utf8');
   assert.match(host, /style-src \$\{webview\.cspSource\};/, 'the CSP allows no inline style');
   assert.doesNotMatch(page, / style="/, 'a style written in HTML is dropped: use data-style');
-  assert.match(page, /<div class="smart-grid" data-style="grid-template-columns:\$\{cols\}">/);
+  assert.match(page, /<div class="smart-grid" data-style="grid-template-columns:\$\{cols\};min-width:\$\{minW\}px">/);
   assert.match(page, /app\.innerHTML = page\(\) \+ contextMenu\(\);\n\s*applyStyles\(app\);/);
   assert.match(page, /e\.style\.cssText = e\.dataset\.style/);
+});
+
+test('1.7.7: Spec view shows .vow + Component files and opens the shared Prompt preview drawer without task duplication', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'media', 'workspace.css'), 'utf8');
+  assert.match(page, /t\('◧ Preview task', '◧ Aperçu de la tâche'\), 'openTaskPreview'/);
+  assert.match(page, /t\('Component files', 'Fichiers du composant'\)/);
+  assert.match(page, /openTaskPreview:\s*\(\)\s*=>\s*\{[\s\S]*ui\.promptOpen = true;[\s\S]*ui\.promptKind = 'build';[\s\S]*ui\.promptScope = 'component';/);
+  assert.doesNotMatch(page, /specPart|ui\.cards|card-md/, 'no duplicate task view or secondary task cache in Spec');
+  assert.doesNotMatch(css, /pre\.card-md/, 'no leftover raw task CSS');
+  const readVowBody = host.slice(host.indexOf('private async readVow('), host.indexOf('private async readVow(') + 450);
+  assert.doesNotMatch(readVowBody, /\['prompt', component\]/, 'readVow does not spawn a redundant archvow prompt subprocess');
 });

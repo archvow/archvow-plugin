@@ -1,5 +1,5 @@
 {
-  "contract": "3.5",
+  "contract": "3.6",
   "component": "new_order_model",
   "type": "model",
   "layer": "p1_domain",
@@ -55,6 +55,8 @@
     }
   ],
   "examples": [],
+  "takes_examples": false,
+  "unrecorded_examples": [],
   "rule_texts": {},
   "status": "verified",
   "drift": [],

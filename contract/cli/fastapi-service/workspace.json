@@ -1,5 +1,5 @@
 {
-  "contract": "3.5",
+  "contract": "3.6",
   "digest": "<digest>",
   "project": {
     "schema_version": 2,
@@ -611,14 +611,14 @@
     ],
     "templates": {
       "fastapi-service": {
-        "version": "3.7.6",
+        "version": "3.7.7",
         "source": "archvow",
-        "digest": "55c39385598c"
+        "digest": "532fec207302"
       },
       "python-base": {
-        "version": "3.7.6",
+        "version": "3.7.7",
         "source": "archvow",
-        "digest": "22c7627c81de"
+        "digest": "a99218dc7bb1"
       }
     },
     "features": [
@@ -991,6 +991,9 @@
       }
     ]
   },
+  "package_examples": [],
+  "package_unrecorded_examples": [],
+  "package_rule_texts": {},
   "features": {
     "orders": {
       "feature": "orders",
@@ -999,6 +1002,9 @@
       "owners": [],
       "mode": "strict",
       "to_review": 0,
+      "examples": [],
+      "unrecorded_examples": [],
+      "rule_texts": {},
       "components": [
         {
           "id": "new_order_model",
@@ -1100,6 +1106,9 @@
       "owners": [],
       "mode": "strict",
       "to_review": 0,
+      "examples": [],
+      "unrecorded_examples": [],
+      "rule_texts": {},
       "components": [
         {
           "id": "get_current_user",
@@ -1189,6 +1198,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "tested",
       "drift": [],
@@ -1271,6 +1282,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "implemented",
       "drift": [],
@@ -1330,6 +1343,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "implemented",
       "drift": [],
@@ -1427,6 +1442,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "verified",
       "drift": [],
@@ -1580,6 +1597,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "verified",
       "drift": [],
@@ -1724,6 +1743,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "tested",
       "drift": [],
@@ -1846,6 +1867,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "verified",
       "drift": [],
@@ -2178,6 +2201,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "verified",
       "drift": [],
@@ -2487,6 +2512,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "verified",
       "drift": [],
@@ -2689,6 +2716,8 @@
         }
       ],
       "examples": [],
+      "takes_examples": false,
+      "unrecorded_examples": [],
       "rule_texts": {},
       "status": "verified",
       "drift": [],
@@ -2906,8 +2935,17 @@
             "section": "reading-an-order",
             "hash": "a70f6aed477a"
           },
+          "scope": "component",
+          "target": "orders_router",
+          "mark": "EX1",
           "level": "integration",
-          "folder": "tests/examples/orders_router/EX1",
+          "folder": "tests/examples/components/orders_router/EX1",
+          "input_files": [
+            "request.json"
+          ],
+          "expected_files": [
+            "response.json"
+          ],
           "tested": true,
           "unchanged": true,
           "result": "not_run",
@@ -2926,6 +2964,8 @@
           "on": "2026-11-05"
         }
       ],
+      "takes_examples": true,
+      "unrecorded_examples": [],
       "rule_texts": {
         "orders_router.INV1": "a customer only ever reads their own orders"
       },
@@ -3216,6 +3256,14 @@
     "by": "person",
     "errors": 0,
     "warnings": 0
+  },
+  "reviews": {
+    "reports": [],
+    "latest": null,
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "questions": 0
   },
   "check": {
     "ok": true,
@@ -3612,6 +3660,7 @@
     },
     "counts": {}
   },
+  "unadopted": [],
   "briefs": {
     "folders": [
       "briefs"
@@ -3644,7 +3693,7 @@
     "templates": [
       {
         "name": "fastapi-service",
-        "version": "3.7.6",
+        "version": "3.7.7",
         "default": false,
         "chain": [
           "python-base",
@@ -4065,6 +4114,7 @@
             "symbols": [],
             "implicit_dependency": true,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "utility": {
@@ -4082,6 +4132,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "model": {
@@ -4099,6 +4150,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "error": {
@@ -4116,6 +4168,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "logic": {
@@ -4133,6 +4186,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "protocol": {
@@ -4150,6 +4204,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "dependency": {
@@ -4167,6 +4222,7 @@
             ],
             "implicit_dependency": true,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "repository": {
@@ -4184,6 +4240,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "client": {
@@ -4201,6 +4258,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "service": {
@@ -4218,6 +4276,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "router": {
@@ -4236,6 +4295,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": true,
             "kinds": []
           },
           "app": {
@@ -4254,6 +4314,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           }
         },
@@ -4265,7 +4326,7 @@
       },
       {
         "name": "langgraph-agent",
-        "version": "3.7.6",
+        "version": "3.7.7",
         "default": false,
         "chain": [
           "python-base",
@@ -4708,6 +4769,7 @@
             "symbols": [],
             "implicit_dependency": true,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "utility": {
@@ -4725,6 +4787,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "protocol": {
@@ -4742,6 +4805,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "state": {
@@ -4759,6 +4823,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "schema": {
@@ -4776,6 +4841,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "prompt": {
@@ -4793,6 +4859,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "chunker": {
@@ -4811,6 +4878,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": true,
             "kinds": []
           },
           "tool": {
@@ -4828,6 +4896,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "retriever": {
@@ -4846,6 +4915,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "mcp_client": {
@@ -4863,6 +4933,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "client": {
@@ -4880,6 +4951,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "router": {
@@ -4897,6 +4969,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "node": {
@@ -4914,6 +4987,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "agent": {
@@ -4931,6 +5005,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "graph": {
@@ -4948,6 +5023,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "api": {
@@ -4971,6 +5047,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": true,
             "kinds": []
           },
           "mcp_server": {
@@ -4988,6 +5065,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "index_job": {
@@ -5005,6 +5083,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           }
         },
@@ -5016,7 +5095,7 @@
       },
       {
         "name": "pyspark-pipeline",
-        "version": "3.7.6",
+        "version": "3.7.7",
         "default": false,
         "chain": [
           "python-base",
@@ -5457,6 +5536,7 @@
             "symbols": [],
             "implicit_dependency": true,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "utility": {
@@ -5475,6 +5555,7 @@
             ],
             "implicit_dependency": true,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "protocol": {
@@ -5492,6 +5573,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "schema": {
@@ -5510,6 +5592,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "transformation": {
@@ -5528,6 +5611,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "reader": {
@@ -5546,6 +5630,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": true,
             "kinds": [
               {
                 "name": "files",
@@ -5590,6 +5675,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": [
               {
                 "name": "files",
@@ -5634,6 +5720,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": true,
             "kinds": []
           },
           "entrypoint": {
@@ -5652,6 +5739,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           }
         },
@@ -5663,7 +5751,7 @@
       },
       {
         "name": "python-app",
-        "version": "3.7.6",
+        "version": "3.7.7",
         "default": true,
         "chain": [
           "python-base",
@@ -6074,6 +6162,7 @@
             "symbols": [],
             "implicit_dependency": true,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "utility": {
@@ -6091,6 +6180,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "model": {
@@ -6108,6 +6198,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "error": {
@@ -6125,6 +6216,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "logic": {
@@ -6142,6 +6234,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": true,
             "kinds": []
           },
           "protocol": {
@@ -6159,6 +6252,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "repository": {
@@ -6176,6 +6270,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "client": {
@@ -6193,6 +6288,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": false,
             "kinds": []
           },
           "service": {
@@ -6210,6 +6306,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": true,
+            "examples": false,
             "kinds": []
           },
           "cli": {
@@ -6228,6 +6325,7 @@
             ],
             "implicit_dependency": false,
             "signature_overridable": false,
+            "examples": true,
             "kinds": []
           }
         },
@@ -6241,7 +6339,7 @@
     "project_templates": [
       {
         "name": "fastapi-service",
-        "version": "3.7.6",
+        "version": "3.7.7",
         "description": "FastAPI web service. Business rules live in a pure domain, the database and other services behind repositories and clients, each operation in a service, and HTTP only in the API layer.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -6256,11 +6354,11 @@
         "rule_families": [],
         "regimes": [],
         "source": "archvow",
-        "digest": "55c39385598c"
+        "digest": "532fec207302"
       },
       {
         "name": "python-base",
-        "version": "3.7.6",
+        "version": "3.7.7",
         "description": "Shared answers, guards and CI of the Python templates.",
         "archvow": ">=3.7,<4",
         "languages": [
@@ -6278,7 +6376,7 @@
           "us-privacy"
         ],
         "source": "archvow",
-        "digest": "22c7627c81de"
+        "digest": "a99218dc7bb1"
       }
     ],
     "agents": [
@@ -6879,7 +6977,7 @@
   "templates": [
     {
       "name": "fastapi-service",
-      "version": "3.7.6",
+      "version": "3.7.7",
       "description": "FastAPI web service. Business rules live in a pure domain, the database and other services behind repositories and clients, each operation in a service, and HTTP only in the API layer.",
       "archvow": ">=3.7,<4",
       "languages": [
@@ -6899,7 +6997,7 @@
     },
     {
       "name": "python-base",
-      "version": "3.7.6",
+      "version": "3.7.7",
       "description": "Shared answers, guards and CI of the Python templates.",
       "archvow": ">=3.7,<4",
       "languages": [

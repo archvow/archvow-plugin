@@ -1,5 +1,5 @@
 {
-  "contract": "3.5",
+  "contract": "3.6",
   "component": "invoices_repository",
   "type": "repository",
   "layer": "p2_io",
@@ -69,6 +69,8 @@
     }
   ],
   "examples": [],
+  "takes_examples": false,
+  "unrecorded_examples": [],
   "rule_texts": {},
   "status": "verified",
   "drift": [],

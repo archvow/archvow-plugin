@@ -132,6 +132,24 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
     if (!value('name')) return { kind: 'error', message: tr(fr, 'Required field: ', 'Champ obligatoire : ') + 'name' };
     if (!value('description')) return { kind: 'error', message: tr(fr, 'Required field: ', 'Champ obligatoire : ') + 'description' };
   }
+  // 0108 (archvow 0040): example add/remove target exactly one scope (--package, --feature, or <component>)
+  const isExampleCmd = name === 'example add' || name === 'example remove';
+  const effectiveValues = isExampleCmd ? { ...values } : values;
+  if (isExampleCmd) {
+    const pkg = value('package') === 'true';
+    const feat = pkg ? '' : value('feature');
+    const comp = pkg || feat ? '' : value('component');
+    if (pkg) { effectiveValues.feature = ''; effectiveValues.component = ''; }
+    else if (feat) { effectiveValues.component = ''; }
+    if (!pkg && !feat && !comp) {
+      return { kind: 'error', message: tr(fr, 'Choose a target: Package, Feature, or Component.',
+        'Choisis une cible : Paquet, Fonctionnalité ou Composant.') };
+    }
+    if (name === 'example remove' && !value('name')) {
+      return { kind: 'error', message: tr(fr, 'Required field: ', 'Champ obligatoire : ') + 'name' };
+    }
+  }
+  const effectiveValue = (key: string): string => (effectiveValues[key] ?? '').trim();
   const args = [...command.path];
   // Edit spec opens with what the component has: only what the person changed is sent, so archvow
   // records no change (and nothing to review) for a field left as it was
@@ -139,7 +157,7 @@ export function planForm(command: Command, values: Record<string, string>, fr: b
   let changed = 0;
   let output = '';
   for (const param of command.parameters) {
-    let text = value(param.name);
+    let text = effectiveValue(param.name);
     if (param.plugin) {
       if (param.name === 'output' && text) output = text;
       continue;
@@ -266,6 +284,19 @@ export function prefill(command: string, requested: Record<string, string>, sele
         const meths = raw.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim());
         if (meths.length) data.method = meths.join('\n');
       }
+    }
+  }
+  if (command === 'example add' && snapshot && target === snapshot.component && data.package !== 'true' && !data.feature) {
+    if (!data.ticket) {
+      const ticket = printable(snapshot.spec) || (specEntry ? printable(specEntry.spec) : '');
+      if (ticket) data.ticket = ticket;
+    }
+    if (!data.source) {
+      const src = snapshot.source && typeof snapshot.source === 'object' ? snapshot.source as Record<string, unknown> : null;
+      const ref = src && typeof src.file === 'string' && src.file
+        ? (typeof src.section === 'string' && src.section ? `${src.file}#${src.section}` : src.file)
+        : (specEntry ? printable(specEntry.from) || printable(specEntry.brief) : '');
+      if (ref) data.source = ref;
     }
   }
   return data;

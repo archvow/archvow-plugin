@@ -1,1 +1,1 @@
-archvow 3.7.6
+archvow 3.7.7

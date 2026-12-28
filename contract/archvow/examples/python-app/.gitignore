@@ -33,4 +33,6 @@ htmlcov/
 .archvow/*.local
 
 # archvow: what each business example's test really gave at its last run (local)
-tests/examples/*/*/actual/
+tests/examples/package/*/actual/
+tests/examples/features/*/*/actual/
+tests/examples/components/*/*/actual/

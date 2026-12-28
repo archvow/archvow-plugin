@@ -1,5 +1,5 @@
 {
-  "contract": "3.5",
+  "contract": "3.6",
   "component": "invoices_cli",
   "type": "cli",
   "layer": "p4_entrypoints",
@@ -59,8 +59,18 @@
         "section": "paying-a-sent-invoice",
         "hash": "9652dc816ffb"
       },
+      "scope": "component",
+      "target": "invoices_cli",
+      "mark": "EX1",
       "level": "unit",
-      "folder": "tests/examples/invoices_cli/EX1",
+      "folder": "tests/examples/components/invoices_cli/EX1",
+      "input_files": [
+        "invoices/F-7.json"
+      ],
+      "expected_files": [
+        "invoices/F-7.json",
+        "stdout.txt"
+      ],
       "tested": true,
       "unchanged": true,
       "result": "failing",
@@ -135,6 +145,8 @@
       "on": "2026-11-05"
     }
   ],
+  "takes_examples": true,
+  "unrecorded_examples": [],
   "rule_texts": {},
   "status": "tested",
   "drift": [],

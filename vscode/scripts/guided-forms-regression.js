@@ -58,9 +58,10 @@ audit.ui.commandFilter = '';
 let total = 0;
 for (const cmd of commands) {
   const name = cmd.path.join(' ');
-  const omissions = name === 'init' ? new Set(['template', 'answer', 'dry_run', 'undo', 'yes'])  // 1.5.0: Preview and Undo buttons
+  const omissions = name === 'init' ? new Set(['template', 'answer', 'layer_path', 'dry_run', 'undo', 'yes'])  // 1.5.0: Preview and Undo buttons; 1.7.7: Layer map step
     : name === 'template new' ? new Set(['answer', 'layer'])
     : name === 'brief plan' ? new Set(['draft', 'with_tool', 'prompt', 'stdin'])  // 1.7.5: The brief box and ✦ Draft with AI
+    : name === 'example add' ? new Set(['package', 'feature', 'component', 'name'])  // 0108: Scope switcher, filtered target & auto EX<n>
     : new Set();
   const steps = audit.commandStages(cmd, cmd.parameters);
   const listed = steps.flatMap(s => s.names);
@@ -79,6 +80,11 @@ for (const cmd of commands) {
     : name === 'init' ? { package: 'sales-pipeline' } : {};
   audit.setCommand(name, values, '');
   const pages = audit.commandStages(cmd, cmd.parameters);
+  if (name === 'freeze') {
+    const html = audit.commandForm(cmd);
+    assert.match(html, /class="form-head fz-head"/, 'freeze: renders unified Adopt / Freeze workbench');
+    continue;
+  }
   for (let index = 0; index < Math.max(1, pages.length); index++) {
     audit.ui.formStep = index;
     const html = audit.commandForm(cmd);
@@ -95,10 +101,21 @@ for (const template of catalog.templates) {
     assert.equal(listed.filter(id => id === q.id).length, 1, `${template.name}: missing ${q.id}`);
     total++;
   }
-  // 0019 (archvow 0010): the Foundations step, right after Project - one checkbox per foundation, with what it does
+  // Dedicated Mode & sandbox step right after Project (before Foundations and Governance)
+  const hasModeSandbox = template.questions.some(q => q.id === 'mode') && template.questions.some(q => q.id === 'sandbox');
+  if (hasModeSandbox) {
+    assert.equal(JSON.stringify([steps[0].title, steps[1].title, steps[1].questions]),
+      JSON.stringify(['Project', 'Mode & sandbox', ['mode', 'sandbox']]), `${template.name}: Mode & sandbox second`);
+    const gov = steps.find(s => s.title === 'Governance');
+    assert.ok(!gov || (!gov.questions.includes('mode') && !gov.questions.includes('sandbox')),
+      `${template.name}: Governance no longer owns mode/sandbox`);
+  }
+  // 0019 (archvow 0010): the Foundations step, right after Mode & sandbox - one checkbox per foundation, with what it does
   const foundations = template.questions.find(q => q.id === 'foundations');
   if (foundations) {
-    assert.equal(JSON.stringify([steps[0].title, steps[1].title, steps[1].questions]), JSON.stringify(['Project', 'Foundations', ['foundations']]), `${template.name}: Foundations second`);
+    const fIdx = hasModeSandbox ? 2 : 1;
+    assert.equal(JSON.stringify([steps[0].title, steps[fIdx].title, steps[fIdx].questions]),
+      JSON.stringify(['Project', 'Foundations', ['foundations']]), `${template.name}: Foundations after Mode & sandbox`);
     const html = audit.initWizard(['foundations'], false);
     for (const f of foundations.foundations) {
       assert.ok(html.includes(`data-choice="${f.id}" checked`), `${template.name}: ${f.id} ticked`);

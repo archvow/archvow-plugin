@@ -125,7 +125,7 @@ test('the other commands: what they update, remove or keep; a component\'s vow i
   assert.deepEqual(filePlan('component add', SCENARIOS[0][1], bare).slice(0, 2).map((r) => r.path), ['.archvow/features/my_pipeline/my_pipeline.vow',
     '.archvow/features/my_pipeline/components/orders_reader.vow']);
   assert.equal(filePlan('component add', SCENARIOS[0][1], p)[0].path, '.archvow/features/vat_report/components/orders_reader.vow', 'an existing feature is not made again');
-  assert.deepEqual(filePlan('example add', { component: 'compute_vat', name: 'vat-20' }, p).map((r) => r.path).pop(), 'tests/examples/compute_vat/vat-20/');
+  assert.deepEqual(filePlan('example add', { component: 'compute_vat', name: 'vat-20' }, p).map((r) => r.path).pop(), 'tests/examples/components/compute_vat/vat-20/');
   assert.deepEqual(filePlan('template new', { name: 'acme-app', dir: '/srv/templates' }, p).map((r) => r.path), ['/srv/templates/acme-app/template.yaml',
     '/srv/templates/acme-app/template.fr.yaml', '/srv/templates/acme-app/README.md', '/srv/templates/acme-app/files/']);
   assert.deepEqual(filePlan('template rule', { template: '/srv/templates/acme', code: 'ACME001' }, p).map((r) => r.path), ['/srv/templates/acme/rules/']);

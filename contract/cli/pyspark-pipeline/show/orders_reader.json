@@ -1,5 +1,5 @@
 {
-  "contract": "3.5",
+  "contract": "3.6",
   "component": "orders_reader",
   "type": "reader",
   "kind": "files",
@@ -66,6 +66,8 @@
     }
   ],
   "examples": [],
+  "takes_examples": true,
+  "unrecorded_examples": [],
   "rule_texts": {},
   "status": "planned",
   "drift": [],

@@ -64,7 +64,25 @@ public final class BackNavigationRegression {
         check(panel.contains("} else if (\"package\".equals(prev.kind())) {\n                restorePackageView(prev.subTab());"),
             "goBack() must reuse restorePackageView() when popping Package from navHistory");
 
-        System.out.println("OK: IntelliJ Back navigation skips empty Result and preserves Package/real Result");
+        // 7. 1.7.9: Adopt / Freeze workbench is a first-class Back target (from component add, Prepare fix, skills, and other pages)
+        check(panel.contains("private boolean isFreezePage() {\n        return tabs.getSelectedIndex() == 2 && freezePanel != null;\n    }"),
+            "isFreezePage() must identify the Adopt / Freeze workbench on the Commands tab");
+        check(panel.contains("if (isFreezePage()) {\n            return new NavStep(\"freeze\", \"freeze\", 0, \"\", homeName(\"freeze\"));\n        }"),
+            "currentNavStep() must record Adopt / Freeze when navigating to other pages");
+        check(panel.contains("if (isFreezePage()) {\n            clearBackReturn();\n            backHome = \"freeze\";\n            return;\n        }"),
+            "rememberBack() must record Adopt / Freeze when opening component add, Prepare fix, or skills from Adopt / Freeze");
+        check(panel.contains("if (\"freeze\".equals(name)) {\n                if (recordHistory) pushNavHistory(\"freeze\", \"freeze\");\n                clearBackReturn();\n            }"),
+            "openCommand('freeze') must push prior page to navHistory when opened normally and skip when returning via goBack()");
+        check(panel.contains("case \"freeze\" -> ArchvowI18n.text(project, \"Adopt / Freeze\", \"Adopter / Geler\");"),
+            "homeName('freeze') must localize Adopt / Freeze label");
+        check(panel.contains("if (\"freeze\".equals(home)) { openCommand(\"freeze\", Map.of(), false); return; }"),
+            "goBack() must return to Adopt / Freeze from commands/skills opened from it");
+        check(panel.contains("} else if (\"freeze\".equals(prev.kind())) {\n                openCommand(\"freeze\", Map.of(), false);"),
+            "goBack() must return to Adopt / Freeze when popping it from navHistory");
+        check(panel.contains("if (\"freeze\".equals(backHome)) return new NavStep(\"freeze\", \"freeze\", 0, \"\", homeName(\"freeze\"));"),
+            "currentNavStep() must preserve Adopt / Freeze return target when navigating away from component add to another page");
+
+        System.out.println("OK: IntelliJ Back navigation skips empty Result and preserves Package, Adopt/Freeze, and real Result");
     }
 
     private static int count(String text, String needle) {

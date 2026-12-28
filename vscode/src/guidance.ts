@@ -175,7 +175,7 @@ export function mainCommand(found: GuideCommand[]): GuideCommand | null {
 
 /** The commands only a person runs (archvow's agent.PERSON_ONLY): an AI agent is stopped (ARCH054). */
 const PERSON_ONLY = ['component', 'decision make', 'decision add', 'decision accept', 'question remove', 'assumption accept',
-  'assumption reject', 'hazard', 'invariant', 'rule', 'column', 'dependency', 'brief', 'example', 'specify', 'freeze'];
+  'assumption reject', 'hazard', 'invariant', 'rule', 'column', 'dependency', 'brief', 'example', 'specify', 'freeze', 'layer'];
 const ARCHITECT_CODES = new Set(['ARCH012', 'ARCH020', 'ARCH023', 'ARCH024', 'ARCH040', 'ARCH041']);
 const PERSON_CODES = new Set(['ARCH009', 'ARCH014', 'ARCH036', 'ARCH039', 'ARCH043', 'ARCH051', 'ARCH052', 'ARCH054']);
 

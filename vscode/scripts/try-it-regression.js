@@ -193,6 +193,9 @@ console.log('try-it regression: OK (result on the sidebar under the Try card, sc
   assert.match(page.innerHTML, /Question saved on process_ohlcv/, '0050 green saved card replaces form');
   assert.match(page.innerHTML, /Go to process_ohlcv to answer →/, '0050 next-step button shown');
   assert.match(page.innerHTML, /Add another question/, '0050 Add another question button shown');
+  assert.match(page.innerHTML, /class="try-saved-head"[\s\S]*data-a="tryIssueClose"/, '0050 saved card exposes top-right × close button');
   assert.doesNotMatch(page.innerHTML, /Save question/, '0050 form hidden after save');
+  clicks({ target: { closest: () => ({ dataset: { a: 'tryIssueClose' }, disabled: false }) }, preventDefault() {} });
+  assert.doesNotMatch(page.innerHTML, /try-issue-saved/, '0050 clicking × closes saved card');
   console.log('try-it regression: OK (0050: Try it locally Found an issue? inline question panel and confirmation card)');
 }

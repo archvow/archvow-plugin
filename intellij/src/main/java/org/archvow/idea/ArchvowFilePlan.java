@@ -241,9 +241,11 @@ final class ArchvowFilePlan {
         if (condition.isEmpty()) return true;
         String[] parts = condition.split(":", 2);
         String field = parts.length > 1 ? parts[1] : "";
+        String raw = value(values, field);
+        boolean present = !raw.isEmpty() && !"false".equals(raw);
         return switch (parts[0]) {
-            case "with" -> !value(values, field).isEmpty();
-            case "without" -> value(values, field).isEmpty();
+            case "with" -> present;
+            case "without" -> !present;
             case "new-feature" -> {
                 String feature = !value(values, "feature").isEmpty() ? value(values, "feature")
                     : "component add".equals(name) ? defaultFeature(spec) : "";
