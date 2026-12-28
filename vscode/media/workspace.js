@@ -65,7 +65,7 @@
     initAdoptMode: false, initEditOverride: false, initLayerMap: {}, initOpenUnmapped: '',
     initTemplateTouched: false, initAdoptTouched: false, initPkgTouched: false, initSrcTouched: false, adoptAuto: {},
     /** 1.7.8: unified Adopt/Freeze workbench state (fed by `archvow freeze --dry-run --json`). */
-    freeze: { loading: false, plan: null, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {} },
+    freeze: { loading: false, plan: null, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {}, aiPrompt: null },
     catalog: null, catalogSource: '', initTemplate: '', initAnswers: {}, initTouched: {}, advanced: false,
     /** Edit spec: the values the form opened with (only the changed ones are sent); template new: its settings. */
     formBaseline: {}, tplAnswers: {}, tplLayers: {}, smartRows: {}, smartQuestions: {}, paramRows: {},
@@ -749,6 +749,7 @@
         ui.freeze.loading = false;
         ui.freeze.plan = m.ok ? (m.plan || null) : null;
         ui.freeze.error = m.ok ? '' : String(m.error || t('Could not load the freeze plan.', 'Impossible de charger le plan de gel.'));
+        if (ui.freeze.plan && Number((ui.freeze.plan.counts || {}).ai_fixable) === 0) ui.freeze.aiPrompt = null;
         break;
       case 'planBriefLoaded':
         if (ui.command === 'brief plan' && String(ui.form.from_file || '').trim() === String(m.path || '').trim()) {
@@ -977,7 +978,8 @@
     if (ui.mode === 'project') return `<section class="detail-only"><div class="card"><h3>${esc(t('Project items', 'Éléments du projet'))}</h3>${otherView()}</div></section>`;
     if (ui.mode === 'command') {
       const command = commandByName(ui.command);
-      return `<section class="detail-only">${command ? commandForm(command) : `<p class="muted">${esc(t('Select a command in the Archvow sidebar.', 'Sélectionne une commande dans le panneau Archvow.'))}</p>`}</section>`;
+      const section = `<section class="detail-only">${command ? commandForm(command) : `<p class="muted">${esc(t('Select a command in the Archvow sidebar.', 'Sélectionne une commande dans le panneau Archvow.'))}</p>`}</section>`;
+      return isFreezePromptActive() ? wrapWithPromptPreview(section) : section;
     }
     if (ui.mode === 'skill') return `<section class="detail-only">${skillForm()}</section>`;
     if (ui.mode === 'search') return `<section class="detail-only">${searchView(ui.search)}</section>`;
@@ -1004,19 +1006,28 @@
     return b || '';
   }
 
+  function isFreezePromptActive() {
+    return !NAV && ui.mode === 'command' && ui.command === 'freeze' && !!(ui.freeze && ui.freeze.aiPrompt && ui.freeze.aiPrompt.text);
+  }
+
   function isPromptPreviewPage() {
     if (NAV || !S || !S.spec) return false;
+    if (isFreezePromptActive()) return true;
     if (ui.mode === 'component') return !!ui.component;
     if (ui.mode === 'feature') return !!ui.feature;
     return ui.mode === 'package' || ui.mode === 'review';
   }
 
   function isCommandPreviewPage() {
-    return !NAV && ui.mode === 'command' && !!commandByName(ui.command);
+    return !NAV && ui.mode === 'command' && ui.command !== 'freeze' && !!commandByName(ui.command);
   }
 
   function activePromptSpec() {
     if (!isPromptPreviewPage()) return null;
+    if (isFreezePromptActive()) {
+      const p = ui.freeze.aiPrompt;
+      return { scope: 'fix', target: p.title, kind: 'fix', base: '', key: 'freeze:fix', titleName: p.title, showComp: false, showFeat: false, showPkg: false, showKinds: false, comp: '' };
+    }
     const isFree = projectMode() === 'free';
     const pkgName = (S && S.project && S.project.name) || 'package';
     const base = reviewBaseBranch();
@@ -1052,7 +1063,7 @@
   }
 
   function requestPromptPreview(spec) {
-    if (!spec || spec.kind === 'resume') return;
+    if (!spec || spec.kind === 'resume' || spec.kind === 'fix') return;
     if (ui.promptCache[spec.key] || ui.promptPending[spec.key]) return;
     ui.promptPending[spec.key] = true;
     if (spec.kind === 'review') {
@@ -1109,6 +1120,9 @@
   }
 
   function promptContextStripHtml(spec) {
+    if (spec.kind === 'fix') {
+      return `<div class="md-ctx resume" id="md-preview-ctx"><div class="md-ctx-row"><span class="md-ctx-body"><span class="md-ctx-title">${esc(t('AI fix prompt:', 'Prompt de correction IA :'))}</span> ${esc(t('paste in your coding AI chat — edits code/tests only (never .archvow/) and runs archvow check.', 'colle dans ton chat IA — modifie uniquement le code/tests (jamais .archvow/) puis lance archvow check.'))}</span><button type="button" class="link small" data-a="copyPromptPreview">${esc(t('Copy', 'Copier'))}</button></div></div>`;
+    }
     if (spec.kind === 'resume') {
       return `<div class="md-ctx resume" id="md-preview-ctx"><div class="md-ctx-row"><span class="md-ctx-body"><span class="md-ctx-title">${esc(t('Resume prompt:', 'Prompt de reprise :'))}</span> ${esc(t('paste in the same coding chat — forces spec re-read & finish-all continuity.', 'colle dans le même chat de codage — relit la spec et termine tout sans arrêt.'))}</span><button type="button" class="link small" data-a="copyPromptPreview">${esc(t('Copy', 'Copier'))}</button></div></div>`;
     }
@@ -1328,6 +1342,7 @@
 
   function currentPromptPreviewText(spec) {
     if (!spec) return '';
+    if (spec.kind === 'fix') return (ui.freeze && ui.freeze.aiPrompt && ui.freeze.aiPrompt.text) || '';
     if (spec.kind === 'resume') return resumePreviewText(spec);
     const entry = ui.promptCache[spec.key];
     if (!entry || !entry.text) return '';
@@ -1336,6 +1351,10 @@
   }
 
   function promptPreviewBodyHtml(spec) {
+    if (spec.kind === 'fix') {
+      const txt = currentPromptPreviewText(spec);
+      return txt ? renderPromptMarkdown(txt) : '';
+    }
     if (spec.kind === 'resume') {
       const txt = resumePreviewText(spec);
       return txt ? renderPromptMarkdown(`# ↻ ${t('Resume AI', "Reprendre l'IA")} — ${spec.titleName}\n\n${txt}`) : '';
@@ -7100,16 +7119,112 @@ ${tabBar}
       : `<span class="fz-pill active">${esc(t('Active', 'Actif'))}</span>`;
   }
 
+  function freezeAiFixableItems(plan, familyId = '') {
+    if (!plan) return [];
+    const out = [];
+    if (!familyId) {
+      for (const item of list(plan, 'floor')) {
+        if (item.ai_fixable === true) out.push(item);
+      }
+    }
+    for (const fam of list(plan, 'families')) {
+      if (familyId && str(fam, 'family') !== familyId) continue;
+      for (const item of list(fam, 'items')) {
+        if (item.ai_fixable === true && item.frozen !== true) out.push(item);
+      }
+    }
+    return out;
+  }
+
+  function buildFreezeAiFixPrompt(items, scopeLabel) {
+    const projectName = (typeof S !== 'undefined' && S && S.project && str(S.project, 'name')) || 'this project';
+    const comps = [...new Set(items.map((i) => str(i, 'component')).filter(Boolean))];
+    const hasArch002 = items.some((i) => str(i, 'code') === 'ARCH002');
+    const hasArch011 = items.some((i) => str(i, 'code') === 'ARCH011');
+    const lines = [
+      `# ✦ ${t('AI Fix', 'Correction IA')} — ${scopeLabel}`,
+      '',
+      t(
+        `Fix the following Archvow code finding${items.length > 1 ? 's' : ''} in \`${projectName}\`. Never edit \`.archvow/\` files or weaken specs.`,
+        `Corrige ${items.length > 1 ? 'les constats Archvow suivants' : 'le constat Archvow suivant'} dans \`${projectName}\`. Ne modifie jamais \`.archvow/\` et n’affaiblis aucune spec.`,
+      ),
+      '',
+      `## ${t('Findings', 'Constats')}`,
+      '',
+    ];
+    for (const it of items) {
+      const code = str(it, 'code');
+      const file = str(it, 'file');
+      const line = Number(it.line) || 0;
+      const loc = file ? (line > 0 ? `${file}:${line}` : file) : '';
+      const comp = str(it, 'component');
+      const meta = [loc ? `\`${loc}\`` : '', comp ? `${t('component', 'composant')} \`${comp}\`` : ''].filter(Boolean).join(', ');
+      const fixText = str(it, 'fix');
+      lines.push(`- **${code}**${meta ? ` (${meta})` : ''}: ${str(it, 'message')}${fixText ? ` — *${fixText}*` : ''}`);
+    }
+    if (hasArch002 || hasArch011) {
+      lines.push('', `## ${t('Guardrails', 'Garde-fous')}`, '');
+      if (hasArch002) {
+        lines.push(t(
+          '- **ARCH002**: if the symbol is an internal helper, rename it with a leading `_` and update its callers. If it is meant to be public, stop and give the developer the exact `archvow component edit <component> --expose ...` command instead.',
+          '- **ARCH002** : si le symbole est interne, renomme-le avec un `_` en préfixe et mets à jour les appels. S’il doit être public, arrête-toi et donne au développeur la commande `archvow component edit <component> --expose ...`.',
+        ));
+      }
+      if (hasArch011) {
+        lines.push(t(
+          '- **ARCH011**: fix the underlying violation and remove `# archvow: ignore[...]`. Never invent a justification comment; if suppression is genuinely required, stop and ask the developer for the exact business reason.',
+          '- **ARCH011** : corrige la violation d’origine et supprime `# archvow: ignore[...]`. N’invente jamais de justification ; si la suppression est vraiment requise, demande la raison métier au développeur.',
+        ));
+      }
+    }
+    lines.push('', `## ${t('Steps', 'Étapes')}`, '');
+    if (comps.length) {
+      lines.push(t(
+        `1. Read the component spec & exact file header first: ${comps.map((c) => `\`archvow prompt ${c}\``).join(', ')}.`,
+        `1. Lis d’abord la spec et l’en-tête exact du composant : ${comps.map((c) => `\`archvow prompt ${c}\``).join(', ')}.`,
+      ));
+      lines.push(t(
+        '2. Apply the minimal code/test fix only to the affected source/test file(s).',
+        '2. Applique la correction minimale uniquement dans les fichiers de code ou de test concernés.',
+      ));
+      lines.push(t(
+        '3. Run `archvow check` (and `pytest` if tests exist) until all listed errors are resolved.',
+        '3. Lance `archvow check` (et `pytest` si des tests existent) jusqu’à ce que toutes les erreurs listées disparaissent.',
+      ));
+    } else {
+      lines.push(t(
+        '1. Apply the minimal code/test fix to the affected file(s).',
+        '1. Applique la correction minimale dans les fichiers concernés.',
+      ));
+      lines.push(t(
+        '2. Run `archvow check` until all listed errors are resolved.',
+        '2. Lance `archvow check` jusqu’à ce que toutes les erreurs listées disparaissent.',
+      ));
+    }
+    return { title: `${t('AI fix', 'Correction IA')} · ${scopeLabel}`, text: lines.join('\n') };
+  }
+
   function freezeFixAction(item) {
     const cmd = item && item.command && typeof item.command === 'object' ? item.command : null;
+    const file = str(item, 'file');
+    const isSpecFile = file.startsWith('.archvow/');
+    const openBtn = file && !isSpecFile
+      ? btn(t('↗ Open in editor', "↗ Ouvrir dans l'éditeur"), 'openFile', attrs({ file, line: String(Math.max(0, (Number(item.line) || 0) - 1)) }), false, 'secondary small')
+      : '';
     if (cmd && cmd.name === 'dependency allow' && cmd.values && cmd.values.name) {
       const pkg = String(cmd.values.name);
       return btn(t(`Allow ${pkg}`, `Autoriser ${pkg}`), 'freezeAllowPkg', attrs({ pkg }), false, 'secondary small');
     }
-    if (cmd && cmd.name && !cmd.readOnly && Array.isArray(cmd.missing) && cmd.missing.length === 0) {
-      return btn(t('Prepare fix…', 'Préparer…'), 'openCommand', attrs({ command: cmd.name, ...(cmd.values || {}) }), false, 'secondary small');
+    const allowCmd = typeof offered === 'function' ? offered(cmd && cmd.name) : true;
+    if (cmd && cmd.name && !cmd.readOnly && allowCmd) {
+      const prep = btn(t(`Prepare fix: ${cmd.name}`, `Préparer : ${cmd.name}`), 'openCommand', attrs({ command: cmd.name, ...(cmd.values || {}) }), false, 'secondary small');
+      return `${prep}${openBtn}`;
     }
-    const file = str(item, 'file');
+    const aiBtn = item && item.ai_fixable === true && item.frozen !== true
+      ? btn(t('✦ Copy AI fix', '✦ Copier le fix IA'), 'freezeCopyAiFix',
+        attrs({ scope: 'item', code: str(item, 'code'), file, line: String(Number(item.line) || 0) }), false, 'small')
+      : '';
+    if (aiBtn || openBtn) return `${aiBtn}${openBtn}`;
     if (file) {
       const line = Math.max(0, (Number(item.line) || 0) - 1);
       return btn(t('↗ Open in editor', "↗ Ouvrir dans l'éditeur"), 'openFile', attrs({ file, line: String(line) }), false, 'secondary small');
@@ -7179,6 +7294,7 @@ ${tabBar}
     const q = String(fz.query || '').trim();
     const filter = fz.filter || 'all';
 
+    const aiFixAll = freezeAiFixableItems(plan);
     const topBar = `<div class="fz-topbar">
       <div class="fz-stats">
         <span class="fz-stat${activeCount ? ' warn' : ' ok'}"><b>${activeCount}</b> ${esc(t('to resolve or freeze', 'à résoudre ou geler'))}</span>
@@ -7187,6 +7303,7 @@ ${tabBar}
         ${warnCount ? `<span class="fz-stat muted"><b>${warnCount}</b> ${esc(t('warnings (never frozen)', 'avertissements (jamais gelés)'))}</span>` : ''}
       </div>
       <div class="fz-top-actions">
+        ${aiFixAll.length >= 2 ? btn(t(`✦ Copy all AI fixes (${aiFixAll.length})`, `✦ Copier tous les fixes IA (${aiFixAll.length})`), 'freezeCopyAiFix', attrs({ scope: 'all' }), false, 'secondary') : ''}
         ${btn(t(`❄ Freeze all (${activeCount})`, `❄ Tout geler (${activeCount})`), 'freezeAll', '', activeCount === 0)}
         ${(frozenCount > 0 || staleCount > 0) ? btn(t('↺ Undo freeze', '↺ Annuler le gel'), 'freezeUndo', '', false, 'secondary') : ''}
       </div>
@@ -7296,7 +7413,9 @@ ${tabBar}
       if (!items.length) continue;
       const activeIn = items.filter((r) => !r.frozen).length;
       const frozenIn = items.filter((r) => r.frozen).length;
+      const aiInFam = items.filter((r) => r.ai_fixable === true && !r.frozen);
       const secAct = [
+        aiInFam.length >= 2 ? btn(t(`✦ Copy AI fix (${aiInFam.length})`, `✦ Copier le fix IA (${aiInFam.length})`), 'freezeCopyAiFix', attrs({ scope: 'family', family: famId }), false, 'secondary small') : '',
         activeIn > 0 ? btn(t(`❄ Freeze ${famId}`, `❄ Geler ${famId}`), 'freezeScope', attrs({ family: famId }), false, 'secondary small') : '',
         frozenIn > 0 ? btn(t(`↺ Unfreeze ${famId}`, `↺ Dégeler ${famId}`), 'freezeScope', attrs({ family: famId, unfreeze: '1' }), false, 'secondary small') : '',
       ].filter(Boolean).join('');
@@ -8957,6 +9076,36 @@ ${tabBar}
       const pkg = e.dataset.pkg || '';
       if (!pkg) return;
       post({ type: 'run', label: 'dependency allow', args: ['dependency', 'allow', pkg, '--json'], target: 'command' });
+    },
+    freezeCopyAiFix: (e) => {
+      const plan = ui.freeze && ui.freeze.plan;
+      if (!plan) return;
+      const scope = e.dataset.scope || 'item';
+      let items = [];
+      let label = '';
+      if (scope === 'all') {
+        items = freezeAiFixableItems(plan);
+        label = t(`All AI-fixable (${items.length})`, `Tous les fixes IA (${items.length})`);
+      } else if (scope === 'family') {
+        const famId = e.dataset.family || '';
+        items = freezeAiFixableItems(plan, famId);
+        label = `${famId} (${items.length})`;
+      } else {
+        const code = e.dataset.code || '';
+        const file = e.dataset.file || '';
+        const line = Number(e.dataset.line) || 0;
+        const hit = freezeAiFixableItems(plan).find((i) => str(i, 'code') === code && str(i, 'file') === file && (Number(i.line) || 0) === line);
+        if (hit) {
+          items = [hit];
+          label = `${code}${file && !file.startsWith('.archvow/') ? ` · ${file}` : ''}`;
+        }
+      }
+      if (!items.length) return;
+      const built = buildFreezeAiFixPrompt(items, label);
+      ui.freeze.aiPrompt = built;
+      ui.promptOpen = true;
+      if (ui.promptFloating) syncPromptPopoutIfOpen();
+      post({ type: 'copy', text: built.text });
     },
     groupBy: (e) => { ui.group = e.dataset.id === 'layer' ? 'layer' : 'feature'; },
     fold: (e) => { ui.folded[e.dataset.id] = !ui.folded[e.dataset.id]; },

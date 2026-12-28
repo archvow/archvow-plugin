@@ -22,6 +22,9 @@ final class ArchvowFreezePanel extends JPanel {
         void openFile(String path, int line);
         void adoptFile(String path);
         void openCommand(String name, Map<String, String> values);
+        default void copyAiFix(String title, String markdown) { }
+        default boolean canRunCommand(String name) { return true; }
+        default String projectName() { return ""; }
     }
 
     private final Host host;
@@ -123,6 +126,14 @@ final class ArchvowFreezePanel extends JPanel {
         }
         JPanel topButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         topButtons.setOpaque(false);
+        List<ArchvowFreezeTriage.FindingItem> aiFixAll = ArchvowFreezeTriage.aiFixableItems(plan, "");
+        if (aiFixAll.size() >= 2) {
+            JButton copyAllAiBtn = ArchvowOverviewCards.button(
+                t("✦ Copy all AI fixes (" + aiFixAll.size() + ")", "✦ Copier tous les fixes IA (" + aiFixAll.size() + ")"),
+                false, () -> triggerAiFix(aiFixAll, t("All AI-fixable (" + aiFixAll.size() + ")", "Tous les fixes IA (" + aiFixAll.size() + ")")));
+            copyAllAiBtn.setName("archvow.freeze.aifix.all");
+            topButtons.add(copyAllAiBtn);
+        }
         JButton refreshBtn = ArchvowOverviewCards.button(t("↻ Refresh", "↻ Actualiser"), false, host::refreshPlan);
         refreshBtn.setName("archvow.freeze.refresh");
         topButtons.add(refreshBtn);
@@ -271,8 +282,17 @@ final class ArchvowFreezePanel extends JPanel {
             if (rows.isEmpty()) continue;
             long activeIn = rows.stream().filter(r -> !r.frozen()).count();
             long frozenIn = rows.stream().filter(ArchvowFreezeTriage.FindingItem::frozen).count();
+            List<ArchvowFreezeTriage.FindingItem> aiInFam = rows.stream()
+                .filter(r -> r.aiFixable() && !r.frozen()).toList();
             JPanel secActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
             secActions.setOpaque(false);
+            if (aiInFam.size() >= 2) {
+                JButton famAiBtn = ArchvowOverviewCards.button(
+                    t("✦ Copy AI fix (" + aiInFam.size() + ")", "✦ Copier le fix IA (" + aiInFam.size() + ")"),
+                    false, () -> triggerAiFix(aiInFam, fg.family() + " (" + aiInFam.size() + ")"));
+                famAiBtn.setName("archvow.freeze.aifix.family." + fg.family());
+                secActions.add(famAiBtn);
+            }
             if (activeIn > 0) {
                 secActions.add(ArchvowOverviewCards.button(t("❄ Freeze " + fg.family(), "❄ Geler " + fg.family()), false,
                     () -> host.confirmCli("freeze", ArchvowFreezeTriage.scopedFreezeArgs(false, null, null, fg.family(), false, false))));
@@ -407,8 +427,7 @@ final class ArchvowFreezePanel extends JPanel {
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         right.setOpaque(false);
-        JButton fixBtn = fixButton(item);
-        if (fixBtn != null) right.add(fixBtn);
+        addFixButtons(right, item);
         if (allowFreeze) {
             boolean multi = item.files().size() > 1;
             right.add(freezeToggleBtn(item.frozen(), multi ? null : item.file(), item.code(), multi));
@@ -416,26 +435,50 @@ final class ArchvowFreezePanel extends JPanel {
         return ArchvowOverviewCards.row(left, right);
     }
 
-    private JButton fixButton(ArchvowFreezeTriage.FindingItem item) {
+    private void triggerAiFix(List<ArchvowFreezeTriage.FindingItem> items, String label) {
+        if (items.isEmpty()) return;
+        ArchvowFreezeTriage.AiFixPrompt built = ArchvowFreezeTriage.buildAiFixPrompt(items, label, host.projectName(), fr);
+        host.copyAiFix(built.title(), built.markdown());
+    }
+
+    private void addFixButtons(JPanel target, ArchvowFreezeTriage.FindingItem item) {
         ArchvowFreezeTriage.CommandAction cmd = item.command();
+        boolean isSpecFile = item.file().startsWith(".archvow/");
         if (cmd != null && cmd.isAllowDependency()) {
             String pkg = cmd.values().get("name");
             JButton b = ArchvowOverviewCards.button(t("Allow " + pkg, "Autoriser " + pkg), false,
                 () -> host.confirmCli("dependency allow", ArchvowFreezeTriage.allowDependencyArgs(pkg)));
             b.setName("archvow.freeze.allow." + pkg);
-            return b;
+            target.add(b);
+            return;
         }
-        if (cmd != null && cmd.canOpenForm()) {
-            return ArchvowOverviewCards.button(t("Prepare fix…", "Préparer…"), false,
+        if (cmd != null && cmd.canOpenForm() && host.canRunCommand(cmd.name())) {
+            JButton prep = ArchvowOverviewCards.button(t("Prepare fix: " + cmd.name(), "Préparer : " + cmd.name()), false,
                 () -> host.openCommand(cmd.name(), cmd.values()));
+            prep.setName("archvow.freeze.prepare." + item.code());
+            target.add(prep);
+            if (!item.file().isBlank() && !isSpecFile) target.add(openFileButton(item));
+            return;
         }
-        if (!item.file().isBlank()) {
-            JButton b = ArchvowOverviewCards.button(t("↗ Open in editor", "↗ Ouvrir dans l'éditeur"), false,
-                () -> host.openFile(item.file(), item.line()));
-            b.setName("archvow.freeze.open." + item.code());
-            return b;
+        boolean added = false;
+        if (item.aiFixable() && !item.frozen()) {
+            String label = item.code() + (!item.file().isBlank() && !isSpecFile ? " · " + item.file() : "");
+            JButton aiBtn = ArchvowOverviewCards.button(t("✦ Copy AI fix", "✦ Copier le fix IA"), true,
+                () -> triggerAiFix(List.of(item), label));
+            aiBtn.setName("archvow.freeze.aifix." + item.code());
+            target.add(aiBtn);
+            added = true;
         }
-        return null;
+        if (!item.file().isBlank() && (!isSpecFile || !added)) {
+            target.add(openFileButton(item));
+        }
+    }
+
+    private JButton openFileButton(ArchvowFreezeTriage.FindingItem item) {
+        JButton b = ArchvowOverviewCards.button(t("↗ Open in editor", "↗ Ouvrir dans l'éditeur"), false,
+            () -> host.openFile(item.file(), item.line()));
+        b.setName("archvow.freeze.open." + item.code());
+        return b;
     }
 
     private JButton freezeToggleBtn(boolean frozen, String file, String code, boolean ruleOnly) {

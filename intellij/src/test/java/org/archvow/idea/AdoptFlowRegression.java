@@ -250,6 +250,72 @@ public final class AdoptFlowRegression {
             check(findByName(fp, "archvow.freeze.all", javax.swing.JButton.class) != null
                 && findByName(fp, "archvow.freeze.undo", javax.swing.JButton.class) != null, "Freeze all & Undo freeze buttons present");
         });
+
+        // 7. 1.7.9: AI fix buttons (row, family >= 2, top bar >= 2), guarded prompts, reused guided forms (Prepare fix: <cmd>),
+        //    and reused shared ArchvowPromptPreviewPane ("fix" kind)
+        String aiTriageJson = """
+            {"dry_run":true,"file":".archvow/frozen.json","template":"pyspark-pipeline@3.7.7",
+             "layers":["p0_common","p1_domain","p2_io","p3_jobs","p4_entrypoints"],
+             "counts":{"active_freezable":5,"frozen":0,"stale_frozen":0,"floor":2,"warnings":0,"unmapped":0,"mapped":0,"unadopted":0,"ai_fixable":4},
+             "unmapped":[],"mapped":[],
+             "legacy":[{"code":"ARCH002","file":"scripts/__init__.py","line":3,"message":"defined in __init__","fix":"move","component":"","ai_fixable":false,"command":null,"frozen":false}],
+             "families":[{"family":"ARCH","title":"Architecture","items":[
+               {"code":"ARCH018","file":"scripts/main.py","line":1,"message":"no file header","fix":"Copy header","component":"main_job","ai_fixable":true,"frozen":false,
+                "command":{"name":"prompt","values":{"component":"main_job"},"text":"archvow prompt main_job","missing":[],"readOnly":true}},
+               {"code":"ARCH002","file":"scripts/main.py","line":12,"message":"'helper' not declared","fix":"Rename to _helper","component":"main_job","ai_fixable":true,"frozen":false,"command":null},
+               {"code":"ARCH011","file":"scripts/main.py","line":20,"message":"suppression without reason","fix":"Fix violation","component":"main_job","ai_fixable":true,"frozen":false,"command":null},
+               {"code":"ARCH033","file":".archvow/features/f/components/main_job.vow","line":1,"message":"decision open","fix":"decide","component":"main_job","ai_fixable":false,"frozen":false,
+                "command":{"name":"decision make","values":{"component":"main_job","number":"1"},"text":"archvow decision make main_job 1","missing":["decision"],"readOnly":false}}]}],
+             "floor":[
+               {"code":"ARCH031","file":".archvow/project.vow","line":0,"message":"'main_job' INV1 not tested yet (example_test)","fix":"Write test","component":"main_job","ai_fixable":true,"command":null},
+               {"code":"PRIV001","file":"scripts/schema.py","line":9,"message":"column unclassified","fix":"classify","component":"client_schema","ai_fixable":false,
+                "command":{"name":"column set","values":{"component":"client_schema","column":"email"},"text":"archvow column set client_schema email","missing":["classification"],"readOnly":false}}]}""";
+        ArchvowFreezeTriage.Plan aiPlan = ArchvowFreezeTriage.parse(aiTriageJson);
+        check(aiPlan != null && aiPlan.counts().aiFixable() == 4
+            && ArchvowFreezeTriage.aiFixableItems(aiPlan, "").size() == 4, "aiFixableItems parsed");
+        List<String> aiActions = new java.util.ArrayList<>();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            ArchvowFreezePanel fp2 = new ArchvowFreezePanel(new ArchvowFreezePanel.Host() {
+                @Override public void refreshPlan() { }
+                @Override public void confirmCli(String title, List<String> cmdArgs) { }
+                @Override public void openFile(String path, int line) { aiActions.add("open:" + path); }
+                @Override public void adoptFile(String path) { }
+                @Override public void openCommand(String name, Map<String, String> values) { aiActions.add("cmd:" + name + ":" + values); }
+                @Override public void copyAiFix(String title, String md) { aiActions.add("aifix:" + title + "\n" + md); }
+                @Override public String projectName() { return "integration_bmc_bpc"; }
+            }, false);
+            fp2.showPlan(aiPlan, "");
+            javax.swing.JButton allAiBtn = findByName(fp2, "archvow.freeze.aifix.all", javax.swing.JButton.class);
+            javax.swing.JButton famAiBtn = findByName(fp2, "archvow.freeze.aifix.family.ARCH", javax.swing.JButton.class);
+            javax.swing.JButton floorAiBtn = findByName(fp2, "archvow.freeze.aifix.ARCH031", javax.swing.JButton.class);
+            javax.swing.JButton privPrepBtn = findByName(fp2, "archvow.freeze.prepare.PRIV001", javax.swing.JButton.class);
+            javax.swing.JButton decPrepBtn = findByName(fp2, "archvow.freeze.prepare.ARCH033", javax.swing.JButton.class);
+            check(allAiBtn != null && allAiBtn.getText().contains("(4)"), "top bar Copy all AI fixes (4)");
+            check(famAiBtn != null && famAiBtn.getText().contains("(3)"), "family Copy AI fix (3)");
+            check(floorAiBtn != null, "FLOOR ARCH031 gets Copy AI fix");
+            check(findByName(fp2, "archvow.freeze.aifix.PRIV001", javax.swing.JButton.class) == null, "PRIV001 never gets AI fix");
+            check(findByName(fp2, "archvow.freeze.aifix.ARCH033", javax.swing.JButton.class) == null, "ARCH033 never gets AI fix");
+            check(privPrepBtn != null && privPrepBtn.getText().contains("column set"), "PRIV001 reuses existing column set form");
+            check(decPrepBtn != null && decPrepBtn.getText().contains("decision make"), "ARCH033 reuses existing decision make form");
+            privPrepBtn.doClick();
+            check(aiActions.stream().anyMatch(a -> a.startsWith("cmd:column set:") && a.contains("client_schema")), "PRIV001 opens prefilled column set form");
+            allAiBtn.doClick();
+            String copied = aiActions.stream().filter(a -> a.startsWith("aifix:")).findFirst().orElse("");
+            check(copied.contains("Never edit `.archvow/` files") && copied.contains("## Guardrails")
+                && copied.contains("component edit <component> --expose")
+                && copied.contains("Never invent a justification comment")
+                && copied.contains("`archvow prompt main_job`")
+                && copied.contains("`archvow check`"), "grounded AI fix prompt with guardrails");
+
+            // Shared ArchvowPromptPreviewPane renders "fix" kind cleanly
+            ArchvowPromptPreviewPane fixPane = new ArchvowPromptPreviewPane(null);
+            fixPane.configure("AI fix · ARCH018", "fix", false, false, false, false);
+            fixPane.configureKind("fix", false, "");
+            fixPane.showPrompt(copied, true);
+            check(!fixPane.isCustomMode() && "fix".equals(fixPane.activeKind())
+                && "AI fix · ARCH018".equals(fixPane.titleText()), "shared PromptPreviewPane handles fix kind");
+        });
+        check(panel.contains("isFreezePromptActive()"), "ArchvowPanel wires freeze AI fix prompt into shared PromptPreviewPane");
         System.out.println("AdoptFlowRegression OK");
     }
 

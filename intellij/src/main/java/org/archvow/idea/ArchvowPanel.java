@@ -215,6 +215,7 @@ final class ArchvowPanel extends JPanel {
     /** 0108: Unified 3-scope example add helper (scope switcher, auto EX<n>, file manager, optional scenario). */
     private ArchvowExampleAddPanel exampleAddPanel;
     private ArchvowFreezePanel freezePanel;
+    private ArchvowFreezeTriage.AiFixPrompt freezeAiPrompt;
     private int freezePlanSeq;
     /** 0111: field signature (title|ticket|source) captured when example add succeeded, to detect post-save edits. */
     private String exampleSavedFields = "";
@@ -4449,6 +4450,7 @@ final class ArchvowPanel extends JPanel {
         planBox = null;
         exampleAddPanel = null;
         freezePanel = null;
+        freezeAiPrompt = null;
         exampleSavedFields = "";
         if (formRunButton != null) {
             formRunButton.setVisible(true);
@@ -6748,6 +6750,18 @@ final class ArchvowPanel extends JPanel {
             @Override public void openCommand(String cmdName, Map<String, String> values) {
                 ArchvowPanel.this.openCommand(cmdName, values);
             }
+            @Override public void copyAiFix(String title, String markdown) {
+                freezeAiPrompt = new ArchvowFreezeTriage.AiFixPrompt(title, markdown);
+                copyPlainText(markdown);
+                promptPreviewOpen = true;
+                refreshPromptPreview(false);
+            }
+            @Override public boolean canRunCommand(String cmdName) {
+                return ArchvowRole.offered(project, cmdName);
+            }
+            @Override public String projectName() {
+                return manifest != null ? ArchvowGrammar.str(manifest, "name") : "";
+            }
         };
     }
 
@@ -6760,6 +6774,10 @@ final class ArchvowPanel extends JPanel {
             ArchvowFreezeTriage.Plan plan = res.ok() ? ArchvowFreezeTriage.parse(res.stdout) : null;
             String err = plan != null ? "" : (!res.stderr.isBlank() ? res.stderr.trim()
                 : ArchvowI18n.text(project, "Could not load freeze plan.", "Impossible de charger le plan de gel."));
+            if (plan != null && plan.counts().aiFixable() == 0 && freezeAiPrompt != null) {
+                freezeAiPrompt = null;
+                refreshPromptPreview(false);
+            }
             freezePanel.showPlan(plan, err);
         });
     }
@@ -9207,8 +9225,14 @@ final class ArchvowPanel extends JPanel {
         return promptPreviewSplit;
     }
 
+    private boolean isFreezePromptActive() {
+        return role == Role.DETAIL && !showingWelcome && tabs.getSelectedIndex() == 2
+            && freezePanel != null && freezeAiPrompt != null && !freezeAiPrompt.markdown().isBlank();
+    }
+
     private boolean isPromptPreviewPage() {
         if (role != Role.DETAIL || showingWelcome || manifest == null) return false;
+        if (isFreezePromptActive()) return true;
         int index = tabs.getSelectedIndex();
         if (index == 1) return selectedComponent != null && !selectedComponent.id.isBlank();
         if (index == 0) {
@@ -9220,7 +9244,7 @@ final class ArchvowPanel extends JPanel {
 
     private boolean isCommandPreviewPage() {
         return role == Role.DETAIL && !showingWelcome && tabs.getSelectedIndex() == 2
-            && commandList.getSelectedValue() != null && formPreviewComponent != null;
+            && freezePanel == null && commandList.getSelectedValue() != null && formPreviewComponent != null;
     }
 
     private String componentFeatureName(String compId) {
@@ -9326,6 +9350,28 @@ final class ArchvowPanel extends JPanel {
             String cmdTitle = activeCmd == null ? "archvow" : "archvow " + activeCmd.label;
             promptPreviewPane.showCustomContent(cmdTitle, formPreviewComponent, formPreview::getText, fr);
             promptPreviewPane.setFloatingState(promptPreviewFloating);
+            if (promptPreviewFloating) {
+                promptPreviewSplit.setDockVisible(false);
+                showPromptFloatDialog();
+            } else {
+                if (promptPreviewPane.getParent() != promptPreviewDock) {
+                    promptPreviewDock.removeAll();
+                    promptPreviewDock.add(promptPreviewPane, BorderLayout.CENTER);
+                }
+                promptPreviewSplit.setDockVisible(true);
+            }
+            return;
+        }
+        if (isFreezePromptActive()) {
+            if (!promptPreviewOpen) {
+                promptPreviewSplit.setDockVisible(false);
+                if (promptFloatDialog != null && promptFloatDialog.isVisible()) promptFloatDialog.setVisible(false);
+                return;
+            }
+            promptPreviewPane.configure(freezeAiPrompt.title(), "fix", false, false, false, fr);
+            promptPreviewPane.configureKind("fix", false, "");
+            promptPreviewPane.setFloatingState(promptPreviewFloating);
+            promptPreviewPane.showPrompt(freezeAiPrompt.markdown(), true);
             if (promptPreviewFloating) {
                 promptPreviewSplit.setDockVisible(false);
                 showPromptFloatDialog();

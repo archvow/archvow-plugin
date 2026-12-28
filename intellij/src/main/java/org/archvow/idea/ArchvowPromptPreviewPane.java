@@ -199,7 +199,7 @@ final class ArchvowPromptPreviewPane extends JPanel {
             @Override public void mouseClicked(MouseEvent e) {
                 if (fullPromptLoading || actions == null) return;
                 if ("build".equals(kind)) actions.onOpenFullPrompt();
-                else if ("resume".equals(kind)) copyCurrent();
+                else if ("resume".equals(kind) || "fix".equals(kind)) copyCurrent();
                 else if ("review".equals(kind)) actions.onOpenReview();
             }
         };
@@ -433,7 +433,7 @@ final class ArchvowPromptPreviewPane extends JPanel {
 
     private void updateContextStrip() {
         boolean dark = ArchvowMotion.dark();
-        String accentHex = "resume".equals(kind) ? (dark ? "#e3b341" : "#b45309")
+        String accentHex = ("resume".equals(kind) || "fix".equals(kind)) ? (dark ? "#e3b341" : "#b45309")
             : ("review".equals(kind) ? (dark ? "#b392f0" : "#6d28d9") : (dark ? "#5b9bff" : "#2563eb"));
         String mutedHex = dark ? "#a6b0c0" : "#525b68";
         if (fullPromptLoading) {
@@ -450,7 +450,14 @@ final class ArchvowPromptPreviewPane extends JPanel {
         String lead;
         String body;
         String tip;
-        if ("resume".equals(kind)) {
+        if ("fix".equals(kind)) {
+            lead = french ? "Prompt de correction IA :" : "AI fix prompt:";
+            body = french
+                ? "colle dans ton chat IA — modifie uniquement le code/tests (jamais .archvow/) puis lance archvow check."
+                : "paste in your coding AI chat — edits code/tests only (never .archvow/) and runs archvow check.";
+            tip = french ? "Cliquer pour copier le prompt de correction IA" : "Click to copy the AI fix prompt";
+            contextArrow.setText("📋");
+        } else if ("resume".equals(kind)) {
             lead = french ? "Prompt de reprise :" : "Resume prompt:";
             body = french
                 ? "colle dans le même chat de codage — relit la spec et termine tout sans arrêt."
@@ -511,7 +518,7 @@ final class ArchvowPromptPreviewPane extends JPanel {
     private void styleContextStrip() {
         boolean dark = ArchvowMotion.dark();
         Color panel = color("Panel.background", Color.WHITE);
-        Color accent = "resume".equals(kind)
+        Color accent = ("resume".equals(kind) || "fix".equals(kind))
             ? (dark ? new Color(0xE3, 0xB3, 0x41) : new Color(0xB4, 0x53, 0x09))
             : ("review".equals(kind)
                 ? (dark ? new Color(0xB3, 0x92, 0xF0) : new Color(0x6D, 0x28, 0xD9))

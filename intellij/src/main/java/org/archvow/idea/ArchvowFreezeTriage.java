@@ -19,7 +19,7 @@ final class ArchvowFreezeTriage {
     private ArchvowFreezeTriage() {}
 
     record Counts(int activeFreezable, int frozen, int staleFrozen, int floor,
-                  int warnings, int unmapped, int mapped, int unadopted) {}
+                  int warnings, int unmapped, int mapped, int unadopted, int aiFixable) {}
 
     record CommandAction(String name, Map<String, String> values, String text,
                          List<String> missing, boolean readOnly) {
@@ -27,7 +27,7 @@ final class ArchvowFreezeTriage {
             return "dependency allow".equals(name) && !values.getOrDefault("name", "").isBlank();
         }
         boolean canOpenForm() {
-            return !name.isBlank() && !readOnly && missing.isEmpty();
+            return !name.isBlank() && !readOnly;
         }
     }
 
@@ -37,7 +37,10 @@ final class ArchvowFreezeTriage {
                       String description, List<String> uses, boolean frozen) {}
 
     record FindingItem(String code, String file, int line, String message, String fix,
-                       CommandAction command, boolean frozen, int occurrences, List<String> files) {}
+                       CommandAction command, String component, boolean aiFixable,
+                       boolean frozen, int occurrences, List<String> files) {}
+
+    record AiFixPrompt(String title, String markdown) {}
 
     record FamilyGroup(String family, String title, List<FindingItem> items) {}
 
@@ -69,7 +72,8 @@ final class ArchvowFreezeTriage {
         JsonObject c = obj.has("counts") && obj.get("counts").isJsonObject() ? obj.getAsJsonObject("counts") : new JsonObject();
         Counts counts = new Counts(
             num(c, "active_freezable"), num(c, "frozen"), num(c, "stale_frozen"), num(c, "floor"),
-            num(c, "warnings"), num(c, "unmapped"), num(c, "mapped"), num(c, "unadopted"));
+            num(c, "warnings"), num(c, "unmapped"), num(c, "mapped"), num(c, "unadopted"),
+            num(c, "ai_fixable"));
 
         List<UnmappedItem> unmapped = new ArrayList<>();
         for (JsonObject u : objList(obj, "unmapped")) {
@@ -116,6 +120,98 @@ final class ArchvowFreezeTriage {
         return List.of("dependency", "allow", pkg, "--json");
     }
 
+    /** Active (non-frozen) AI-fixable items across FLOOR + families (or narrowed to one family). */
+    static List<FindingItem> aiFixableItems(Plan plan, String familyId) {
+        List<FindingItem> out = new ArrayList<>();
+        if (plan == null) return out;
+        boolean wantAll = familyId == null || familyId.isBlank();
+        if (wantAll) {
+            for (FindingItem item : plan.floor()) {
+                if (item.aiFixable()) out.add(item);
+            }
+        }
+        for (FamilyGroup fg : plan.families()) {
+            if (!wantAll && !familyId.equals(fg.family())) continue;
+            for (FindingItem item : fg.items()) {
+                if (item.aiFixable() && !item.frozen()) out.add(item);
+            }
+        }
+        return out;
+    }
+
+    /** Grounded Markdown AI fix prompt (mirrors VS Code buildFreezeAiFixPrompt, zero spec/guard edits). */
+    static AiFixPrompt buildAiFixPrompt(List<FindingItem> items, String scopeLabel, String projectName, boolean fr) {
+        String proj = (projectName == null || projectName.isBlank()) ? "this project" : projectName;
+        java.util.LinkedHashSet<String> comps = new java.util.LinkedHashSet<>();
+        boolean hasArch002 = false;
+        boolean hasArch011 = false;
+        for (FindingItem it : items) {
+            if (it.component() != null && !it.component().isBlank()) comps.add(it.component());
+            if ("ARCH002".equals(it.code())) hasArch002 = true;
+            if ("ARCH011".equals(it.code())) hasArch011 = true;
+        }
+        StringBuilder md = new StringBuilder();
+        md.append("# ✦ ").append(fr ? "Correction IA" : "AI Fix").append(" — ").append(scopeLabel).append("\n\n");
+        if (fr) {
+            md.append("Corrige ").append(items.size() > 1 ? "les constats Archvow suivants" : "le constat Archvow suivant")
+              .append(" dans `").append(proj).append("`. Ne modifie jamais `.archvow/` et n'affaiblis aucune spec.\n\n");
+            md.append("## Constats\n\n");
+        } else {
+            md.append("Fix the following Archvow code finding").append(items.size() > 1 ? "s" : "")
+              .append(" in `").append(proj).append("`. Never edit `.archvow/` files or weaken specs.\n\n");
+            md.append("## Findings\n\n");
+        }
+        for (FindingItem it : items) {
+            String loc = it.file().isBlank() ? "" : (it.line() > 0 ? it.file() + ":" + it.line() : it.file());
+            List<String> meta = new ArrayList<>();
+            if (!loc.isBlank()) meta.add("`" + loc + "`");
+            if (it.component() != null && !it.component().isBlank()) {
+                meta.add((fr ? "composant `" : "component `") + it.component() + "`");
+            }
+            md.append("- **").append(it.code()).append("**");
+            if (!meta.isEmpty()) md.append(" (").append(String.join(", ", meta)).append(")");
+            md.append(": ").append(it.message());
+            if (it.fix() != null && !it.fix().isBlank()) md.append(" — *").append(it.fix()).append("*");
+            md.append("\n");
+        }
+        if (hasArch002 || hasArch011) {
+            md.append("\n## ").append(fr ? "Garde-fous" : "Guardrails").append("\n\n");
+            if (hasArch002) {
+                md.append(fr
+                    ? "- **ARCH002** : si le symbole est interne, renomme-le avec un `_` en préfixe et mets à jour les appels. S'il doit être public, arrête-toi et donne au développeur la commande `archvow component edit <component> --expose ...`.\n"
+                    : "- **ARCH002**: if the symbol is an internal helper, rename it with a leading `_` and update its callers. If it is meant to be public, stop and give the developer the exact `archvow component edit <component> --expose ...` command instead.\n");
+            }
+            if (hasArch011) {
+                md.append(fr
+                    ? "- **ARCH011** : corrige la violation d'origine et supprime `# archvow: ignore[...]`. N'invente jamais de justification ; si la suppression est vraiment requise, demande la raison métier au développeur.\n"
+                    : "- **ARCH011**: fix the underlying violation and remove `# archvow: ignore[...]`. Never invent a justification comment; if suppression is genuinely required, stop and ask the developer for the exact business reason.\n");
+            }
+        }
+        md.append("\n## ").append(fr ? "Étapes" : "Steps").append("\n\n");
+        if (!comps.isEmpty()) {
+            List<String> prompts = new ArrayList<>();
+            for (String c : comps) prompts.add("`archvow prompt " + c + "`");
+            if (fr) {
+                md.append("1. Lis d'abord la spec et l'en-tête exact du composant : ").append(String.join(", ", prompts)).append(".\n");
+                md.append("2. Applique la correction minimale uniquement dans les fichiers de code ou de test concernés.\n");
+                md.append("3. Lance `archvow check` (et `pytest` si des tests existent) jusqu'à ce que toutes les erreurs listées disparaissent.\n");
+            } else {
+                md.append("1. Read the component spec & exact file header first: ").append(String.join(", ", prompts)).append(".\n");
+                md.append("2. Apply the minimal code/test fix only to the affected source/test file(s).\n");
+                md.append("3. Run `archvow check` (and `pytest` if tests exist) until all listed errors are resolved.\n");
+            }
+        } else {
+            if (fr) {
+                md.append("1. Applique la correction minimale dans les fichiers concernés.\n");
+                md.append("2. Lance `archvow check` jusqu'à ce que toutes les erreurs listées disparaissent.\n");
+            } else {
+                md.append("1. Apply the minimal code/test fix to the affected file(s).\n");
+                md.append("2. Run `archvow check` until all listed errors are resolved.\n");
+            }
+        }
+        return new AiFixPrompt((fr ? "Correction IA" : "AI fix") + " · " + scopeLabel, md.toString().trim());
+    }
+
     static List<String> scopedFreezeArgs(boolean unfreeze, String file, String rule, String family,
                                          boolean mapped, boolean unmapped) {
         List<String> args = new ArrayList<>();
@@ -147,7 +243,7 @@ final class ArchvowFreezeTriage {
         List<String> files = strList(x, "files");
         if (files.isEmpty() && !str(x, "file").isBlank()) files = List.of(str(x, "file"));
         return new FindingItem(str(x, "code"), str(x, "file"), num(x, "line"), str(x, "message"),
-            str(x, "fix"), cmd, bool(x, "frozen"), occ, files);
+            str(x, "fix"), cmd, str(x, "component"), bool(x, "ai_fixable"), bool(x, "frozen"), occ, files);
     }
 
     private static String str(JsonObject obj, String key) {

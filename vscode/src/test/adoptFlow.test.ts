@@ -345,3 +345,64 @@ test('1.7.8: Unified Adopt / Freeze workbench renders template-agnostic plan wit
   assert.match(fns.freezeWorkbench(), /Everything is resolved!/);
 });
 
+test('1.7.9: Adopt / Freeze AI fix buttons, guarded prompts, and reused guided forms (Prepare fix: <cmd>)', () => {
+  const source = piece('  /** 1.7.8: Unified, template-agnostic Adopt / Freeze workbench', '  function commandForm(command)');
+  const mkBtn = (label: string, a: string, extra = '', disabled = false, cls = '') =>
+    `<button class="${cls}" data-a="${a}" ${extra}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+  const attrs = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
+  const plan = {
+    template: 'pyspark-pipeline@3.7.7',
+    layers: ['p0_common', 'p1_domain', 'p2_io', 'p3_jobs', 'p4_entrypoints'],
+    counts: { active_freezable: 5, frozen: 0, stale_frozen: 0, floor: 2, warnings: 0, unmapped: 0, mapped: 0, unadopted: 0, ai_fixable: 4 },
+    unmapped: [],
+    mapped: [],
+    legacy: [
+      { code: 'ARCH002', file: 'scripts/__init__.py', line: 3, message: 'defined in __init__', ai_fixable: false, frozen: false, command: null },
+    ],
+    families: [{
+      family: 'ARCH', title: 'Architecture',
+      items: [
+        { code: 'ARCH018', file: 'scripts/main.py', line: 1, component: 'main_job', message: 'no file header', fix: 'Copy header', ai_fixable: true, frozen: false, command: { name: 'prompt', values: { component: 'main_job' }, missing: [], readOnly: true } },
+        { code: 'ARCH002', file: 'scripts/main.py', line: 12, component: 'main_job', message: "'helper' not declared", fix: 'Rename to _helper', ai_fixable: true, frozen: false, command: null },
+        { code: 'ARCH011', file: 'scripts/main.py', line: 20, component: 'main_job', message: 'suppression without reason', fix: 'Fix violation', ai_fixable: true, frozen: false, command: null },
+        { code: 'ARCH033', file: '.archvow/features/f/components/main_job.vow', line: 1, component: 'main_job', message: 'decision open', ai_fixable: false, frozen: false, command: { name: 'decision make', values: { component: 'main_job', number: '1' }, missing: ['decision'], readOnly: false } },
+      ],
+    }],
+    floor: [
+      { code: 'ARCH031', file: '.archvow/project.vow', line: 0, component: 'main_job', message: "'main_job' INV1 not tested yet (example_test)", fix: 'Write invariant test', ai_fixable: true, command: null },
+      { code: 'PRIV001', file: 'scripts/schema.py', line: 9, component: 'client_schema', message: 'column unclassified', ai_fixable: false, command: { name: 'column set', values: { component: 'client_schema', column: 'email' }, missing: ['classification'], readOnly: false } },
+    ],
+  };
+  const ui: any = { freeze: { loading: false, plan, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {}, aiPrompt: null } };
+  const S: any = { project: { name: 'integration_bmc_bpc' } };
+  const fns = new Function('t', 'esc', 'str', 'list', 'names', 'btn', 'attrs', 'ui', 'S', 'offered', 'confirmation', 'resultCard',
+    `${source}; return { freezeWorkbench, freezeAiFixableItems, buildFreezeAiFixPrompt };`)(
+    (en: string) => en, esc, str, list, names, mkBtn, attrs, ui, S, () => true, () => '', () => '',
+  );
+  const html: string = fns.freezeWorkbench();
+
+  // Top bar & ARCH family batch AI fix buttons appear when >= 2 AI-fixable items exist
+  assert.match(html, /data-a="freezeCopyAiFix" data-scope="all"[^>]*>✦ Copy all AI fixes \(4\)<\/button>/);
+  assert.match(html, /data-a="freezeCopyAiFix" data-scope="family" data-family="ARCH"[^>]*>✦ Copy AI fix \(3\)<\/button>/);
+
+  // FLOOR: ARCH031 gets AI fix (no project.vow open button); PRIV001 reuses existing `column set` guided form even with missing args
+  assert.match(html, /data-a="freezeCopyAiFix" data-scope="item" data-code="ARCH031"/);
+  assert.match(html, /data-a="openCommand" data-command="column set" data-component="client_schema" data-column="email"[^>]*>Prepare fix: column set<\/button>/);
+
+  // Person-only ARCH033 reuses existing `decision make` guided form (never AI fix)
+  assert.match(html, /data-a="openCommand" data-command="decision make" data-component="main_job" data-number="1"[^>]*>Prepare fix: decision make<\/button>/);
+  assert.doesNotMatch(html, /data-code="ARCH033"[^>]*>✦ Copy AI fix/);
+  assert.doesNotMatch(html, /data-code="ARCH002" data-file="scripts\/__init__\.py"/);
+
+  // Grounded prompt builder includes guardrails for ARCH002 & ARCH011, component prompt command, and archvow check
+  const allItems = fns.freezeAiFixableItems(plan);
+  assert.equal(allItems.length, 4);
+  const built = fns.buildFreezeAiFixPrompt(allItems, 'All AI-fixable (4)');
+  assert.match(built.text, /Never edit `\.archvow\/` files/);
+  assert.match(built.text, /## Guardrails/);
+  assert.match(built.text, /component edit <component> --expose/);
+  assert.match(built.text, /Never invent a justification comment/);
+  assert.match(built.text, /`archvow prompt main_job`/);
+  assert.match(built.text, /`archvow check`/);
+});
+
