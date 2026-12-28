@@ -4538,9 +4538,20 @@ final class ArchvowPanel extends JPanel {
             if (formBack != null) formBack.setVisible(false);
             if (formNext != null) formNext.setVisible(false);
             freezePanel = new ArchvowFreezePanel(freezeHost(), french);
-            form.add(freezePanel, wide(0, 4));
+            GridBagConstraints fc = wide(0, 4);
+            fc.anchor = GridBagConstraints.NORTHWEST;
+            form.add(freezePanel, fc);
+            // Trailing flexible spacer keeps the workbench pinned at y=0 (never vertically centered by GridBagLayout).
+            GridBagConstraints spacer = new GridBagConstraints();
+            spacer.gridx = 0; spacer.gridy = 1; spacer.gridwidth = 2;
+            spacer.weightx = 1; spacer.weighty = 1;
+            spacer.fill = GridBagConstraints.BOTH;
+            JPanel filler = new JPanel();
+            filler.setOpaque(false);
+            form.add(filler, spacer);
             form.revalidate();
             form.repaint();
+            if (formScroller != null) SwingUtilities.invokeLater(() -> formScroller.getVerticalScrollBar().setValue(0));
             loadFreezePlan();
             return;
         }
@@ -4967,9 +4978,7 @@ final class ArchvowPanel extends JPanel {
                         }
                     }, own.isEmpty() ? "" : own.get(0));
                 initQuestions.onChange(this::updatePreview);
-                JsonObject answers = manifest != null && manifest.has("init_answers") && manifest.get("init_answers").isJsonObject()
-                    ? manifest.getAsJsonObject("init_answers") : null;  // 0019: the project's foundations, and which are built
-                initQuestions.project(id -> !"planned".equals(statusOf(id)), ArchvowGrammar.str(answers, "foundations"));
+                initQuestions.project(id -> !"planned".equals(statusOf(id)), manifest);
                 initQuestions.browseWith(current -> ArchvowChooser.choose(project, ArchvowChooser.Kind.FOLDER, ArchvowI18n.text(project,
                     "Choose the folder of a company template", "Choisir le dossier d'un modèle d'entreprise"), current));
                 initQuestions.useParentSteps(() -> {

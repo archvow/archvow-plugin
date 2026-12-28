@@ -314,9 +314,40 @@ public final class AdoptFlowRegression {
             fixPane.showPrompt(copied, true);
             check(!fixPane.isCustomMode() && "fix".equals(fixPane.activeKind())
                 && "AI fix · ARCH018".equals(fixPane.titleText()), "shared PromptPreviewPane handles fix kind");
+
+            // 8. Layout geometry: right-aligned row buttons at normal width (920px), zero vertical top gap, collapsible sections
+            javax.swing.JPanel hostForm = new javax.swing.JPanel(new java.awt.GridBagLayout());
+            java.awt.GridBagConstraints fc = new java.awt.GridBagConstraints();
+            fc.gridx = 0; fc.gridy = 0; fc.gridwidth = 2; fc.weightx = 1; fc.fill = java.awt.GridBagConstraints.HORIZONTAL;
+            fc.anchor = java.awt.GridBagConstraints.NORTHWEST;
+            hostForm.add(fp2, fc);
+            java.awt.GridBagConstraints sp = new java.awt.GridBagConstraints();
+            sp.gridx = 0; sp.gridy = 1; sp.gridwidth = 2; sp.weightx = 1; sp.weighty = 1; sp.fill = java.awt.GridBagConstraints.BOTH;
+            hostForm.add(new javax.swing.JPanel(), sp);
+            hostForm.setSize(920, 900);
+            layoutTree(hostForm);
+            check(fp2.getY() == 0, "freezePanel sits flush at y=0 with zero vertical gap above top bar: y=" + fp2.getY());
+            java.awt.Point privBtnPt = javax.swing.SwingUtilities.convertPoint(privPrepBtn, 0, 0, fp2);
+            check(privBtnPt.x > 400 && privPrepBtn.getWidth() > 0 && privPrepBtn.getHeight() > 0,
+                "FLOOR Prepare fix button is visible and right-aligned at 920px width: x=" + privBtnPt.x);
+            javax.swing.JButton collapseAll = findByName(fp2, "archvow.freeze.collapseAll", javax.swing.JButton.class);
+            check(collapseAll != null, "Collapse all button present");
+            collapseAll.doClick();
+            check(findByName(fp2, "archvow.freeze.aifix.ARCH018", javax.swing.JButton.class) == null, "Collapse all hides section rows");
+            collapseAll = findByName(fp2, "archvow.freeze.collapseAll", javax.swing.JButton.class);
+            collapseAll.doClick();
+            check(findByName(fp2, "archvow.freeze.aifix.ARCH018", javax.swing.JButton.class) != null, "Expand all restores section rows");
         });
         check(panel.contains("isFreezePromptActive()"), "ArchvowPanel wires freeze AI fix prompt into shared PromptPreviewPane");
+        check(panel.contains("spacer.weighty = 1;"), "ArchvowPanel adds trailing weighty=1 spacer for freezePanel");
         System.out.println("AdoptFlowRegression OK");
+    }
+
+    private static void layoutTree(java.awt.Container c) {
+        c.doLayout();
+        for (java.awt.Component child : c.getComponents()) {
+            if (child instanceof java.awt.Container sub) layoutTree(sub);
+        }
     }
 
     private static <T extends java.awt.Component> T findByName(java.awt.Container root, String name, Class<T> type) {

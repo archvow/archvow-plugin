@@ -48,6 +48,10 @@ final class ArchvowInitQuestions extends JPanel {
     private final JCheckBox expanded = new JCheckBox();
     private final Map<String, JComponent> inputs = new LinkedHashMap<>();
     private final Map<String, String> retained = new LinkedHashMap<>();
+    private final Map<String, String> baseline = new LinkedHashMap<>();
+    private final Map<String, String> lastValues = new LinkedHashMap<>();
+    /** Existing project's `project.vow` manifest (null outside a project), used to prefill `init --force`. */
+    private JsonObject projectManifest;
     /** 0019: a foundation already built stays (checked, greyed) - archvow refuses to leave out one with code. */
     private java.util.function.Predicate<String> built = id -> false;
     /** 0019: the project's foundations answer (its vow's init_answers), shown until changed; '' outside a project. */
@@ -280,6 +284,20 @@ final class ArchvowInitQuestions extends JPanel {
     void project(java.util.function.Predicate<String> built, String keptFoundations) {
         this.built = built == null ? id -> false : built;
         this.keptFoundations = keptFoundations == null ? "" : keptFoundations;
+        this.projectManifest = null;
+    }
+
+    /** Existing project (`init --force`): prefill all current `project.vow` / `init_answers` values and track diffs. */
+    void project(java.util.function.Predicate<String> built, JsonObject manifest) {
+        this.built = built == null ? id -> false : built;
+        this.projectManifest = manifest;
+        JsonObject answers = manifest != null && manifest.has("init_answers") && manifest.get("init_answers").isJsonObject()
+            ? manifest.getAsJsonObject("init_answers") : null;
+        this.keptFoundations = answers == null ? "" : string(answers, "foundations");
+        if (active != null) {
+            prefillFromManifest(active);
+            rebuild();
+        }
     }
 
     void setCatalogSource(String message) {
@@ -315,15 +333,131 @@ final class ArchvowInitQuestions extends JPanel {
     private void showTemplate(String name) {
         if (active != null && !string(active, "name").equals(name)) {
             retained.clear();
+            baseline.clear();
+            lastValues.clear();
             touched.clear();
             inputs.clear();
         }
         active = null;
         for (JsonObject t : catalog) if (string(t, "name").equals(name)) { active = t; break; }
+        if (active != null && projectManifest != null) prefillFromManifest(active);
         String about = active == null ? "" : string(active, "description");
         description.setText(about);
         description.setVisible(!about.isBlank());
         rebuild();
+    }
+
+    /** Populate {@code baseline} and untouched {@code retained} answers from {@code projectManifest}. */
+    private void prefillFromManifest(JsonObject template) {
+        baseline.clear();
+        if (projectManifest == null || !projectManifest.has("containers") || !projectManifest.get("containers").isJsonArray()
+                || projectManifest.getAsJsonArray("containers").isEmpty()) return;
+        if (projectManifest.has("init_answers") && projectManifest.get("init_answers").isJsonObject()) {
+            for (Map.Entry<String, JsonElement> e : projectManifest.getAsJsonObject("init_answers").entrySet()) {
+                if (e.getValue() != null && !e.getValue().isJsonNull() && e.getValue().isJsonPrimitive())
+                    baseline.put(e.getKey(), e.getValue().getAsString());
+            }
+        }
+        String modeVal = string(projectManifest, "mode");
+        if (!modeVal.isBlank()) baseline.put("mode", modeVal);
+        String langVal = string(projectManifest, "language");
+        if (!langVal.isBlank()) baseline.put("language", langVal);
+        for (String key : List.of("ai_tools", "reviewers", "dependencies")) {
+            if (projectManifest.has(key) && projectManifest.get(key).isJsonArray())
+                baseline.put(key, joinArray(projectManifest.getAsJsonArray(key)));
+        }
+        if (projectManifest.has("ai_runs") && projectManifest.get("ai_runs").isJsonArray()) {
+            String joined = joinArray(projectManifest.getAsJsonArray("ai_runs"));
+            baseline.put("ai_runs", joined.isBlank() ? "none" : joined);
+        }
+        JsonObject rulesQ = findQuestion(template, "rules");
+        if (rulesQ != null && rulesQ.has("choices") && rulesQ.get("choices").isJsonArray()) {
+            List<String> every = new ArrayList<>();
+            for (JsonElement c : rulesQ.getAsJsonArray("choices")) {
+                if (!c.isJsonPrimitive()) continue;
+                String s = c.getAsString();
+                if (!"all".equals(s) && !"none".equals(s)) every.add(s);
+            }
+            LinkedHashSet<String> complianceNames = new LinkedHashSet<>(List.of("TST", "DORA", "GDPR", "GLBA", "US-PRIVACY"));
+            List<String> code = new ArrayList<>();
+            if (!projectManifest.has("families") || !projectManifest.get("families").isJsonArray()) {
+                for (String n : every) if (!complianceNames.contains(n.toUpperCase())) code.add(n.toUpperCase());
+            } else {
+                List<String> fams = listArray(projectManifest.getAsJsonArray("families"));
+                if (fams.contains("all")) {
+                    for (String n : every) if (!complianceNames.contains(n.toUpperCase())) code.add(n.toUpperCase());
+                } else {
+                    for (String f : fams) if (!"none".equals(f)) code.add(f.toUpperCase());
+                }
+            }
+            List<String> comp = new ArrayList<>();
+            if (projectManifest.has("compliance") && projectManifest.get("compliance").isJsonArray()) {
+                for (String c : listArray(projectManifest.getAsJsonArray("compliance")))
+                    if (!"none".equals(c)) comp.add(c.toUpperCase());
+            }
+            List<String> activeRules = new ArrayList<>();
+            for (String n : every) {
+                String up = n.toUpperCase();
+                if (code.contains(up) || comp.contains(up)) activeRules.add(n);
+            }
+            baseline.put("rules", activeRules.size() == every.size() ? "all"
+                : activeRules.isEmpty() ? "none" : String.join(",", activeRules));
+        }
+        for (Map.Entry<String, String> entry : baseline.entrySet()) {
+            if (!touched.contains(entry.getKey())) retained.put(entry.getKey(), entry.getValue());
+        }
+    }
+
+    /** Resolve a question's default, evaluating {@code default_from} against {@code known} values first. */
+    private String questionDefault(JsonObject question, Map<String, String> known) {
+        if (question.has("default_from") && question.get("default_from").isJsonObject()) {
+            JsonObject df = question.getAsJsonObject("default_from");
+            for (Map.Entry<String, JsonElement> entry : df.entrySet()) {
+                if (!entry.getValue().isJsonObject()) continue;
+                String driver = entry.getKey();
+                String earlier = known.get(driver);
+                if (earlier == null && active != null) {
+                    JsonObject dq = findQuestion(active, driver);
+                    earlier = dq == null ? null : string(dq, "default");
+                }
+                JsonObject map = entry.getValue().getAsJsonObject();
+                if (earlier != null && map.has(earlier) && map.get(earlier).isJsonPrimitive()) {
+                    return map.get(earlier).getAsString();
+                }
+            }
+        }
+        return string(question, "default");
+    }
+
+    private static JsonObject findQuestion(JsonObject template, String id) {
+        if (template == null || !template.has("questions") || !template.get("questions").isJsonArray()) return null;
+        for (JsonElement el : template.getAsJsonArray("questions")) {
+            if (el.isJsonObject() && id.equals(string(el.getAsJsonObject(), "id"))) return el.getAsJsonObject();
+        }
+        return null;
+    }
+
+    private static List<String> listArray(JsonArray arr) {
+        List<String> out = new ArrayList<>();
+        for (JsonElement el : arr) if (el != null && el.isJsonPrimitive()) out.add(el.getAsString());
+        return out;
+    }
+
+    private static String joinArray(JsonArray arr) {
+        return String.join(",", listArray(arr));
+    }
+
+    private static String normalizeAnswer(JsonObject question, String raw) {
+        String text = raw == null ? "" : raw.trim();
+        if (question == null || !question.has("multiple") || !question.get("multiple").getAsBoolean()) return text;
+        LinkedHashSet<String> picked = new LinkedHashSet<>();
+        for (String part : text.split(",")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) picked.add(trimmed);
+        }
+        if (picked.contains("none")) return "none";
+        if (picked.contains("all")) return "all";
+        return String.join(",", picked);
     }
 
     private void rebuild() {
@@ -340,17 +474,19 @@ final class ArchvowInitQuestions extends JPanel {
         }
         JsonArray list = active.has("questions") && active.get("questions").isJsonArray()
             ? active.getAsJsonArray("questions") : new JsonArray();
+        Map<String, String> resolved = new LinkedHashMap<>(retained);
         int y = 0;
         for (JsonElement el : list) {
             if (!el.isJsonObject()) continue;
             JsonObject question = el.getAsJsonObject();
             String id = string(question, "id");
             if (id.isBlank()) continue;
+            String def = retained.containsKey(id) ? retained.get(id) : questionDefault(question, resolved);
+            resolved.put(id, def);
             boolean essential = question.has("ask") && question.get("ask").getAsBoolean();
             // VS Code exposes every catalog question in its guided steps, not only ask=true.
             if (!essential && !externalNavigation && !expanded.isSelected()) continue;
             String prompt = string(question, "prompt");
-            String def = retained.getOrDefault(id, string(question, "default"));
             List<String> choices = new ArrayList<>();
             if (question.has("choices") && question.get("choices").isJsonArray()) {
                 for (JsonElement choice : question.getAsJsonArray("choices"))
@@ -446,6 +582,8 @@ final class ArchvowInitQuestions extends JPanel {
         filler.gridx = 1; filler.gridy = y; filler.weighty = 1; filler.fill = GridBagConstraints.VERTICAL;
         questions.add(new JPanel(), filler);
         questionPage = Math.max(0, Math.min(questionPage, questionPages.size() - 1));
+        lastValues.clear();
+        lastValues.putAll(resolved);
         updateQuestionPage();
         onPagesChanged.run();
         questions.revalidate(); questions.repaint();
@@ -505,8 +643,66 @@ final class ArchvowInitQuestions extends JPanel {
     }
 
     private void answerChanged(String id) {
+        if (changing) return;
+        Map<String, String> current = new LinkedHashMap<>(retained);
+        current.putAll(readInputs());
+        String prevValue = lastValues.getOrDefault(id, "");
+        String newValue = current.getOrDefault(id, "");
         touched.add(id);
+        if (active != null && !prevValue.equals(newValue)) {
+            cascadeDependentDefaults(id, prevValue, newValue, current);
+        }
+        lastValues.put(id, newValue);
         onChange.run();
+    }
+
+    /** Cascade {@code default_from} updates to untouched dependent questions still at the old default. */
+    private void cascadeDependentDefaults(String driverId, String prevValue, String newValue,
+                                          Map<String, String> current) {
+        if (active == null || !active.has("questions") || !active.get("questions").isJsonArray()) return;
+        Map<String, String> beforeMap = new LinkedHashMap<>(current);
+        beforeMap.put(driverId, prevValue);
+        Map<String, String> afterMap = new LinkedHashMap<>(current);
+        afterMap.put(driverId, newValue);
+        for (JsonElement item : active.getAsJsonArray("questions")) {
+            if (!item.isJsonObject()) continue;
+            JsonObject q = item.getAsJsonObject();
+            String qid = string(q, "id");
+            if (qid.isBlank() || touched.contains(qid) || !q.has("default_from") || !q.get("default_from").isJsonObject())
+                continue;
+            if (!q.getAsJsonObject("default_from").has(driverId)) continue;
+            String oldDef = questionDefault(q, beforeMap);
+            String newDef = questionDefault(q, afterMap);
+            if (oldDef.equals(newDef)) continue;
+            String curVal = beforeMap.getOrDefault(qid, oldDef);
+            if (normalizeAnswer(q, curVal).equals(normalizeAnswer(q, oldDef))) {
+                retained.put(qid, newDef);
+                afterMap.put(qid, newDef);
+                lastValues.put(qid, newDef);
+                setWidgetValue(qid, newDef);
+            }
+        }
+    }
+
+    private void setWidgetValue(String id, String value) {
+        JComponent field = inputs.get(id);
+        if (field == null) return;
+        changing = true;
+        try {
+            if (field instanceof JComboBox<?> combo) {
+                combo.setSelectedItem(value);
+            } else if (field instanceof JTextField text) {
+                text.setText(value);
+            } else if (field instanceof JPanel chips) {
+                LinkedHashSet<String> picked = new LinkedHashSet<>();
+                for (String p : value.split(",")) if (!p.trim().isEmpty()) picked.add(p.trim());
+                for (java.awt.Component c : chips.getComponents()) {
+                    if (c instanceof JCheckBox cb) cb.setSelected(picked.contains(cb.getText()));
+                }
+            }
+        } finally {
+            changing = false;
+        }
     }
 
     /** Every catalog answer belongs in Review, including unset optional values. */
@@ -521,7 +717,10 @@ final class ArchvowInitQuestions extends JPanel {
             if (!item.isJsonObject()) continue;
             JsonObject question = item.getAsJsonObject();
             String id = string(question, "id");
-            if (!id.isBlank()) review.add(Map.entry(id, values.getOrDefault(id, string(question, "default"))));
+            if (id.isBlank()) continue;
+            String val = values.containsKey(id) ? values.get(id) : questionDefault(question, values);
+            values.put(id, val);
+            review.add(Map.entry(id, val));
         }
         return review;
     }
@@ -531,22 +730,28 @@ final class ArchvowInitQuestions extends JPanel {
         Map<String, String> values = new LinkedHashMap<>(retained);
         values.putAll(readInputs());
         List<String> answers = new ArrayList<>();
-        for (Map.Entry<String, String> entry : values.entrySet()) {
-            if (entry.getValue().isBlank()) continue;
+        if (active == null || !active.has("questions") || !active.get("questions").isJsonArray()) return answers;
+        boolean hasBaseline = !baseline.isEmpty();
+        for (JsonElement item : active.getAsJsonArray("questions")) {
+            if (!item.isJsonObject()) continue;
+            JsonObject question = item.getAsJsonObject();
+            String id = string(question, "id");
+            if (id.isBlank()) continue;
+            String raw = values.containsKey(id) ? values.get(id) : questionDefault(question, values);
+            String value = normalizeAnswer(question, raw);
+            values.put(id, value);
+            if (hasBaseline) {
+                String beforeRaw = baseline.containsKey(id) ? baseline.get(id) : questionDefault(question, baseline);
+                String before = normalizeAnswer(question, beforeRaw);
+                if (!value.isBlank() && !value.equals(before)) answers.add(id + "=" + value);
+                continue;
+            }
+            if (value.isBlank()) continue;
             // Merely displaying optional defaults must not add new CLI overrides.
             // As in VS Code, send them only after the user edits them or opts in.
-            boolean required = false;
-            if (active != null && active.has("questions") && active.get("questions").isJsonArray())
-                for (JsonElement item : active.getAsJsonArray("questions")) {
-                    if (!item.isJsonObject()) continue;
-                    JsonObject question = item.getAsJsonObject();
-                    if (entry.getKey().equals(string(question, "id"))) {
-                        required = question.has("ask") && question.get("ask").getAsBoolean();
-                        break;
-                    }
-                }
-            if (required || expanded.isSelected() || touched.contains(entry.getKey()))
-                answers.add(entry.getKey() + "=" + entry.getValue());
+            boolean required = question.has("ask") && question.get("ask").getAsBoolean();
+            if (required || expanded.isSelected() || touched.contains(id))
+                answers.add(id + "=" + value);
         }
         return answers;
     }

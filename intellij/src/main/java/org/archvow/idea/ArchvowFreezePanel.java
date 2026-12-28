@@ -35,6 +35,7 @@ final class ArchvowFreezePanel extends JPanel {
     private String filter = "all";
     private String query = "";
     private final Map<String, String> layerChoices = new LinkedHashMap<>();
+    private final Map<String, Boolean> collapsedSections = new LinkedHashMap<>();
     private final JPanel body = new JPanel();
     private final JTextField searchField = new JTextField(20);
 
@@ -45,7 +46,7 @@ final class ArchvowFreezePanel extends JPanel {
         setOpaque(false);
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
         body.setOpaque(false);
-        add(body, BorderLayout.CENTER);
+        add(body, BorderLayout.NORTH);
         searchField.putClientProperty("JTextField.placeholderText",
             t("Filter by file, code or message…", "Filtrer par fichier, code ou message…"));
         searchField.getDocument().addDocumentListener(new DocumentListener() {
@@ -149,7 +150,7 @@ final class ArchvowFreezePanel extends JPanel {
         freezeAllBtn.setName("archvow.freeze.all");
         freezeAllBtn.setEnabled(c.activeFreezable() > 0);
         topButtons.add(freezeAllBtn);
-        top.add(ArchvowOverviewCards.row(stats, topButtons));
+        top.add(freezeRow(stats, topButtons, false));
         body.add(top);
         body.add(ArchvowOverviewCards.gap(10));
 
@@ -168,7 +169,7 @@ final class ArchvowFreezePanel extends JPanel {
             return;
         }
 
-        // FLOOR banner — Fix/Open only, NEVER a Freeze button
+        // FLOOR banner — Fix/Open/AI fix only, NEVER a Freeze button
         if (!plan.floor().isEmpty()) {
             JPanel floorCard = ArchvowOverviewCards.card(ArchvowOverviewCards.bad(), 1, null);
             floorCard.setName("archvow.freeze.floor");
@@ -176,15 +177,14 @@ final class ArchvowFreezePanel extends JPanel {
                 t("Must fix now (" + plan.floor().size() + ") — FLOOR rules cannot be frozen",
                     "À corriger maintenant (" + plan.floor().size() + ") — les règles FLOOR ne peuvent pas être gelées"),
                 ArchvowOverviewCards.bad(), Font.BOLD, 12.5f));
-            for (ArchvowFreezeTriage.FindingItem item : plan.floor()) {
-                floorCard.add(ArchvowOverviewCards.gap(6));
-                floorCard.add(findingRow(item, false));
+            for (int i = 0; i < plan.floor().size(); i++) {
+                floorCard.add(findingRow(plan.floor().get(i), false, true));
             }
             body.add(floorCard);
             body.add(ArchvowOverviewCards.gap(10));
         }
 
-        // Filter pills + search
+        // Filter pills + search + Collapse/Expand all
         JPanel filters = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 6, 4));
         filters.setOpaque(false);
         filters.setAlignmentX(0f);
@@ -198,8 +198,14 @@ final class ArchvowFreezePanel extends JPanel {
         if (c.frozen() > 0) addFilterPill(filters, "frozen", t("Frozen", "Gelés") + " (" + c.frozen() + ")");
         body.add(filters);
         body.add(ArchvowOverviewCards.gap(4));
-        JPanel searchWrap = new ArchvowOverviewCards.Line(new BorderLayout());
+        JPanel searchWrap = new ArchvowOverviewCards.Line(new BorderLayout(8, 0));
         searchWrap.add(searchField, BorderLayout.CENTER);
+        boolean anyCollapsed = collapsedSections.values().stream().anyMatch(Boolean::booleanValue);
+        JButton collapseAllBtn = flatToggleButton(
+            anyCollapsed ? t("Expand all", "Tout déplier") : t("Collapse all", "Tout replier"),
+            ArchvowOverviewCards.link(), Font.PLAIN, 12f, this::toggleCollapseAll);
+        collapseAllBtn.setName("archvow.freeze.collapseAll");
+        searchWrap.add(collapseAllBtn, BorderLayout.EAST);
         body.add(searchWrap);
         body.add(ArchvowOverviewCards.gap(10));
 
@@ -216,12 +222,12 @@ final class ArchvowFreezePanel extends JPanel {
                 JButton secFreeze = activeIn > 0 ? ArchvowOverviewCards.button(
                     t("❄ Freeze unmapped (" + activeIn + ")", "❄ Geler les non mappés (" + activeIn + ")"), false,
                     () -> host.confirmCli("freeze", ArchvowFreezeTriage.scopedFreezeArgs(false, null, null, null, false, true))) : null;
-                JPanel sec = sectionCard(t("Unmapped modules", "Modules non mappés"),
-                    t(rows.size() + " outside layer_paths", rows.size() + " hors layer_paths"), secFreeze);
+                boolean closed = Boolean.TRUE.equals(collapsedSections.get("unmapped"));
+                JPanel sec = sectionCard("unmapped", t("Unmapped modules", "Modules non mappés"),
+                    t(rows.size() + " outside layer_paths", rows.size() + " hors layer_paths"), secFreeze, closed);
                 sec.setName("archvow.freeze.section.unmapped");
-                for (ArchvowFreezeTriage.UnmappedItem u : rows) {
-                    sec.add(ArchvowOverviewCards.gap(6));
-                    sec.add(unmappedRow(u));
+                if (!closed) {
+                    for (ArchvowFreezeTriage.UnmappedItem u : rows) sec.add(unmappedRow(u));
                 }
                 body.add(sec);
                 body.add(ArchvowOverviewCards.gap(8));
@@ -240,12 +246,12 @@ final class ArchvowFreezePanel extends JPanel {
                 JButton secFreeze = activeIn > 0 ? ArchvowOverviewCards.button(
                     t("❄ Freeze mapped (" + activeIn + ")", "❄ Geler les mappés (" + activeIn + ")"), false,
                     () -> host.confirmCli("freeze", ArchvowFreezeTriage.scopedFreezeArgs(false, null, null, null, true, false))) : null;
-                JPanel sec = sectionCard(t("Mapped unadopted modules", "Modules mappés non adoptés"),
-                    t(rows.size() + " ready to adopt", rows.size() + " prêts à adopter"), secFreeze);
+                boolean closed = Boolean.TRUE.equals(collapsedSections.get("mapped"));
+                JPanel sec = sectionCard("mapped", t("Mapped unadopted modules", "Modules mappés non adoptés"),
+                    t(rows.size() + " ready to adopt", rows.size() + " prêts à adopter"), secFreeze, closed);
                 sec.setName("archvow.freeze.section.mapped");
-                for (ArchvowFreezeTriage.MappedItem m : rows) {
-                    sec.add(ArchvowOverviewCards.gap(6));
-                    sec.add(mappedRow(m));
+                if (!closed) {
+                    for (ArchvowFreezeTriage.MappedItem m : rows) sec.add(mappedRow(m));
                 }
                 body.add(sec);
                 body.add(ArchvowOverviewCards.gap(8));
@@ -260,11 +266,12 @@ final class ArchvowFreezePanel extends JPanel {
                 if (wantFrozenState(x.frozen()) && matchesQuery(x.code(), x.file(), x.message())) rows.add(x);
             }
             if (!rows.isEmpty()) {
-                JPanel sec = sectionCard(t("Legacy & outside files", "Fichiers hérités et hors paquet"),
-                    String.valueOf(rows.size()), null);
-                for (ArchvowFreezeTriage.FindingItem x : rows) {
-                    sec.add(ArchvowOverviewCards.gap(6));
-                    sec.add(findingRow(x, true));
+                boolean closed = Boolean.TRUE.equals(collapsedSections.get("legacy"));
+                JPanel sec = sectionCard("legacy", t("Legacy & outside files", "Fichiers hérités et hors paquet"),
+                    String.valueOf(rows.size()), null, closed);
+                sec.setName("archvow.freeze.section.legacy");
+                if (!closed) {
+                    for (ArchvowFreezeTriage.FindingItem x : rows) sec.add(findingRow(x, true, true));
                 }
                 body.add(sec);
                 body.add(ArchvowOverviewCards.gap(8));
@@ -301,13 +308,14 @@ final class ArchvowFreezePanel extends JPanel {
                 secActions.add(ArchvowOverviewCards.button(t("↺ Unfreeze " + fg.family(), "↺ Dégeler " + fg.family()), false,
                     () -> host.confirmCli("freeze --unfreeze", ArchvowFreezeTriage.scopedFreezeArgs(true, null, null, fg.family(), false, false))));
             }
-            JPanel sec = sectionCard(fg.family() + " — " + fg.title(),
+            String secId = "fam:" + fg.family();
+            boolean closed = Boolean.TRUE.equals(collapsedSections.get(secId));
+            JPanel sec = sectionCard(secId, fg.family() + " — " + fg.title(),
                 t(activeIn + " active · " + frozenIn + " frozen", activeIn + " actifs · " + frozenIn + " gelés"),
-                secActions.getComponentCount() > 0 ? secActions : null);
+                secActions.getComponentCount() > 0 ? secActions : null, closed);
             sec.setName("archvow.freeze.section.family." + fg.family());
-            for (ArchvowFreezeTriage.FindingItem x : rows) {
-                sec.add(ArchvowOverviewCards.gap(6));
-                sec.add(findingRow(x, true));
+            if (!closed) {
+                for (ArchvowFreezeTriage.FindingItem x : rows) sec.add(findingRow(x, true, true));
             }
             body.add(sec);
             body.add(ArchvowOverviewCards.gap(8));
@@ -326,27 +334,70 @@ final class ArchvowFreezePanel extends JPanel {
         refreshLayout();
     }
 
-    private JPanel sectionCard(String title, String subtitle, JComponent action) {
+    private void toggleCollapseAll() {
+        if (plan == null) return;
+        boolean anyCollapsed = collapsedSections.values().stream().anyMatch(Boolean::booleanValue);
+        collapsedSections.clear();
+        if (!anyCollapsed) {
+            collapsedSections.put("unmapped", true);
+            collapsedSections.put("mapped", true);
+            collapsedSections.put("legacy", true);
+            for (ArchvowFreezeTriage.FamilyGroup fg : plan.families()) {
+                collapsedSections.put("fam:" + fg.family(), true);
+            }
+        }
+        rebuild();
+    }
+
+    /**
+     * Two-column workbench row with right-aligned action buttons (matches VS Code freezeWorkbench).
+     * Uses mainNeeds=220 on ArchvowSideOrBelow so wrapped text never forces buttons underneath on normal widths.
+     */
+    private static JPanel freezeRow(JComponent left, JComponent right, boolean withTopDivider) {
+        JPanel row = new ArchvowOverviewCards.Line(new ArchvowSideOrBelow(12, 220));
+        if (withTopDivider) {
+            row.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createEmptyBorder(6, 0, 0, 0),
+                BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(1, 0, 0, 0, ArchvowOverviewCards.border()),
+                    BorderFactory.createEmptyBorder(6, 0, 0, 0))));
+        }
+        row.add(left);
+        if (right != null) row.add(right);
+        return row;
+    }
+
+    /** Two-line left column (header tags + wrapped description) sized accurately by BorderLayout. */
+    private static JPanel rowTextColumn(JPanel topLine, JComponent message) {
+        JPanel col = new JPanel(new BorderLayout(0, 3));
+        col.setOpaque(false);
+        col.add(topLine, BorderLayout.NORTH);
+        if (message != null) col.add(message, BorderLayout.CENTER);
+        return col;
+    }
+
+    private JPanel sectionCard(String secId, String title, String subtitle, JComponent action, boolean closed) {
         JPanel card = ArchvowOverviewCards.card(ArchvowOverviewCards.border(), 1, null);
-        JPanel head = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel head = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         head.setOpaque(false);
-        head.add(ArchvowOverviewCards.label(title, ArchvowOverviewCards.text(), Font.BOLD, 13f));
+        JButton toggle = flatToggleButton((closed ? "▸ " : "▾ ") + title,
+            ArchvowOverviewCards.text(), Font.BOLD, 13f, () -> {
+                collapsedSections.put(secId, !closed);
+                rebuild();
+            });
+        toggle.setName("archvow.freeze.toggleSec." + secId);
+        head.add(toggle);
         head.add(ArchvowOverviewCards.label(subtitle, ArchvowOverviewCards.muted(), Font.PLAIN, 11.5f));
-        card.add(ArchvowOverviewCards.row(head, action));
+        card.add(freezeRow(head, action, false));
         return card;
     }
 
     private JPanel unmappedRow(ArchvowFreezeTriage.UnmappedItem u) {
-        JPanel left = new JPanel();
-        left.setOpaque(false);
-        left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         top.setOpaque(false);
-        top.setAlignmentX(0f);
         top.add(ArchvowOverviewCards.link(u.file(), () -> host.openFile(u.file(), 0)));
         top.add(statusBadge(u.frozen()));
-        left.add(top);
-        left.add(ArchvowOverviewCards.wrapped(
+        JPanel left = rowTextColumn(top, ArchvowOverviewCards.wrapped(
             t("Unmapped module — choose a layer to map it, or freeze for now.", "Module non mappé — choisis une couche pour le mapper, ou gèle."),
             ArchvowOverviewCards.muted(), 11.5f));
 
@@ -382,21 +433,16 @@ final class ArchvowFreezePanel extends JPanel {
         right.add(layerBox);
         right.add(mapBtn);
         right.add(freezeToggleBtn(u.frozen(), u.file(), u.code(), false));
-        return ArchvowOverviewCards.row(left, right);
+        return freezeRow(left, right, true);
     }
 
     private JPanel mappedRow(ArchvowFreezeTriage.MappedItem m) {
-        JPanel left = new JPanel();
-        left.setOpaque(false);
-        left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         top.setOpaque(false);
-        top.setAlignmentX(0f);
         top.add(ArchvowOverviewCards.link(m.file(), () -> host.openFile(m.file(), 0)));
-        if (!m.layer().isBlank()) top.add(ArchvowOverviewCards.label("[" + m.layer() + "]", ArchvowOverviewCards.link(), Font.BOLD, 11f));
+        if (!m.layer().isBlank()) top.add(pillBadge(m.layer(), ArchvowOverviewCards.link()));
         top.add(statusBadge(m.frozen()));
-        left.add(top);
-        left.add(ArchvowOverviewCards.wrapped(
+        JPanel left = rowTextColumn(top, ArchvowOverviewCards.wrapped(
             !m.description().isBlank() ? m.description() : t("Mapped to layer — adopt as a component or freeze for now.", "Mappé vers une couche — adopte ou gèle."),
             ArchvowOverviewCards.muted(), 11.5f));
 
@@ -406,24 +452,19 @@ final class ArchvowFreezePanel extends JPanel {
         adoptBtn.setName("archvow.freeze.adopt." + m.file());
         right.add(adoptBtn);
         right.add(freezeToggleBtn(m.frozen(), m.file(), m.code(), false));
-        return ArchvowOverviewCards.row(left, right);
+        return freezeRow(left, right, true);
     }
 
-    private JPanel findingRow(ArchvowFreezeTriage.FindingItem item, boolean allowFreeze) {
-        JPanel left = new JPanel();
-        left.setOpaque(false);
-        left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
+    private JPanel findingRow(ArchvowFreezeTriage.FindingItem item, boolean allowFreeze, boolean withTopDivider) {
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         top.setOpaque(false);
-        top.setAlignmentX(0f);
-        top.add(ArchvowOverviewCards.label(item.code(), allowFreeze ? ArchvowOverviewCards.text() : ArchvowOverviewCards.bad(), Font.BOLD, 11.5f));
+        top.add(pillBadge(item.code(), allowFreeze ? ArchvowOverviewCards.text() : ArchvowOverviewCards.bad()));
         String where = item.occurrences() > 1
             ? item.file() + " (+" + (item.occurrences() - 1) + (fr ? " autres)" : " more)")
             : item.file() + (item.line() > 0 ? ":" + item.line() : "");
         if (!where.isBlank()) top.add(ArchvowOverviewCards.label(where, ArchvowOverviewCards.muted(), Font.PLAIN, 11.5f));
         if (allowFreeze) top.add(statusBadge(item.frozen()));
-        left.add(top);
-        left.add(ArchvowOverviewCards.wrapped(item.message(), ArchvowOverviewCards.text(), 12f));
+        JPanel left = rowTextColumn(top, ArchvowOverviewCards.wrapped(item.message(), ArchvowOverviewCards.text(), 12f));
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         right.setOpaque(false);
@@ -432,7 +473,29 @@ final class ArchvowFreezePanel extends JPanel {
             boolean multi = item.files().size() > 1;
             right.add(freezeToggleBtn(item.frozen(), multi ? null : item.file(), item.code(), multi));
         }
-        return ArchvowOverviewCards.row(left, right);
+        return freezeRow(left, right, withTopDivider);
+    }
+
+    private static JButton flatToggleButton(String text, Color color, int style, float size, Runnable onClick) {
+        JButton b = new JButton(text);
+        b.setForeground(color);
+        b.setFont(b.getFont().deriveFont(style, size));
+        b.setOpaque(false);
+        b.setContentAreaFilled(false);
+        b.setBorderPainted(false);
+        b.setFocusPainted(false);
+        b.setMargin(new Insets(0, 0, 0, 0));
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.addActionListener(e -> onClick.run());
+        return b;
+    }
+
+    private static JLabel pillBadge(String text, Color color) {
+        JLabel l = ArchvowOverviewCards.label(text, color, Font.BOLD, 11f);
+        l.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(color, 1, true),
+            BorderFactory.createEmptyBorder(1, 6, 1, 6)));
+        return l;
     }
 
     private void triggerAiFix(List<ArchvowFreezeTriage.FindingItem> items, String label) {
@@ -491,9 +554,9 @@ final class ArchvowFreezePanel extends JPanel {
     }
 
     private JLabel statusBadge(boolean frozen) {
-        return ArchvowOverviewCards.label(
+        return pillBadge(
             frozen ? t("Frozen", "Gelé") : t("Active", "Actif"),
-            frozen ? ArchvowOverviewCards.link() : ArchvowOverviewCards.warn(), Font.BOLD, 11f);
+            frozen ? ArchvowOverviewCards.link() : ArchvowOverviewCards.warn());
     }
 
     private void addFilterPill(JPanel parent, String id, String label) {
@@ -527,5 +590,10 @@ final class ArchvowFreezePanel extends JPanel {
         body.repaint();
         revalidate();
         repaint();
+        Container parent = getParent();
+        if (parent != null) {
+            parent.revalidate();
+            parent.repaint();
+        }
     }
 }

@@ -66,7 +66,7 @@
     initTemplateTouched: false, initAdoptTouched: false, initPkgTouched: false, initSrcTouched: false, adoptAuto: {},
     /** 1.7.8: unified Adopt/Freeze workbench state (fed by `archvow freeze --dry-run --json`). */
     freeze: { loading: false, plan: null, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {}, aiPrompt: null },
-    catalog: null, catalogSource: '', initTemplate: '', initAnswers: {}, initTouched: {}, advanced: false,
+    catalog: null, catalogSource: '', initTemplate: '', initAnswers: {}, initBaseline: {}, initTouched: {}, advanced: false,
     /** Edit spec: the values the form opened with (only the changed ones are sent); template new: its settings. */
     formBaseline: {}, tplAnswers: {}, tplLayers: {}, smartRows: {}, smartQuestions: {}, paramRows: {},
     /** The layer whose "+" is open in the Components tab (its types to add), or ''. */
@@ -6260,6 +6260,11 @@ ${tabBar}
     }
     ui.tplAnswers = {};
     ui.tplLayers = {};
+    if (name === 'init') {
+      ui.initAnswers = {};
+      ui.initBaseline = {};
+      ui.initTouched = {};
+    }
     if (ui.confirm && ui.confirm.target === 'command') ui.confirm = null;
     ui.preview = { text: '', missing: '', files: [] };
     delete ui.results.command;
@@ -7038,7 +7043,7 @@ ${tabBar}
       const template = name === 'init' ? templates().find((x) => str(x, 'name') === ui.initTemplate) : name === 'template new' ? baseTemplate() : null;
       const answers = template ? list(template, 'questions').map((q) => {
         const id = str(q, 'id');
-        const value = name === 'init' ? (id in ui.initAnswers ? ui.initAnswers[id] : str(q, 'default'))
+        const value = name === 'init' ? initValue(template, q)
           : (id in ui.tplAnswers ? ui.tplAnswers[id] : str(q, 'default'));
         return `<div class="guided-review-item"><b>${esc(id)}</b><span>${esc(value || '—')}</span></div>`;
       }).join('') : '';
@@ -7082,8 +7087,8 @@ ${tabBar}
     return (stage.questions || []).every((id) => {
       const question = questions.find((q) => str(q, 'id') === id);
       if (!question || question.ask !== true) return true;
-      const input = command.path.join(' ') === 'init' ? ui.initAnswers : ui.tplAnswers;
-      const value = id in input ? input[id] : str(question, 'default');
+      const value = command.path.join(' ') === 'init' ? initValue(source, question)
+        : (id in ui.tplAnswers ? ui.tplAnswers[id] : str(question, 'default'));
       return String(value ?? '').trim().length > 0;
     });
   }
@@ -7710,6 +7715,119 @@ ${tabBar}
       ui.initTemplate = names.includes(own) ? own : builtin || names[0] || '';
       if (ui.initTemplate) ui.form.template = ui.initTemplate;
     }
+    const activeTpl = templates().find((x) => str(x, 'name') === ui.initTemplate);
+    if (activeTpl) prefillInitFromSpec(activeTpl);
+  }
+
+  /** Normalize a single/multi init answer for reliable comparison (`none`/`all`/comma-joined). */
+  function normInitAnswer(q, raw) {
+    const text = String(raw ?? '').trim();
+    if (!q || q.multiple !== true) return text;
+    const picked = text.split(',').map((x) => x.trim()).filter(Boolean);
+    if (picked.includes('none')) return 'none';
+    if (picked.includes('all')) return 'all';
+    return [...new Set(picked)].join(',');
+  }
+
+  /** Resolve a template question's default, honoring `default_from` (e.g. sandbox/ai_runs from mode). */
+  function questionDefault(template, q, values) {
+    const df = q && typeof q.default_from === 'object' && q.default_from ? q.default_from : null;
+    if (df) {
+      const qs = template ? list(template, 'questions') : [];
+      for (const [driver, mapping] of Object.entries(df)) {
+        if (!mapping || typeof mapping !== 'object') continue;
+        let earlier = values && driver in values ? values[driver] : undefined;
+        if (earlier === undefined) {
+          const dq = qs.find((x) => str(x, 'id') === driver);
+          earlier = dq ? str(dq, 'default') : undefined;
+        }
+        if (earlier !== undefined && Object.prototype.hasOwnProperty.call(mapping, String(earlier))) {
+          return String(mapping[String(earlier)]);
+        }
+      }
+    }
+    return str(q, 'default');
+  }
+
+  /** Effective value of an init question: user/prefilled value, else `default_from`/static default. */
+  function initValue(template, q) {
+    const id = str(q, 'id');
+    return id in ui.initAnswers ? ui.initAnswers[id] : questionDefault(template, q, ui.initAnswers);
+  }
+
+  /** Reconstruct an existing project's current init answers from `project.vow` (`S.spec`) + `init_answers`. */
+  function existingInitAnswers(spec, template) {
+    if (!spec || typeof spec !== 'object' || !list(spec, 'containers').length) return {};
+    const out = {};
+    const saved = spec.init_answers && typeof spec.init_answers === 'object' ? spec.init_answers : {};
+    for (const [k, v] of Object.entries(saved)) {
+      if (v !== null && v !== undefined) out[k] = String(v);
+    }
+    if (spec.mode) out.mode = String(spec.mode);
+    if (spec.language) out.language = String(spec.language);
+    if (Array.isArray(spec.ai_tools)) out.ai_tools = spec.ai_tools.map(String).join(',');
+    if (Array.isArray(spec.reviewers)) out.reviewers = spec.reviewers.map(String).join(',');
+    if (Array.isArray(spec.dependencies)) out.dependencies = spec.dependencies.map(String).join(',');
+    if (Array.isArray(spec.ai_runs)) out.ai_runs = spec.ai_runs.length ? spec.ai_runs.map(String).join(',') : 'none';
+    const rulesQ = template && list(template, 'questions').find((x) => str(x, 'id') === 'rules');
+    if (rulesQ && Array.isArray(rulesQ.choices)) {
+      const every = rulesQ.choices.map(String).filter((c) => c !== 'all' && c !== 'none');
+      const complianceSet = new Set(['TST', 'DORA', 'GDPR', 'GLBA', 'US-PRIVACY']);
+      for (const r of list(S && S.catalog, 'regimes')) {
+        const nm = str(r, 'name') || str(r, 'id');
+        if (nm) complianceSet.add(nm.toUpperCase());
+      }
+      const fams = Array.isArray(spec.families) ? spec.families.map(String) : null;
+      const code = !fams || fams.includes('all')
+        ? every.filter((n) => !complianceSet.has(n.toUpperCase()))
+        : fams.filter((f) => f !== 'none').map((f) => f.toUpperCase());
+      const comp = Array.isArray(spec.compliance)
+        ? spec.compliance.filter((c) => c !== 'none').map((c) => String(c).toUpperCase()) : [];
+      const active = every.filter((n) => code.includes(n.toUpperCase()) || comp.includes(n.toUpperCase()));
+      out.rules = active.length === every.length ? 'all' : (active.join(',') || 'none');
+    }
+    return out;
+  }
+
+  /** Prefill `ui.initBaseline` and untouched `ui.initAnswers` from the current project (`init --force`). */
+  function prefillInitFromSpec(template) {
+    const base = existingInitAnswers(S && S.spec, template);
+    ui.initBaseline = base;
+    for (const [k, v] of Object.entries(base)) {
+      if (!ui.initTouched[k]) ui.initAnswers[k] = v;
+    }
+  }
+
+  /** Update an init answer and cascade untouched `default_from` dependents whose value matched the old default. */
+  function updateInitAnswer(id, newValue, shouldRender) {
+    const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
+    const qs = template ? list(template, 'questions') : [];
+    const targetQ = qs.find((x) => str(x, 'id') === id);
+    const prevValue = targetQ ? initValue(template, targetQ) : (ui.initAnswers[id] ?? '');
+    const beforeMap = Object.assign({}, ui.initAnswers, { [id]: prevValue });
+    ui.initAnswers[id] = newValue;
+    ui.initTouched[id] = true;
+    let cascaded = false;
+    if (template && String(prevValue) !== String(newValue)) {
+      const afterMap = Object.assign({}, ui.initAnswers);
+      for (const q of qs) {
+        const qid = str(q, 'id');
+        const df = q && typeof q.default_from === 'object' && q.default_from ? q.default_from : null;
+        if (!qid || !df || !Object.prototype.hasOwnProperty.call(df, id) || ui.initTouched[qid]) continue;
+        const oldDef = questionDefault(template, q, beforeMap);
+        const newDef = questionDefault(template, q, afterMap);
+        if (oldDef === newDef) continue;
+        const curVal = qid in beforeMap ? beforeMap[qid] : oldDef;
+        if (normInitAnswer(q, curVal) === normInitAnswer(q, oldDef)) {
+          ui.initAnswers[qid] = newDef;
+          afterMap[qid] = newDef;
+          cascaded = true;
+        }
+      }
+    }
+    askPreview(0);
+    if (cascaded || shouldRender) render();
+    else refreshCommandStepIndicators();
   }
 
   /** Several lines on one: each line's words kept apart by one space. */
@@ -7763,12 +7881,12 @@ ${tabBar}
     }
     const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
     const q = template && list(template, 'questions').find((x) => str(x, 'id') === id);
-    return id in ui.initAnswers ? ui.initAnswers[id] : str(q, 'default');
+    return q ? initValue(template, q) : (ui.initAnswers[id] || '');
   }
 
   function setAnswer(kind, id, value) {
     if (kind === 'tpl') ui.tplAnswers[id] = value;
-    else { ui.initAnswers[id] = value; ui.initTouched[id] = true; }
+    else updateInitAnswer(id, value, false);
   }
 
   function addAgent(kind, id, name) {
@@ -7826,7 +7944,7 @@ ${tabBar}
         if (!id) continue;
         const essential = q.ask === true;
         if (questionIds ? !questionIds.includes(id) : !essential && !ui.advanced) continue;
-        const value = id in ui.initAnswers ? ui.initAnswers[id] : str(q, 'default');
+        const value = initValue(template, q);
         questions += `<div class="field"><label title="${esc(str(q, 'prompt'))}">${esc(id)}${essential ? '  •' : ''}</label><div>${questionControl(q, value, 'init')}<div class="muted small">${esc(str(q, 'prompt'))}</div></div></div>`;
       }
     }
@@ -7921,22 +8039,25 @@ ${tabBar}
     return out;
   }
 
-  /** The -a KEY=VALUE answers of the wizard: the shown questions, and those a person changed. */
+  /** The -a KEY=VALUE answers of the wizard: in an existing project only changed values; in a new one,
+   *  the shown questions (with `default_from` resolved) and those a person edited. */
   function initAnswers() {
     const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
     if (!template) return [];
+    const hasBaseline = Object.keys(ui.initBaseline || {}).length > 0;
     const answers = [];
     for (const q of list(template, 'questions')) {
       const id = str(q, 'id');
       if (!id) continue;
+      const value = normInitAnswer(q, initValue(template, q));
+      if (hasBaseline) {
+        const before = normInitAnswer(q, id in ui.initBaseline ? ui.initBaseline[id] : questionDefault(template, q, ui.initBaseline));
+        if (value && value !== before) answers.push(id + '=' + value);
+        continue;
+      }
       const shown = q.ask === true || ui.advanced;
       if (!shown && !ui.initTouched[id]) continue;
-      let value = id in ui.initAnswers ? ui.initAnswers[id] : str(q, 'default');
-      if (q.multiple === true) {
-        const picked = value.split(',').map((x) => x.trim()).filter((x) => x);
-        value = picked.includes('none') ? 'none' : picked.includes('all') ? 'all' : picked.join(',');
-      }
-      if (value.trim()) answers.push(id + '=' + value.trim());
+      if (value) answers.push(id + '=' + value);
     }
     return answers;
   }
@@ -9991,7 +10112,7 @@ ${tabBar}
         if (['component', 'question', 'number', 'type', 'extends'].includes(e.dataset.name)
           || (e.dataset.name === 'output' && !!e.value.trim() !== !!(ui.outputShown || ''))) { ui.outputShown = e.value.trim() ? '1' : ''; render(); }
         return;
-      case 'initAnswer': ui.initAnswers[e.dataset.id] = e.value; ui.initTouched[e.dataset.id] = true; refreshCommandStepIndicators(); return;
+      case 'initAnswer': updateInitAnswer(e.dataset.id, e.value, false); return;
       case 'tplAnswer': ui.tplAnswers[e.dataset.id] = e.value; refreshCommandStepIndicators(); return;
       case 'tplLayer': ui.tplLayers[e.dataset.id] = e.value; return;
       default:
@@ -10153,11 +10274,16 @@ ${tabBar}
         ui.form.template = e.value;
         ui.initTemplateTouched = true;
         ui.initAnswers = {};
+        ui.initBaseline = {};
         ui.initTouched = {};
+        {
+          const activeTpl = templates().find((x) => str(x, 'name') === e.value);
+          if (activeTpl) prefillInitFromSpec(activeTpl);
+        }
         requestInitScan(true);
         render();
         return;
-      case 'initAnswer': ui.initAnswers[e.dataset.id] = e.value; ui.initTouched[e.dataset.id] = true; refreshCommandStepIndicators(); return;
+      case 'initAnswer': updateInitAnswer(e.dataset.id, e.value, false); return;
       case 'foundation': {  // 0019: every one ticked = all, none = none, else the list
         const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
         const q = template && list(template, 'questions').find((x) => str(x, 'id') === e.dataset.id);
@@ -10165,17 +10291,17 @@ ${tabBar}
         const on = boxes.filter((b) => b.checked).map((b) => b.dataset.choice);
         ui.initAnswers[e.dataset.id] = on.length === boxes.length ? 'all' : on.length ? on.join(',') : 'none';
         ui.initTouched[e.dataset.id] = true;
+        askPreview(0);
         if (q) render();
         return;
       }
       case 'initMulti': {
         const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
         const q = template && list(template, 'questions').find((x) => str(x, 'id') === e.dataset.id);
-        const current = (e.dataset.id in ui.initAnswers ? ui.initAnswers[e.dataset.id] : str(q, 'default')).split(',').map((x) => x.trim()).filter((x) => x);
+        const current = (q ? initValue(template, q) : (ui.initAnswers[e.dataset.id] || '')).split(',').map((x) => x.trim()).filter((x) => x);
         const set = new Set(current);
         if (e.checked) set.add(e.dataset.choice); else set.delete(e.dataset.choice);
-        ui.initAnswers[e.dataset.id] = [...set].join(',');
-        ui.initTouched[e.dataset.id] = true;
+        updateInitAnswer(e.dataset.id, [...set].join(','), false);
         return;
       }
       case 'skill': ui.skillValues[e.dataset.name] = e.value; render(); return;

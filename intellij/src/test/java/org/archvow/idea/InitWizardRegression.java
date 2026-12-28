@@ -159,6 +159,56 @@ public final class InitWizardRegression {
             settings.selectParentStep(pythonPage == 0 ? 1 : 0);
             if (visibleUp(pythonVersion, settings)) throw new AssertionError("Another step hides it");
             if (!settings.pageReady(0)) throw new AssertionError("The base's defaults answer its essential questions");
+
+            // Mode transitions: default_from evaluation on fresh init + existing project prefill & diff-only answers
+            ArchvowInitQuestions freshMode = new ArchvowInitQuestions(false, () -> {}, x -> {});
+            freshMode.useParentSteps(() -> {});
+            freshMode.setCatalog(shipped, "pyspark-pipeline");
+            List<String> strictDefaults = freshMode.answers();
+            if (!strictDefaults.contains("mode=strict") || !strictDefaults.contains("sandbox=yes")
+                    || !strictDefaults.contains("ai_runs=none"))
+                throw new AssertionError("Fresh strict init must honor default_from: " + strictDefaults);
+            JComboBox<?> modeCombo = comboWith(freshMode, "strict");
+            if (modeCombo == null) throw new AssertionError("Missing mode combo");
+            modeCombo.setSelectedItem("guided");
+            List<String> guidedAfterSwitch = freshMode.answers();
+            if (!guidedAfterSwitch.contains("mode=guided") || !guidedAfterSwitch.contains("sandbox=no")
+                    || !guidedAfterSwitch.contains("ai_runs=drafts,skills"))
+                throw new AssertionError("Switching strict->guided must cascade default_from: " + guidedAfterSwitch);
+
+            // Existing project (init --force): prefill from project.vow manifest & emit only changed answers
+            JsonObject existingManifest = JsonParser.parseString(
+                "{\"mode\":\"free\",\"language\":\"fr\",\"ai_tools\":[\"claude-code\"],\"ai_runs\":[\"drafts\",\"skills\"],"
+                + "\"families\":[\"all\"],\"compliance\":[\"tst\"],\"containers\":[{\"id\":\"orders\",\"template\":\"pyspark-pipeline\"}],"
+                + "\"init_answers\":{\"architects\":\"@acme/arch\",\"sandbox\":\"no\",\"python_version\":\"3.12\"}}").getAsJsonObject();
+            ArchvowInitQuestions forceMode = new ArchvowInitQuestions(false, () -> {}, x -> {}, "pyspark-pipeline");
+            forceMode.useParentSteps(() -> {});
+            forceMode.project(id -> false, existingManifest);
+            forceMode.setCatalog(shipped, "pyspark-pipeline");
+            if (!forceMode.answers().isEmpty())
+                throw new AssertionError("Unchanged init --force must emit zero -a diffs: " + forceMode.answers());
+            JComboBox<?> forceCombo = comboWith(forceMode, "free");
+            if (forceCombo == null) throw new AssertionError("Existing mode=free must be prefilled");
+            forceCombo.setSelectedItem("strict");
+            List<String> forceDiffs = forceMode.answers();
+            if (!forceDiffs.equals(List.of("mode=strict", "sandbox=yes", "ai_runs=none")))
+                throw new AssertionError("free->strict on init --force must emit only mode/sandbox/ai_runs diffs: " + forceDiffs);
+
+            // Custom sandbox=yes in guided survives guided -> free untouched
+            JsonObject customManifest = JsonParser.parseString(
+                "{\"mode\":\"guided\",\"language\":\"en\",\"ai_runs\":[\"drafts\"],\"families\":[\"all\"],\"compliance\":[\"tst\"],"
+                + "\"containers\":[{\"id\":\"orders\",\"template\":\"pyspark-pipeline\"}],"
+                + "\"init_answers\":{\"architects\":\"@acme/arch\",\"sandbox\":\"yes\"}}").getAsJsonObject();
+            ArchvowInitQuestions customMode = new ArchvowInitQuestions(false, () -> {}, x -> {}, "pyspark-pipeline");
+            customMode.useParentSteps(() -> {});
+            customMode.project(id -> false, customManifest);
+            customMode.setCatalog(shipped, "pyspark-pipeline");
+            JComboBox<?> customCombo = comboWith(customMode, "guided");
+            if (customCombo == null) throw new AssertionError("Existing mode=guided must be prefilled");
+            customCombo.setSelectedItem("free");
+            if (!customMode.answers().equals(List.of("mode=free")))
+                throw new AssertionError("Custom sandbox=yes and ai_runs=drafts must survive guided->free: " + customMode.answers());
+
             System.out.println("OK: all init catalog questions appear in steps and review; CLI defaults are preserved");
         });
     }
