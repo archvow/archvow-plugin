@@ -488,6 +488,77 @@ public final class WalksRegression {
                 check(ArchvowPackageView.resumePrompt("acotr3", false).contains("Do NOT stop after one task or one component")
                     && ArchvowPackageView.resumePrompt("acotr3", true).contains("Ne t'arrête pas après une tâche ou un composant"),
                     "0082: package resumePrompt forbids stopping after one task/component (EN+FR)");
+
+                // 1.7.7: per-component local test freshness, static 4-step Code -> Check -> Tests -> Review flow,
+                // compact Overview review row, and shared AI Review editor view (fresh-chat & independent modes).
+                JsonObject ws177 = JsonParser.parseString("{"
+                    + "\"tests\":{\"ran\":\"2026-12-25T10:00:00Z\",\"passed\":6,\"failed\":0,\"errors\":0,\"older_than_code\":true,\"command\":\"pytest\","
+                    + "\"components\":{\"order_schema\":{\"passed\":4,\"failed\":0,\"errors\":0,\"stale\":false},"
+                    + "\"price_order\":{\"passed\":2,\"failed\":0,\"errors\":0,\"stale\":true}}},"
+                    + "\"reviews\":{\"reviewers\":[],\"high\":1,\"medium\":0,\"low\":0,"
+                    + "\"latest\":{\"path\":\"reviews/last-change.md\",\"reviewer\":\"local-fresh-chat\",\"date\":\"2026-12-25\","
+                    + "\"components\":[\"price_order\"],\"high\":1,\"medium\":0,\"low\":0,"
+                    + "\"findings\":[{\"severity\":\"HIGH\",\"text\":\"price_order shallow test misses D1\"}],"
+                    + "\"questions\":[\"Should negative discounts raise ValueError?\"],"
+                    + "\"brief_coverage\":[{\"status\":\"COVERED\",\"text\":\"orders.md#pricing\"},{\"status\":\"MISSING\",\"text\":\"orders.md#refunds\"}]}}"
+                    + "}").getAsJsonObject();
+                var tPrice = ArchvowBuildStatus.targetTests(ws177, java.util.Set.of("price_order"));
+                check(tPrice != null && tPrice.staleCount() == 1 && tPrice.passed() == 2 && tPrice.failed() == 0,
+                    "1.7.7: targetTests reads per-component freshness for price_order");
+                var tSchema = ArchvowBuildStatus.targetTests(ws177, java.util.Set.of("order_schema"));
+                check(tSchema != null && tSchema.ok() && tSchema.passed() == 4,
+                    "1.7.7: targetTests reads fresh passing tests for order_schema");
+                var rPrice = ArchvowBuildStatus.targetReview(ws177, java.util.Set.of("price_order"));
+                check(rPrice != null && rPrice.hasReport() && rPrice.high() == 1 && rPrice.questions() == 1,
+                    "1.7.7: targetReview surfaces HIGH finding and architect question count");
+                var vStale = ArchvowBuildStatus.resolve(ws177, null, false, true, false, 0, List.of(), List.of(), 0, false, tPrice, rPrice, true, true, false, "1 Code ✓ → 2 Check ✓ → 3 Tests ↻ → 4 Review", "", false);
+                check("tests-stale".equals(vStale.kind()) && "tests".equals(ArchvowBuildStatus.primaryStep(vStale, true)),
+                    "1.7.7: stale tests resolve to tests-stale and highlight Tests button");
+                var vRev = ArchvowBuildStatus.resolve(ws177, null, false, true, false, 0, List.of(), List.of(), 0, false, tSchema, rPrice, true, true, false, "1 Code ✓ → 2 Check ✓ → 3 Tests ✓ → 4 Review", "", false);
+                check("review-high".equals(vRev.kind()) && "review".equals(ArchvowBuildStatus.primaryStep(vRev, true)),
+                    "1.7.7: fresh tests + HIGH finding resolves to review-high and highlights Review button");
+                String revHtml = ArchvowReviewView.renderHtml(ws177, "feature", "orders", false);
+                check(revHtml.contains("reviews/last-change.md") && revHtml.contains("price_order shallow test misses D1")
+                    && revHtml.contains("Should negative discounts raise ValueError?") && revHtml.contains("orders.md#refunds")
+                    && revHtml.contains("Answer or ask…") && revHtml.contains("Add to spec…"),
+                    "1.7.7/0093: ArchvowReviewView renders findings, Answer/Ask inline triggers and brief coverage");
+                check(!ArchvowBuildStatus.matchesToolWindow("copilot", "GitHub Copilot MCP Log")
+                    && ArchvowBuildStatus.matchesToolWindow("copilot", "GitHub Copilot Chat"),
+                    "0093: matchesToolWindow ignores MCP Log panes and focuses Copilot Chat");
+                // 0094 + 0095: Responsive Review header drops redundant Scope pill, never clips buttons at any width, and drops "(fresh chat)"
+                ArchvowReviewView rv = new ArchvowReviewView(new ArchvowReviewView.Actions() {
+                    @Override public void copyReviewPrompt(String sc, String tg) { }
+                    @Override public void runAiReview() { }
+                    @Override public void copyFixPrompt(String f) { }
+                    @Override public void openQuestionAdd(String c, String q, String w) { }
+                    @Override public void openFile(String p, int l) { }
+                    @Override public void openCommand(String cmd, java.util.Map<String, String> v) { }
+                });
+                JsonObject wsRev = JsonParser.parseString("{\"project\":{\"reviewers\":[\"codex\"]},\"reviews\":{}}").getAsJsonObject();
+                rv.show(wsRev, "feature", "process_ohlcv", false);
+                check(countVisibleLabelText(rv, "Scope: feature process_ohlcv") == 0,
+                    "0095: redundant Scope pill removed from Review header");
+                rv.setSize(900, 400);
+                rv.doLayout();
+                check(!rv.isHeaderStacked() && rv.areHeaderButtonsFullyVisible(),
+                    "0094/0095: wide Review view keeps title and buttons on one row with zero button clipping");
+                rv.setSize(560, 400);
+                rv.doLayout();
+                check(rv.areHeaderButtonsFullyVisible(),
+                    "0095: medium Review view never clips Copy review prompt button");
+                rv.setSize(380, 400);
+                rv.doLayout();
+                check(rv.isHeaderStacked() && rv.areHeaderButtonsFullyVisible(),
+                    "0094/0095: narrow Review view stacks buttons below title with zero clipping");
+                rv.setSize(220, 400);
+                rv.doLayout();
+                check(rv.isHeaderStacked() && rv.areHeaderButtonsFullyVisible(),
+                    "0095: ultra-narrow Review view wraps buttons onto two rows with zero clipping");
+                String emptyRevHtml = ArchvowReviewView.renderHtml(wsRev, "feature", "process_ohlcv", false);
+                check(!emptyRevHtml.contains("(fresh chat)") && !emptyRevHtml.contains("◧"),
+                    "0094: Review empty state omits (fresh chat) and unsupported tofu glyphs");
+                javax.swing.JPanel revRow = ArchvowOverviewCards.reviewLine(rPrice, true, false, null);
+                check(revRow != null, "1.7.7: compact Overview reviewLine renders when report or coded components exist");
             } catch (java.io.IOException ioe) {
                 throw new RuntimeException(ioe);
             }

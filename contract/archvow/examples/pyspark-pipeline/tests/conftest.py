@@ -13,7 +13,7 @@ from pyspark.sql import DataFrame, SparkSession
 from my_pipeline.p0_common.spark import get_spark_session
 from my_pipeline.p1_domain.orders_schema import ORDERS_SCHEMA
 
-EXAMPLES = Path(__file__).parent / "examples"
+EXAMPLES = Path(__file__).parent / "examples/components"
 
 
 @pytest.fixture(scope="session")

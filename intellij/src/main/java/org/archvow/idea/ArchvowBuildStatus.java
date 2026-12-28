@@ -13,6 +13,14 @@ final class ArchvowBuildStatus {
 
     record Waiting(String checkOn, String chatName) { }
 
+    /** 1.7.7: per-component or workspace local test summary from `workspace --json` `"tests"`. */
+    record TestSummary(boolean ran, int passed, int failed, int staleCount) {
+        boolean ok() { return ran && failed == 0 && staleCount == 0; }
+    }
+
+    /** 1.7.7: parsed `reviews/*.md` summary from `workspace --json` `"reviews"`. */
+    record ReviewSummary(boolean hasReport, int high, int medium, int low, int questions, String reviewer, JsonObject latest) { }
+
     record Verdict(String kind, ArchvowWalkStrip.Tone tone, String pillLabel, ArchvowWalkStrip.Tone pillTone,
                    String pillTooltip, String detail, boolean waiting, String stopStatus) {
         Verdict(String kind, ArchvowWalkStrip.Tone tone, String pillLabel, ArchvowWalkStrip.Tone pillTone,
@@ -45,7 +53,15 @@ final class ArchvowBuildStatus {
     static boolean matchesToolWindow(String pattern, String windowId) {
         if (pattern == null || windowId == null) return false;
         String name = windowId.toLowerCase(Locale.ROOT);
+        // 0093: never mistake diagnostic/MCP log panes (e.g. "GitHub Copilot MCP Log") for an interactive AI chat
+        if (name.contains("log") || name.contains("output")) return false;
         return "air".equals(pattern) ? name.equals("air") || name.startsWith("air ") : name.contains(pattern);
+    }
+
+    /** 0093: base branch from `workspace.budget.base` for scope-based Package/Overview review (`--base`). */
+    static String reviewBaseBranch(JsonObject workspace) {
+        if (workspace == null || !(workspace.get("budget") instanceof JsonObject b)) return "";
+        return ArchvowGrammar.str(b, "base");
     }
 
     private static void addUnique(List<String> list, String value) {
@@ -163,9 +179,78 @@ final class ArchvowBuildStatus {
             0, false, started, hasCoded, resumeNeeded, readyDetail, doneDetail, fr);
     }
 
+    /** 1.7.7: per-component (or global fallback) local test summary from `workspace.tests`; null when absent. */
+    static TestSummary targetTests(JsonObject workspace, Set<String> compIds) {
+        if (workspace == null || !(workspace.get("tests") instanceof JsonObject tests)) return null;
+        String ran = ArchvowGrammar.str(tests, "ran");
+        if (ran.isBlank()) return new TestSummary(false, 0, 0, 0);
+        if (compIds != null && !compIds.isEmpty() && tests.get("components") instanceof JsonObject byComp && byComp.size() > 0) {
+            int passed = 0, failed = 0, stale = 0;
+            boolean anyMatched = false;
+            for (String cid : compIds) {
+                if (!(byComp.get(cid) instanceof JsonObject c)) continue;
+                anyMatched = true;
+                String st = ArchvowGrammar.str(c, "state");
+                passed += ArchvowGrammar.number(c, "passed");
+                failed += ArchvowGrammar.number(c, "failed");
+                if ("stale".equals(st) || (c.has("stale") && c.get("stale").isJsonPrimitive() && c.get("stale").getAsBoolean())) stale++;
+            }
+            if (anyMatched) return new TestSummary(true, passed, failed, stale);
+        }
+        boolean stale = tests.has("older_than_code") && tests.get("older_than_code").isJsonPrimitive()
+            && tests.get("older_than_code").getAsBoolean();
+        return new TestSummary(true, ArchvowGrammar.number(tests, "passed"), ArchvowGrammar.number(tests, "failed"), stale ? 1 : 0);
+    }
+
+    /** 1.7.7: parsed `reviews/*.md` summary from `workspace.reviews`; null when absent. */
+    static ReviewSummary targetReview(JsonObject workspace, Set<String> compIds) {
+        if (workspace == null || !(workspace.get("reviews") instanceof JsonObject rev)) return null;
+        JsonObject latest = rev.get("latest") instanceof JsonObject o ? o : null;
+        if (latest == null) return new ReviewSummary(false, 0, 0, 0, 0, "", null);
+        if (compIds != null && !compIds.isEmpty()) {
+            int high = 0, med = 0, low = 0;
+            for (JsonObject f : ArchvowGrammar.objects(latest, "findings")) {
+                String text = ArchvowGrammar.str(f, "text");
+                boolean hit = false;
+                for (String cid : compIds) if (text.contains(cid)) { hit = true; break; }
+                if (!hit) continue;
+                String sev = ArchvowGrammar.str(f, "severity");
+                if ("HIGH".equals(sev)) high++;
+                else if ("MEDIUM".equals(sev)) med++;
+                else if ("LOW".equals(sev)) low++;
+            }
+            int qCount = latest.get("questions") instanceof com.google.gson.JsonArray qa ? qa.size() : 0;
+            return new ReviewSummary(true, high, med, low, qCount,
+                ArchvowGrammar.str(latest, "reviewer"), latest);
+        }
+        return new ReviewSummary(true, ArchvowGrammar.number(rev, "high"), ArchvowGrammar.number(rev, "medium"),
+            ArchvowGrammar.number(rev, "low"), ArchvowGrammar.number(rev, "questions"),
+            ArchvowGrammar.str(latest, "reviewer"), latest);
+    }
+
+    /** 1.7.7: single shared primary-step selector for static Build strips (code | check | tests | review | none). */
+    static String primaryStep(Verdict v, boolean allDone) {
+        if (v == null) return allDone ? "none" : "code";
+        if (v.waiting() || "budget".equals(v.kind())) return "check";
+        if ("tests-fail".equals(v.kind()) || "tests-stale".equals(v.kind()) || "tests-not-run".equals(v.kind())) return "tests";
+        if ("review-high".equals(v.kind()) || "ready-review".equals(v.kind())) return "review";
+        if ("done".equals(v.kind())) return "none";
+        return "code";
+    }
+
     static Verdict resolve(JsonObject workspace, Waiting waiting, boolean strict, boolean allDone, boolean budgetFull,
                            int toReviewCount, List<JsonObject> errors, List<DriftItem> drifts,
                            int openAiQuestions, boolean budgetReset,
+                           boolean started, boolean hasCoded, boolean resumeNeeded,
+                           String readyDetail, String doneDetail, boolean fr) {
+        return resolve(workspace, waiting, strict, allDone, budgetFull, toReviewCount, errors, drifts,
+            openAiQuestions, budgetReset, null, null, started, hasCoded, resumeNeeded, readyDetail, doneDetail, fr);
+    }
+
+    static Verdict resolve(JsonObject workspace, Waiting waiting, boolean strict, boolean allDone, boolean budgetFull,
+                           int toReviewCount, List<JsonObject> errors, List<DriftItem> drifts,
+                           int openAiQuestions, boolean budgetReset,
+                           TestSummary tests, ReviewSummary review,
                            boolean started, boolean hasCoded, boolean resumeNeeded,
                            String readyDetail, String doneDetail, boolean fr) {
         String lcOn = lastCheckOn(workspace);
@@ -216,6 +301,45 @@ final class ArchvowBuildStatus {
                 fr ? "▲ Budget atteint" : "▲ Budget full", ArchvowWalkStrip.Tone.WARN, line, flowLine, false, line);
         }
         if (allDone) {
+            if (tests != null && tests.ran() && tests.failed() > 0) {
+                String line = fr
+                    ? "0 erreur de contrôle, mais " + tests.failed() + " test" + (tests.failed() > 1 ? "s" : "") + " pytest en échec. Corrige ou relance Tests."
+                    : "0 check errors, but " + tests.failed() + " pytest test" + (tests.failed() == 1 ? "" : "s") + " failed. Fix or re-run Tests.";
+                return new Verdict("tests-fail", ArchvowWalkStrip.Tone.BAD,
+                    fr ? "✖ Tests en échec (" + tests.failed() + ")" : "✖ Tests failing (" + tests.failed() + ")",
+                    ArchvowWalkStrip.Tone.BAD, line, flowLine, false, line);
+            }
+            if (tests != null && tests.ran() && tests.staleCount() > 0) {
+                String line = fr
+                    ? "0 erreur de contrôle · code modifié après le dernier lancement de tests. Clique sur Tests."
+                    : "0 check errors · code changed after the last test run. Click Tests.";
+                return new Verdict("tests-stale", ArchvowWalkStrip.Tone.WARN,
+                    fr ? "▲ Tests obsolètes" : "▲ Tests stale",
+                    ArchvowWalkStrip.Tone.WARN, line, flowLine, false, line);
+            }
+            if (review != null && review.hasReport() && review.high() > 0) {
+                String line = fr
+                    ? "Tests réussis · " + review.high() + " anomalie" + (review.high() > 1 ? "s" : "") + " HIGH dans reviews/last-change.md. Ouvre Revue."
+                    : "Tests passed · " + review.high() + " HIGH finding" + (review.high() == 1 ? "" : "s") + " in reviews/last-change.md. Open Review.";
+                return new Verdict("review-high", ArchvowWalkStrip.Tone.BAD,
+                    fr ? "✖ Revue : " + review.high() + " HIGH" : "✖ Review: " + review.high() + " HIGH",
+                    ArchvowWalkStrip.Tone.BAD, line, flowLine, false, line);
+            }
+            if (tests != null && !tests.ran()) {
+                String line = fr
+                    ? "0 erreur de contrôle" + checkedBy + " · tests locaux non encore lancés. Clique sur Tests."
+                    : "0 check errors" + checkedBy + " · local tests not run yet. Click Tests.";
+                return new Verdict("tests-not-run", ArchvowWalkStrip.Tone.WARN,
+                    fr ? "▲ Tests non lancés" : "▲ Tests not run",
+                    ArchvowWalkStrip.Tone.WARN, line, flowLine, false, line);
+            }
+            if (review != null && review.hasReport() && review.high() == 0) {
+                String who = review.reviewer().isBlank() ? "" : " (" + review.reviewer() + ")";
+                String tip = fr ? "0 erreur · tests réussis · 0 HIGH en revue" + who + ". Prêt à committer."
+                    : "0 errors · tests passed · 0 HIGH review findings" + who + ". Ready to commit.";
+                return new Verdict("done", ArchvowWalkStrip.Tone.DONE,
+                    fr ? "✓ Vérifié & Relu" : "✓ Verified & Reviewed", ArchvowWalkStrip.Tone.DONE, tip, flowLine, false, tip);
+            }
             String tip = doneDetail != null && !doneDetail.isBlank() ? doneDetail
                 : (fr ? "0 erreur" + checkedBy + " · prêt à committer ou continuer."
                     : "0 errors" + checkedBy + " · ready to commit or continue.");

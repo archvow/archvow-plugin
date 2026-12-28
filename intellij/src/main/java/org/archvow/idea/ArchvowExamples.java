@@ -64,11 +64,12 @@ final class ArchvowExamples {
         return new int[] {total, passing, failing};
     }
 
-    /** "Examples 4 · 1 ✖", "Examples 2 ✓", "Examples 3": the view's chip, as on the VS Code page. */
+    /** "Examples 4 · 1 ✖", "Examples 2 ✓", "Examples 3", or "Examples · 1" (found on disk): the view's chip. */
     static String label(JsonObject view, boolean french) {
         int[] c = counts(view);
+        int unrec = ArchvowGrammar.objects(view, "unrecorded_examples").size();
         String name = french ? "Exemples" : "Examples";
-        if (c[0] == 0) return name;  // always shown, as Decisions and Questions
+        if (c[0] == 0) return unrec > 0 ? name + " · " + unrec : name;
         return name + " " + c[0] + (c[2] > 0 ? " · " + c[2] + " ✖" : c[1] == c[0] ? " ✓" : "");
     }
 
@@ -91,16 +92,18 @@ final class ArchvowExamples {
         return texts != null && texts.isJsonObject() ? ArchvowGrammar.str(texts.getAsJsonObject(), rule) : "";
     }
 
-    /** One example as a card of the view: its mark, its name, its state; its rule as the note. */
+    /** One example as a card of the view: its mark, its name (+ title), its state; its rule as the note. */
     static ArchvowItemCards.Card card(JsonObject view, JsonObject e, boolean french) {
         State s = state(e, french);
         String rule = ArchvowGrammar.str(e, "rule");
+        String title = ArchvowGrammar.str(e, "title");
+        String name = ArchvowGrammar.str(e, "name");
+        String heading = title.isBlank() ? name : name + " — " + title;
         String detail = s.result().equals("passing")
             ? String.join(" · ", nonBlank(ArchvowGrammar.str(e, "level"), ArchvowItemCards.byOn(e))) : s.text();
         String note = rule.isBlank() ? (french ? "aucune règle nommée" : "no rule named")
             : rule + (ruleText(view, rule).isBlank() ? "" : " - " + ruleText(view, rule));
-        // the card draws "mark · name", then the state (open: amber "● ...", passing: green), then the rule
-        return new ArchvowItemCards.Card(s.mark(), ArchvowGrammar.str(e, "name"), !s.result().equals("passing"),
+        return new ArchvowItemCards.Card(s.mark(), heading, !s.result().equals("passing"),
             detail, detail, note, "");
     }
 
@@ -219,15 +222,24 @@ final class ArchvowExamples {
         return out;
     }
 
-    /** The selected example as HTML: its state, rule, brief, scenario, then each output file. */
+    /** The selected example as HTML (component scope default). */
     static String detailHtml(JsonObject view, JsonObject e, boolean french) {
+        return detailHtml(view, e, "component", ArchvowGrammar.str(view, "component"), french);
+    }
+
+    /** The selected example as HTML: state, title, rule, brief, vertical Open-in-editor file lists, then output diffs. */
+    static String detailHtml(JsonObject view, JsonObject e, String scope, String target, boolean french) {
         State s = state(e, french);
         String color = switch (s.tone()) { case "good" -> "#2ea043"; case "bad" -> "#cf222e"; case "warn" -> "#b07e24"; default -> "gray"; };
         StringBuilder out = new StringBuilder(ArchvowHtml.body(null, null));
         String ticket = ArchvowGrammar.str(e, "ticket");
+        String name = ArchvowGrammar.str(e, "name");
+        String title = ArchvowGrammar.str(e, "title");
+        String folder = ArchvowGrammar.str(e, "folder");
         out.append("<div style='color:gray; ").append(ArchvowHtml.size(.85)).append("'>").append(french ? "EXEMPLE" : "EXAMPLE")
             .append(ticket.isBlank() ? "" : " · " + esc(ticket)).append("</div>");
-        out.append(ArchvowHtml.heading(esc(ArchvowGrammar.str(e, "name")), 1.15, "margin-top:2px"));
+        String headText = esc(name) + (title.isBlank() ? "" : " <span style='font-weight:normal; color:gray'>— " + esc(title) + "</span>");
+        out.append(ArchvowHtml.heading(headText, 1.15, "margin-top:2px"));
         out.append("<div><b style='color:").append(color).append("'>").append(esc(s.mark() + " " + s.text())).append("</b></div>");
         String rule = ArchvowGrammar.str(e, "rule");
         List<String> meta = nonBlank(rule.isBlank() ? (french ? "aucune règle nommée" : "no rule named") : (french ? "règle " : "rule ") + rule,
@@ -241,32 +253,72 @@ final class ArchvowExamples {
             out.append("<div style='color:gray'>").append(french ? "Tiré de : " : "Drawn from: ").append("<a href='brief:").append(esc(ref)).append("'>")
                 .append(esc(ref)).append("</a></div>");
         }
-        if (e.has("unchanged") && !ArchvowGrammar.flag(e, "unchanged")) out.append("<div style='color:#cf222e'>").append(esc(french
-            ? "Ses fichiers ont changé depuis leur enregistrement (ARCH055) : les remettre, ou une personne les enregistre à nouveau."
-            : "Its files changed since they were recorded (ARCH055): put them back, or a person records them again.")).append("</div>");
+        if (e.has("unchanged") && !ArchvowGrammar.flag(e, "unchanged")) {
+            out.append("<div style='color:#cf222e; margin-top:4px'>").append(esc(french
+                ? "Ses fichiers ont changé depuis leur enregistrement (ARCH055) : les remettre, ou une personne les enregistre à nouveau."
+                : "Its files changed since they were recorded (ARCH055): put them back, or a person records them again."))
+                .append(" &nbsp;<a href='accept-updated:").append(esc(name)).append("'>")
+                .append(french ? "Accepter les fichiers modifiés…" : "Accept updated files…").append("</a></div>");
+        }
         String scenario = ArchvowGrammar.str(e, "scenario");
         if (!scenario.isBlank()) out.append("<pre style='margin:6px 0'>").append(esc(scenario)).append("</pre>");
+        // Vertical file-path list with Open-in-editor links (no inline raw file content)
+        List<String[]> pathRows = new ArrayList<>();
+        for (String f : ArchvowGrammar.strings(e, "input_files")) pathRows.add(new String[] {"input/" + f, folder + "/input/" + f});
+        List<String> expList = ArchvowGrammar.strings(e, "expected_files");
+        if (expList.isEmpty()) {
+            for (JsonObject f : ArchvowGrammar.objects(e, "files")) {
+                if (!"extra".equals(ArchvowGrammar.str(f, "state"))) expList.add(ArchvowGrammar.str(f, "name"));
+            }
+        }
+        for (String f : expList) pathRows.add(new String[] {"expected/" + f, folder + "/expected/" + f});
+        if (!scenario.isBlank()) pathRows.add(new String[] {"scenario.feature", folder + "/scenario.feature"});
+        if (!pathRows.isEmpty()) {
+            out.append("<div style='margin-top:6px; color:gray; ").append(ArchvowHtml.size(.88)).append("'>")
+                .append(french ? "Fichiers " : "Files ").append("<code>").append(esc(folder)).append("/</code></div>");
+            out.append("<table cellspacing='0' cellpadding='2' style='margin-top:2px'>");
+            for (String[] p : pathRows) {
+                out.append("<tr><td><code>").append(esc(p[0])).append("</code></td><td>&nbsp;<a href='open:").append(esc(p[1])).append("'>")
+                    .append(french ? "Ouvrir" : "Open").append("</a></td></tr>");
+            }
+            out.append("</table>");
+        }
         for (JsonObject f : ArchvowGrammar.objects(e, "files")) out.append(fileHtml(f, e, french));
         out.append("<div style='color:gray; margin-top:6px; ").append(ArchvowHtml.size(.85)).append("'>")
             .append(french ? "+ seulement dans actual (le code l'a gardé) · − seulement dans expected (le code l'a écarté) · ~ même place, autre valeur"
                 : "+ only in actual (the code kept it) · − only in expected (the code dropped it) · ~ same place, another value").append("</div>");
+        String cmd = command(scope, target, e);
+        String mark = markName(scope, target, name);
         if (s.result().equals("failing")) out.append("<div style='margin-top:8px; color:#cf222e'><b>")
             .append(french ? "Corrige le code, pas l'exemple." : "Fix the code, not the example.").append("</b> ")
             .append(french ? "Clique sur ↻ Reprendre l'IA pour que l'IA corrige le code." : "Click ↻ Resume AI so the AI fixes the code.")
             .append("</div><div>")
             .append(esc(french ? "L'IA a la même consigne. Si le métier dit que le résultat attendu est faux, une personne remplace les fichiers et les enregistre à nouveau :"
                 : "The AI is told the same. If the business team says the expected result is wrong, a person replaces the files and records them again:"))
-            .append("</div>").append(ArchvowTerminal.html(command(view, e)));
+            .append("</div>").append(ArchvowTerminal.html(cmd));
         if (s.result().equals("no_test")) out.append("<div style='margin-top:8px; color:#b07e24'><b>")
             .append(french ? "Pas encore de test, donc pas d'actual/." : "No test yet, so no actual/.").append("</b></div><div>")
-            .append(esc(french ? "Demande à l'IA : implémente le test de l'exemple " + ArchvowGrammar.str(e, "name") + "."
-                : "Ask the AI: implement the test of example " + ArchvowGrammar.str(e, "name") + ".")).append("</div>");
+            .append(esc(french ? "Demande à l'IA : implémente le test de l'exemple " + name + " (@pytest.mark.example(\"" + mark + "\"))."
+                : "Ask the AI: implement the test of example " + name + " (@pytest.mark.example(\"" + mark + "\")).")).append("</div>");
         return out.append("</body></html>").toString();
     }
 
-    /** The command a person runs to record the example again: archvow example add <component> <example>. */
+    /** The command a person runs to record the example again (component scope default). */
     static String command(JsonObject view, JsonObject e) {
-        return "archvow example add " + ArchvowGrammar.str(view, "component") + " " + ArchvowGrammar.str(e, "name");
+        return command("component", ArchvowGrammar.str(view, "component"), e);
+    }
+
+    static String command(String scope, String target, JsonObject e) {
+        String name = ArchvowGrammar.str(e, "name");
+        if ("package".equals(scope)) return "archvow example add --package " + name;
+        if ("feature".equals(scope)) return "archvow example add --feature " + target + " " + name;
+        return "archvow example add " + target + " " + name;
+    }
+
+    static String markName(String scope, String target, String name) {
+        if ("package".equals(scope)) return "package:" + name;
+        if ("feature".equals(scope)) return target + ":" + name;
+        return name;
     }
 
     private static List<String> nonBlank(String... values) {

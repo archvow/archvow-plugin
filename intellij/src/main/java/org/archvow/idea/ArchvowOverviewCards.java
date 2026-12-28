@@ -41,6 +41,8 @@ final class ArchvowOverviewCards {
         default void openTryLocally() {}
         /** 0032: open `component add` prefilled with the template's entry-point type when none exists yet. */
         default void addEntryPoint(String type) {}
+        /** 1.7.7: open the shared AI Review view in the Editor tab. */
+        default void openReview() {}
         /** 0019: the steps card's ⋯ - Next, Release check, then the other project commands. */
         default List<MenuCommand> projectCommands() { return List.of(); }
     }
@@ -330,11 +332,11 @@ final class ArchvowOverviewCards {
             words.setLayout(new BoxLayout(words, BoxLayout.Y_AXIS));
             // 1.2.1: the title wraps (it was cut: "Add the feature's comp…") and the button goes under the step when
             // the card is narrow
-            JTextArea title = wrapped(step.title(), step.done() ? muted() : text(), 13f);
+            JTextArea title = wrapped(stepText(step.title(), fr), step.done() ? muted() : text(), 13f);
             title.setFont(title.getFont().deriveFont(step.done() ? Font.PLAIN : Font.BOLD));
             words.add(title);
             words.add(gap(2));
-            JTextArea detail = wrapped(step.detail(), muted(), 12f);
+            JTextArea detail = wrapped(stepText(step.detail(), fr), muted(), 12f);
             detail.setToolTipText(step.command());
             words.add(detail);
             if (now && step.total() > 1 && step.built() > 0) {  // 1.2.0: the feature's components built, as bars
@@ -599,6 +601,80 @@ final class ArchvowOverviewCards {
         return label.replaceFirst("^Build the (\\d+) specified$", "Construire les $1 spécifiés");
     }
 
+    /** 1.7.7: translate archvow CLI English first_steps titles & details to French when fr is true (EN untouched). */
+    static String stepText(String text, boolean fr) {
+        if (!fr || text == null || text.isBlank()) return text == null ? "" : text;
+        switch (text) {
+            case "Plan the product": return "Planifier le produit";
+            case "Answer the foundations": return "Répondre aux fondations";
+            case "Add a feature": return "Ajouter une fonctionnalité";
+            case "Add the feature's components and answer their decisions": return "Ajouter les composants et répondre aux décisions";
+            case "Build them, then Check": return "Construire, puis Contrôler";
+            case "Build the package with AI, then Check": return "Construire le package avec l'IA, puis Contrôler";
+            case "Commit": return "Commiter";
+            case "Freeze existing findings": return "Geler les constats existants";
+            case "Adopt existing modules": return "Adopter les modules existants";
+            case "Adopt or freeze existing code": return "Adopter ou geler l'existant";
+            case "A brief: what to build, one section per feature": return "Un brief : quoi construire, une section par fonctionnalité";
+            case "A brief: what the package must do, one section per feature": return "Un brief : ce que le package doit faire, une section par fonctionnalité";
+            case "What the product does": return "Ce que fait le produit";
+            case "Their decisions are made": return "Leurs décisions sont prises";
+            case "What each one must do, then its decisions": return "Ce que chacun doit faire, puis ses décisions";
+            case "Their code and tests, checked against the spec": return "Leur code et leurs tests, vérifiés par rapport à la spec";
+            case "The AI (or you) writes each one from its task": return "L'IA (ou toi) écrit chacun à partir de sa tâche";
+            case "The AI writes the code and tests from the feature prompt": return "L'IA écrit le code et les tests à partir du prompt de la fonctionnalité";
+            case "Copy the feature prompt so the AI drafts components and proposals": return "Copie le prompt de la fonctionnalité pour que l'IA rédige les composants et propositions";
+            case "Copy the package prompt so the AI creates features, components, proposals, and code": return "Copie le prompt du package pour que l'IA crée fonctionnalités, composants, propositions et code";
+            case "The hooks run the same checks as CI; then open a merge request": return "Les hooks lancent les mêmes contrôles que la CI ; ouvre ensuite une merge request";
+            default: break;
+        }
+        String out = text;
+        out = out.replaceFirst("^Draft & review (.+) with AI$", "Rédiger et relire $1 avec l'IA");
+        out = out.replaceFirst("^Build (.+), then Check$", "Construire $1, puis Contrôler");
+        out = out.replaceFirst("^1 existing finding \\(1 unadopted\\) — adopt, fix, or freeze$", "1 constat existant (1 non adopté) — adopte, corrige ou gèle");
+        out = out.replaceFirst("^(\\d+) existing findings? \\((\\d+) unadopted\\) — adopt, fix, or freeze$", "$1 constats existants ($2 non adoptés) — adopte, corrige ou gèle");
+        out = out.replaceFirst("^1 existing finding — fix or freeze so only new issues block$", "1 constat existant — corrige ou gèle pour ne bloquer que les nouveaux");
+        out = out.replaceFirst("^(\\d+) existing findings — fix or freeze so only new issues block$", "$1 constats existants — corrige ou gèle pour ne bloquer que les nouveaux");
+        out = out.replaceFirst("^1 existing finding — freeze so only new issues block$", "1 constat existant — gèle pour ne bloquer que les nouveaux");
+        out = out.replaceFirst("^(\\d+) existing findings — freeze so only new issues block$", "$1 constats existants — gèle pour ne bloquer que les nouveaux");
+        out = out.replaceFirst("^(\\d+) frozen in \\.archvow/frozen\\.json · 1 unadopted — adopt or unfreeze when ready$", "$1 gelés dans .archvow/frozen.json · 1 non adopté — adopte ou dégèle quand tu es prêt");
+        out = out.replaceFirst("^(\\d+) frozen in \\.archvow/frozen\\.json · (\\d+) unadopted — adopt or unfreeze when ready$", "$1 gelés dans .archvow/frozen.json · $2 non adoptés — adopte ou dégèle quand tu es prêt");
+        out = out.replaceFirst("^(\\d+) frozen in \\.archvow/frozen\\.json — only new issues block$", "$1 gelés dans .archvow/frozen.json — seuls les nouveaux bloquent");
+        out = out.replaceFirst("^1 unadopted module — adopt when ready$", "1 module non adopté — adopte quand tu es prêt");
+        out = out.replaceFirst("^(\\d+) unadopted modules — adopt when ready$", "$1 modules non adoptés — adopte quand tu es prêt");
+        out = out.replaceFirst("^1 unadopted module · next: (.+)$", "1 module non adopté · suivant : $1");
+        out = out.replaceFirst("^(\\d+) unadopted modules · next: (.+)$", "$1 modules non adoptés · suivant : $2");
+        out = out.replaceFirst("^Change budget reached \\((.+?)/(.+?) files · (.+?)/(.+?) lines\\) - commit this slice, then continue$",
+            "Budget de changement atteint ($1/$2 fichiers · $3/$4 lignes) — commite cette tranche, puis continue");
+        out = out.replaceAll("\\b1 feature · 1 component built and checked\\b", "1 fonctionnalité · 1 composant construit et vérifié");
+        out = out.replaceAll("\\b1 feature · (\\d+) components built and checked\\b", "1 fonctionnalité · $1 composants construits et vérifiés");
+        out = out.replaceAll("\\b(\\d+) features · 1 component built and checked\\b", "$1 fonctionnalités · 1 composant construit et vérifié");
+        out = out.replaceAll("\\b(\\d+) features · (\\d+) components built and checked\\b", "$1 fonctionnalités · $2 composants construits et vérifiés");
+        out = out.replaceAll("\\b1 feature · (\\d+) of (\\d+) built · next: ", "1 fonctionnalité · $1 sur $2 construits · suivant : ");
+        out = out.replaceAll("\\b(\\d+) features · (\\d+) of (\\d+) built · next: ", "$1 fonctionnalités · $2 sur $3 construits · suivant : ");
+        out = out.replaceAll("\\b(\\d+) of (\\d+) built · next: ", "$1 sur $2 construits · suivant : ");
+        out = out.replaceAll("\\b(\\d+) of (\\d+) built\\b", "$1 sur $2 construits");
+        out = out.replaceAll("\\b(\\d+) of (\\d+) specified\\b", "$1 sur $2 spécifiés");
+        out = out.replaceAll("\\b1 component reviewed and specified\\b", "1 composant relu et spécifié");
+        out = out.replaceAll("\\b(\\d+) components reviewed and specified\\b", "$1 composants relus et spécifiés");
+        out = out.replaceAll("\\b(\\d+) components? · 1 AI item to review\\b", "$1 composants · 1 élément IA à relire");
+        out = out.replaceAll("\\b(\\d+) components? · (\\d+) AI items to review\\b", "$1 composants · $2 éléments IA à relire");
+        out = out.replaceAll("\\b1 open decision \\(([^)]+)\\)", "1 décision ouverte ($1)");
+        out = out.replaceAll("\\b(\\d+) open decisions \\(([^)]+)\\)", "$1 décisions ouvertes ($2)");
+        out = out.replaceAll(" · 1 AI item \\(optional\\)", " · 1 élément IA (facultatif)");
+        out = out.replaceAll(" · (\\d+) AI items \\(optional\\)", " · $1 éléments IA (facultatif)");
+        out = out.replaceAll("\\b1 decision, (\\d+) with a suggestion\\b", "1 décision, $1 avec suggestion");
+        out = out.replaceAll("\\b(\\d+) decisions, (\\d+) with a suggestion\\b", "$1 décisions, $2 avec suggestion");
+        out = out.replaceAll("\\b1 decision\\b", "1 décision");
+        out = out.replaceAll("\\b(\\d+) decisions\\b", "$1 décisions");
+        out = out.replaceAll(": 1 error\\b", " : 1 erreur");
+        out = out.replaceAll(": (\\d+) errors\\b", " : $1 erreurs");
+        out = out.replaceAll(": 1 open\\b", " : 1 ouverte");
+        out = out.replaceAll(": (\\d+) open\\b", " : $1 ouvertes");
+        out = out.replaceAll(" and (\\d+) more\\b", " et $1 autres");
+        return out;
+    }
+
     static String stepVerb(ArchvowOverview.FirstStep step, boolean fr) {
         String cmd = step.command();
         if ("archvow prompt --package".equals(cmd)) {
@@ -611,6 +687,8 @@ final class ArchvowOverviewCards {
         if (cmd.startsWith("archvow specify ")) return t(fr, "Specify", "Spécifier");
         if (cmd.startsWith("archvow prompt ")) return t(fr, "Build ▸", "Construire ▸");  // step 4 while one is to build
         return switch (step.step()) {
+            case "freeze" -> t(fr, "Adopt / Freeze", "Adopter / Geler");
+            case "adopt" -> t(fr, "Adopt", "Adopter");
             case "plan" -> t(fr, "Plan", "Planifier");  // 1.7.5
             case "feature" -> t(fr, "Add feature", "Ajouter une feature");
             case "component" -> t(fr, "Add component", "Ajouter un composant");
@@ -645,6 +723,43 @@ final class ArchvowOverviewCards {
         }
     }
 
+
+    /** 1.7.7: compact 1-line AI Review status row for narrow Sidebar Overview (0 card bloat; opens Review in Editor). */
+    static JPanel reviewLine(ArchvowBuildStatus.ReviewSummary rev, boolean hasCoded, boolean fr, Actions actions) {
+        if (rev == null || (!rev.hasReport() && !hasCoded)) return null;
+        Color borderCol = rev.hasReport() && rev.high() > 0 ? bad() : border();
+        Color fill = rev.hasReport() && rev.high() > 0
+            ? (dark() ? new Color(56, 32, 35) : new Color(254, 242, 242))
+            : (dark() ? new Color(38, 38, 43) : new Color(248, 248, 250));
+        JPanel strip = new JPanel(new BorderLayout(8, 0));
+        strip.setName("archvow.overview.reviewLine");
+        strip.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(borderCol, 1, true),
+            BorderFactory.createEmptyBorder(5, 10, 5, 10)));
+        strip.setOpaque(true);
+        strip.setBackground(fill);
+        strip.setAlignmentX(0f);
+        strip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
+        String leftText;
+        Color leftColor;
+        if (!rev.hasReport()) {
+            leftText = t(fr, "Review · not run yet", "Revue · pas encore lancée");
+            leftColor = muted();
+        } else if (rev.high() > 0) {
+            leftText = "✖ " + t(fr, "Review · ", "Revue · ") + rev.high() + " HIGH"
+                + (rev.medium() > 0 ? " · " + rev.medium() + " MED" : "")
+                + (rev.questions() > 0 ? " · " + rev.questions() + " Q" : "");
+            leftColor = bad();
+        } else {
+            String who = rev.reviewer().isBlank() ? "" : " (" + rev.reviewer() + ")";
+            leftText = "✓ " + t(fr, "Review · 0 HIGH", "Revue · 0 HIGH") + who;
+            leftColor = good();
+        }
+        strip.add(label(leftText, leftColor, Font.BOLD, 12f), BorderLayout.WEST);
+        strip.add(link(rev.hasReport() && rev.high() > 0 ? t(fr, "Open →", "Ouvrir →") : t(fr, "View →", "Voir →"),
+            () -> { if (actions != null) actions.openReview(); }), BorderLayout.EAST);
+        return strip;
+    }
 
     /** "10 errors · 20 warnings", red and amber when there are some, green when there are none. */
     static JComponent totals(int errors, int warnings, boolean fr) {

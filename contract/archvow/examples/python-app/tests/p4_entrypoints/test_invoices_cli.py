@@ -11,7 +11,7 @@ from invoicing.p1_domain.invoice_model import Invoice
 from invoicing.p2_io.invoices_repository import InvoicesRepository
 from invoicing.p4_entrypoints.invoices_cli import main
 
-EXAMPLE = Path(__file__).parents[1] / "examples/invoices_cli/EX1"
+EXAMPLE = Path(__file__).parents[1] / "examples/components/invoices_cli/EX1"
 
 
 @pytest.mark.decision("D1")

@@ -61,10 +61,16 @@ public final class InitWizardRegression {
             if (shipped == null) throw new AssertionError("Missing bundled init catalog");
             wizard.setCatalog(shipped, "pyspark-pipeline");
             List<String> pages = wizard.pageNames();
-            // 0019 (archvow 0010): Foundations first, right after Project - all kept by default
-            if (!pages.equals(List.of("Foundations", "Governance", "AI & briefs", "CI & quality",
+            // Dedicated Mode & sandbox step right after Project, followed by Foundations and Governance
+            if (!pages.equals(List.of("Mode & sandbox", "Foundations", "Governance", "AI & briefs", "CI & quality",
                     "Runtime", "Limits & integration")))
                 throw new AssertionError("Missing optional-question steps: " + pages);
+            ArchvowInitQuestions frenchWizard = new ArchvowInitQuestions(true, () -> {}, n -> {});
+            frenchWizard.useParentSteps(() -> {});
+            frenchWizard.setCatalog(shipped, "pyspark-pipeline");
+            if (!frenchWizard.pageNames().equals(List.of("Mode et sandbox", "Fondations", "Gouvernance", "IA et briefs",
+                    "CI et qualité", "Exécution", "Limites et intégration")))
+                throw new AssertionError("Unexpected French init steps: " + frenchWizard.pageNames());
             var review = wizard.reviewAnswers();
             JsonObject spark = null;
             for (JsonElement item : shipped.getAsJsonArray("templates"))
@@ -159,6 +165,56 @@ public final class InitWizardRegression {
             settings.selectParentStep(pythonPage == 0 ? 1 : 0);
             if (visibleUp(pythonVersion, settings)) throw new AssertionError("Another step hides it");
             if (!settings.pageReady(0)) throw new AssertionError("The base's defaults answer its essential questions");
+
+            // Mode transitions: default_from evaluation on fresh init + existing project prefill & diff-only answers
+            ArchvowInitQuestions freshMode = new ArchvowInitQuestions(false, () -> {}, x -> {});
+            freshMode.useParentSteps(() -> {});
+            freshMode.setCatalog(shipped, "pyspark-pipeline");
+            List<String> strictDefaults = freshMode.answers();
+            if (!strictDefaults.contains("mode=strict") || !strictDefaults.contains("sandbox=yes")
+                    || !strictDefaults.contains("ai_runs=none"))
+                throw new AssertionError("Fresh strict init must honor default_from: " + strictDefaults);
+            JComboBox<?> modeCombo = comboWith(freshMode, "strict");
+            if (modeCombo == null) throw new AssertionError("Missing mode combo");
+            modeCombo.setSelectedItem("guided");
+            List<String> guidedAfterSwitch = freshMode.answers();
+            if (!guidedAfterSwitch.contains("mode=guided") || !guidedAfterSwitch.contains("sandbox=no")
+                    || !guidedAfterSwitch.contains("ai_runs=drafts,skills"))
+                throw new AssertionError("Switching strict->guided must cascade default_from: " + guidedAfterSwitch);
+
+            // Existing project (init --force): prefill from project.vow manifest & emit only changed answers
+            JsonObject existingManifest = JsonParser.parseString(
+                "{\"mode\":\"free\",\"language\":\"fr\",\"ai_tools\":[\"claude-code\"],\"ai_runs\":[\"drafts\",\"skills\"],"
+                + "\"families\":[\"all\"],\"compliance\":[\"tst\"],\"containers\":[{\"id\":\"orders\",\"template\":\"pyspark-pipeline\"}],"
+                + "\"init_answers\":{\"architects\":\"@acme/arch\",\"sandbox\":\"no\",\"python_version\":\"3.12\"}}").getAsJsonObject();
+            ArchvowInitQuestions forceMode = new ArchvowInitQuestions(false, () -> {}, x -> {}, "pyspark-pipeline");
+            forceMode.useParentSteps(() -> {});
+            forceMode.project(id -> false, existingManifest);
+            forceMode.setCatalog(shipped, "pyspark-pipeline");
+            if (!forceMode.answers().isEmpty())
+                throw new AssertionError("Unchanged init --force must emit zero -a diffs: " + forceMode.answers());
+            JComboBox<?> forceCombo = comboWith(forceMode, "free");
+            if (forceCombo == null) throw new AssertionError("Existing mode=free must be prefilled");
+            forceCombo.setSelectedItem("strict");
+            List<String> forceDiffs = forceMode.answers();
+            if (!forceDiffs.equals(List.of("mode=strict", "sandbox=yes", "ai_runs=none")))
+                throw new AssertionError("free->strict on init --force must emit only mode/sandbox/ai_runs diffs: " + forceDiffs);
+
+            // Custom sandbox=yes in guided survives guided -> free untouched
+            JsonObject customManifest = JsonParser.parseString(
+                "{\"mode\":\"guided\",\"language\":\"en\",\"ai_runs\":[\"drafts\"],\"families\":[\"all\"],\"compliance\":[\"tst\"],"
+                + "\"containers\":[{\"id\":\"orders\",\"template\":\"pyspark-pipeline\"}],"
+                + "\"init_answers\":{\"architects\":\"@acme/arch\",\"sandbox\":\"yes\"}}").getAsJsonObject();
+            ArchvowInitQuestions customMode = new ArchvowInitQuestions(false, () -> {}, x -> {}, "pyspark-pipeline");
+            customMode.useParentSteps(() -> {});
+            customMode.project(id -> false, customManifest);
+            customMode.setCatalog(shipped, "pyspark-pipeline");
+            JComboBox<?> customCombo = comboWith(customMode, "guided");
+            if (customCombo == null) throw new AssertionError("Existing mode=guided must be prefilled");
+            customCombo.setSelectedItem("free");
+            if (!customMode.answers().equals(List.of("mode=free")))
+                throw new AssertionError("Custom sandbox=yes and ai_runs=drafts must survive guided->free: " + customMode.answers());
+
             System.out.println("OK: all init catalog questions appear in steps and review; CLI defaults are preserved");
         });
     }

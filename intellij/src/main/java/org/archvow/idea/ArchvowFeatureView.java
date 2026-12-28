@@ -48,6 +48,13 @@ final class ArchvowFeatureView extends JPanel {
         default void openBudget() { }
         /** 0063: jump directly to a component's Drift tab (view 9). */
         default void showComponentDrift(String id) { showComponent(id); }
+        /** 1.7.7: run local pytest suite and open the shared AI Review view in the Editor tab. */
+        default void runTests() { }
+        default void openReview(String feature) { reviewChanges(feature); }
+        /** 0108: shared Examples tab actions (open brief, copy command, detach example). */
+        default void openBrief(String ref) { openFile(ref.split("#", 2)[0]); }
+        default void copyText(String text) { }
+        default void removeExample(String scope, String target, String id) { }
     }
 
     private static final Set<String> BUILT_STATES = Set.of("implemented", "tested", "verified");
@@ -67,6 +74,9 @@ final class ArchvowFeatureView extends JPanel {
     private final JPanel tabButtons = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 10, 0));
     private final JButton quietAddButton = new JButton("+ Component");
     private final JEditorPane bodyPane = new JEditorPane("text/html", "");
+    private final CardLayout centerCards = new CardLayout();
+    private final JPanel centerBody = new JPanel(centerCards);
+    private final ArchvowExamplesView examplesView;
 
     private final Set<String> copiedFeatures = new HashSet<>();
     private final Set<String> resumeNeededFeatures = new HashSet<>();
@@ -149,9 +159,24 @@ final class ArchvowFeatureView extends JPanel {
         top.add(tabBar);
 
         add(top, BorderLayout.NORTH);
+        examplesView = new ArchvowExamplesView(new ArchvowExamplesView.Actions() {
+            @Override public void openFile(String relative, int line) { actions.openFile(relative); }
+            @Override public void openBrief(String ref) { actions.openBrief(ref); }
+            @Override public void copy(String text) { actions.copyText(text); }
+            @Override public void record(String component) { actions.openCommand("example add", Map.of("feature", feature)); }
+            @Override public void recordFor(String scope, String target, String lockedId) {
+                Map<String, String> vals = new LinkedHashMap<>();
+                vals.put("feature", feature);
+                if (lockedId != null && !lockedId.isBlank()) { vals.put("name", lockedId); vals.put("locked", "true"); }
+                actions.openCommand("example add", vals);
+            }
+            @Override public void removeExample(String scope, String target, String id) { actions.removeExample("feature", feature, id); }
+        });
         JScrollPane scroll = new JScrollPane(bodyPane);
         scroll.setBorder(BorderFactory.createEmptyBorder());
-        add(scroll, BorderLayout.CENTER);
+        centerBody.add(scroll, "html");
+        centerBody.add(examplesView, "examples");
+        add(centerBody, BorderLayout.CENTER);
     }
 
     private void configurePane(JEditorPane pane) {
@@ -312,13 +337,19 @@ final class ArchvowFeatureView extends JPanel {
         if ("review".equals(activeTab) && !showReviewTab) activeTab = "components";
         rebuildTabs(comps.size(), openAndDrift, toReviewCount, showReviewTab, strict, fr);
 
-        // Header + active tab HTML
+        // Header + active tab HTML (or shared Examples view)
         JsonObject wsBudget = lastWorkspace != null && lastWorkspace.get("budget") instanceof JsonObject bo ? bo : null;
         headerPane.setText(headerHtml(view, spec, comps, open, featDrifts.size(), specified, built, verified, decMade, decTotal,
             toReviewCount, reviewItems.size(), currentMode, wsBudget, fr, attach));
         headerPane.setCaretPosition(0);
-        bodyPane.setText(tabBodyHtml(activeTab, view, spec, comps, lastPending, lastOpenItems, featDrifts, driftByComp, reviewItems, strict, fr));
-        bodyPane.setCaretPosition(0);
+        if ("examples".equals(activeTab)) {
+            examplesView.show(view == null ? new JsonObject() : view, "feature", feature, fr);
+            centerCards.show(centerBody, "examples");
+        } else {
+            centerCards.show(centerBody, "html");
+            bodyPane.setText(tabBodyHtml(activeTab, view, spec, comps, lastPending, lastOpenItems, featDrifts, driftByComp, reviewItems, strict, fr, lastWorkspace));
+            bodyPane.setCaretPosition(0);
+        }
         revalidate();
         repaint();
     }
@@ -337,18 +368,21 @@ final class ArchvowFeatureView extends JPanel {
         boolean budgetFull = wsBudget != null && wsBudget.has("full") && wsBudget.get("full").isJsonPrimitive() && wsBudget.get("full").getAsBoolean();
         String readyDetail = strict
             ? (open > 0 ? (fr ? "1 Spécifier (" + open + " ouvert" + (open > 1 ? "s" : "") + ")" : "1 Specify (" + open + " open)") : (fr ? "1 Spécifier" : "1 Specify"))
-                + " → " + (fr ? "2 Coder → 3 Vérifier" : "2 Code → 3 Check")
-            : (fr ? "1 Coder → 2 Vérifier" : "1 Code → 2 Check");
+                + " → " + (fr ? "2 Coder → 3 Vérifier → 4 Tests → 5 Revue" : "2 Code → 3 Check → 4 Tests → 5 Review")
+            : (fr ? "1 Coder → 2 Vérifier → 3 Tests → 4 Revue" : "1 Code → 2 Check → 3 Tests → 4 Review");
         ArchvowBuildStatus.Waiting w = waitingByFeature.get(feature);
         boolean activeBudgetFull = budgetFull && !allBuilt;
         if (activeBudgetFull) budgetWasFullFeatures.add(feature);
         else if (allBuilt) budgetWasFullFeatures.remove(feature);
         boolean budgetReset = !activeBudgetFull && budgetWasFullFeatures.contains(feature);
         int openAiQs = ArchvowBuildStatus.targetOpenAiQuestions(lastWorkspace, ids);
+        ArchvowBuildStatus.TestSummary testSum = ArchvowBuildStatus.targetTests(lastWorkspace, ids);
+        ArchvowBuildStatus.ReviewSummary revSum = ArchvowBuildStatus.targetReview(lastWorkspace, ids);
         ArchvowBuildStatus.Verdict v = ArchvowBuildStatus.resolve(
             lastWorkspace, w, strict, allBuilt, activeBudgetFull,
             toReviewCount,
             ArchvowBuildStatus.targetErrors(lastWorkspace, ids), featDrifts, openAiQs, budgetReset,
+            testSum, revSum,
             started, hasCoded, resumeNeeded,
             readyDetail,
             fr ? "0 erreur · commit : les hooks lancent les mêmes contrôles que la CI, puis ouvre une merge request."
@@ -356,13 +390,13 @@ final class ArchvowFeatureView extends JPanel {
             fr);
         if (w != null && !v.waiting()) waitingByFeature.remove(feature);
         String heading = (fr ? "Construire " : "Build ") + feature;
+        String stepPrimary = ArchvowBuildStatus.primaryStep(v, allBuilt);
         List<ArchvowWalkStrip.Action> stripActions = new ArrayList<>();
         if (strict) {
             boolean canSpecify = !comps.isEmpty() && open > 0;
             boolean specifyFirst = lastState != null && "specify-first".equals(lastState.state());
             boolean canPrompt = !comps.isEmpty() && !specifyFirst;
-            boolean checkPrimary = v.waiting() || "budget".equals(v.kind());
-            boolean promptPrimary = !checkPrimary && !allBuilt && canPrompt && !canSpecify;
+            boolean promptPrimary = "code".equals(stepPrimary) && canPrompt && !canSpecify;
             stripActions.add(new ArchvowWalkStrip.Action(
                 open > 0 ? (fr ? "Spécifier (" + open + " ouvert" + (open > 1 ? "s" : "") + ")" : "Specify (" + open + " open)")
                     : (fr ? "Spécifier" : "Specify"),
@@ -374,18 +408,20 @@ final class ArchvowFeatureView extends JPanel {
                 stripActions.add(new ArchvowWalkStrip.Action(fr ? "Copier le prompt" : "Copy feature prompt",
                     promptPrimary, canPrompt, true, this::triggerPrompt));
             }
-            stripActions.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", checkPrimary, true, true, this::triggerCheck));
+            stripActions.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", "check".equals(stepPrimary), true, true, this::triggerCheck));
+            stripActions.add(new ArchvowWalkStrip.Action("Tests", "tests".equals(stepPrimary), true, true, actions::runTests));
+            stripActions.add(new ArchvowWalkStrip.Action(fr ? "Revue" : "Review", "review".equals(stepPrimary), true, true, () -> actions.openReview(feature)));
         } else {
-            boolean checkPrimary = v.waiting() || "budget".equals(v.kind());
-            boolean aiPrimary = !checkPrimary && !allBuilt;
             if (started) {
                 stripActions.add(new ArchvowWalkStrip.Action(fr ? "↻ Reprendre l'IA" : "↻ Resume AI",
-                    aiPrimary, true, false, this::triggerResume));
+                    "code".equals(stepPrimary), true, false, this::triggerResume));
             } else {
                 stripActions.add(new ArchvowWalkStrip.Action(fr ? "Copier le prompt" : "Copy feature prompt",
-                    aiPrimary, true, false, this::triggerPrompt));
+                    "code".equals(stepPrimary), true, false, this::triggerPrompt));
             }
-            stripActions.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", checkPrimary, true, true, this::triggerCheck));
+            stripActions.add(new ArchvowWalkStrip.Action(fr ? "Vérifier" : "Check", "check".equals(stepPrimary), true, true, this::triggerCheck));
+            stripActions.add(new ArchvowWalkStrip.Action("Tests", "tests".equals(stepPrimary), true, true, actions::runTests));
+            stripActions.add(new ArchvowWalkStrip.Action(fr ? "Revue" : "Review", "review".equals(stepPrimary), true, true, () -> actions.openReview(feature)));
         }
         buildStrip.show(v.tone(), "", 0, 0, heading, v.detail(), stripActions);
         buildStrip.setStatusPill(v.pillLabel(), v.pillTone(), v.pillTooltip());
@@ -406,6 +442,8 @@ final class ArchvowFeatureView extends JPanel {
         }
         addTabButton("open", open > 0 ? (fr ? "Ouvert · " + open : "Open · " + open)
             : compCount > 0 ? (fr ? "Ouvert ✓" : "Open ✓") : (fr ? "Ouvert" : "Open"), open > 0);
+        int[] fExCounts = ArchvowExamples.counts(lastView);
+        addTabButton("examples", ArchvowExamples.label(lastView, fr), fExCounts[2] > 0);
         addTabButton("map", fr ? "Carte et Vow" : "Map & Vow", false);
         quietAddButton.setText(fr ? "+ Composant" : "+ Component");
         boolean showQuietAdd = !strict && "components".equals(activeTab) && compCount > 0;
@@ -836,6 +874,13 @@ final class ArchvowFeatureView extends JPanel {
                                       Map<String, Integer> pending, Map<String, String> openItems,
                                       List<ArchvowBuildStatus.DriftItem> featDrifts, Map<String, Integer> driftByComp,
                                       List<ReviewItem> reviewItems, boolean strict, boolean fr) {
+        return tabBodyHtml(tab, view, spec, comps, pending, openItems, featDrifts, driftByComp, reviewItems, strict, fr, null);
+    }
+
+    static String tabBodyHtml(String tab, JsonObject view, JsonObject spec, List<JsonObject> comps,
+                                      Map<String, Integer> pending, Map<String, String> openItems,
+                                      List<ArchvowBuildStatus.DriftItem> featDrifts, Map<String, Integer> driftByComp,
+                                      List<ReviewItem> reviewItems, boolean strict, boolean fr, JsonObject workspace) {
         if (view == null) return ArchvowHtml.body(null, null) + "</body></html>";
         String name = ArchvowGrammar.str(view, "feature");
         StringBuilder out = new StringBuilder(ArchvowHtml.body(null, null));
@@ -962,11 +1007,22 @@ final class ArchvowFeatureView extends JPanel {
                             String[] parts = file.split("/");
                             String shortFile = parts.length >= 2 ? parts[parts.length - 2] + "/" + parts[parts.length - 1] : file;
                             boolean cAi = "ai".equals(ArchvowGrammar.str(c, "origin"));
+                            ArchvowBuildStatus.TestSummary cTest = ArchvowBuildStatus.targetTests(workspace, Set.of(id));
+                            ArchvowBuildStatus.ReviewSummary cRev = ArchvowBuildStatus.targetReview(workspace, Set.of(id));
+                            String testBadge = "";
+                            if (cTest != null && cTest.ran()) {
+                                if (cTest.failed() > 0) testBadge = " <span style='color:#f85149'>[Tests ✖ " + cTest.failed() + "]</span>";
+                                else if (cTest.staleCount() > 0) testBadge = " <span style='color:#d29922'>[" + esc(fr ? "Tests ↻ obsolètes" : "Tests ↻ stale") + "]</span>";
+                                else if (cTest.passed() > 0) testBadge = " <span style='color:#3fb950'>[Tests ✓ " + cTest.passed() + "]</span>";
+                            }
+                            String revBadge = (cRev != null && cRev.hasReport() && cRev.high() > 0)
+                                ? " <span style='color:#f85149'>[" + esc(fr ? "Revue " : "Review ") + cRev.high() + " HIGH]</span>" : "";
                             out.append("<tr><td>").append(link("component", id, id))
                                 .append(cAi ? " <span style='color:#e5a54b'>[origin ai]</span>" : "")
                                 .append("</td><td style='color:#8c8c8c'>").append(esc(ArchvowGrammar.str(c, "type")))
                                 .append("</td><td style='font-family:monospace'>").append(link("file", file, shortFile))
                                 .append("</td><td style='color:").append(colour).append("'>").append(esc(status))
+                                .append(testBadge).append(revBadge)
                                 .append(dc > 0 ? " <span style='color:#d29922'>[" + esc(fr ? "Dérive · " + dc : "Drift · " + dc) + "]</span>" : "")
                                 .append(cAi ? " · <a href='accept-component:" + esc(id) + "'>" + esc(fr ? "Accepter le composant" : "Accept component") + "</a>" : "")
                                 .append("</td></tr>");

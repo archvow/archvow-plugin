@@ -440,7 +440,13 @@ final class ArchvowSkillForm extends JPanel implements Scrollable {
             log.addActionListener(e -> { if (host != null) host.showLog(review); });
             links.add(log);
         }
-        runState.add(said, BorderLayout.NORTH);
+        JButton closeEnded = ArchvowCompactButtons.dismissButton(french, () -> {
+            runState.removeAll();
+            runState.setVisible(false);
+            update();
+        });
+        closeEnded.setName("archvow.skill.endedClose");
+        runState.add(ArchvowCompactButtons.dismissHeader(said, closeEnded), BorderLayout.NORTH);
         runState.add(links, BorderLayout.CENTER);
         runState.setVisible(true);
         update();

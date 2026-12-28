@@ -18,13 +18,12 @@ import java.util.regex.Pattern;
 
 /**
  * Answer with a table (optional, 0.15.0): a reversible plain-text draft for two kinds of decisions, the
- * same as VS Code's page. Columns (nullable, personal data, type): one row per column with Never null /
- * Nullable / Unknown and Yes / No / Unknown as buttons, notes, and a bin to remove it - only what the
- * question asks about is shown. Parameters (`name: type = default`, the config and settings questions):
- * one row per parameter, Required ticked or a default (1.1.0: a checkbox column, no floating "required" word).
- * It never saves. 1.1.0: no preview and no "Use this answer" any more - the table writes the answer field as you
- * edit (one text, written once); once that field is edited by hand, the table stops writing over it and offers
- * "Write it from the table again".
+ * same as VS Code's page. Columns (nullable, personal data, type): one row per column with compact
+ * dropdowns (Unknown / Never null / Nullable; Unknown / Yes / No), notes, and a bin to remove it -
+ * only what the question asks about is shown. Parameters (`name: type = default`, the config and
+ * settings questions): one row per parameter, Required ticked or a default.
+ * 0091: always keeps 1 crisp horizontal row per item with fixed readable minimum column widths;
+ * when the pane is narrower than the table, stops shrinking and shows a horizontal scrollbar.
  */
 final class ArchvowColumnAnswerPanel extends JPanel {
     enum Mode { NONE, COLUMNS, PARAMETERS }
@@ -36,10 +35,25 @@ final class ArchvowColumnAnswerPanel extends JPanel {
         boolean required = true;
     }
 
+    /** 0091: horizontal-scrolling grid that fills wide viewports and stops shrinking at readable min width when narrow. */
+    private static final class ScrollableGrid extends JPanel implements Scrollable {
+        ScrollableGrid() { super(new GridBagLayout()); setOpaque(false); }
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) { return 24; }
+        @Override public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) { return 96; }
+        @Override public boolean getScrollableTracksViewportWidth() {
+            return getParent() instanceof JViewport vp && vp.getWidth() >= getPreferredSize().width;
+        }
+        @Override public boolean getScrollableTracksViewportHeight() { return true; }
+    }
+
     private final JTextArea target;
     private final List<Row> rows = new ArrayList<>();
-    private final JPanel grid = new JPanel(new GridBagLayout());
-    private final JButton add = new JButton();
+    private final ScrollableGrid grid = new ScrollableGrid();
+    private final JScrollPane gridScroll;
+    private final JPanel body = new JPanel(new BorderLayout(0, 5));
+    private final JButton headerToggle = new JButton();
+    private final JButton add = ArchvowCompactButtons.pillButton("", 8, ArchvowCompactButtons.RESULT_HEIGHT, false);
     private final ArchvowWrapLabel note = new ArchvowWrapLabel();  // 1.2.1: it wraps (a JLabel was cut in a narrow pane)
     /** "Edited by hand: the table no longer writes over it · Write it from the table again" (1.1.0). */
     private final JPanel handLine = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
@@ -49,15 +63,26 @@ final class ArchvowColumnAnswerPanel extends JPanel {
     private boolean byHand;
     /** The table is writing the field (its own change, not the person's). */
     private boolean writing;
+    private boolean expanded = true;
     private boolean french;
     private String question = "";
     private Mode mode = Mode.NONE;
     private boolean asksType, asksNullable, asksPersonal;
 
+    /** Value/label option for compact dropdown selectors (e.g. Nullable?: Never null / Nullable / Unknown). */
+    static final class Choice {
+        final String value;
+        final String label;
+        Choice(String value, String label) { this.value = value; this.label = label; }
+        @Override public String toString() { return label; }
+    }
+
     ArchvowColumnAnswerPanel(JTextArea target) {
-        super(new BorderLayout(0, 5));
+        super(new BorderLayout(0, 4));
         this.target = target;
+        setOpaque(false);
         grid.setOpaque(false);
+        body.setOpaque(false);
         add.addActionListener(e -> { rows.add(blank()); rebuild(); });
         writeAgain.addActionListener(e -> { byHand = false; edited(); });
         target.getDocument().addDocumentListener(new DocumentListener() {
@@ -70,40 +95,110 @@ final class ArchvowColumnAnswerPanel extends JPanel {
             @Override public void removeUpdate(DocumentEvent e) { changed(); }
             @Override public void changedUpdate(DocumentEvent e) { }
         });
+        headerToggle.putClientProperty("archvow.button.hoverInstalled", Boolean.TRUE);
+        headerToggle.putClientProperty(ArchvowUiIcons.NO_ICON, Boolean.TRUE);
+        headerToggle.putClientProperty("JButton.buttonType", "borderless");
+        headerToggle.setOpaque(false);
+        headerToggle.setContentAreaFilled(false);
+        headerToggle.setBorderPainted(false);
+        headerToggle.setFocusPainted(false);
+        headerToggle.setHorizontalAlignment(SwingConstants.LEFT);
+        headerToggle.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
+        headerToggle.setMargin(new Insets(0, 0, 0, 0));
+        headerToggle.setFont(headerToggle.getFont().deriveFont(Font.BOLD, 12f));
+        headerToggle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        headerToggle.addActionListener(e -> setExpanded(!expanded));
+
         JPanel actions = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 5, 0));
         actions.setOpaque(false);
         actions.add(add);
         note.setForeground(UIManager.getColor("Label.disabledForeground"));
+        note.setFont(note.getFont().deriveFont(11.5f));
         note.setOpaque(false);
         handWords.setForeground(UIManager.getColor("Label.disabledForeground"));
         handLine.setOpaque(false);
         handLine.add(handWords);
         handLine.add(writeAgain);
         handLine.setVisible(false);
-        JPanel top = new JPanel(new BorderLayout(0, 4));
+        gridScroll = new JScrollPane(grid, ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
+            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED) {
+            @Override public Dimension getPreferredSize() {
+                Dimension viewPref = grid.getPreferredSize();
+                int avail = getWidth();
+                if (avail <= 0 && getParent() != null) avail = getParent().getWidth();
+                boolean needBar = avail > 0 && viewPref.width > avail;
+                int barH = needBar ? Math.max(14, getHorizontalScrollBar().getPreferredSize().height) : 0;
+                Insets in = getInsets();
+                return new Dimension(Math.min(Math.max(120, avail > 0 ? avail : viewPref.width), viewPref.width),
+                    viewPref.height + barH + in.top + in.bottom + 2);
+            }
+            @Override public Dimension getMinimumSize() {
+                Dimension pref = getPreferredSize();
+                return new Dimension(100, pref.height);
+            }
+        };
+        gridScroll.setOpaque(false);
+        gridScroll.getViewport().setOpaque(false);
+        gridScroll.setBorder(BorderFactory.createEmptyBorder());
+        gridScroll.setViewportBorder(null);
+        gridScroll.getHorizontalScrollBar().setUnitIncrement(24);
+        JPanel top = new JPanel(new BorderLayout(0, 5));
         top.setOpaque(false);
         top.add(note, BorderLayout.NORTH);
-        top.add(grid, BorderLayout.CENTER);
+        top.add(gridScroll, BorderLayout.CENTER);
         JPanel bottom = new JPanel(new BorderLayout(0, 4));
         bottom.setOpaque(false);
         bottom.add(actions, BorderLayout.NORTH);
         bottom.add(handLine, BorderLayout.SOUTH);
-        add(top, BorderLayout.CENTER);
-        add(bottom, BorderLayout.SOUTH);
-        setBorder(BorderFactory.createTitledBorder("Answer with a table (optional)"));
+        body.add(top, BorderLayout.CENTER);
+        body.add(bottom, BorderLayout.SOUTH);
+
+        add(headerToggle, BorderLayout.NORTH);
+        add(body, BorderLayout.CENTER);
+        Color border = UIManager.getColor("Component.borderColor");
+        if (border == null) border = separator();
+        setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(border, 1, true),
+            BorderFactory.createEmptyBorder(6, 9, 7, 9)));
+        updateHeaderTitle();
         setVisible(false);
         addComponentListener(new java.awt.event.ComponentAdapter() {
             @Override public void componentResized(java.awt.event.ComponentEvent e) {
-                if (mode != Mode.NONE && stackedFor(getWidth()) != stacked) SwingUtilities.invokeLater(ArchvowColumnAnswerPanel.this::fitWidth);
+                if (mode != Mode.NONE) SwingUtilities.invokeLater(ArchvowColumnAnswerPanel.this::fitWidth);
             }
         });
     }
 
-    boolean stackedForTest() { return stacked; }
+    void setExpanded(boolean open) {
+        expanded = open;
+        body.setVisible(open);
+        updateHeaderTitle();
+        revalidate();
+        repaint();
+        Container parent = getParent();
+        if (parent != null) { parent.revalidate(); parent.repaint(); }
+    }
 
-    /** Rows side by side or stacked, as the width now asks. */
+    boolean isExpanded() { return expanded; }
+
+    private void updateHeaderTitle() {
+        String arrow = expanded ? "▾ " : "▸ ";
+        headerToggle.setText(arrow + t("Answer with a table (optional)", "Répondre avec un tableau (facultatif)"));
+    }
+
+    /** 0091: tables never stack vertically into cards — always stay 1 row per item with horizontal scroll when narrow. */
+    boolean stackedForTest() { return false; }
+
+    /** 0091: horizontal scroll pane holding the non-stacking table, for tests. */
+    JScrollPane horizontalScroll() { return gridScroll; }
+
+    /** Re-syncs horizontal scrollbar visibility when the pane width changes. */
     void fitWidth() {
-        if (mode != Mode.NONE && stackedFor(getWidth()) != stacked) rebuild();
+        if (mode == Mode.NONE) return;
+        grid.revalidate();
+        gridScroll.revalidate();
+        revalidate();
+        repaint();
     }
 
     private String t(String en, String fr) { return french ? fr : en; }
@@ -162,7 +257,7 @@ final class ArchvowColumnAnswerPanel extends JPanel {
             if (parsed != null) rows.addAll(parsed);
         }
         if (rows.isEmpty()) rows.add(blank());
-        setBorder(BorderFactory.createTitledBorder(t("Answer with a table (optional)", "Répondre avec un tableau (facultatif)")));
+        updateHeaderTitle();
         add.setText(mode == Mode.COLUMNS ? t("+ Add column", "+ Ajouter une colonne") : t("+ Add parameter", "+ Ajouter un paramètre"));
         handWords.setText(t("Edited by hand: the table no longer writes over it ·", "Modifiée à la main : le tableau ne l'écrase plus ·"));
         writeAgain.setText(t("Write it from the table again", "La réécrire depuis le tableau"));
@@ -185,14 +280,41 @@ final class ArchvowColumnAnswerPanel extends JPanel {
     void setDefault(int i, String value) { rows.get(i).value = value; edited(); }
     List<String> headers() {
         List<String> out = new ArrayList<>();
-        for (Component c : grid.getComponents()) if (c instanceof JLabel l && Boolean.TRUE.equals(l.getClientProperty("archvow.head"))) out.add(l.getText());
+        collectHeaders(grid, out);
         return out;
+    }
+    private static void collectHeaders(Container root, List<String> out) {
+        for (Component c : root.getComponents()) {
+            if (c instanceof JLabel l && Boolean.TRUE.equals(l.getClientProperty("archvow.head"))) out.add(l.getText());
+            else if (c instanceof Container inner) collectHeaders(inner, out);
+        }
     }
     /** The bins of the rows (one per row), for the tests. */
     List<JButton> bins() {
         List<JButton> out = new ArrayList<>();
-        for (Component c : grid.getComponents()) if (c instanceof JButton b && Boolean.TRUE.equals(b.getClientProperty("archvow.bin"))) out.add(b);
+        collectBins(grid, out);
         return out;
+    }
+    private static void collectBins(Container root, List<JButton> out) {
+        for (Component c : root.getComponents()) {
+            if (c instanceof JButton b && Boolean.TRUE.equals(b.getClientProperty("archvow.bin"))) out.add(b);
+            else if (c instanceof Container inner) collectBins(inner, out);
+        }
+    }
+    /** The Nullable dropdowns of the rows (one per row when Nullable? is asked), for the tests. */
+    List<JComboBox<?>> nullablePickers() { return pickersByProp("archvow.nullable"); }
+    /** The Personal data dropdowns of the rows (one per row when Personal data? is asked), for the tests. */
+    List<JComboBox<?>> personalPickers() { return pickersByProp("archvow.personal"); }
+    private List<JComboBox<?>> pickersByProp(String prop) {
+        List<JComboBox<?>> out = new ArrayList<>();
+        collectPickers(grid, prop, out);
+        return out;
+    }
+    private static void collectPickers(Container root, String prop, List<JComboBox<?>> out) {
+        for (Component c : root.getComponents()) {
+            if (c instanceof JComboBox<?> box && Boolean.TRUE.equals(box.getClientProperty(prop))) out.add(box);
+            else if (c instanceof Container inner) collectPickers(inner, prop, out);
+        }
     }
 
     private void rebuild() {
@@ -200,20 +322,11 @@ final class ArchvowColumnAnswerPanel extends JPanel {
         try { rebuildRows(); } finally { building = false; }
     }
 
-    /** One cell of a row: its label (the column's head), the field, how much it widens, and whether it takes a
-     *  whole line when the table is stacked. */
-    private record Cell(String label, JComponent field, double weight, boolean wide) { }
-
-    /** 1.2.1: under this width the rows are stacked, each a small form with its labels (a grid of 6 columns at
-     *  minimum size made the fields a few pixels wide, "Pa…", "…"). */
-    static final int STACK_BELOW = 520;
-    private boolean stacked;
-
-    private boolean stackedFor(int width) { return width > 0 && width < STACK_BELOW; }
+    /** One cell of a row: its label (the column's head), the field, and horizontal expansion weight. */
+    private record Cell(String label, JComponent field, double weight) { }
 
     private void rebuildRows() {
         grid.removeAll();
-        stacked = stackedFor(getWidth());
         List<String> heads = new ArrayList<>();
         if (mode == Mode.COLUMNS) {
             heads.add(t("Column", "Colonne"));
@@ -226,72 +339,31 @@ final class ArchvowColumnAnswerPanel extends JPanel {
         heads.add("Notes");
         heads.add("");
         GridBagConstraints c = new GridBagConstraints();
-        c.gridy = 0; c.insets = new Insets(2, 0, 2, 6); c.anchor = GridBagConstraints.WEST; c.fill = GridBagConstraints.HORIZONTAL;
-        if (!stacked) {
-            for (int i = 0; i < heads.size(); i++) {
-                JLabel h = new JLabel(heads.get(i));
-                h.setForeground(UIManager.getColor("Label.disabledForeground"));
-                h.putClientProperty("archvow.head", Boolean.TRUE);
-                c.gridx = i; c.weightx = 0;
-                grid.add(h, c);
-            }
+        c.gridy = 0; c.anchor = GridBagConstraints.WEST; c.fill = GridBagConstraints.HORIZONTAL;
+        for (int i = 0; i < heads.size(); i++) {
+            JLabel h = new JLabel(heads.get(i));
+            h.setFont(h.getFont().deriveFont(11f));
+            h.setForeground(UIManager.getColor("Label.disabledForeground"));
+            h.putClientProperty("archvow.head", Boolean.TRUE);
+            c.gridx = i; c.weightx = 0;
+            c.insets = new Insets(2, 0, 3, i == heads.size() - 1 ? 0 : 6);
+            grid.add(h, c);
         }
         for (int r = 0; r < rows.size(); r++) {
             List<Cell> cells = cells(rows.get(r), r, heads);
-            if (!stacked) {
-                c.gridy = r + 1;
-                for (int x = 0; x < cells.size(); x++) {
-                    Cell cell = cells.get(x);
-                    c.gridx = x; c.weightx = cell.weight();
-                    c.fill = cell.label().isEmpty() ? GridBagConstraints.NONE : GridBagConstraints.HORIZONTAL;
-                    grid.add(cell.field(), c);
-                }
-                c.fill = GridBagConstraints.HORIZONTAL;
-            } else {
-                c.gridy = r; c.gridx = 0; c.weightx = 1; c.gridwidth = 1; c.insets = new Insets(0, 0, 0, 0);
-                grid.add(stackedRow(cells, r), c);
+            c.gridy = r + 1;
+            for (int x = 0; x < cells.size(); x++) {
+                Cell cell = cells.get(x);
+                c.gridx = x; c.weightx = cell.weight();
+                c.insets = new Insets(2, 0, 2, x == cells.size() - 1 ? 0 : 6);
+                c.fill = cell.label().isEmpty() ? GridBagConstraints.NONE : GridBagConstraints.HORIZONTAL;
+                c.anchor = cell.label().isEmpty() ? GridBagConstraints.EAST : GridBagConstraints.WEST;
+                grid.add(cell.field(), c);
             }
         }
         grid.revalidate(); grid.repaint();
+        gridScroll.revalidate(); gridScroll.repaint();
         revalidate(); repaint();
-    }
-
-    /** A row stacked: two cells a line, a wide one alone on its line, the label above each, the bin at the end. */
-    private JPanel stackedRow(List<Cell> cells, int index) {
-        JPanel line = new JPanel(new GridBagLayout());
-        line.setOpaque(false);
-        line.putClientProperty("archvow.stackedRow", Boolean.TRUE);
-        line.setBorder(BorderFactory.createCompoundBorder(
-            index == 0 ? BorderFactory.createEmptyBorder() : BorderFactory.createMatteBorder(1, 0, 0, 0, separator()),
-            BorderFactory.createEmptyBorder(6, 0, 6, 0)));
-        GridBagConstraints c = new GridBagConstraints();
-        c.anchor = GridBagConstraints.WEST; c.fill = GridBagConstraints.HORIZONTAL; c.weightx = 1; c.gridy = 0; c.insets = new Insets(0, 0, 0, 8);
-        int x = 0;
-        for (Cell cell : cells) {
-            if (cell.label().isEmpty()) {  // the bin: alone at the end, on the right
-                if (x != 0) { c.gridy++; x = 0; }
-                c.gridx = 0; c.gridwidth = 2; c.fill = GridBagConstraints.NONE; c.anchor = GridBagConstraints.EAST;
-                line.add(cell.field(), c);
-                c.fill = GridBagConstraints.HORIZONTAL; c.anchor = GridBagConstraints.WEST; c.gridwidth = 1;
-                continue;
-            }
-            if (cell.wide() && x != 0) { c.gridy++; x = 0; }
-            JPanel box = new JPanel(new BorderLayout(0, 2));
-            box.setOpaque(false);
-            JLabel label = new JLabel(cell.label());
-            label.setForeground(UIManager.getColor("Label.disabledForeground"));
-            label.putClientProperty("archvow.head", Boolean.TRUE);
-            box.add(label, BorderLayout.NORTH);
-            JPanel left = new JPanel(new BorderLayout());
-            left.setOpaque(false);
-            left.add(cell.field(), cell.field() instanceof JTextField ? BorderLayout.CENTER : BorderLayout.WEST);
-            box.add(left, BorderLayout.CENTER);
-            c.gridx = x; c.gridwidth = cell.wide() ? 2 : 1;
-            c.insets = new Insets(2, 0, 2, x == 0 && !cell.wide() ? 8 : 0);
-            line.add(box, c);
-            if (cell.wide() || x == 1) { c.gridy++; x = 0; } else x = 1;
-        }
-        return line;
     }
 
     private static Color separator() {
@@ -303,22 +375,28 @@ final class ArchvowColumnAnswerPanel extends JPanel {
     private List<Cell> cells(Row row, int index, List<String> heads) {
         List<Cell> cells = new ArrayList<>();
         int h = 0;
-        cells.add(new Cell(heads.get(h++), field(row.name, v -> row.name = v, mode == Mode.PARAMETERS ? "input_path" : t("column", "colonne")), 1, true));
+        cells.add(new Cell(heads.get(h++), field(row.name, v -> row.name = v, mode == Mode.PARAMETERS ? "input_path" : t("column", "colonne"), 108), 1));
         if (mode == Mode.COLUMNS) {
-            if (asksType) cells.add(new Cell(heads.get(h++), typeField(row, List.of("string", "integer", "long", "float", "double", "decimal", "boolean", "date", "timestamp")), .6, false));
-            if (asksNullable) cells.add(new Cell(heads.get(h++), segments(List.of(new String[] {"no", t("Never null", "Jamais nul")}, new String[] {"yes", "Nullable"},
-                new String[] {"unknown", t("Unknown", "Inconnu")}), row.nullable, v -> row.nullable = v), 0, true));
-            if (asksPersonal) cells.add(new Cell(heads.get(h++), segments(List.of(new String[] {"yes", t("Yes", "Oui")}, new String[] {"no", t("No", "Non")},
-                new String[] {"unknown", t("Unknown", "Inconnu")}), row.personal, v -> row.personal = v), 0, true));
+            if (asksType) cells.add(new Cell(heads.get(h++), typeField(row, List.of("string", "integer", "long", "float", "double", "decimal", "boolean", "date", "timestamp")), .6));
+            if (asksNullable) cells.add(new Cell(heads.get(h++), choiceField("archvow.nullable", new Choice[] {
+                new Choice("unknown", t("Unknown", "Inconnu")),
+                new Choice("no", t("Never null", "Jamais nul")),
+                new Choice("yes", "Nullable"),
+            }, row.nullable, v -> row.nullable = v, t("Never null", "Jamais nul")), 0));
+            if (asksPersonal) cells.add(new Cell(heads.get(h++), choiceField("archvow.personal", new Choice[] {
+                new Choice("unknown", t("Unknown", "Inconnu")),
+                new Choice("yes", t("Yes", "Oui")),
+                new Choice("no", t("No", "Non")),
+            }, row.personal, v -> row.personal = v, t("Unknown", "Inconnu")), 0));
         } else {
             JsonObject parameters = ArchvowForms.section("smart_answers").getAsJsonObject("parameters");
             List<String> types = parameters != null && parameters.has("types") ? ArchvowGrammar.strings(parameters, "types") : List.of("str", "int", "float", "bool", "date");
-            cells.add(new Cell(heads.get(h++), typeField(row, types), .5, false));
+            cells.add(new Cell(heads.get(h++), typeField(row, types), .5));
             // 1.1.0: Required is a box with its own column; ticked, the default is "—" and cannot be typed
             JCheckBox required = new JCheckBox(row.required ? t("yes", "oui") : t("no", "non"), row.required);
             required.setOpaque(false);
             required.putClientProperty("archvow.required", Boolean.TRUE);
-            JTextField value = field(row.required ? "" : row.value, v -> { if (!row.required) row.value = v; }, "");
+            JTextField value = field(row.required ? "" : row.value, v -> { if (!row.required) row.value = v; }, "", 88);
             Runnable state = () -> {
                 value.setEnabled(!row.required);
                 if (row.required) { if (!"—".equals(value.getText())) writingDefault(value, "—"); }
@@ -339,26 +417,30 @@ final class ArchvowColumnAnswerPanel extends JPanel {
                 @Override public void removeUpdate(DocumentEvent e) { if (!building) SwingUtilities.invokeLater(state); }
                 @Override public void changedUpdate(DocumentEvent e) { }
             });
-            cells.add(new Cell(heads.get(h++), required, 0, false));
-            cells.add(new Cell(heads.get(h++), value, 1, false));
+            cells.add(new Cell(heads.get(h++), required, 0));
+            cells.add(new Cell(heads.get(h++), value, 1));
             state.run();
         }
-        cells.add(new Cell(heads.get(h), field(row.note, v -> row.note = v, t("optional", "facultatif")), 1, mode == Mode.COLUMNS));
+        cells.add(new Cell(heads.get(h), field(row.note, v -> row.note = v, t("optional", "facultatif"), 118), 1));
         JButton bin = ArchvowCompactButtons.iconButton(ArchvowTreeIcons.icon("remove", null), ArchvowCompactButtons.ICON_SIZE);
         bin.putClientProperty("archvow.bin", Boolean.TRUE);
         bin.setToolTipText(mode == Mode.COLUMNS ? t("Remove this column from the table", "Retirer cette colonne du tableau")
             : t("Remove this parameter from the table", "Retirer ce paramètre du tableau"));
         if (bin.getAccessibleContext() != null) bin.getAccessibleContext().setAccessibleName(t("Remove", "Retirer"));
         bin.addActionListener(e -> removeRow(index));
-        cells.add(new Cell("", bin, 0, false));
+        cells.add(new Cell("", bin, 0));
         return cells;
     }
 
     private interface Setter { void set(String value); }
 
-    private JTextField field(String value, Setter setter, String placeholder) {
+    private JTextField field(String value, Setter setter, String placeholder, int minWidth) {
         JTextField f = new ArchvowHintField(value, 8, placeholder);  // 1.6.6: a hint IntelliJ draws
         f.setToolTipText(placeholder);
+        Dimension pref = f.getPreferredSize();
+        Dimension locked = new Dimension(Math.max(minWidth, pref.width), pref.height);
+        f.setMinimumSize(new Dimension(minWidth, pref.height));
+        f.setPreferredSize(locked);
         f.getDocument().addDocumentListener(new DocumentListener() {
             private void changed() { if (f.isEnabled()) { setter.set(f.getText()); edited(); } }
             @Override public void insertUpdate(DocumentEvent e) { changed(); }
@@ -368,12 +450,37 @@ final class ArchvowColumnAnswerPanel extends JPanel {
         return f;
     }
 
+    /** 0090 + 0091: shared compact dropdown for fixed column attributes (Nullable? / Personal data?). */
+    private JComboBox<Choice> choiceField(String clientProp, Choice[] choices, String current, Setter setter, String prototypeLabel) {
+        JComboBox<Choice> box = new JComboBox<>(choices);
+        box.putClientProperty(clientProp, Boolean.TRUE);
+        box.setPrototypeDisplayValue(new Choice("", prototypeLabel));
+        Dimension pref = box.getPreferredSize();
+        int minW = Math.max(96, pref.width);
+        box.setMinimumSize(new Dimension(minW, pref.height));
+        box.setPreferredSize(new Dimension(minW, pref.height));
+        for (Choice ch : choices) if (ch.value.equals(current)) { box.setSelectedItem(ch); break; }
+        box.addActionListener(e -> {
+            Object sel = box.getSelectedItem();
+            if (sel instanceof Choice ch) {
+                setter.set(ch.value);
+                edited();
+            }
+        });
+        return box;
+    }
+
     private JComboBox<String> typeField(Row row, List<String> types) {
         List<String> offered = new ArrayList<>();
         offered.add("");
         offered.addAll(types);
         JComboBox<String> box = new JComboBox<>(offered.toArray(String[]::new));
         box.setEditable(true);  // suggestions only: a template's own types are typed freely
+        box.setPrototypeDisplayValue("timestamp");
+        Dimension pref = box.getPreferredSize();
+        int minW = Math.max(82, pref.width);
+        box.setMinimumSize(new Dimension(minW, pref.height));
+        box.setPreferredSize(new Dimension(minW, pref.height));
         box.setSelectedItem(row.type);
         box.addActionListener(e -> { row.type = String.valueOf(box.getSelectedItem() == null ? "" : box.getSelectedItem()); edited(); });
         if (box.getEditor().getEditorComponent() instanceof JTextField text) {
@@ -385,19 +492,6 @@ final class ArchvowColumnAnswerPanel extends JPanel {
             });
         }
         return box;
-    }
-
-    /** Three fixed answers as buttons, the chosen one pressed; `options` are [value, label]. */
-    private ArchvowSegmented segments(List<String[]> options, String value, Setter setter) {
-        List<String> labels = new ArrayList<>();
-        String initial = "";
-        for (String[] o : options) { labels.add(o[1]); if (o[0].equals(value)) initial = o[1]; }
-        ArchvowSegmented s = new ArchvowSegmented(labels, initial, true);
-        s.onChange(() -> {
-            for (String[] o : options) if (o[1].equals(s.value())) setter.set(o[0]);
-            edited();
-        });
-        return s;
     }
 
     /** A change in the table: it writes the answer field, unless the person edited that field by hand (1.1.0). */

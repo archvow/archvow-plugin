@@ -61,6 +61,29 @@ final class ArchvowCommandPrefill {
                 }
             }
         }
+        if ("example add".equals(command) && componentSnapshot != null
+                && target.equals(ArchvowGrammar.str(componentSnapshot, "component"))
+                && !"true".equals(data.get("package")) && empty(data.get("feature"))) {
+            if (empty(data.get("ticket"))) {
+                String ticket = printable(componentSnapshot.get("spec"));
+                if (ticket.isBlank() && specEntry != null) ticket = printable(specEntry.get("spec"));
+                if (!ticket.isBlank()) data.put("ticket", ticket);
+            }
+            if (empty(data.get("source"))) {
+                String ref = "";
+                JsonElement srcEl = componentSnapshot.get("source");
+                if (srcEl != null && srcEl.isJsonObject()) {
+                    JsonObject src = srcEl.getAsJsonObject();
+                    String file = ArchvowGrammar.str(src, "file");
+                    String section = ArchvowGrammar.str(src, "section");
+                    if (!file.isBlank()) ref = section.isBlank() ? file : file + "#" + section;
+                } else if (specEntry != null) {
+                    ref = printable(specEntry.get("from"));
+                    if (ref.isBlank()) ref = printable(specEntry.get("brief"));
+                }
+                if (!ref.isBlank()) data.put("source", ref);
+            }
+        }
         return Map.copyOf(data);
     }
 

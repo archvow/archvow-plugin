@@ -383,8 +383,17 @@ final class ArchvowTryForm extends JPanel {
                 : "✓ Question saved on " + savedComp);
             title.setFont(title.getFont().deriveFont(Font.BOLD, 12.5f));
             title.setForeground(green);
-            title.setAlignmentX(Component.LEFT_ALIGNMENT);
-            card.add(title);
+            JButton closeSaved = ArchvowCompactButtons.dismissButton(fr, () -> {
+                issueOpen = false;
+                savedComp = "";
+                savedQuestion = "";
+                rebuildIssuePanel();
+            });
+            closeSaved.setName("archvow.try.savedClose");
+            JPanel titleRow = ArchvowCompactButtons.dismissHeader(title, closeSaved);
+            titleRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+            titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, Math.max(ArchvowCompactButtons.ICON_SIZE, title.getPreferredSize().height)));
+            card.add(titleRow);
 
             ArchvowWrapLabel quote = new ArchvowWrapLabel();
             quote.setOpaque(true);

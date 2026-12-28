@@ -29,9 +29,13 @@ const values = (field: Field, form: Record<string, string>): string[] => choices
 
 test('every form that takes a component offers the project\'s components, Edit spec with what each one has', () => {
   const b = book('pyspark-pipeline');
+  const data = input('pyspark-pipeline');
   const ids = (read('cli', 'pyspark-pipeline', 'show.json').containers as Json[]).flatMap((c) => (c.components as Json[]).map((x) => String(x.id)));
+  const exampleIds = ids.filter((id) => data.snapshots[id]?.takes_examples !== false);
   for (const [command, fields] of Object.entries(b)) {
-    if (fields.component) assert.deepEqual(values(fields.component, {}), ids, command);
+    if (!fields.component) continue;
+    const expected = (command === 'example add' || command === 'example remove') ? exampleIds : ids;
+    assert.deepEqual(values(fields.component, {}), expected, command);
   }
   for (const name of ['component edit', 'component remove', 'show', 'prompt', 'decision make', 'question remove', 'hazard add', 'example remove']) {
     assert.equal(b[name].component.kind, 'select', name);

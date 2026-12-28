@@ -116,13 +116,15 @@ assert.equal(editor.posted.at(-1).values.uses, 'schema,config');
 editor.message({ type: 'select', component: 'schema' });
 assert.match(editor.app.innerHTML, /Answer with a table \(optional\)/);
 assert.match(editor.app.innerHTML, /id/);
-assert.match(editor.app.innerHTML, /data-name="personal"[^>]*data-value="unknown"/, 'personal-data choices include Unknown');
-assert.match(editor.app.innerHTML, /data-name="personal"[^>]*data-value="no"/, 'known non-personal columns are prefilled');
-assert.match(editor.app.innerHTML, /data-name="personal"[^>]*data-value="yes"/, 'known personal columns are prefilled');
-// 0.15.0: each row has Never null / Nullable / Unknown and Yes / No / Unknown as buttons, and a bin to remove it
-assert.match(editor.app.innerHTML, /data-a="smartSeg"[^>]*data-name="nullable"[^>]*data-value="no"/);
+// 0090 + 0091: both Nullable? and Personal data? use compact dropdowns inside a horizontal-scroll table
+assert.match(editor.app.innerHTML, /<div class="smart-scroll"><div class="smart-grid"/, 'table wraps in horizontal-scroll container');
+assert.match(editor.app.innerHTML, /<select[^>]*data-input="smartField"[^>]*data-name="personal"[^>]*>[\s\S]*<option value="unknown"[^>]*>Unknown<\/option>/, 'personal-data dropdown includes Unknown');
+assert.match(editor.app.innerHTML, /<select[^>]*data-input="smartField"[^>]*data-name="personal"[^>]*>[\s\S]*<option value="no" selected>No<\/option>/, 'known non-personal columns are prefilled');
+assert.match(editor.app.innerHTML, /<select[^>]*data-input="smartField"[^>]*data-name="personal"[^>]*>[\s\S]*<option value="yes" selected>Yes<\/option>/, 'known personal columns are prefilled');
+assert.match(editor.app.innerHTML, /<select[^>]*data-input="smartField"[^>]*data-name="nullable"[^>]*>[\s\S]*<option value="no"[^>]*>Never null<\/option>/);
+assert.doesNotMatch(editor.app.innerHTML, /data-a="smartSeg"/, '0091: no bulky segmented buttons left in answer tables');
 assert.equal((editor.app.innerHTML.match(/data-a="smartRemove"/g) || []).length, 2, 'one bin per column');
-editor.click('smartSeg', { kind: 'column', key: 'd:schema:1', row: '0', name: 'nullable', value: 'no' });
+editor.change('smartField', 'no', { key: 'd:schema:1', row: '0', name: 'nullable' });
 assert.match(editor.app.innerHTML, /id: not null, not personal data/);
 editor.click('smartRemove', { key: 'd:schema:1', row: '1' });
 assert.equal((editor.app.innerHTML.match(/data-a="smartRemove"/g) || []).length, 1, 'the bin removes its row');
@@ -402,8 +404,8 @@ shaped.message({ type: 'skill', skill: 'clarify', values: { component: 'schema' 
 assert.match(shaped.app.innerHTML, /<div class="form-grid skill-grid">/, 'the skill form has its own two columns');
 assert.doesNotMatch(shaped.app.innerHTML, /<div class="split"><div class="split-list">/, 'not the list/answer split (its middle column is the 10 px bar)');
 assert.match(css, /\.what \.two \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(150px, 1fr\)\)/, 'The AI can / You still stack when narrow');
-assert.match(css, /\.smart-answer \{ container: smart \/ inline-size; \}/, 'the answer table follows its pane, not the window');
-assert.match(css, /@container smart \(max-width: 560px\)/, 'and stacks its rows when the pane is narrow');
+assert.match(css, /\.smart-scroll \{ width: 100%; overflow-x: auto;/, '0091: answer table scrolls horizontally instead of stacking into cards');
+assert.doesNotMatch(css, /@container smart/, '0091: vertical card-stacking breakpoint removed');
 assert.doesNotMatch(css, /var\(--vscode-editor-font-family\)(?!, ?monospace)/, 'the editor font always falls back to monospace (never serif)');
 const tasks = make('editor');
 tasks.message({ type: 'select', component: 'schema' });
@@ -502,7 +504,7 @@ console.log('First steps: + Feature, + Component, Build the N specified beside t
 
 // 1.6.0: the role (1.6.1: per project). Asked once on the Overview; a developer is not offered the commands that set
 // archvow up in the project (forms.json architect_commands), every spec command stays; workspace is never offered.
-assert.deepEqual(forms.architect_commands, ['init', 'feature edit', 'freeze', 'template new', 'template rule', 'template question', 'template agent', 'template update', 'template check']);
+assert.deepEqual(forms.architect_commands, ['init', 'feature edit', 'freeze', 'layer map', 'template new', 'template rule', 'template question', 'template agent', 'template update', 'template check']);
 assert.ok(forms.hidden_commands.includes('workspace'), 'workspace: the call an editor makes, not a person\'s command');
 const roleAsk = make('nav');
 assert.match(roleAsk.app.innerHTML, /How do you work on this project\?/, 'not chosen yet: the Overview asks');
@@ -625,7 +627,7 @@ stEd.message({ type: 'promptDelivered', scope: 'component', target: 'schema', mo
 stEd.message({ type: 'walkCopied', component: 'schema' });
 assert.match(stEd.app.innerHTML, /class="build-pill waiting".*Waiting for AI/, '0057: enters Waiting for AI after handoff');
 assert.match(stEd.app.innerHTML, /class="build-pill waiting"[^>]*title="[^"]*Pre-filled in Copilot Chat/, '0059: Copilot pre-fill hint moves cleanly to pill tooltip');
-assert.match(stEd.app.innerHTML, /class="walk-steps-text">1 Code ✓ → 2 Check → 3 Next</, '0059: compact flow line stays on row 2 while Waiting for AI');
+assert.match(stEd.app.innerHTML, /class="walk-steps-text">1 Code ✓ → 2 Check → 3 Tests → 4 Next</, '0059/1.7.7: compact 4-step flow line stays on row 2 while Waiting for AI');
 // Mid-run file write WITH drift (lastCheck.on has NOT changed yet) -> stays calmly Waiting for AI!
 stEd.message({
   type: 'state',
@@ -668,7 +670,7 @@ stEd.message({
 });
 assert.match(stEd.app.innerHTML, /✖ Checks failing \(1\)/, '0059: flips to Checks failing via features[*].components[*].file (ARCH023)');
 assert.match(stEd.app.innerHTML, /class="build-pill bad"[^>]*title="[^"]*ARCH023/, '0059: exact error sits on pill tooltip');
-assert.match(stEd.app.innerHTML, /class="walk-steps-text">1 Code → 2 Check → 3 Next</, '0059: error text never replaces compact flow line');
+assert.match(stEd.app.innerHTML, /class="walk-steps-text">1 Code → 2 Check → 3 Tests → 4 Next</, '0059/1.7.7: error text never replaces compact 4-step flow line');
 // Resume AI sends assist: true, reads prompt at start (NOT archvow check), and finishes with archvow check
 stEd.click('walkResume');
 const resumeMsg = stEd.posted.at(-1);
@@ -1225,6 +1227,21 @@ upg.click('upgradeDryRun');
 assert.ok(upg.posted.some((p) => p.type === 'upgradeDryRun'), '0079: Preview posts upgradeDryRun');
 upg.click('upgradeRun');
 assert.ok(upg.posted.some((p) => p.type === 'upgradeRun'), '0079: Upgrade posts upgradeRun');
+// 0118: same-format vow 2 migration list renders summary once and keeps localized FR intro
+const upg2 = make('sidebar');
+upg2.message({ type: 'state', state: { ...state, readiness: 'READY', fr: true,
+  upgrade: {
+    vowFormat: 2, expectedVowFormat: 2, command: 'archvow upgrade',
+    message: 'Move business examples to symmetric folders.',
+    migrations: [{ id: 'example_layout_v2', summary: 'Move business examples' }],
+  } } });
+assert.match(upg2.app.innerHTML, /Mise à niveau du projet requise<\/h3>/, '0118: same-format heading omits vow 2 -> vow 2');
+assert.match(upg2.app.innerHTML, /migrations de structure/, '0118: FR localized intro preserved when migrations list is shown');
+assert.equal((upg2.app.innerHTML.match(/Move business examples/g) || []).length, 1, '0118: migration summary shown once (no duplication)');
+// 0120: sidebar upgrade actions stay in the sidebar (no duplicate editor panel opened)
+const wsTsSrc = fs.readFileSync(path.join(root, 'vscode/src/workspace.ts'), 'utf8');
+assert.match(wsTsSrc, /case 'upgradeDryRun':\s*\n\s*return this\.execute\([^;]+,\s*from\);/, '0120: upgradeDryRun routes reply back to sender');
+assert.match(wsTsSrc, /if \(this\.nav !== undefined\) this\.panel\?\.dispose\(\);/, '0120: needsUpgrade closes duplicate editor panel when sidebar is active');
 console.log('0079: vow 1 -> vow 2 upgrade prompt card (Preview + Upgrade): OK');
 
 // 0081: (1) Answering a questioned drift that becomes ARCH031 (code/test drift) completes the Answering walk with Resume AI + Back;
@@ -1429,3 +1446,218 @@ w84.message({ type: 'result', target: 'command', ok: true, label: 'brief plan', 
   html: '<p>Using existing briefs/orders.md</p>' });
 assert.match(w84.app.innerHTML, /Draft from a brief…/, '0084: Using existing result surfaces Draft from a brief… button');
 console.log('0084: Plan from existing brief (--from-file picker, Browse…, auto-slug, Using existing next step): OK');
+
+// 1.7.7 (0092): Per-component local test freshness, static Code -> Check -> Tests -> Review strips,
+// compact 1-line Overview review row, and shared AI Review editor view (fresh-chat & independent modes).
+const w92 = make('editor');
+const base92 = {
+  ...state,
+  spec: { ...(state.spec || {}), name: 'acotr', mode: 'guided' },
+  features: {
+    orders: {
+      feature: 'orders',
+      components: [
+        { id: 'order_schema', type: 'schema', layer: 'p1_domain', status: 'verified', file: 'src/app/p1_domain/order_schema.py', vow: '.archvow/features/orders/components/order_schema.vow' },
+        { id: 'price_order', type: 'service', layer: 'p1_domain', status: 'verified', file: 'src/app/p1_domain/price_order.py', vow: '.archvow/features/orders/components/price_order.vow' },
+      ],
+    },
+  },
+  snapshots: {
+    order_schema: {
+      component: 'order_schema', feature: 'orders', status: 'verified',
+      file: 'src/app/p1_domain/order_schema.py', vow: '.archvow/features/orders/components/order_schema.vow',
+      decisions: [{ number: 'D1', question: 'Q?', answer: 'A' }], questions: [], safety: [], assumptions: [], drift: [], tasks: [],
+    },
+    price_order: {
+      component: 'price_order', feature: 'orders', status: 'verified',
+      file: 'src/app/p1_domain/price_order.py', vow: '.archvow/features/orders/components/price_order.vow',
+      decisions: [{ number: 'D1', question: 'Q?', answer: 'A' }], questions: [], safety: [], assumptions: [], drift: [], tasks: [],
+    },
+  },
+  tests: {
+    ran: '2026-12-25T10:00:00Z', passed: 6, failed: 0, errors: 0, older_than_code: true, command: 'pytest',
+    components: {
+      order_schema: { passed: 4, failed: 0, errors: 0, stale: false, ran: '2026-12-25T10:00:00Z' },
+      price_order: { passed: 2, failed: 0, errors: 0, stale: true, ran: '2026-12-25T10:00:00Z' },
+    },
+  },
+  reviews: {
+    reviewers: [],
+    reports: [{
+      path: 'reviews/last-change.md', reviewer: 'local-fresh-chat', date: '2026-12-25',
+      components: ['price_order'], high: 1, medium: 0, low: 0,
+      findings: [{ severity: 'HIGH', text: 'price_order shallow test misses D1 rounding' }],
+      questions: ['Should negative discounts raise ValueError?'],
+      brief_coverage: [{ status: 'COVERED', text: 'orders.md#pricing' }, { status: 'MISSING', text: 'orders.md#refunds' }],
+    }],
+    latest: {
+      path: 'reviews/last-change.md', reviewer: 'local-fresh-chat', date: '2026-12-25',
+      components: ['price_order'], high: 1, medium: 0, low: 0,
+      findings: [{ severity: 'HIGH', text: 'price_order shallow test misses D1 rounding' }],
+      questions: ['Should negative discounts raise ValueError?'],
+      brief_coverage: [{ status: 'COVERED', text: 'orders.md#pricing' }, { status: 'MISSING', text: 'orders.md#refunds' }],
+    },
+    high: 1, medium: 0, low: 0,
+  },
+  work: { ...state.work, pendingByComponent: {} },
+  check: { violations: [] },
+};
+// 1. Sidebar Overview stays compact: 1-line .review-line, zero extra cards
+const w92Side = make('sidebar');
+w92Side.message({ type: 'state', state: base92 });
+assert.match(w92Side.app.innerHTML, /class="review-line\b/, '1.7.7: Sidebar Overview shows compact 1-line .review-line');
+assert.match(w92Side.app.innerHTML, /Review · 1 HIGH/, '1.7.7: Overview review row reports HIGH count');
+assert.match(w92Side.app.innerHTML, /data-a="openReviewView"/, '1.7.7: Overview review row opens shared AI Review editor view');
+// 2. Feature page: static 4-button strip (Code -> Check -> Tests -> Review) + per-component Tests & Review badges
+w92.message({ type: 'state', state: base92 });
+w92.message({ type: 'feature', feature: 'orders' });
+assert.match(w92.app.innerHTML, /1 Code → 2 Check → 3 Tests → 4 Review/, '1.7.7: Feature strip shows static 4-step flow');
+assert.match(w92.app.innerHTML, /Tests stale/, '1.7.7: Feature strip pill shows Tests stale');
+assert.match(w92.app.innerHTML, /class="" data-a="runTests"[^>]*>Tests<\/button>/, '1.7.7: stale tests highlight Tests button as primary');
+assert.match(w92.app.innerHTML, /data-a="openReviewView"[^>]*data-scope="feature"[^>]*data-target="orders"/, '1.7.7: Feature strip keeps static Review button');
+assert.match(w92.app.innerHTML, /Tests ✓ 4/, '1.7.7: fresh component row displays Tests ✓ 4 badge');
+assert.match(w92.app.innerHTML, /Tests ↻ stale/, '1.7.7: stale component row displays Tests ↻ stale badge');
+assert.match(w92.app.innerHTML, /Review 1 HIGH/, '1.7.7: component row displays Review 1 HIGH badge');
+// 3. When tests are fresh and passing, Review 1 HIGH becomes the primary action
+w92.message({ type: 'state', state: {
+  ...base92,
+  tests: {
+    ...base92.tests, older_than_code: false,
+    components: {
+      order_schema: { passed: 4, failed: 0, errors: 0, stale: false, ran: '2026-12-25T10:05:00Z' },
+      price_order: { passed: 2, failed: 0, errors: 0, stale: false, ran: '2026-12-25T10:05:00Z' },
+    },
+  },
+} });
+assert.match(w92.app.innerHTML, /Review: 1 HIGH/, '1.7.7: fresh tests + HIGH review finding shows Review: 1 HIGH pill');
+assert.match(w92.app.innerHTML, /class="" data-a="openReviewView"[^>]*>Review<\/button>/, '1.7.7: HIGH review finding highlights Review button as primary');
+// 4. Shared AI Review Editor view renders fresh-chat mode, findings, architect questions & brief coverage (0093: no duplicate prompt box, Copy primary, Run CLI secondary, inline Answer/Ask)
+w92.message({ type: 'reviewView', scope: 'feature', target: 'orders' });
+assert.match(w92.app.innerHTML, /AI Review · orders/, '1.7.7: Review editor header shows scoped title');
+assert.doesNotMatch(w92.app.innerHTML, /Scope: feature orders/, '0095: redundant Scope pill removed from Review editor header');
+assert.match(w92.app.innerHTML, /Local fresh-chat mode/, '1.7.7: Review editor explains local fresh-chat mode when reviewers is empty');
+assert.match(w92.app.innerHTML, /data-a="copyReviewPrompt"/, '1.7.7: Review editor offers Copy fresh-chat review prompt button');
+assert.match(w92.app.innerHTML, /price_order shallow test misses D1 rounding/, '1.7.7: Review editor lists HIGH finding');
+assert.match(w92.app.innerHTML, /data-a="copyFixPrompt"/, '1.7.7: Finding row offers Copy fix prompt action');
+assert.match(w92.app.innerHTML, /Should negative discounts raise ValueError\?/, '1.7.7: Review editor lists Questions for the architect');
+assert.match(w92.app.innerHTML, /Answer or ask…/, '0093: Architect questions use inline Answer or ask… action (inspired by Try it locally)');
+assert.match(w92.app.innerHTML, /orders\.md#refunds/, '1.7.7: Review editor lists Brief coverage');
+assert.match(w92.app.innerHTML, /Add to spec…/, '0093: MISSING brief coverage offers inline Add to spec… action');
+// Open inline Answer / Ask panel -> verify Save open question -> type answer -> verify Save decision
+w92.click('reviewInlineOpen', { id: 'q:0', comp: 'price_order', question: 'Should negative discounts raise ValueError?' });
+assert.match(w92.app.innerHTML, /Save open question/, '0093: blank answer defaults to Save open question');
+w92.message({ type: 'reviewSpecSaved', ok: true, component: 'price_order', question: 'Should negative discounts raise ValueError?', answer: 'Yes, raise ValueError', isDecision: true });
+assert.match(w92.app.innerHTML, /Decision recorded on price_order/, '0093: decision add renders green confirmation card');
+assert.match(w92.app.innerHTML, /data-a="reviewInlineResume"/, '0093: recorded decision offers ↻ Copy Resume AI follow-up');
+// Independent reviewer mode keeps Copy review prompt primary and adds ▶ Run CLI review secondary
+w92.message({ type: 'state', state: { ...base92, spec: { ...base92.spec, reviewers: ['claude'] } } });
+assert.match(w92.app.innerHTML, /class="secondary" data-a="openCommand"[^>]*>▶ Run CLI review<\/button>/, '0093: Configured reviewer shows ▶ Run CLI review as secondary');
+assert.match(w92.app.innerHTML, /class="" data-a="copyReviewPrompt"[^>]*>✦ Copy review prompt<\/button>/, '0093/0094: Copy review prompt stays primary locally without (fresh chat) suffix');
+assert.match(w92.app.innerHTML, /class="card-head review-card-head"/, '0094: Review header wraps responsively when narrow');
+// 5. 0093: Live Prompt Preview exposes [Build | Resume | Review] tabs across scopes
+w92.message({ type: 'feature', feature: 'orders' });
+assert.match(w92.app.innerHTML, /data-a="setPromptKind" data-kind="build"/, '0093: Prompt Preview shows Build tab');
+assert.match(w92.app.innerHTML, /data-a="setPromptKind" data-kind="resume"/, '0093: Prompt Preview shows Resume tab');
+assert.match(w92.app.innerHTML, /data-a="setPromptKind" data-kind="review"/, '0093: Prompt Preview shows Review tab');
+w92.click('setPromptKind', { kind: 'resume' });
+assert.match(w92.app.innerHTML, /Resume prompt:/, '0093: Resume tab displays coding-chat resume context strip');
+assert.match(w92.app.innerHTML, /archvow prompt --feature orders/, '0093: Resume tab previews exact feature resume prompt');
+w92.posted.length = 0;
+w92.click('setPromptKind', { kind: 'review' });
+assert.match(w92.app.innerHTML, /Review prompt:/, '0093: Review tab displays fresh-chat review context strip');
+w92.click('setPromptScope', { scope: 'package' });
+const revPkgReq = w92.posted.find((m) => m.type === 'promptPreview' && m.kind === 'review' && m.scope === 'package');
+assert.ok(revPkgReq, '0093: Switching scope to Pkg in Review tab requests package/branch review prompt preview');
+console.log('1.7.7 + 0093: per-component test freshness, static 4-button Build strips, 3-prompt Preview, clean AI Review & inline Answer/Ask: OK');
+
+// Dismissible × buttons on every inline success, warning, and refusal message
+const wDismiss = make('editor');
+wDismiss.message({ type: 'state', state: { ...base92, branch: 'main' } });
+// 1. Command form alerts (Written, but: warnings + archvow refuses:) with per-item × and Dismiss all ×
+wDismiss.message({ type: 'openCommand', command: 'init', values: {} });
+wDismiss.message({
+  type: 'result', target: 'command', ok: true, label: 'init', args: 'archvow init',
+  html: '<p>ok</p>', raw: 'ok',
+  refusal: 'Refusal detail',
+  warnings: ['Foundations left out: config', 'Code Owners: @acme - only one'],
+});
+assert.match(wDismiss.app.innerHTML, /data-a="dismissAllFormAlerts"/, 'Stacked form alerts offer Dismiss all ×');
+assert.match(wDismiss.app.innerHTML, /data-a="dismissFormAlert"[^>]*data-kind="refusal"/, 'Form refusal has × close button');
+assert.match(wDismiss.app.innerHTML, /data-a="dismissFormAlert"[^>]*data-kind="warning"[^>]*data-index="0"/, 'Form warning 0 has × close button');
+wDismiss.click('dismissFormAlert', { kind: 'warning', index: '0' });
+assert.doesNotMatch(wDismiss.app.innerHTML, /Foundations left out/, 'Closing warning 0 removes it');
+assert.match(wDismiss.app.innerHTML, /Code Owners: @acme/, 'Remaining warning stays visible');
+wDismiss.click('dismissAllFormAlerts');
+assert.doesNotMatch(wDismiss.app.innerHTML, /Code Owners: @acme|Refusal detail|dismissAllFormAlerts/, 'Dismiss all × clears every form alert');
+
+// 2. dependency allow MR approval warning has × and resets when reopening command
+wDismiss.message({ type: 'openCommand', command: 'dependency allow', values: {} });
+assert.match(wDismiss.app.innerHTML, /Architect approval in MR:[\s\S]*data-a="dismissDepNotice"/, 'dependency allow warning has ×');
+wDismiss.click('dismissDepNotice');
+assert.doesNotMatch(wDismiss.app.innerHTML, /Architect approval in MR:/, 'Clicking × hides dependency allow warning');
+wDismiss.message({ type: 'openCommand', command: 'dependency allow', values: {} });
+assert.match(wDismiss.app.innerHTML, /Architect approval in MR:/, 'Reopening dependency allow restores warning');
+
+// 3. Overview Git branch warning has × and stays hidden for that branch until branch changes
+const wBranchSide = make('sidebar');
+wBranchSide.message({ type: 'state', state: { ...base92, branch: 'main' } });
+assert.match(wBranchSide.app.innerHTML, /class="warning branch-warning"[\s\S]*data-a="dismissBranchWarning"/, 'Overview branch warning has ×');
+wBranchSide.click('dismissBranchWarning');
+assert.doesNotMatch(wBranchSide.app.innerHTML, /class="warning branch-warning"/, 'Clicking × hides branch warning for main');
+wBranchSide.message({ type: 'state', state: { ...base92, branch: 'main' } });
+assert.doesNotMatch(wBranchSide.app.innerHTML, /class="warning branch-warning"/, 'Reload on same branch keeps warning dismissed');
+wBranchSide.message({ type: 'state', state: { ...base92, branch: 'master' } });
+assert.match(wBranchSide.app.innerHTML, /class="warning branch-warning"/, 'Switching to another protected branch shows warning again');
+
+// 4. example add saved banner has × and hides without breaking recorded state
+wDismiss.message({ type: 'openCommand', command: 'example add', values: { component: 'price_order' } });
+wDismiss.message({ type: 'result', target: 'command', ok: true, label: 'example add', args: 'archvow example add', html: '<p>ok</p>', raw: 'ok' });
+assert.match(wDismiss.app.innerHTML, /id="example-saved-bar"[\s\S]*data-a="exampleDismissSaved"/, 'example add saved bar has ×');
+wDismiss.click('exampleDismissSaved');
+assert.doesNotMatch(wDismiss.app.innerHTML, /id="example-saved-bar"/, 'Clicking × hides example saved bar');
+assert.match(wDismiss.app.innerHTML, /✓ Recorded EX1/, 'Dismissing example saved bar preserves recorded submit state');
+
+// 5. AI Review saved success card exposes top-right ×
+wDismiss.message({ type: 'reviewView', scope: 'feature', target: 'orders' });
+wDismiss.click('reviewInlineOpen', { id: 'q:0', comp: 'price_order', question: 'Negative discount?' });
+wDismiss.message({ type: 'reviewSpecSaved', ok: true, component: 'price_order', question: 'Negative discount?', answer: 'Raise ValueError', isDecision: true });
+assert.match(wDismiss.app.innerHTML, /class="try-saved-head"[\s\S]*data-a="reviewInlineClose"/, 'AI Review saved card has top-right ×');
+wDismiss.click('reviewInlineClose');
+assert.doesNotMatch(wDismiss.app.innerHTML, /Decision recorded on price_order/, 'Clicking × closes AI Review saved card');
+
+// 6. AI skill finished result strip exposes ×
+wDismiss.message({
+  type: 'state',
+  state: {
+    ...base92,
+    branch: 'main',
+    aiSkills: { on: true, tools: [{ name: 'copilot', title: 'GitHub Copilot', program: 'copilot', installed: true }] },
+  },
+});
+wDismiss.message({ type: 'skill', skill: 'clarify', values: { component: 'price_order' } });
+wDismiss.click('skillRun', { key: 'clarify|price_order|5' });
+wDismiss.message({ type: 'skillDone', key: 'clarify|price_order|5', status: 'done', message: 'Added 2 decisions.', added: true, log: true });
+assert.match(wDismiss.app.innerHTML, /class="run-result-head"[\s\S]*data-a="dismissSkillRun"/, 'Skill finished banner has ×');
+wDismiss.click('dismissSkillRun');
+assert.doesNotMatch(wDismiss.app.innerHTML, /Added 2 decisions\./, 'Clicking × clears skill finished banner');
+
+// 7. Inline answer refusal under Save exposes ×
+wDismiss.message({
+  type: 'state',
+  state: {
+    ...base92,
+    snapshots: {
+      ...base92.snapshots,
+      price_order: {
+        ...base92.snapshots.price_order,
+        decisions: [{ number: 'D1', question: 'Rounding?', answer: '' }],
+      },
+    },
+  },
+});
+wDismiss.message({ type: 'select', component: 'price_order', view: 0 });
+wDismiss.message({ type: 'result', target: 'decision', ok: false, label: 'decision make', args: 'archvow decision make', html: '', raw: '', refusal: 'Answer too vague' });
+assert.match(wDismiss.app.innerHTML, /class="answer-refusal-row"[\s\S]*data-a="dismissAnswerRefusal"/, 'Inline answer refusal has ×');
+wDismiss.click('dismissAnswerRefusal', { target: 'decision' });
+assert.doesNotMatch(wDismiss.app.innerHTML, /Answer too vague/, 'Clicking × clears inline answer refusal');
+console.log('Dismissible × buttons across form alerts, branch warning, saved banners, skill results, and refusals: OK');

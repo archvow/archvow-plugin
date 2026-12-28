@@ -47,19 +47,26 @@
     mode: 'empty', resultLabel: '', title: '', tryForm: {}, tryLast: {},
     tryIssue: { open: false, component: '', question: '', detected: '', saving: false, error: '', savedComp: '', savedQuestion: '' },
     component: '', view: 0, filter: 'all',
-    sel: { decision: '', question: '', safety: '', assumption: '', data: '', example: '', other: -1 },
+    sel: { decision: '', question: '', safety: '', assumption: '', data: '', example: '', packageExample: '', featureExample: {}, other: -1 },
     /** 0.18.0: the output file shown per example (Examples view); the search (show <name> --json), its
      *  group filter and selected hit, and the text typed in the sidebar's find field. */
-    exampleFile: {}, search: null, searchName: '', searchGroup: '', searchSel: 0, findText: '',
-    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, copiedComponents: {}, resumeNeeded: {}, hadDrift: {}, copiedFeatures: {}, resumeNeededFeatures: {}, budgetWasFull: {}, waiting: {}, driftNotes: {},
-    /** The Spec view: the task the AI implements (archvow prompt) or the vow, and the tasks read. */
-    specPart: 'card', cards: {},
+    exampleFile: {}, exampleRemove: null, linkBrief: null,
+    exampleForm: { scope: 'component', lockedId: '', folder: '', input: [], expected: [], hasScenario: false, scenario: '', story: { scenario: '', rule: '', given: '', when: '', then: '' }, scenarioDirty: false, scenarioOpen: false, newBucket: '', newName: '', newContent: '', newError: '', savedId: '', savedDirty: false, savedDismissed: false, justRecorded: {} },
+    search: null, searchName: '', searchGroup: '', searchSel: 0, findText: '',
+    otherList: 0, drafts: {}, severity: {}, changing: {}, suggested: {}, asking: {}, results: {}, raw: {}, confirm: null, confirmCmdOpen: false, notice: null, dismissedBranchWarning: '', dismissedDepNotice: false, copiedComponents: {}, resumeNeeded: {}, hadDrift: {}, copiedFeatures: {}, resumeNeededFeatures: {}, budgetWasFull: {}, waiting: {}, driftNotes: {},
     /** The editor tab: the component (and its view) a command was opened from, for Back; 0044: backStack for in-page links. */
     back: null, backArmed: null, backStack: [], goingBack: false,
     command: NAV ? '' : 'check', commandFilter: '', commandGroupsOpen: {}, formSections: {}, form: {}, formHelp: '', formStep: 0, skillStep: 0,
     /** The form's live preview (design A): the command line, or what is still missing. */
     preview: { text: '', missing: '', files: [] },
-    catalog: null, catalogSource: '', initTemplate: '', initAnswers: {}, initTouched: {}, advanced: false,
+    /** 1.7.7: live read-only scan of init's Folder (`init --adopt --dry-run --json`) and auto-prefill tracking. */
+    initScan: null, initScanLoading: false, initScanTarget: 0, initScanTimer: null,
+    initAuto: { pkg: '', src: '', template: '', adopt: false },
+    initAdoptMode: false, initEditOverride: false, initLayerMap: {}, initOpenUnmapped: '',
+    initTemplateTouched: false, initAdoptTouched: false, initPkgTouched: false, initSrcTouched: false, adoptAuto: {},
+    /** 1.7.8: unified Adopt/Freeze workbench state (fed by `archvow freeze --dry-run --json`). */
+    freeze: { loading: false, plan: null, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {}, aiPrompt: null },
+    catalog: null, catalogSource: '', initTemplate: '', initAnswers: {}, initBaseline: {}, initTouched: {}, advanced: false,
     /** Edit spec: the values the form opened with (only the changed ones are sent); template new: its settings. */
     formBaseline: {}, tplAnswers: {}, tplLayers: {}, smartRows: {}, smartQuestions: {}, paramRows: {},
     /** The layer whose "+" is open in the Components tab (its types to add), or ''. */
@@ -79,9 +86,11 @@
     promptFullLoading: false,
     promptWidth: Math.min(540, Math.max(220, Number((vscode.getState && (vscode.getState() || {}).promptWidth) || 300))),
     promptScope: '',
+    promptKind: 'build',
     promptCache: {},
     promptPending: {},
     promptActiveKey: '',
+    reviewInline: { openId: '', comp: '', question: '', answer: '', saving: false, error: '', saved: null },
   };
 
   // ---------------------------------------------------------------- helpers
@@ -95,12 +104,15 @@
   /** A list of names (strings) of an object, e.g. a template's `extends`. */
   const names = (o, k) => (o && Array.isArray(o[k]) ? o[k].filter((x) => typeof x === 'string') : []);
   const short = (s, n) => (s.length <= n ? s : s.substring(0, n - 1) + '…');
+  /** 1.7.8: Adopt / Freeze workbench is rendered inside command mode but acts as a first-class returnable page. */
+  const isFreezePage = () => ui.mode === 'command' && ui.command === 'freeze';
   /** 1.4.1 + 0054: the page the editor shows now, as a place to come back to (universal ← Back across every view). */
   const here = () => {
     if (ui.mode === 'component' && ui.component && ui.view !== 7) return { component: ui.component, view: ui.view };
     if (ui.mode === 'briefs') return { briefs: true };
     if (ui.mode === 'feature' && ui.feature) return { feature: ui.feature, featureTab: ui.featureTab || 'components' };
     if (ui.mode === 'package') return { pkg: true, packageTab: ui.packageTab || 'features' };
+    if (isFreezePage()) return { freeze: true };
     if (['result', 'search', 'checks', 'project', 'commandDocs', 'templates', 'try'].includes(ui.mode)) {
       return ui.mode === 'result' && ui.resultLabel ? { mode: ui.mode, label: ui.resultLabel } : { mode: ui.mode };
     }
@@ -111,16 +123,21 @@
     (a.feature && a.feature === b.feature) ||
     (a.pkg && b.pkg) ||
     (a.briefs && b.briefs) ||
+    (a.freeze && b.freeze) ||
     (a.mode && a.mode === b.mode)
   ));
   const pushBack = (next, prev) => {
     if (NAV || ui.goingBack) return;
-    const cur = ui.backArmed || (prev !== undefined ? prev : here());
+    const cur = ui.backArmed || (prev !== undefined ? prev : (here() || ui.back));
     ui.backArmed = null;
     if (!cur || samePlace(cur, next)) return;
+    const top = ui.backStack.length ? ui.backStack[ui.backStack.length - 1] : null;
+    if (samePlace(top, cur)) return;
     ui.backStack.push(cur);
     if (ui.backStack.length > 25) ui.backStack.shift();
   };
+  /** Back target when entering a command or skill form (preserves prior return across stacked forms, except when leaving Adopt / Freeze). */
+  const commandBackTarget = () => ui.backArmed || (((ui.mode === 'command' && !isFreezePage()) || ui.mode === 'skill') ? ui.back : here());
   const post = (m) => {
     // a command opened from a page (Edit spec, + Question, Accept...): the editor tab can go back to it
     if (!NAV && (m.type === 'openCommand' || (m.type === 'choose' && ui.mode === 'component'))) ui.backArmed = here();
@@ -140,6 +157,11 @@
       : t('Copy command', 'Copier la commande');
     const label = options.label || t('Terminal — archvow', 'Terminal — archvow');
     const copyControl = copy ? `<button type="button" class="terminal-copy" data-a="copyText" data-text="${esc(shown)}" title="${esc(copyTitle)}" aria-label="${esc(copyTitle)}"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="10" rx="1"/><path d="M11 14H3a1 1 0 0 1-1-1V5"/></svg></button>` : '';
+    if (options.bare) {
+      return `<div class="terminal-command" data-bare="1" role="group" aria-label="${esc(t('Command', 'Commande'))}">
+      <pre class="terminal-content"><span class="terminal-prompt" aria-hidden="true">$</span> <span${id} class="terminal-text${pending ? ' missing' : ''}">${esc(shown)}</span></pre>${copyControl}
+    </div>`;
+    }
     return `<div class="terminal-command" role="group" aria-label="${esc(t('Command', 'Commande'))}">
       <div class="terminal-bar"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="terminal-label">${esc(label)}</span>${copyControl}</div>
       <pre class="terminal-content"><span class="terminal-prompt" aria-hidden="true">$</span> <span${id} class="terminal-text${pending ? ' missing' : ''}">${esc(shown)}</span></pre>
@@ -284,7 +306,7 @@
 
   window.addEventListener('message', (event) => {
     const m = event.data;
-    const prevHere = here();
+    const prevHere = here() || ui.back;
     switch (m.type) {
       case 'init':
         I = { commands: m.commands || [], catalog: m.catalog, knownVersion: m.knownVersion, rules: m.rules || { en: '', fr: '' }, types: m.types || {}, forms: m.forms || {}, icons: m.icons || {}, tmpdir: m.tmpdir || '' };
@@ -295,13 +317,19 @@
         if (m.kept && Number(m.kept.promptWidth) >= 220) ui.promptWidth = Math.min(540, Math.max(220, Number(m.kept.promptWidth)));
         ICONS.clear();
         break;
-      case 'state':
+      case 'state': {
+        const prevLoading = Boolean(S && S.loading);
         S = m.state;
         ui.promptCache = {};
         ui.promptPending = {};
         if (ui.component && !(ui.component in (S.snapshots || {})) && S.spec && !componentIds().includes(ui.component)) ui.component = '';
         walkAfterState();
+        if (prevLoading && !S.loading && isFreezePage() && !ui.freeze.loading) {
+          ui.freeze.loading = true;
+          post({ type: 'loadFreezePlan' });
+        }
         break;
+      }
       case 'select':
         ui.forceWorkspace = true;
         ui.mode = 'component';
@@ -455,6 +483,28 @@
             if (ui.walk && ui.walk.current === cid) { ui.walk.copied = false; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
           }
         }
+        if (m.ok && m.target === 'command' && m.label === 'example add' && ui.command === 'example add') {
+          const ef = ui.exampleForm;
+          const id = (ui.form.name || 'EX1').trim();
+          const key = exampleScopeKey(ef.scope, exampleCurrentTarget(ef.scope));
+          ef.savedId = id;
+          ef.savedDirty = false;
+          ef.savedDismissed = false;
+          if (!Array.isArray(ef.justRecorded[key])) ef.justRecorded[key] = [];
+          if (!ef.justRecorded[key].includes(id)) ef.justRecorded[key].push(id);
+        }
+        if (m.ok && m.target === 'command' && m.label === 'example remove' && ui.command === 'example add') {
+          const ef = ui.exampleForm;
+          const key = exampleScopeKey(ef.scope, exampleCurrentTarget(ef.scope));
+          if (Array.isArray(ef.justRecorded[key])) ef.justRecorded[key] = ef.justRecorded[key].filter((x) => x !== ef.savedId);
+          ef.savedId = '';
+          ef.savedDirty = false;
+          ef.savedDismissed = false;
+        }
+        if (m.ok && m.target === 'command' && ui.mode === 'command' && ui.command === 'freeze') {
+          ui.freeze.loading = true;
+          post({ type: 'loadFreezePlan' });
+        }
         if (m.target === 'welcome') ui.reveal = 'welcome';  // Try it: its result shows under the cards, maybe below the fold
         if (m.target === 'overview') { pushBack({ mode: 'result' }); ui.mode = 'result'; ui.resultLabel = m.label || ''; ui.back = null; }
         break;
@@ -464,7 +514,7 @@
         askPreview();
         break;
       case 'result':
-        ui.results[m.target] = { html: m.html, raw: m.raw, args: m.args, ok: m.ok, label: m.label, refusal: m.refusal || '', warnings: m.warnings || [] };
+        ui.results[m.target] = { html: m.html, raw: m.raw, args: m.args, ok: m.ok, label: m.label, refusal: m.refusal || '', warnings: Array.isArray(m.warnings) ? m.warnings.slice() : [] };
         ui.raw[m.target] = false;
         if (m.ok && m.label === 'question add' && ui.askingMissingKey) {
           const k = ui.askingMissingKey;
@@ -485,6 +535,28 @@
             ui.resumeNeeded[cid] = true;
             if (ui.walk && ui.walk.current === cid) { ui.walk.copied = false; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
           }
+        }
+        if (m.ok && m.target === 'command' && m.label === 'example add' && ui.command === 'example add') {
+          const ef = ui.exampleForm;
+          const id = (ui.form.name || 'EX1').trim();
+          const key = exampleScopeKey(ef.scope, exampleCurrentTarget(ef.scope));
+          ef.savedId = id;
+          ef.savedDirty = false;
+          ef.savedDismissed = false;
+          if (!Array.isArray(ef.justRecorded[key])) ef.justRecorded[key] = [];
+          if (!ef.justRecorded[key].includes(id)) ef.justRecorded[key].push(id);
+        }
+        if (m.ok && m.target === 'command' && m.label === 'example remove' && ui.command === 'example add') {
+          const ef = ui.exampleForm;
+          const key = exampleScopeKey(ef.scope, exampleCurrentTarget(ef.scope));
+          if (Array.isArray(ef.justRecorded[key])) ef.justRecorded[key] = ef.justRecorded[key].filter((x) => x !== ef.savedId);
+          ef.savedId = '';
+          ef.savedDirty = false;
+          ef.savedDismissed = false;
+        }
+        if (m.ok && m.target === 'command' && ui.mode === 'command' && ui.command === 'freeze') {
+          ui.freeze.loading = true;
+          post({ type: 'loadFreezePlan' });
         }
         if (m.target === 'welcome') ui.reveal = 'welcome';
         if (ui.confirm && ui.confirm.target === m.target) ui.confirm = null;
@@ -516,6 +588,24 @@
         ui.tryIssue = { open: false, component: '', question: '', detected: '', saving: false, error: '', savedComp: '', savedQuestion: '' };
         tryPick(ui.tryForm.component || (((S.overview && S.overview.runs) || []).find((r) => r.ready) || {}).component || '');
         break;
+      case 'reviewView':  // 1.7.7 + 0093: shared AI Review view in the editor tab (no duplicate prompt box)
+        if (NAV) return;
+        pushBack({ mode: 'review' });
+        ui.forceWorkspace = true; ui.mode = 'review'; ui.back = null; ui.backArmed = null;
+        ui.reviewScope = { scope: m.scope || '', target: m.target || '' };
+        ui.reviewInline = { openId: '', comp: '', question: '', answer: '', saving: false, error: '', saved: null };
+        break;
+      case 'reviewSpecSaved': {
+        const ri = ui.reviewInline || {};
+        ri.saving = false;
+        if (m.ok) {
+          ri.saved = { comp: m.component || ri.comp, question: m.question || ri.question, answer: m.answer || '', isDecision: !!m.isDecision };
+          ri.error = '';
+        } else {
+          ri.error = m.error || t('Could not save to spec.', "Impossible d'enregistrer dans la spec.");
+        }
+        break;
+      }
       case 'tryQuestionSaved':
         ui.tryIssue.saving = false;
         if (m.ok) {
@@ -542,15 +632,21 @@
         break;
       case 'openCommand':
         ui.forceWorkspace = true;
-        // from this editor's page, or from the tool window: back to what this editor showed (1.4.1)
-        ui.back = ui.backArmed || (ui.mode === 'command' || ui.mode === 'skill' ? ui.back : here());
+        if (m.command === 'freeze') {
+          if (ui.goingBack) ui.goingBack = false;
+          else pushBack({ freeze: true }, prevHere);
+          ui.back = null;
+        } else {
+          // from this editor's page, or from the tool window: back to what this editor showed (1.4.1)
+          ui.back = commandBackTarget();
+        }
         ui.backArmed = null;
         ui.mode = 'command';
-        setCommand(m.command, m.values || {}, m.help || '');
+        setCommand(m.command, m.values || {}, m.help || '', m.adoptMode === true);
         break;
       case 'skill':
         ui.forceWorkspace = true;
-        ui.back = ui.backArmed || (ui.mode === 'command' || ui.mode === 'skill' ? ui.back : here());
+        ui.back = commandBackTarget();
         ui.backArmed = null;
         ui.mode = 'skill';
         ui.aiMenu = false;
@@ -560,11 +656,34 @@
         break;
       case 'vow':
         if (S) S.vows[m.component] = m.text;
-        ui.cards[m.component] = m.card || '';
-        if (m.card) ui.promptCache['component:' + m.component] = { ok: true, text: m.card };
         break;
-      case 'promptPreview': {  // 0070: live prompt Markdown preview payload (updates preview pane or detached panel in place)
-        const key = `${m.scope || 'component'}:${m.target || ''}`;
+      case 'exampleFolder': {  // 0108 + 0111: live folder listing (input/, expected/, scenario.feature) for example add
+        const ef = ui.exampleForm;
+        if (ef && m.folder === ef.folder) {
+          const prevSig = `${ef.input.join('|')}::${ef.expected.join('|')}::${ef.hasScenario ? ef.scenario : ''}`;
+          ef.input = Array.isArray(m.input) ? m.input : [];
+          ef.expected = Array.isArray(m.expected) ? m.expected : [];
+          ef.hasScenario = m.hasScenario === true;
+          if (!ef.scenarioDirty) {
+            ef.scenario = String(m.scenario || '');
+            ef.story = parseExampleScenario(ef.scenario);
+          }
+          if (ef.hasScenario && ef.scenario.trim()) ef.scenarioOpen = true;
+          const nextSig = `${ef.input.join('|')}::${ef.expected.join('|')}::${ef.hasScenario ? ef.scenario : ''}`;
+          if (ef.savedId && prevSig !== nextSig) ef.savedDirty = true;
+          ef.newError = String(m.error || '');
+          if (!ef.newError && m.bucket && ef.newBucket === m.bucket) {
+            ef.newBucket = '';
+            ef.newName = '';
+            ef.newContent = '';
+          }
+        }
+        break;
+      }
+      case 'promptPreview': {  // 0070 + 0093: live prompt Markdown preview payload (Build & Review)
+        const kind = m.kind || 'build';
+        const baseKey = `${m.scope || 'component'}:${m.target || ''}`;
+        const key = kind === 'build' ? baseKey : `${kind}:${baseKey}`;
         ui.promptCache[key] = { ok: !!m.ok, text: String(m.text || '') };
         delete ui.promptPending[key];
         if (!refreshPromptPreviewPane(false)) render();
@@ -637,8 +756,20 @@
         if (ui.command === 'brief plan' && m.field === 'from_file') {
           applyLoadedPlanBrief(m.path, typeof m.content === 'string' ? m.content : '');
         }
-        if (ui.command === 'init' && m.field === 'dir') followFolder();
-        if (ui.command === 'init' && m.field === 'template') post({ type: 'catalog', template: m.path });  // as typed (focusout)
+        if (ui.command === 'init' && m.field === 'dir') { followFolder(); requestInitScan(true); }
+        if (ui.command === 'init' && m.field === 'template') { ui.initTemplateTouched = true; requestInitScan(true); post({ type: 'catalog', template: m.path }); }  // as typed (focusout)
+        if (ui.command === 'component add' && m.field === 'file') { applyUnadoptedHint(m.path); askPreview(0); }
+        break;
+      case 'initScanned':
+        if (ui.command !== 'init') return;
+        ui.initScanLoading = false;
+        applyInitScan(m.data || null, 0);
+        break;
+      case 'freezePlan':
+        ui.freeze.loading = false;
+        ui.freeze.plan = m.ok ? (m.plan || null) : null;
+        ui.freeze.error = m.ok ? '' : String(m.error || t('Could not load the freeze plan.', 'Impossible de charger le plan de gel.'));
+        if (ui.freeze.plan && Number((ui.freeze.plan.counts || {}).ai_fixable) === 0) ui.freeze.aiPrompt = null;
         break;
       case 'planBriefLoaded':
         if (ui.command === 'brief plan' && String(ui.form.from_file || '').trim() === String(m.path || '').trim()) {
@@ -666,7 +797,8 @@
           }
         }
         const files = document.getElementById('form-files');
-        if (files) { files.innerHTML = filesBlock(ui.preview.files); applyStyles(files); }
+        if (files) { files.innerHTML = filesBlock(ui.preview.files, '', false, true); applyStyles(files); }
+        if (ui.promptFloating && isCommandPreviewPage()) syncPromptPopoutIfOpen();
         return;
       }
       default:
@@ -765,6 +897,7 @@
     if (ui.mode === 'briefs') return 'archvow: Briefs';
     if (ui.mode === 'templates') return 'archvow: Templates';
     if (ui.mode === 'try') return 'archvow: ' + t('Try it locally', 'Essayer en local');
+    if (ui.mode === 'review') return 'archvow: ' + t('AI Review', 'Revue IA');
     if (ui.mode === 'commandDocs') return 'archvow: ' + t('Command reference', 'Docs des commandes');
     if (ui.mode === 'project') return 'archvow: ' + t('Project items', 'Éléments du projet');
     if (ui.mode === 'command') return 'archvow: ' + ui.command;
@@ -789,6 +922,7 @@
         : ui.mode === 'briefs' ? 'Briefs'
         : ui.mode === 'templates' ? t('Templates', 'Templates')
         : ui.mode === 'try' ? t('Try it locally', 'Essayer en local')
+        : ui.mode === 'review' ? t('AI Review', 'Revue IA')
         : ui.mode === 'commandDocs' ? t('Command reference', 'Docs des commandes')
         : ui.mode === 'project' ? t('Project items', 'Éléments du projet')
         : ui.mode === 'command' ? 'archvow ' + ui.command : ui.mode === 'skill' ? skillLabel(ui.skill) : ui.mode === 'result' ? ui.resultLabel
@@ -798,6 +932,7 @@
       : ui.mode === 'briefs' ? 'Briefs'
       : ui.mode === 'templates' ? t('Project', 'Projet')
       : ui.mode === 'try' ? t('Project', 'Projet')
+      : ui.mode === 'review' ? t('Review', 'Revue')
       : ui.mode === 'commandDocs' ? t('Reference', 'Référence')
       : ui.mode === 'checks' ? t('Checks', 'Contrôles') : ui.mode === 'project' ? t('Project', 'Projet') : ui.mode === 'result' ? t('Result', 'Résultat')
         : ui.mode === 'search' ? t('Find', 'Recherche') : '';
@@ -805,12 +940,14 @@
     const named = (ui.mode === 'component' && ui.view !== 7 && ui.component && snapshot()) || (ui.mode === 'feature' && featureOf(ui.feature)) || (ui.mode === 'package' && S && S.spec);
     const backTo = { result: t('Result', 'Résultat'), search: t('Find', 'Recherche'), checks: t('Checks', 'Contrôles'),
       project: t('Project', 'Projet'), commandDocs: t('Reference', 'Référence'),
-      templates: 'Templates', try: t('Try it locally', 'Essayer en local') };
+      templates: 'Templates', try: t('Try it locally', 'Essayer en local'), review: t('AI Review', 'Revue IA') };
     const backTarget = (ui.back && ui.mode !== 'component') ? ui.back
       : (ui.backStack.length ? ui.backStack[ui.backStack.length - 1] : null);
     const back = backTarget
       ? backTarget.mode
         ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + (backTarget.label || backTo[backTarget.mode]))}">← ${esc(backTarget.label || backTo[backTarget.mode])}</button>`
+        : backTarget.freeze
+        ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + t('Adopt / Freeze', 'Adopter / Geler'))}">← ${esc(t('Adopt / Freeze', 'Adopter / Geler'))}</button>`
         : backTarget.pkg
         ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + ((S && S.project && S.project.name) || 'Package'))}">← ${esc((S && S.project && S.project.name) || 'Package')}</button>`
         : backTarget.briefs
@@ -819,14 +956,23 @@
         ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + backTarget.feature)}">← ${esc(backTarget.feature)}</button>`
         : `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + backTarget.component)}">← ${esc(backTarget.component)}</button>`
       : '';
-    const promptToggle = !NAV && isPromptPreviewPage()
-      ? `<button type="button" class="secondary small prompt-toggle${ui.promptOpen ? ' active' : ''}" data-a="togglePromptPreview" title="${esc(t('Show or close live prompt preview', "Afficher ou fermer l'aperçu du prompt"))}">◧ Prompt</button>`
+    const onCmdPreview = isCommandPreviewPage();
+    const promptToggle = !NAV && (isPromptPreviewPage() || onCmdPreview)
+      ? `<button type="button" class="secondary small prompt-toggle${ui.promptOpen ? ' active' : ''}" data-a="togglePromptPreview" title="${esc(onCmdPreview
+          ? t('Show or close command preview', "Afficher ou fermer l'aperçu de la commande")
+          : t('Show or close live prompt preview', "Afficher ou fermer l'aperçu du prompt"))}">${esc(onCmdPreview ? t('◧ Preview', '◧ Aperçu') : '◧ Prompt')}</button>`
       : '';
     return `<header class="top ${named ? 'slim' : ''}">
   <div class="brand">${back}<img src="${esc(window.ARCHVOW_LOGO)}" alt="" class="logo">
     <div><div class="kind">${esc(kind ? 'Archvow · ' + kind : 'Archvow')}</div>${named ? '' : `<div class="title">${esc(what || t('Specifications → understandable components', 'Des specs aux composants compréhensibles'))}</div>`}
     <div class="project" title="${esc(S.project.root)}">⌂ ${esc(S.project.name)}</div></div></div>
   <div class="right">${promptToggle}${reload}${log}</div></header>${progress}${noticeBanner()}`;
+  }
+
+  /** Shared compact × dismiss button for inline success, warning, and refusal messages. */
+  function dismissBtn(action, extra = '') {
+    const label = t('Dismiss', 'Fermer');
+    return `<button type="button" class="icon alert-close" data-a="${esc(action)}"${extra} title="${esc(label)}" aria-label="${esc(label)}">×</button>`;
   }
 
   /** 0036: non-blocking colour-coded inline notice (replaces modal popups, e.g. rule explanations). */
@@ -848,12 +994,14 @@
     if (ui.mode === 'briefs') return `<section class="detail-only briefs-editor">${briefsView()}</section>`;
     if (ui.mode === 'templates') return `<section class="detail-only">${templatesView()}</section>`;
     if (ui.mode === 'try') return `<section class="detail-only">${tryView()}</section>`;
+    if (ui.mode === 'review') return wrapWithPromptPreview(`<section class="detail-only">${reviewEditorView()}</section>`);
     if (ui.mode === 'checks') return `<section class="detail-only checks-editor">${checksView(true)}</section>`;
     if (ui.mode === 'commandDocs') return `<section class="detail-only">${commandReference()}</section>`;
     if (ui.mode === 'project') return `<section class="detail-only"><div class="card"><h3>${esc(t('Project items', 'Éléments du projet'))}</h3>${otherView()}</div></section>`;
     if (ui.mode === 'command') {
       const command = commandByName(ui.command);
-      return `<section class="detail-only">${command ? commandForm(command) : `<p class="muted">${esc(t('Select a command in the Archvow sidebar.', 'Sélectionne une commande dans le panneau Archvow.'))}</p>`}</section>`;
+      const section = `<section class="detail-only">${command ? commandForm(command) : `<p class="muted">${esc(t('Select a command in the Archvow sidebar.', 'Sélectionne une commande dans le panneau Archvow.'))}</p>`}</section>`;
+      return isFreezePromptActive() ? wrapWithPromptPreview(section) : section;
     }
     if (ui.mode === 'skill') return `<section class="detail-only">${skillForm()}</section>`;
     if (ui.mode === 'search') return `<section class="detail-only">${searchView(ui.search)}</section>`;
@@ -875,39 +1023,76 @@
     return entry ? str(entry, 'feature') : '';
   }
 
+  function reviewBaseBranch() {
+    const b = S && S.budget && str(S.budget, 'base');
+    return b || '';
+  }
+
+  function isFreezePromptActive() {
+    return !NAV && ui.mode === 'command' && ui.command === 'freeze' && !!(ui.freeze && ui.freeze.aiPrompt && ui.freeze.aiPrompt.text);
+  }
+
   function isPromptPreviewPage() {
     if (NAV || !S || !S.spec) return false;
+    if (isFreezePromptActive()) return true;
     if (ui.mode === 'component') return !!ui.component;
     if (ui.mode === 'feature') return !!ui.feature;
-    return ui.mode === 'package';
+    return ui.mode === 'package' || ui.mode === 'review';
+  }
+
+  function isCommandPreviewPage() {
+    return !NAV && ui.mode === 'command' && ui.command !== 'freeze' && !!commandByName(ui.command);
   }
 
   function activePromptSpec() {
     if (!isPromptPreviewPage()) return null;
+    if (isFreezePromptActive()) {
+      const p = ui.freeze.aiPrompt;
+      return { scope: 'fix', target: p.title, kind: 'fix', base: '', key: 'freeze:fix', titleName: p.title, showComp: false, showFeat: false, showPkg: false, showKinds: false, comp: '' };
+    }
     const isFree = projectMode() === 'free';
     const pkgName = (S && S.project && S.project.name) || 'package';
+    const base = reviewBaseBranch();
+    if (ui.mode === 'review') {
+      const rs = (ui.reviewScope && ui.reviewScope.scope) || '';
+      const rt = (ui.reviewScope && ui.reviewScope.target) || '';
+      const scope = (rs === 'feature' && rt) ? 'feature' : (rs === 'component' && rt) ? 'component' : 'package';
+      const target = scope === 'package' ? '' : rt;
+      const titleName = scope === 'package' ? (base ? `${pkgName} (vs ${base})` : pkgName) : rt;
+      return { scope, target, kind: 'review', base, key: `review:${scope}:${target}`, titleName, showComp: false, showFeat: false, showPkg: false, showKinds: false, comp: scope === 'component' ? target : '' };
+    }
     const comp = ui.mode === 'component' ? ui.component : '';
     const feat = ui.mode === 'feature' ? ui.feature : (comp ? componentFeatureName(comp) : '');
     const showComp = !!comp;
     const showFeat = !!feat;
-    const showPkg = isFree || ui.mode === 'package';
+    const showPkg = isFree || ui.mode === 'package' || ui.mode === 'feature';
     let scope = ui.promptScope || (ui.mode === 'package' ? 'package' : (ui.mode === 'feature' ? 'feature' : 'component'));
     if (scope === 'component' && !showComp) scope = showFeat ? 'feature' : 'package';
     if (scope === 'feature' && !showFeat) scope = showComp ? 'component' : 'package';
     if (scope === 'package' && !showPkg) scope = showComp ? 'component' : 'feature';
     const target = scope === 'package' ? '' : (scope === 'feature' ? feat : comp);
-    const titleName = scope === 'package' ? pkgName : (scope === 'feature' ? feat : comp);
-    return { scope, target, key: `${scope}:${target}`, titleName, showComp, showFeat, showPkg, comp };
+    const kind = ui.promptKind || 'build';
+    const titleName = scope === 'package' ? (kind === 'review' && base ? `${pkgName} (vs ${base})` : pkgName) : (scope === 'feature' ? feat : comp);
+    const key = kind === 'build' ? `${scope}:${target}` : `${kind}:${scope}:${target}`;
+    return { scope, target, kind, base, key, titleName, showComp, showFeat, showPkg, showKinds: true, comp };
+  }
+
+  function resumePreviewText(spec) {
+    if (!spec) return '';
+    if (spec.scope === 'package') return packageResumePromptText();
+    if (spec.scope === 'feature') return featureResumePromptText(spec.target);
+    return resumePromptText(spec.target);
   }
 
   function requestPromptPreview(spec) {
-    if (!spec || ui.promptCache[spec.key] || ui.promptPending[spec.key]) return;
-    if (spec.scope === 'component' && ui.cards && ui.cards[spec.target]) {
-      ui.promptCache[spec.key] = { ok: true, text: ui.cards[spec.target] };
-      return;
-    }
+    if (!spec || spec.kind === 'resume' || spec.kind === 'fix') return;
+    if (ui.promptCache[spec.key] || ui.promptPending[spec.key]) return;
     ui.promptPending[spec.key] = true;
-    post({ type: 'promptPreview', scope: spec.scope, target: spec.target });
+    if (spec.kind === 'review') {
+      post({ type: 'promptPreview', kind: 'review', scope: spec.scope, target: spec.target, base: spec.base || '' });
+    } else {
+      post({ type: 'promptPreview', scope: spec.scope, target: spec.target });
+    }
   }
 
   function activeComponentDrafts(compId) {
@@ -957,6 +1142,23 @@
   }
 
   function promptContextStripHtml(spec) {
+    if (spec.kind === 'fix') {
+      return `<div class="md-ctx resume" id="md-preview-ctx"><div class="md-ctx-row"><span class="md-ctx-body"><span class="md-ctx-title">${esc(t('AI fix prompt:', 'Prompt de correction IA :'))}</span> ${esc(t('paste in your coding AI chat — edits code/tests only (never .archvow/) and runs archvow check.', 'colle dans ton chat IA — modifie uniquement le code/tests (jamais .archvow/) puis lance archvow check.'))}</span><button type="button" class="link small" data-a="copyPromptPreview">${esc(t('Copy', 'Copier'))}</button></div></div>`;
+    }
+    if (spec.kind === 'resume') {
+      return `<div class="md-ctx resume" id="md-preview-ctx"><div class="md-ctx-row"><span class="md-ctx-body"><span class="md-ctx-title">${esc(t('Resume prompt:', 'Prompt de reprise :'))}</span> ${esc(t('paste in the same coding chat — forces spec re-read & finish-all continuity.', 'colle dans le même chat de codage — relit la spec et termine tout sans arrêt.'))}</span><button type="button" class="link small" data-a="copyPromptPreview">${esc(t('Copy', 'Copier'))}</button></div></div>`;
+    }
+    if (spec.kind === 'review') {
+      const scopeHint = spec.scope === 'component'
+        ? t(`optional audit of ${spec.target} — paste in a fresh chat.`, `audit optionnel de ${spec.target} — colle dans un nouveau chat.`)
+        : spec.scope === 'feature'
+        ? t(`feature ${spec.target} + brief coverage — paste in a fresh chat.`, `fonctionnalité ${spec.target} + briefs — colle dans un nouveau chat.`)
+        : spec.base
+        ? t(`branch changes vs ${spec.base} (uncommitted included) — paste in a fresh chat.`, `changements vs ${spec.base} (non committés inclus) — colle dans un nouveau chat.`)
+        : t('implemented components — paste in a fresh chat.', 'composants implémentés — colle dans un nouveau chat.');
+      const openLink = ui.mode === 'review' ? '' : `<button type="button" class="link small" data-a="openReviewView" ${attrs({ scope: spec.scope === 'package' ? '' : spec.scope, target: spec.scope === 'package' ? '' : spec.target })}>${esc(t('Review →', 'Revue →'))}</button>`;
+      return `<div class="md-ctx review" id="md-preview-ctx"><div class="md-ctx-row"><span class="md-ctx-body"><span class="md-ctx-title">${esc(t('Review prompt:', 'Prompt de revue :'))}</span> ${esc(scopeHint)}</span>${openLink}</div></div>`;
+    }
     if (ui.promptFullLoading) {
       return `<div class="md-ctx loading" id="md-preview-ctx" aria-busy="true"><div class="md-ctx-row"><span class="md-ctx-body"><span class="md-ctx-title">${esc(t('Opening full prompt…', 'Ouverture du prompt complet…'))}</span></span><button type="button" class="md-ctx-cancel" data-a="cancelFullPrompt">${esc(t('Cancel', 'Annuler'))}</button></div><div class="md-ctx-track" role="progressbar" aria-label="${esc(t('Opening full prompt', 'Ouverture du prompt complet'))}"><div class="md-ctx-fill"></div></div></div>`;
     }
@@ -1161,18 +1363,40 @@
   }
 
   function currentPromptPreviewText(spec) {
-    const entry = spec && ui.promptCache[spec.key];
+    if (!spec) return '';
+    if (spec.kind === 'fix') return (ui.freeze && ui.freeze.aiPrompt && ui.freeze.aiPrompt.text) || '';
+    if (spec.kind === 'resume') return resumePreviewText(spec);
+    const entry = ui.promptCache[spec.key];
     if (!entry || !entry.text) return '';
+    if (spec.kind === 'review') return entry.text;
     return applyLiveDraftsToPrompt(entry.text, spec).split(PROMPT_LIVE_MARK).join('');
   }
 
   function promptPreviewBodyHtml(spec) {
+    if (spec.kind === 'fix') {
+      const txt = currentPromptPreviewText(spec);
+      return txt ? renderPromptMarkdown(txt) : '';
+    }
+    if (spec.kind === 'resume') {
+      const txt = resumePreviewText(spec);
+      return txt ? renderPromptMarkdown(`# ↻ ${t('Resume AI', "Reprendre l'IA")} — ${spec.titleName}\n\n${txt}`) : '';
+    }
     const entry = ui.promptCache[spec.key];
     if (!entry) return `<p class="muted small">${esc(t('Loading prompt…', 'Chargement du prompt…'))}</p>`;
     if (!entry.text) return `<p class="muted small">${esc(t('No prompt available yet.', 'Aucun prompt disponible pour le moment.'))}</p>`;
     if (!entry.ok) return `<pre class="md-raw">${esc(entry.text)}</pre>`;
-    const liveMd = applyLiveDraftsToPrompt(entry.text, spec);
+    const liveMd = spec.kind === 'build' ? applyLiveDraftsToPrompt(entry.text, spec) : entry.text;
     return renderPromptMarkdown(liveMd);
+  }
+
+  /** 0103: shared preview chrome bar reused by both Prompt preview and Command preview (zero duplication). */
+  function previewChromeBar(opts) {
+    const copySvg = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="10" rx="1"/><path d="M11 14H3a1 1 0 0 1-1-1V5"/></svg>';
+    const dis = opts.disabled ? ' disabled' : '';
+    return `<div class="md-bar">
+        <div class="md-bar-left"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="md-bar-label" title="${esc(opts.title)}">${esc(opts.title)}</span></div>
+        <div class="md-bar-actions">${opts.scopeSeg || ''}<button type="button" class="md-icon-btn" data-a="copyPromptPreview" title="${esc(opts.copyTitle)}" aria-label="${esc(opts.copyTitle)}"${dis}>${copySvg}</button><button type="button" class="md-icon-btn" data-a="togglePromptFloat" title="${esc(t('Detach into a separate window', 'Détacher dans une fenêtre séparée'))}"${dis}>❐</button><button type="button" class="md-icon-btn" data-a="closePromptPreview" title="${esc(t('Close preview', "Fermer l'aperçu"))}" aria-label="${esc(t('Close preview', "Fermer l'aperçu"))}"${dis}>×</button></div>
+      </div>`;
   }
 
   function promptPreviewHtml() {
@@ -1188,16 +1412,59 @@
     const scopeSeg = scopes.length > 1
       ? `<div class="md-seg" role="group">${scopes.map(([id, lbl]) => `<button type="button" class="${spec.scope === id ? 'active' : ''}" data-a="setPromptScope" data-scope="${id}"${dis}>${esc(lbl)}</button>`).join('')}</div>`
       : '';
-    const copySvg = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="10" rx="1"/><path d="M11 14H3a1 1 0 0 1-1-1V5"/></svg>';
+    const kindTabs = spec.showKinds
+      ? `<div class="md-kinds" role="tablist" aria-label="${esc(t('Prompt type', 'Type de prompt'))}">${[
+          ['build', t('Build', 'Build')],
+          ['resume', t('Resume', 'Reprise')],
+          ['review', t('Review', 'Revue')],
+        ].map(([k, lbl]) => `<button type="button" role="tab" aria-selected="${spec.kind === k ? 'true' : 'false'}" class="md-kind-btn ${spec.kind === k ? `active k-${k}` : ''}" data-a="setPromptKind" data-kind="${k}"${dis}>${esc(lbl)}</button>`).join('')}</div>`
+      : '';
     const resizer = `<div class="prompt-resizer" data-drag="prompt-resize" title="${esc(t('Drag to resize preview (double-click to reset)', 'Glisser pour redimensionner (double-clic pour réinitialiser)'))}"></div>`;
     return `${resizer}<aside class="md-preview${loading ? ' is-loading' : ''}" aria-label="${esc(t('Prompt preview', 'Aperçu du prompt'))}">
-      <div class="md-bar">
-        <div class="md-bar-left"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="md-bar-label" title="${esc(spec.titleName)}">${esc(spec.titleName)}</span></div>
-        <div class="md-bar-actions">${scopeSeg}<button type="button" class="md-icon-btn" data-a="copyPromptPreview" title="${esc(t('Copy prompt Markdown', 'Copier le prompt Markdown'))}" aria-label="${esc(t('Copy prompt Markdown', 'Copier le prompt Markdown'))}"${dis}>${copySvg}</button><button type="button" class="md-icon-btn" data-a="togglePromptFloat" title="${esc(t('Detach into a separate window', 'Détacher dans une fenêtre séparée'))}"${dis}>❐</button><button type="button" class="md-icon-btn" data-a="closePromptPreview" title="${esc(t('Close preview', "Fermer l'aperçu"))}" aria-label="${esc(t('Close preview', "Fermer l'aperçu"))}"${dis}>×</button></div>
-      </div>
+      ${previewChromeBar({ title: spec.titleName, scopeSeg, copyTitle: t('Copy prompt Markdown', 'Copier le prompt Markdown'), disabled: loading })}
+      ${kindTabs}
       ${promptContextStripHtml(spec)}
       <div class="md-scroll" id="md-preview-scroll" data-scroll="promptPreview">${promptPreviewBodyHtml(spec)}</div>
     </aside>`;
+  }
+
+  /** 0103: Command preview inner body reused verbatim for both docked preview and detached popout window. */
+  function commandPreviewBodyHtml(command) {
+    const name = command.path.join(' ');
+    const entry = formEntry(name);
+    const undo = name === 'init' && ui.preview.mode === 'undo';
+    const does = undo ? ui.preview.does : pair(entry.does);
+    const shown = ui.preview.text || ui.preview.missing;
+    return `<h4>${esc(t('What archvow will do', 'Ce que va faire archvow'))}</h4>
+  ${does ? `<p class="pv-does">${esc(does)}</p>` : ''}<div class="pv-sec-title">${esc(t('The command', 'La commande'))}</div>
+  ${terminalCommand(shown || 'archvow ' + name, { id: 'form-preview', missing: !ui.preview.text, bare: true })}
+  <div id="form-files">${filesBlock(ui.preview.files, '', false, true)}</div>
+  <div id="form-adopt">${initAdoptPreview()}</div>
+  <p class="pv-refusal">${esc(t('If archvow refuses (a name already taken, words that protect nothing...), its message shows in red under the form, before anything is written.',
+    "Si archvow refuse (un nom déjà pris, des mots qui ne protègent rien...), son message s'affiche en rouge sous le formulaire, avant que rien ne soit écrit."))}</p>`;
+  }
+
+  function commandPreviewHtml(command) {
+    const name = command.path.join(' ');
+    return `<aside class="form-pane" data-preview="command" aria-label="${esc(t('Command preview', 'Aperçu de la commande'))}">
+  ${previewChromeBar({ title: 'archvow ' + name, copyTitle: t('Copy command', 'Copier la commande'), disabled: false })}
+  <div class="md-scroll">${commandPreviewBodyHtml(command)}</div></aside>`;
+  }
+
+  function commandPopoutPayload(command) {
+    const name = command.path.join(' ');
+    return {
+      titleName: 'archvow ' + name,
+      scope: '',
+      showComp: false,
+      showFeat: false,
+      showPkg: false,
+      ctxHtml: '',
+      bodyHtml: `<div class="form-pane">${commandPreviewBodyHtml(command)}</div>`,
+      plain: ui.preview.text || ui.preview.missing || '',
+      fullLoading: false,
+      fr: fr(),
+    };
   }
 
   function promptPopoutPayload(spec) {
@@ -1217,8 +1484,13 @@
 
   function syncPromptPopoutIfOpen() {
     if (!ui.promptFloating) return;
-    if (!ui.promptOpen || !isPromptPreviewPage()) {
+    if (!ui.promptOpen || (!isPromptPreviewPage() && !isCommandPreviewPage())) {
       post({ type: 'promptPopoutClose' });
+      return;
+    }
+    if (isCommandPreviewPage()) {
+      const cmd = commandByName(ui.command);
+      if (cmd) post({ type: 'promptPopoutSync', ...commandPopoutPayload(cmd) });
       return;
     }
     const spec = activePromptSpec();
@@ -1298,14 +1570,26 @@
       const up = S.upgrade;
       const dryCmd = up.dryRunCommand || 'archvow upgrade --dry-run';
       const runCmd = up.command || 'archvow upgrade';
-      const heading = t(`Project upgrade needed (vow ${up.vowFormat} → vow ${up.expectedVowFormat})`,
-        `Mise à niveau du projet requise (vow ${up.vowFormat} → vow ${up.expectedVowFormat})`);
-      const detail = up.message || t(
-        `This project uses .vow format version ${up.vowFormat}, while the installed archvow uses format version ${up.expectedVowFormat}. Preview the changes first, then upgrade on a branch and review with git diff.`,
-        `Ce projet utilise le format .vow version ${up.vowFormat}, tandis que l'archvow installé utilise la version ${up.expectedVowFormat}. Prévisualise d'abord les changements, puis mets à niveau sur une branche et relis avec git diff.`
-      );
+      const sameFmt = up.vowFormat === up.expectedVowFormat;
+      const migs = Array.isArray(up.migrations) ? up.migrations.filter((m) => m && m.id) : [];
+      const heading = sameFmt
+        ? t('Project upgrade needed', 'Mise à niveau du projet requise')
+        : t(`Project upgrade needed (vow ${up.vowFormat} → vow ${up.expectedVowFormat})`,
+            `Mise à niveau du projet requise (vow ${up.vowFormat} → vow ${up.expectedVowFormat})`);
+      const localized = sameFmt
+        ? t('This project has pending layout or configuration migrations. Preview the changes first, then upgrade on a branch and review with git diff.',
+            'Ce projet a des migrations de structure ou de configuration en attente. Prévisualise d\'abord les changements, puis mets à niveau sur une branche et relis avec git diff.')
+        : t(
+            `This project uses .vow format version ${up.vowFormat}, while the installed archvow uses format version ${up.expectedVowFormat}. Preview the changes first, then upgrade on a branch and review with git diff.`,
+            `Ce projet utilise le format .vow version ${up.vowFormat}, tandis que l'archvow installé utilise la version ${up.expectedVowFormat}. Prévisualise d'abord les changements, puis mets à niveau sur une branche et relis avec git diff.`
+          );
+      // Avoid repeating migration summaries when the structured list is shown (also keeps FR intro intact).
+      const detail = migs.length ? localized : (up.message || localized);
+      const migList = migs.length
+        ? `<ul class="small">${migs.map((m) => `<li><code>${esc(m.id)}</code> — ${esc(m.summary || '')}</li>`).join('')}</ul>`
+        : '';
       return `<section class="welcome"><h2>${esc(t('Archvow · Upgrade required', 'Archvow · Mise à niveau requise'))}</h2>
-  <section class="card"><h3>${esc(heading)}</h3><p>${esc(detail)}</p><p class="mono small muted">${esc(S.project.root)}</p>
+  <section class="card"><h3>${esc(heading)}</h3><p>${esc(detail)}</p>${migList}<p class="mono small muted">${esc(S.project.root)}</p>
   ${runsLine()}
   <pre class="mono small">${esc(dryCmd + '\n' + runCmd)}</pre>
   <div class="row wrap">${btn(t('Preview upgrade (--dry-run)', 'Prévisualiser (--dry-run)'), 'upgradeDryRun', '', false, 'secondary')}
@@ -1330,17 +1614,20 @@
     <div class="row try-row"><label for="try-example" class="muted">${esc(t('Example', 'Exemple'))}</label>
     <select id="try-example" data-change="tryExample">${TRY_EXAMPLES.map(([v, l]) => `<option value="${v}" ${ui.tryExample === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
     ${btn(t('Try it', "L'essayer"), 'tryExample', '', false, 'secondary')}</div></section>` : '';
+    const existingCode = fresh && offered('init') && !!(S.initScan && S.initScan.scan && S.initScan.scan.state === 'existing');
     return `<section class="welcome"><h2>${esc(t('Archvow · Getting started', 'Archvow · Démarrage'))}</h2>
   <section class="card"><h3>${esc(title)}</h3><p>${esc(detail)}</p><p class="mono small muted">${esc(S.project.root)}</p>
   ${runsLine()}
   ${S.welcomeError ? `<pre class="error">${esc(S.welcomeError)}</pre>` : ''}
   ${S.compat && S.compat.state !== 'ok' && !(S.install && S.install.reason) ? `<p><b>${esc(S.compat.text)}</b></p>` : ''}
   ${installCard()}
-  <div class="row wrap">${offered('init') ? btn(t('Initialize Archvow', 'Initialiser Archvow'), 'init', '', !fresh)
-    : `<span class="muted">${esc(t('An architect sets archvow up in this project (your role: Developer).', "Un architecte installe archvow dans ce projet (ton rôle : Développeur)."))}</span>`}
+  ${existingCode ? welcomeScanNotice() : ''}
+  <div class="row wrap">${offered('init')
+    ? (existingCode
+      ? `${btn(t('Adopt existing code', 'Adopter le code existant'), 'adoptInit', '', false)}${btn(t('New project…', 'Nouveau projet…'), 'init', '', false, 'secondary')}`
+      : btn(t('Initialize Archvow', 'Initialiser Archvow'), 'init', '', !fresh))
+    : `<span class="muted">${esc(t('An architect sets archvow up in this project (your role: Developer).', "Un architecte installe archvow dans ce projet (ton rôle : Développeur)."))}</span>${btn(t('Switch to Architect', 'Passer en Architecte'), 'role', attrs({ value: 'architect' }), false, 'secondary')}`}
   ${btn(t('Configure Python', 'Configurer Python'), 'settings', '', false, 'secondary')}${btn(t('Retry', 'Réessayer'), 'refresh', '', false, 'secondary')}</div>
-  ${fresh && offered('init') ? `<p class="muted small">${t('Code already here? In Initialize, choose <b>Adopt</b>: your modules become components where they are, and Check then shows what the code does that no spec says.',
-    'Du code déjà là ? Dans Initialiser, choisis <b>Adopter</b> : tes modules deviennent des composants là où ils sont, et Contrôler montre ensuite ce que le code fait sans qu\'aucune spec ne le dise.')}</p>` : ''}
   ${confirmation('welcome')}</section>
   ${tryCard}
   ${resultCard('welcome')}${tryFollowUp('welcome', fresh)}
@@ -1726,6 +2013,69 @@
     return `<button class="link budget-inline${full ? ' full' : ''}" data-a="budget" title="${esc(tip)}">${esc(label)}</button>`;
   }
 
+  /** 1.7.7: translate archvow CLI English first_steps titles & details when the UI language is French. */
+  function trFirstStep(text) {
+    const s = String(text || '');
+    if (!fr() || !s) return s;
+    const exact = {
+      'Plan the product': 'Planifier le produit',
+      'Answer the foundations': 'Répondre aux fondations',
+      'Add a feature': 'Ajouter une fonctionnalité',
+      "Add the feature's components and answer their decisions": 'Ajouter les composants et répondre aux décisions',
+      'Build them, then Check': 'Construire, puis Contrôler',
+      'Build the package with AI, then Check': "Construire le package avec l'IA, puis Contrôler",
+      'Commit': 'Commiter',
+      'Freeze existing findings': 'Geler les constats existants',
+      'Adopt existing modules': 'Adopter les modules existants',
+      'Adopt or freeze existing code': "Adopter ou geler l'existant",
+      'A brief: what to build, one section per feature': 'Un brief : quoi construire, une section par fonctionnalité',
+      'A brief: what the package must do, one section per feature': 'Un brief : ce que le package doit faire, une section par fonctionnalité',
+      'What the product does': 'Ce que fait le produit',
+      'Their decisions are made': 'Leurs décisions sont prises',
+      'What each one must do, then its decisions': 'Ce que chacun doit faire, puis ses décisions',
+      'Their code and tests, checked against the spec': 'Leur code et leurs tests, vérifiés par rapport à la spec',
+      'The AI (or you) writes each one from its task': "L'IA (ou toi) écrit chacun à partir de sa tâche",
+      'The AI writes the code and tests from the feature prompt': "L'IA écrit le code et les tests à partir du prompt de la fonctionnalité",
+      'Copy the feature prompt so the AI drafts components and proposals': "Copie le prompt de la fonctionnalité pour que l'IA rédige les composants et propositions",
+      'Copy the package prompt so the AI creates features, components, proposals, and code': "Copie le prompt du package pour que l'IA crée fonctionnalités, composants, propositions et code",
+      'The hooks run the same checks as CI; then open a merge request': 'Les hooks lancent les mêmes contrôles que la CI ; ouvre ensuite une merge request',
+    };
+    if (s in exact) return exact[s];
+    let out = s;
+    out = out.replace(/^Draft & review (.+) with AI$/, "Rédiger et relire $1 avec l'IA");
+    out = out.replace(/^Build (.+), then Check$/, 'Construire $1, puis Contrôler');
+    out = out.replace(/^(\d+) existing findings? \((\d+) unadopted\) — adopt, fix, or freeze$/, (_, n, u) =>
+      `${n} ${n === '1' ? 'constat existant' : 'constats existants'} (${u} non ${u === '1' ? 'adopté' : 'adoptés'}) — adopte, corrige ou gèle`);
+    out = out.replace(/^(\d+) existing findings? — fix or freeze so only new issues block$/, (_, n) =>
+      `${n} ${n === '1' ? 'constat existant' : 'constats existants'} — corrige ou gèle pour ne bloquer que les nouveaux`);
+    out = out.replace(/^(\d+) existing findings? — freeze so only new issues block$/, (_, n) => `${n} ${n === '1' ? 'constat existant' : 'constats existants'} — gèle pour ne bloquer que les nouveaux`);
+    out = out.replace(/^(\d+) frozen in \.archvow\/frozen\.json · (\d+) unadopted — adopt or unfreeze when ready$/, (_, n, u) =>
+      `${n} gelés dans .archvow/frozen.json · ${u} non ${u === '1' ? 'adopté' : 'adoptés'} — adopte ou dégèle quand tu es prêt`);
+    out = out.replace(/^(\d+) frozen in \.archvow\/frozen\.json — only new issues block$/, '$1 gelés dans .archvow/frozen.json — seuls les nouveaux bloquent');
+    out = out.replace(/^(\d+) unadopted modules? — adopt when ready$/, (_, n) =>
+      `${n} ${n === '1' ? 'module non adopté' : 'modules non adoptés'} — adopte quand tu es prêt`);
+    out = out.replace(/^(\d+) unadopted modules? · next: (.+)$/, (_, n, f) => `${n} ${n === '1' ? 'module non adopté' : 'modules non adoptés'} · suivant : ${f}`);
+    out = out.replace(/^Change budget reached \((.+?)\/(.+?) files · (.+?)\/(.+?) lines\) - commit this slice, then continue$/,
+      'Budget de changement atteint ($1/$2 fichiers · $3/$4 lignes) — commite cette tranche, puis continue');
+    out = out.replace(/(\d+) features? · (\d+) components? built and checked/g, (_, f, c) =>
+      `${f} ${f === '1' ? 'fonctionnalité' : 'fonctionnalités'} · ${c} ${c === '1' ? 'composant construit et vérifié' : 'composants construits et vérifiés'}`);
+    out = out.replace(/(\d+) features? · (\d+) of (\d+) built · next: /g, (_, f, b, tot) =>
+      `${f} ${f === '1' ? 'fonctionnalité' : 'fonctionnalités'} · ${b} sur ${tot} construits · suivant : `);
+    out = out.replace(/(\d+) of (\d+) built · next: /g, '$1 sur $2 construits · suivant : ');
+    out = out.replace(/(\d+) of (\d+) built\b/g, '$1 sur $2 construits');
+    out = out.replace(/(\d+) of (\d+) specified/g, '$1 sur $2 spécifiés');
+    out = out.replace(/(\d+) components? reviewed and specified/g, (_, n) => `${n} ${n === '1' ? 'composant relu et spécifié' : 'composants relus et spécifiés'}`);
+    out = out.replace(/(\d+) components? · (\d+) AI items? to review/g, (_, c, a) => `${c} composants · ${a} ${a === '1' ? 'élément IA' : 'éléments IA'} à relire`);
+    out = out.replace(/(\d+) open decisions? \(([^)]+)\)/g, (_, n, c) => `${n} ${n === '1' ? 'décision ouverte' : 'décisions ouvertes'} (${c})`);
+    out = out.replace(/ · (\d+) AI items? \(optional\)/g, (_, n) => ` · ${n} ${n === '1' ? 'élément IA' : 'éléments IA'} (facultatif)`);
+    out = out.replace(/(\d+) decisions?, (\d+) with a suggestion/g, (_, d, o) => `${d} ${d === '1' ? 'décision' : 'décisions'}, ${o} avec suggestion`);
+    out = out.replace(/(\d+) decisions?\b/g, (_, d) => `${d} ${d === '1' ? 'décision' : 'décisions'}`);
+    out = out.replace(/: (\d+) errors?\b/g, (_, n) => ` : ${n} ${n === '1' ? 'erreur' : 'erreurs'}`);
+    out = out.replace(/: (\d+) open\b/g, (_, n) => ` : ${n} ${n === '1' ? 'ouverte' : 'ouvertes'}`);
+    out = out.replace(/ and (\d+) more\b/g, ' et $1 autres');
+    return out;
+  }
+
   /** First steps (0.25.0): archvow's steps (workspace --json first_steps), read from the spec, the check and Git. The
    *  current step has the button that does it. 1.7.5: the card never goes - First steps (the first feature), Next ·
    *  feature (each later one: its steps), All built (Add feature, Plan); an older archvow: it goes once all are done. */
@@ -1771,6 +2121,8 @@
         : btn(t('Specify', 'Spécifier'), 'walk', attrs({ kind: 'specify', scope: 'feature', value: (W().featureOf || {})[specify[1]] || '' }));
       const build = /^archvow prompt --feature (\S+)$/.exec(step.command);
       if (build) return btn(t('Build ▸', 'Construire ▸'), 'walk', attrs({ kind: 'build', scope: 'feature', value: build[1] }));
+      if (step.step === 'freeze') return btn(t('Adopt / Freeze', 'Adopter / Geler'), 'openCommand', attrs({ command: 'freeze' }));
+      if (step.step === 'adopt') return btn(t('Adopt', 'Adopter'), 'adoptNext', '');
       if (step.step === 'plan') return btn(t('Plan', 'Planifier'), 'planProduct', '');  // 1.7.5: the card starts here
       if (step.step === 'feature') return btn(t('Add feature', 'Ajouter une feature'), 'addFeature', '');
       if (step.step === 'component') return btn(t('Add component', 'Ajouter un composant'), 'addComponent', '');
@@ -1813,7 +2165,7 @@
       const now = i === f.current;
       const mark = step.done ? '✓' : String(i + 1);
       return `<li class="first-step${now ? ' now' : ''}${step.done ? ' done' : ''}"><span class="step-mark" aria-hidden="true">${mark}</span>
-        <div class="step-text"><span class="step-title">${esc(step.title)}</span><span class="step-detail" title="${esc(step.command)}">${esc(step.detail)}</span>${now && step.progress && step.progress.total > 1 && step.progress.done > 0
+        <div class="step-text"><span class="step-title">${esc(trFirstStep(step.title))}</span><span class="step-detail" title="${esc(step.command)}">${esc(trFirstStep(step.detail))}</span>${now && step.progress && step.progress.total > 1 && step.progress.done > 0
           ? `<span class="step-bars" aria-hidden="true">${Array.from({ length: step.progress.total }, (_, k) => `<i class="${k < step.progress.done ? 'done' : ''}"></i>`).join('')}</span>` : ''}${step.step === 'build' ? testsLine() : ''}</div>
         ${also(step)}${now ? button(step) : ''}</li>`;
     }).join('');
@@ -1887,19 +2239,160 @@
     <div class="row wrap">${btn(t('Developer', 'Développeur'), 'role', attrs({ value: 'developer' }))}${btn(t('Architect', 'Architecte'), 'role', attrs({ value: 'architect' }), false, 'secondary')}</div></div>`;
   }
 
+  function reviewLine() {
+    const rev = targetReview(null);
+    const hasCoded = Object.values((S && S.snapshots) || {}).some((c) => ['implemented', 'tested', 'verified'].includes(str(c, 'status').toLowerCase()));
+    if (!rev || (!rev.hasReport && !hasCoded)) return '';
+    if (!rev.hasReport) {
+      return `<div class="review-line"><span class="muted small">${esc(t('Review · not run yet', 'Revue · pas encore lancée'))}</span><button class="link small" data-a="openReviewView">${esc(t('Open →', 'Ouvrir →'))}</button></div>`;
+    }
+    if (rev.high > 0) {
+      const counts = `${rev.high} HIGH${rev.medium ? ` · ${rev.medium} MED` : ''}${rev.questions ? ` · ${rev.questions} Q` : ''}`;
+      return `<div class="review-line bad"><span class="small"><b>✖ ${esc(t('Review · ', 'Revue · '))}${esc(counts)}</b></span><button class="link small" data-a="openReviewView">${esc(t('Open →', 'Ouvrir →'))}</button></div>`;
+    }
+    const who = rev.reviewer ? ` (${rev.reviewer})` : '';
+    return `<div class="review-line ok"><span class="small"><b>✓ ${esc(t('Review · 0 HIGH', 'Revue · 0 HIGH'))}${esc(who)}</b></span><button class="link small" data-a="openReviewView">${esc(t('View →', 'Voir →'))}</button></div>`;
+  }
+
+  function allSpecComponents() {
+    const out = [];
+    for (const cont of list(S && S.spec, 'containers')) {
+      for (const c of list(cont, 'components')) {
+        const id = str(c, 'id');
+        if (id) out.push({ id, label: `${id}${str(c, 'feature') ? ` (${str(c, 'feature')})` : ''}` });
+      }
+    }
+    return out;
+  }
+
+  function detectReviewComponent(text, fallback) {
+    const hay = String(text || '');
+    for (const c of allSpecComponents()) {
+      if (hay.includes(c.id)) return c.id;
+    }
+    return fallback || (allSpecComponents()[0] && allSpecComponents()[0].id) || '';
+  }
+
+  /** 0093: Inline Answer / Ask panel inside AI Review (inspired by Try it locally 0050; blank -> question add, filled -> decision add). */
+  function reviewInlinePanel(id) {
+    const ri = ui.reviewInline || {};
+    if (ri.openId !== id) return '';
+    if (ri.saved) {
+      const s = ri.saved;
+      if (s.isDecision) {
+        return `<div class="try-issue-panel try-issue-saved"><div class="try-saved-body">
+          <div class="try-saved-head"><div class="try-saved-title">✓ ${esc(t(`Decision recorded on ${s.comp}`, `Décision enregistrée sur ${s.comp}`))}</div>${dismissBtn('reviewInlineClose')}</div>
+          <div class="try-saved-quote"><b>Q:</b> “${esc(s.question)}”<br><b>A:</b> ${esc(s.answer)}</div>
+          <div class="row">${btn(t('↻ Copy Resume AI', "↻ Copier Reprendre l'IA"), 'reviewInlineResume', attrs({ id: s.comp }))}
+            ${btn(t(`Open ${s.comp} →`, `Ouvrir ${s.comp} →`), 'reviewInlineOpenComp', attrs({ id: s.comp }), false, 'secondary')}
+            ${btn(t('Done', 'Terminer'), 'reviewInlineClose', '', false, 'secondary')}</div>
+        </div></div>`;
+      }
+      return `<div class="try-issue-panel try-issue-saved"><div class="try-saved-body">
+        <div class="try-saved-head"><div class="try-saved-title">✓ ${esc(t(`Open question saved on ${s.comp}`, `Question ouverte enregistrée sur ${s.comp}`))}</div>${dismissBtn('reviewInlineClose')}</div>
+        <div class="try-saved-quote">“${esc(s.question)}”</div>
+        <div class="row">${btn(t(`Go to ${s.comp} to answer →`, `Aller répondre sur ${s.comp} →`), 'reviewInlineOpenComp', attrs({ id: s.comp }))}
+          ${btn(t('Done', 'Terminer'), 'reviewInlineClose', '', false, 'secondary')}</div>
+      </div></div>`;
+    }
+    const comps = allSpecComponents();
+    const chosen = ri.comp || (comps[0] && comps[0].id) || '';
+    const opts = comps.map((c) => `<option value="${esc(c.id)}" ${c.id === chosen ? 'selected' : ''}>${esc(c.label)}</option>`).join('');
+    const err = ri.error ? `<p class="try-issue-err">${esc(ri.error)}</p>` : '';
+    const isDecision = !!(ri.answer || '').trim();
+    const canSave = !ri.saving && !!chosen && !!(ri.question || '').trim();
+    const saveLbl = isDecision ? t('Save decision', 'Enregistrer la décision') : t('Save open question', 'Enregistrer la question ouverte');
+    return `<div class="try-issue-panel">
+      <div class="try-issue-head"><span>${esc(t('Record in spec', 'Enregistrer dans la spec'))}</span>
+        <button type="button" class="icon" data-a="reviewInlineClose" title="${esc(t('Close', 'Fermer'))}" aria-label="${esc(t('Close', 'Fermer'))}">×</button></div>
+      <div class="try-issue-body">
+        <label class="form-field"><span>${esc(t('Component', 'Composant'))}</span>
+          <select data-change="reviewInlineComp">${opts}</select></label>
+        <label class="form-field"><span>${esc(t('Question', 'Question'))}</span>
+          <textarea rows="2" data-input="reviewInlineQ" data-keep="rev-inline-q">${esc(ri.question || '')}</textarea></label>
+        <label class="form-field"><span>${esc(t('Your answer (optional — leave blank to save open, or reply now to decide immediately)', 'Ta réponse (optionnelle — vide = question ouverte, remplie = décision enregistrée)'))}</span>
+          <textarea rows="2" data-input="reviewInlineA" data-keep="rev-inline-a" placeholder="${esc(t('Leave blank for an open question, or type the decided answer now…', 'Laisse vide pour une question ouverte, ou écris la décision maintenant…'))}">${esc(ri.answer || '')}</textarea></label>
+        ${err}
+        <div class="row">${btn(saveLbl, 'reviewInlineSave', '', !canSave)}
+          ${btn(t('Cancel', 'Annuler'), 'reviewInlineClose', '', false, 'secondary')}</div>
+      </div></div>`;
+  }
+
+  function reviewEditorView() {
+    const scope = (ui.reviewScope && ui.reviewScope.scope) || '';
+    const target = (ui.reviewScope && ui.reviewScope.target) || '';
+    const base = reviewBaseBranch();
+    const reviewers = ((S && S.spec && Array.isArray(S.spec.reviewers)) ? S.spec.reviewers : []).filter((r) => r && r !== 'none');
+    const hasRev = reviewers.length > 0;
+    const rev = targetReview(null);
+    const latest = rev && rev.latest;
+    const title = `${t('AI Review', 'Revue IA')}${target ? ' · ' + target : (base ? ` · vs ${base}` : '')}`;
+    const copyAttrs = attrs({ scope, target, base });
+    const actions = hasRev
+      ? `${btn(t('▶ Run CLI review', '▶ Lancer la revue CLI'), 'openCommand', attrs({ command: 'review', field: 'base' }), false, 'secondary')}${btn(t('✦ Copy review prompt', '✦ Copier le prompt de revue'), 'copyReviewPrompt', copyAttrs)}`
+      : btn(t('✦ Copy review prompt', '✦ Copier le prompt de revue'), 'copyReviewPrompt', copyAttrs);
+    const modeNote = hasRev
+      ? t(`Independent reviewer configured (${reviewers.join(', ')}; ARCH041/ARCH042 enforced in CI). Paste the prompt in a fresh chat locally, or run CLI review.`, `Relecteur indépendant configuré (${reviewers.join(', ')} ; ARCH041/ARCH042 actifs en CI). Colle le prompt dans un nouveau chat en local, ou lance la revue CLI.`)
+      : t('Local fresh-chat mode (single AI tool, reviewers: none). Paste the prompt in a fresh chat (never the coding chat) — it writes reviews/last-change.md read-only.', 'Mode local (1 seule IA, reviewers: none). Colle le prompt dans un nouveau chat (jamais le chat de codage) — il écrit reviews/last-change.md en lecture seule.');
+    let body = '';
+    if (!latest) {
+      body = `<div class="review-empty-box">
+        <b>${esc(t('No report in reviews/last-change.md yet', "Aucun rapport dans reviews/last-change.md pour l'instant"))}</b>
+        <span class="muted small">${esc(t('Click Copy review prompt and paste into a new AI chat. Findings, architect questions, and brief coverage appear here automatically.', 'Clique sur Copier le prompt de revue et colle dans un nouveau chat IA. Les constats, questions et couverture des briefs apparaîtront ici automatiquement.'))}</span>
+        <div class="row">${btn(t('◧ Inspect prompt in Preview', "◧ Voir le prompt dans l'aperçu"), 'reviewOpenPreview', '', false, 'secondary small')}</div>
+      </div>`;
+    } else {
+      const findings = list(latest, 'findings');
+      const questions = Array.isArray(latest.questions) ? latest.questions.map(String) : [];
+      const cov = list(latest, 'brief_coverage');
+      const firstComp = (Array.isArray(latest.components) && latest.components[0]) ? String(latest.components[0]) : '';
+      body += `<p class="small"><b>${esc(str(latest, 'path'))}</b>${str(latest, 'reviewer') ? ' · ' + esc(str(latest, 'reviewer')) : ''}${str(latest, 'date') ? ' · ' + esc(str(latest, 'date')) : ''} · <b class="${Number(latest.high) > 0 ? 'tone-bad' : 'tone-good'}">${Number(latest.high) || 0} HIGH</b> · ${Number(latest.medium) || 0} MEDIUM · ${Number(latest.low) || 0} LOW</p>`;
+      body += findings.length
+        ? `<h4 class="small">${esc(t('Findings', 'Constats'))}</h4><ul class="plain-list review-findings">${findings.map((f) => {
+            const sev = str(f, 'severity');
+            const text = str(f, 'text');
+            const cls = sev === 'HIGH' ? 'bad' : sev === 'MEDIUM' ? 'warn' : 'muted';
+            return `<li class="feature-review-row"><div class="fr-left"><span class="chip ${cls}">${esc(sev)}</span> <span>${esc(text)}</span></div>${btn(t('Copy fix prompt', 'Copier prompt correctif'), 'copyFixPrompt', attrs({ finding: `${sev} ${text}` }), false, 'secondary small')}</li>`;
+          }).join('')}</ul>`
+        : `<p class="tone-good small"><b>✓ ${esc(t('No findings reported.', 'Aucune anomalie signalée.'))}</b></p>`;
+      if (questions.length) {
+        body += `<h4 class="small">${esc(t('Questions for the architect', "Questions pour l'architecte"))}</h4><ul class="plain-list">${questions.map((q, idx) => {
+          const id = `q:${idx}`;
+          const comp = detectReviewComponent(q, firstComp);
+          return `<li class="feature-review-row"><div class="fr-left">${esc(q)}</div>${btn(t('Answer or ask…', 'Répondre ou poser…'), 'reviewInlineOpen', attrs({ id, comp, question: q }), false, 'secondary small')}</li>${reviewInlinePanel(id)}`;
+        }).join('')}</ul>`;
+      }
+      if (cov.length) {
+        body += `<h4 class="small">${esc(t('Brief coverage', 'Couverture des briefs'))}</h4><ul class="plain-list">${cov.map((c, idx) => {
+          const st = str(c, 'status');
+          const txt = str(c, 'text');
+          const cls = (st === 'COVERED' || st === 'OK') ? 'green' : st === 'MISSING' ? 'bad' : 'warn';
+          const id = `b:${idx}`;
+          const comp = detectReviewComponent(txt, firstComp);
+          const act = (st === 'MISSING' || st === 'PARTIAL')
+            ? btn(t('Add to spec…', 'Ajouter à la spec…'), 'reviewInlineOpen', attrs({ id, comp, question: txt }), false, 'secondary small')
+            : '';
+          return `<li class="feature-review-row"><div class="fr-left"><span class="chip ${cls}">${esc(st)}</span> ${esc(txt)}</div>${act}</li>${reviewInlinePanel(id)}`;
+        }).join('')}</ul>`;
+      }
+    }
+    return `<div class="card"><div class="card-head review-card-head"><h3 class="review-head-title">${esc(title)}</h3><span class="row wrap tight">${actions}</span></div><p class="muted small">${esc(modeNote)}</p>${body}</div>`;
+  }
+
   function overviewTab() {
-    const branchCmd = needsFeatureBranch(S.branch) ? featureBranchCommand(S.branch, S.spec, S.refs, S.fr) : '';
+    const sharedBranch = needsFeatureBranch(S.branch);
+    if (!sharedBranch) ui.dismissedBranchWarning = '';
+    const branchCmd = sharedBranch && ui.dismissedBranchWarning !== S.branch ? featureBranchCommand(S.branch, S.spec, S.refs, S.fr) : '';
     const branchWarning = branchCmd ? `<div class="warning branch-warning" title="${esc(t('Advice only. Archvow does not automatically change Git branches.',
-      'Conseil uniquement. Archvow ne change pas automatiquement de branche Git.'))}"><p class="branch-warning-line">${esc(t(`⚠ You are on ${S.branch}. Create a feature branch before developing:`,
-      `⚠ Branche ${S.branch} : crée une branche de fonctionnalité avant de développer :`))}</p>${terminalCommand(branchCmd, { label: 'Terminal — git' })}</div>` : '';
-    // 1.7.5 + 0019: the Overview never holds a form - cards, text, and buttons that open an editor tab or run a command;
-    // what repeated something moved (move, never drop): Next / Check / More into the card's ⋯, Architecture's links
-    // into one line under Checks, Templates and the version into the footer, Language and Role into the settings
+      'Conseil uniquement. Archvow ne change pas automatiquement de branche Git.'))}"><div class="alert-head"><p class="branch-warning-line">${esc(t(`⚠ You are on ${S.branch}. Create a feature branch before developing:`,
+      `⚠ Branche ${S.branch} : crée une branche de fonctionnalité avant de développer :`))}</p>${dismissBtn('dismissBranchWarning')}</div>${terminalCommand(branchCmd, { label: 'Terminal — git' })}</div>` : '';
+    // 1.7.5 + 0019 + 1.7.7: the Overview stays ultra-compact - zero extra cards; 1-line Review row opens Review in Editor
     return `<section class="overview">
   ${branchWarning}
   ${compatCard()}
   ${roleCard()}
   ${firstStepsCard()}
+  ${reviewLine()}
   ${testsCard()}
   ${checksCard()}
   ${itemsLine()}
@@ -1988,7 +2481,7 @@
     if (!st.open) return '';
     if (st.savedComp) {
       return `<div class="try-issue-panel try-issue-saved"><div class="try-saved-body">
-        <div class="try-saved-title">✓ ${esc(t(`Question saved on ${st.savedComp}`, `Question enregistrée sur ${st.savedComp}`))}</div>
+        <div class="try-saved-head"><div class="try-saved-title">✓ ${esc(t(`Question saved on ${st.savedComp}`, `Question enregistrée sur ${st.savedComp}`))}</div>${dismissBtn('tryIssueClose')}</div>
         <div class="try-saved-quote">“${esc(st.savedQuestion)}”</div>
         <div class="row">${btn(t(`Go to ${st.savedComp} to answer →`, `Aller répondre sur ${st.savedComp} →`), 'tryIssueOpenComp', attrs({ id: st.savedComp }))}
           ${btn(t('Add another question', 'Ajouter une autre question'), 'tryIssueAnother', '', false, 'secondary')}
@@ -2495,6 +2988,57 @@
     return count;
   }
 
+  function targetTests(compIds) {
+    const tests = S && S.tests;
+    if (!tests || typeof tests !== 'object') return null;
+    if (!str(tests, 'ran')) return { ran: false, passed: 0, failed: 0, staleCount: 0 };
+    const byComp = tests.components;
+    if (compIds && compIds.size && byComp && typeof byComp === 'object' && Object.keys(byComp).length) {
+      let passed = 0, failed = 0, staleCount = 0, matched = false;
+      for (const cid of compIds) {
+        const c = byComp[cid];
+        if (!c || typeof c !== 'object') continue;
+        matched = true;
+        passed += Number(c.passed) || 0;
+        failed += Number(c.failed) || 0;
+        if (str(c, 'state') === 'stale' || c.stale === true) staleCount += 1;
+      }
+      if (matched) return { ran: true, passed, failed, staleCount };
+    }
+    return { ran: true, passed: Number(tests.passed) || 0, failed: Number(tests.failed) || 0, staleCount: tests.older_than_code === true ? 1 : 0 };
+  }
+
+  function targetReview(compIds) {
+    const rev = S && S.reviews;
+    if (!rev || typeof rev !== 'object') return null;
+    const latest = rev.latest && typeof rev.latest === 'object' ? rev.latest : null;
+    if (!latest) return { hasReport: false, high: 0, medium: 0, low: 0, questions: 0, reviewer: '', latest: null };
+    if (compIds && compIds.size) {
+      let high = 0, medium = 0, low = 0;
+      for (const f of list(latest, 'findings')) {
+        const txt = str(f, 'text');
+        let hit = false;
+        for (const cid of compIds) if (txt.includes(cid)) { hit = true; break; }
+        if (!hit) continue;
+        const sev = str(f, 'severity');
+        if (sev === 'HIGH') high += 1;
+        else if (sev === 'MEDIUM') medium += 1;
+        else if (sev === 'LOW') low += 1;
+      }
+      return { hasReport: true, high, medium, low, questions: Array.isArray(latest.questions) ? latest.questions.length : 0, reviewer: str(latest, 'reviewer'), latest };
+    }
+    return { hasReport: true, high: Number(rev.high) || 0, medium: Number(rev.medium) || 0, low: Number(rev.low) || 0, questions: Number(rev.questions) || 0, reviewer: str(latest, 'reviewer'), latest };
+  }
+
+  function buildStepPrimary(st, allDone) {
+    if (!st) return allDone ? 'none' : 'code';
+    if (st.waiting || st.kind === 'budget') return 'check';
+    if (st.kind === 'tests-fail' || st.kind === 'tests-stale' || st.kind === 'tests-not-run') return 'tests';
+    if (st.kind === 'review-high') return 'review';
+    if (st.kind === 'done') return 'none';
+    return 'code';
+  }
+
   function resolveBuildStatus(key, opts) {
     const lc = lastCheckInfo();
     const lcOn = (lc && str(lc, 'on')) || '';
@@ -2539,6 +3083,31 @@
     }
     if (opts.allDone) {
       delete ui.budgetWasFull[key];
+      const ts = opts.tests;
+      const rv = opts.review;
+      if (ts && ts.ran && ts.failed > 0) {
+        const line = t(`0 check errors, but ${ts.failed} pytest test${ts.failed === 1 ? '' : 's'} failed. Fix or re-run Tests.`,
+          `0 erreur de contrôle, mais ${ts.failed} test${ts.failed > 1 ? 's' : ''} pytest en échec. Corrige ou relance Tests.`);
+        return { kind: 'tests-fail', tone: 'bad', pill: buildStatusPill('bad', t(`✖ Tests failing (${ts.failed})`, `✖ Tests en échec (${ts.failed})`), line), detail: flowLine, statusLine: line, waiting: false };
+      }
+      if (ts && ts.ran && ts.staleCount > 0) {
+        const line = t('0 check errors · code changed after the last test run. Click Tests.', '0 erreur de contrôle · code modifié après le dernier lancement de tests. Clique sur Tests.');
+        return { kind: 'tests-stale', tone: 'warn', pill: buildStatusPill('warn', t('▲ Tests stale', '▲ Tests obsolètes'), line), detail: flowLine, statusLine: line, waiting: false };
+      }
+      if (rv && rv.hasReport && rv.high > 0) {
+        const line = t(`Tests passed · ${rv.high} HIGH finding${rv.high === 1 ? '' : 's'} in reviews/last-change.md. Open Review.`,
+          `Tests réussis · ${rv.high} anomalie${rv.high > 1 ? 's' : ''} HIGH dans reviews/last-change.md. Ouvre Revue.`);
+        return { kind: 'review-high', tone: 'bad', pill: buildStatusPill('bad', t(`✖ Review: ${rv.high} HIGH`, `✖ Revue : ${rv.high} HIGH`), line), detail: flowLine, statusLine: line, waiting: false };
+      }
+      if (ts && !ts.ran) {
+        const line = t(`0 check errors${checkedBy} · local tests not run yet. Click Tests.`, `0 erreur de contrôle${checkedBy} · tests locaux non encore lancés. Clique sur Tests.`);
+        return { kind: 'tests-not-run', tone: 'warn', pill: buildStatusPill('warn', t('▲ Tests not run', '▲ Tests non lancés'), line), detail: flowLine, statusLine: line, waiting: false };
+      }
+      if (rv && rv.hasReport && rv.high === 0) {
+        const who = rv.reviewer ? ` (${rv.reviewer})` : '';
+        const tip = t(`0 errors · tests passed · 0 HIGH review findings${who}. Ready to commit.`, `0 erreur · tests réussis · 0 HIGH en revue${who}. Prêt à committer.`);
+        return { kind: 'done', tone: 'done', pill: buildStatusPill('done', t('✓ Verified & Reviewed', '✓ Vérifié & Relu'), tip), detail: flowLine, statusLine: tip, waiting: false };
+      }
       const doneTip = opts.doneDetail || t(`0 errors${checkedBy} · ready to commit or continue.`, `0 erreur${checkedBy} · prêt à committer ou continuer.`);
       return {
         kind: 'done', tone: 'done',
@@ -2810,39 +3379,40 @@
     const allBuilt = comps.length > 0 && verified === comps.length && open === 0 && toReviewCount === 0 && featDrifts.length === 0;
     const featErrs = targetErrors(ids);
     const featReadyFlow = strict
-      ? `${open > 0 ? t(`1 Specify (${open} open)`, `1 Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('1 Specify', '1 Spécifier')} → ${t('2 Code', '2 Coder')} → ${t('3 Check', '3 Vérifier')}`
-      : `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')}`;
+      ? `${open > 0 ? t(`1 Specify (${open} open)`, `1 Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('1 Specify', '1 Spécifier')} → ${t('2 Code', '2 Coder')} → ${t('3 Check', '3 Vérifier')} → 4 Tests → ${t('5 Review', '5 Revue')}`
+      : `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')} → 3 Tests → ${t('4 Review', '4 Revue')}`;
     const featSt = resolveBuildStatus(`feature:${name}`, {
       strict, allDone: allBuilt, budgetFull: !!(S && S.budget && S.budget.full) && !allBuilt,
       toReviewCount, errors: featErrs, drifts: featDrifts, openAiQuestions: targetOpenAiQuestions(ids),
+      tests: targetTests(ids), review: targetReview(ids),
       started: featureStarted, hasCoded, resumeNeeded: !!ui.resumeNeededFeatures[name],
       readyDetail: featReadyFlow,
       doneDetail: t('0 errors · commit: the hooks run the same checks as CI, then open a merge request.', '0 erreur · commit : les hooks lancent les mêmes contrôles que la CI, puis ouvre une merge request.'),
     });
-    const featToneCls = featSt.kind === 'done' ? ' done' : featSt.kind === 'review' ? ' review' : (featSt.kind === 'budget' || featSt.kind === 'drift' || featSt.kind === 'question') ? ' warn' : featSt.kind === 'checks' ? ' bad' : '';
+    const featToneCls = featSt.kind === 'done' ? ' done' : featSt.kind === 'review' ? ' review' : (featSt.kind === 'budget' || featSt.kind === 'drift' || featSt.kind === 'question' || featSt.kind === 'tests-stale' || featSt.kind === 'tests-not-run') ? ' warn' : (featSt.kind === 'checks' || featSt.kind === 'tests-fail' || featSt.kind === 'review-high') ? ' bad' : '';
     const featStopHtml = featSt.statusLine ? `<span class="walk-stop-status">${esc(featSt.statusLine)}</span>` : '';
+    const featStepPrimary = buildStepPrimary(featSt, allBuilt);
+    const featTestsBtn = btn('Tests', 'runTests', '', false, featStepPrimary === 'tests' ? '' : 'secondary');
+    const featRevBtn = btn(t('Review', 'Revue'), 'openReviewView', attrs({ scope: 'feature', target: name }), false, featStepPrimary === 'review' ? '' : 'secondary');
     let buildStripHtml = '';
     if (strict) {
       const canSpecify = comps.length > 0 && open > 0;
       const canPrompt = comps.length > 0 && ps.state !== 'specify-first';
-      const checkPrimary = featSt.waiting || featSt.kind === 'budget';
-      const promptPrimary = !checkPrimary && !allBuilt && canPrompt && !canSpecify;
+      const promptPrimary = featStepPrimary === 'code' && canPrompt && !canSpecify;
       const aiBtn = featureStarted
         ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'featureResume', attrs({ id: name }), !canPrompt, promptPrimary ? '' : 'secondary')
         : btn(t('Copy feature prompt', 'Copier le prompt'), 'featurePrompt', attrs({ id: name }), !canPrompt, promptPrimary ? '' : 'secondary');
       buildStripHtml = `<div class="feature-build-strip${featToneCls}">
         <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div>${featStopHtml}<span class="muted small">${esc(featSt.detail)}</span></div>
-        <div class="fbs-right">${btn(open > 0 ? t(`Specify (${open} open)`, `Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('Specify', 'Spécifier'), 'walk', attrs({ kind: 'specify', scope: 'feature', value: name }), !canSpecify, canSpecify ? '' : 'secondary')}<span class="fbs-arrow">→</span>${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, checkPrimary ? '' : 'secondary')}</div>
+        <div class="fbs-right">${btn(open > 0 ? t(`Specify (${open} open)`, `Spécifier (${open} ouvert${open > 1 ? 's' : ''})`) : t('Specify', 'Spécifier'), 'walk', attrs({ kind: 'specify', scope: 'feature', value: name }), !canSpecify, canSpecify ? '' : 'secondary')}<span class="fbs-arrow">→</span>${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, featStepPrimary === 'check' ? '' : 'secondary')}<span class="fbs-arrow">→</span>${featTestsBtn}<span class="fbs-arrow">→</span>${featRevBtn}</div>
       </div>`;
     } else {
-      const checkPrimary = featSt.waiting || featSt.kind === 'budget';
-      const aiPrimary = !checkPrimary && !allBuilt;
       const aiBtn = featureStarted
-        ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'featureResume', attrs({ id: name }), false, aiPrimary ? '' : 'secondary')
-        : btn(t('Copy feature prompt', 'Copier le prompt'), 'featurePrompt', attrs({ id: name }), false, aiPrimary ? '' : 'secondary');
+        ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'featureResume', attrs({ id: name }), false, featStepPrimary === 'code' ? '' : 'secondary')
+        : btn(t('Copy feature prompt', 'Copier le prompt'), 'featurePrompt', attrs({ id: name }), false, featStepPrimary === 'code' ? '' : 'secondary');
       buildStripHtml = `<div class="feature-build-strip${featToneCls}">
         <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${name}`, `Construire ${name}`))}</b>${featSt.pill}</div>${featStopHtml}<span class="muted small">${esc(featSt.detail)}</span></div>
-        <div class="fbs-right">${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, checkPrimary ? '' : 'secondary')}</div>
+        <div class="fbs-right">${aiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'featureRunCheck', attrs({ id: name }), false, featStepPrimary === 'check' ? '' : 'secondary')}<span class="fbs-arrow">→</span>${featTestsBtn}<span class="fbs-arrow">→</span>${featRevBtn}</div>
       </div>`;
     }
 
@@ -2857,12 +3427,15 @@
       btn(t('Open doc', 'Ouvrir la doc'), 'featureDoc', attrs({ id: name }) + ` title="${esc(t(`archvow doc ${name}: its page, written into .archvow/doc/ (ignored by Git)`, `archvow doc ${name} : sa page, écrite dans .archvow/doc/ (ignoré par Git)`))}"`, false, 'secondary'),
     ].filter(Boolean).join('');
 
-    // Tabs: Components, To review (when > 0), Open, Map & Vow
+    // Tabs: Components, To review (when > 0), Open, Examples, Map & Vow
     const showReviewTab = toReviewCount > 0;
-    const validTabs = showReviewTab ? ['components', 'review', 'open', 'map'] : ['components', 'open', 'map'];
+    const validTabs = showReviewTab ? ['components', 'review', 'open', 'examples', 'map'] : ['components', 'open', 'examples', 'map'];
     const curTab = validTabs.includes(ui.featureTab) ? ui.featureTab : 'components';
+    const fEx = exampleCounts(f);
+    const fUnrec = list(f, 'unrecorded_examples').length;
+    const fExLabel = t('Examples', 'Exemples') + (fEx.total ? ' ' + fEx.total + (fEx.failing ? ' · ' + fEx.failing + ' ✖' : fEx.passing === fEx.total ? ' ✓' : '') : fUnrec ? ' · ' + fUnrec : '');
     const tabBtn = (id, label, warn) => `<button class="tab ${curTab === id ? 'current' : ''} ${warn ? 'has-pending' : ''}" data-a="featureTab" data-tab="${id}">${esc(label)}</button>`;
-    const tabBar = `<nav class="tabs views">${tabBtn('components', comps.length ? t(`Components · ${comps.length}`, `Composants · ${comps.length}`) : t('Components', 'Composants'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', openAndDrift > 0 ? t(`Open · ${openAndDrift}`, `Ouvert · ${openAndDrift}`) : comps.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), openAndDrift > 0)}${tabBtn('map', t('Map & Vow', 'Carte et Vow'), false)}${!strict && curTab === 'components' && comps.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Component', '+ Composant'), 'addToFeature', attrs({ id: name }), false, 'link small')}` : ''}</nav>`;
+    const tabBar = `<nav class="tabs views">${tabBtn('components', comps.length ? t(`Components · ${comps.length}`, `Composants · ${comps.length}`) : t('Components', 'Composants'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', openAndDrift > 0 ? t(`Open · ${openAndDrift}`, `Ouvert · ${openAndDrift}`) : comps.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), openAndDrift > 0)}${tabBtn('examples', fExLabel, fEx.failing > 0)}${tabBtn('map', t('Map & Vow', 'Carte et Vow'), false)}${!strict && curTab === 'components' && comps.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Component', '+ Composant'), 'addToFeature', attrs({ id: name }), false, 'link small')}` : ''}</nav>`;
 
     // Tab bodies
     let tabBody = '';
@@ -2888,9 +3461,18 @@
         const propNote = cProps ? ` <span class="muted small">· ${esc(t(`${cProps} proposed`, `${cProps} proposée${cProps > 1 ? 's' : ''}`))}</span>` : '';
         const usesNote = cUses.length ? `<div class="muted small">${esc(t('uses', 'utilise'))} ${esc(cUses.join(', '))}</div>` : '';
         const driftChip = dc ? ` <span class="badge-drift">${esc(t(`Drift · ${dc}`, `Dérive · ${dc}`))}</span>` : '';
+        const cTest = targetTests(new Set([id]));
+        const cRev = targetReview(new Set([id]));
+        const testChip = cTest && cTest.ran
+          ? (cTest.failed > 0 ? ` <span class="chip bad">Tests ✖ ${cTest.failed}</span>`
+            : cTest.staleCount > 0 ? ` <span class="chip warn">${esc(t('Tests ↻ stale', 'Tests ↻ obsolètes'))}</span>`
+            : cTest.passed > 0 ? ` <span class="chip green">Tests ✓ ${cTest.passed}</span>` : '')
+          : '';
+        const revChip = cRev && cRev.hasReport && cRev.high > 0
+          ? ` <button class="link small" data-a="openReviewView" ${attrs({ scope: 'component', target: id })}><span class="chip bad">${esc(t(`Review ${cRev.high} HIGH`, `Revue ${cRev.high} HIGH`))}</span></button>` : '';
         return `<div class="ft-row" role="row"><div><button class="link" data-a="pick" data-id="${esc(id)}">${esc(id)}</button>${badge}${propNote}${usesNote}</div><span class="muted">${esc(str(c, 'type'))}</span>
   <button class="link mono small ellipsis" data-a="openFile" data-file="${esc(str(c, 'file'))}" data-line="0" title="${esc(str(c, 'file'))}">${esc(str(c, 'file').split('/').slice(-2).join('/'))}</button>
-  <span class="row tight"><span class="component-state ${esc(p ? 'warn' : stateTone(state))}">${esc(p ? t(`${p} open`, `${p} ouvert${p > 1 ? 's' : ''}`) : localizedState(state))}</span>${driftChip}${cAi ? btn(t('Accept component', 'Accepter le composant'), 'openCommand', attrs({ command: 'component accept', component: id }), false, 'secondary small') : ''}</span></div>`;
+  <span class="row tight"><span class="component-state ${esc(p ? 'warn' : stateTone(state))}">${esc(p ? t(`${p} open`, `${p} ouvert${p > 1 ? 's' : ''}`) : localizedState(state))}</span>${testChip}${revChip}${driftChip}${cAi ? btn(t('Accept component', 'Accepter le composant'), 'openCommand', attrs({ command: 'component accept', component: id }), false, 'secondary small') : ''}</span></div>`;
       }).join('')}`).join('')}</div>`
         : `<div class="feature-empty"><div><b>${esc(t('No components yet', 'Pas encore de composant'))}</b> — ${esc(strict
           ? t('add your first component to define its type, layer, and spec before coding.', 'ajoute ton premier composant pour définir son type, sa couche et sa spec avant de coder.')
@@ -2935,6 +3517,8 @@
         : (totalOpen > 0 || driftRows.length || openCompRows.length)
           ? `${openWalkBar(totalOpen || (driftRows.length + openCompRows.length), openCompIds.size, 'feature', name)}<ul class="plain-list">${driftRows.join('')}${openCompRows.join('')}</ul>`
           : `<p class="muted small tone-good">✓ ${esc(t('Nothing open: every decision is made.', "Rien d'ouvert : chaque décision est prise."))}</p>`;
+    } else if (curTab === 'examples') {
+      tabBody = examplesView(f, { scope: 'feature', target: name });
     } else {
       const chip = (n, cls) => `<button class="chip-feature ${cls}" data-a="pickFeature" data-id="${esc(n)}">${esc(n)}</button>`;
       tabBody = `<div class="card feature-map"><h3>${esc(t('Feature map', 'Carte des fonctionnalités'))}</h3>
@@ -3115,23 +3699,23 @@ ${tabBar}
       strict: false, allDone: allBuilt && pkgErrs.length === 0,
       budgetFull: budgetFull && compBuilt < compTotal,
       toReviewCount, errors: pkgErrs, drifts: pkgDrifts, openAiQuestions: targetOpenAiQuestions(allCompIds.size ? allCompIds : null),
+      tests: targetTests(null), review: targetReview(null),
       started: started || !!ui.waiting.package, hasCoded, resumeNeeded: false,
-      readyDetail: `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')}`,
+      readyDetail: `${t('1 Code', '1 Coder')} → ${t('2 Check', '2 Vérifier')} → 3 Tests → ${t('4 Review', '4 Revue')}`,
       doneDetail: toReviewCount > 0
         ? t(`Ready to commit (0 errors). ${toReviewCount} AI items remain optional for async review (ARCH043).`, `Prêt à committer (0 erreur). ${toReviewCount} éléments IA restent optionnels pour revue asynchrone (ARCH043).`)
         : t('Commit: the hooks run the same checks as CI; then open a merge request.', 'Commit : les hooks lancent les mêmes contrôles que la CI ; ouvre ensuite une merge request.'),
     });
-    const pkgToneCls = pkgSt.kind === 'done' ? ' done' : pkgSt.kind === 'review' ? ' review' : pkgSt.kind === 'budget' ? ' budget' : (pkgSt.kind === 'drift' || pkgSt.kind === 'question') ? ' warn' : pkgSt.kind === 'checks' ? ' bad' : '';
+    const pkgToneCls = pkgSt.kind === 'done' ? ' done' : pkgSt.kind === 'review' ? ' review' : pkgSt.kind === 'budget' ? ' budget' : (pkgSt.kind === 'drift' || pkgSt.kind === 'question' || pkgSt.kind === 'tests-stale' || pkgSt.kind === 'tests-not-run') ? ' warn' : (pkgSt.kind === 'checks' || pkgSt.kind === 'tests-fail' || pkgSt.kind === 'review-high') ? ' bad' : '';
     const pkgStopHtml = pkgSt.statusLine ? `<span class="walk-stop-status">${esc(pkgSt.statusLine)}</span>` : '';
-    const pkgCheckPrimary = pkgSt.waiting || pkgSt.kind === 'budget';
-    const pkgAiPrimary = !pkgCheckPrimary && !allBuilt;
+    const pkgStepPrimary = buildStepPrimary(pkgSt, allBuilt && pkgErrs.length === 0);
     const pkgAiBtn = (started || !!ui.waiting.package)
-      ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'packageResume', '', false, pkgAiPrimary ? '' : 'secondary')
-      : btn(t('Copy package prompt', 'Copier le prompt package'), 'packagePrompt', '', false, pkgAiPrimary ? '' : 'secondary');
+      ? btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'packageResume', '', false, pkgStepPrimary === 'code' ? '' : 'secondary')
+      : btn(t('Copy package prompt', 'Copier le prompt package'), 'packagePrompt', '', false, pkgStepPrimary === 'code' ? '' : 'secondary');
     const buildStripHtml = `<div class="feature-build-strip${pkgToneCls}">
       <div class="fbs-left"><div class="fbs-title-row"><b>${esc(t(`Build ${pkg}`, `Construire ${pkg}`))}</b>${pkgSt.pill}</div>${pkgStopHtml}
       <span class="muted small">${esc(pkgSt.detail)}</span></div>
-      <div class="fbs-right">${pkgAiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'packageRunCheck', '', false, pkgCheckPrimary ? '' : 'secondary')}</div>
+      <div class="fbs-right">${pkgAiBtn}<span class="fbs-arrow">→</span>${btn(t('Check', 'Vérifier'), 'packageRunCheck', '', false, pkgStepPrimary === 'check' ? '' : 'secondary')}<span class="fbs-arrow">→</span>${btn('Tests', 'runTests', '', false, pkgStepPrimary === 'tests' ? '' : 'secondary')}<span class="fbs-arrow">→</span>${btn(t('Review', 'Revue'), 'openReviewView', attrs({ scope: '', target: '' }), false, pkgStepPrimary === 'review' ? '' : 'secondary')}</div>
     </div>`;
 
     const actionsRow = [
@@ -3141,10 +3725,14 @@ ${tabBar}
     ].join('');
 
     const showReviewTab = toReviewCount > 0;
-    const validTabs = showReviewTab ? ['features', 'review', 'open', 'map'] : ['features', 'open', 'map'];
+    const validTabs = showReviewTab ? ['features', 'review', 'open', 'examples', 'map'] : ['features', 'open', 'examples', 'map'];
     const curTab = validTabs.includes(ui.packageTab) ? ui.packageTab : 'features';
+    const pkgExView = { examples: S.packageExamples || [], unrecorded_examples: S.packageUnrecordedExamples || [], rule_texts: S.packageRuleTexts || {} };
+    const pEx = exampleCounts(pkgExView);
+    const pUnrec = list(pkgExView, 'unrecorded_examples').length;
+    const pExLabel = t('Examples', 'Exemples') + (pEx.total ? ' ' + pEx.total + (pEx.failing ? ' · ' + pEx.failing + ' ✖' : pEx.passing === pEx.total ? ' ✓' : '') : pUnrec ? ' · ' + pUnrec : '');
     const tabBtn = (id, label, warn) => `<button class="tab ${curTab === id ? 'current' : ''} ${warn ? 'has-pending' : ''}" data-a="packageTab" data-tab="${id}">${esc(label)}</button>`;
-    const tabBar = `<nav class="tabs views">${tabBtn('features', allFeatures.length ? t(`Features · ${allFeatures.length}`, `Fonctionnalités · ${allFeatures.length}`) : t('Features', 'Fonctionnalités'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', pkgOpenAndDrift > 0 ? t(`Open · ${pkgOpenAndDrift}`, `Ouvert · ${pkgOpenAndDrift}`) : allFeatures.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), pkgOpenAndDrift > 0)}${tabBtn('map', t('Briefs & Map', 'Briefs et Carte'), false)}${curTab === 'features' && allFeatures.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Feature', '+ Fonctionnalité'), 'addFeature', '', false, 'link small')}` : ''}</nav>`;
+    const tabBar = `<nav class="tabs views">${tabBtn('features', allFeatures.length ? t(`Features · ${allFeatures.length}`, `Fonctionnalités · ${allFeatures.length}`) : t('Features', 'Fonctionnalités'), false)}${showReviewTab ? tabBtn('review', t(`To review · ${toReviewCount}`, `À relire · ${toReviewCount}`), true) : ''}${tabBtn('open', pkgOpenAndDrift > 0 ? t(`Open · ${pkgOpenAndDrift}`, `Ouvert · ${pkgOpenAndDrift}`) : allFeatures.length ? t('Open ✓', 'Ouvert ✓') : t('Open', 'Ouvert'), pkgOpenAndDrift > 0)}${tabBtn('examples', pExLabel, pEx.failing > 0)}${tabBtn('map', t('Briefs & Map', 'Briefs et Carte'), false)}${curTab === 'features' && allFeatures.length > 0 ? `<span class="tabs-spacer"></span>${btn(t('+ Feature', '+ Fonctionnalité'), 'addFeature', '', false, 'link small')}` : ''}</nav>`;
 
     let tabBody = '';
     if (curTab === 'features') {
@@ -3199,6 +3787,8 @@ ${tabBar}
         : (totalOpen > 0 || driftRows.length || openCompRows.length)
           ? `${openWalkBar(totalOpen || (driftRows.length + openCompRows.length), openCompIds.size, 'package', pkg)}<ul class="plain-list">${driftRows.join('')}${openCompRows.join('')}</ul>`
           : `<p class="muted small tone-good">✓ ${esc(t('Nothing open: every decision across all features is answered or has an AI proposal.', "Rien d'ouvert : chaque décision de toutes les fonctionnalités est répondue ou proposée par l'IA."))}</p>`;
+    } else if (curTab === 'examples') {
+      tabBody = examplesView(pkgExView, { scope: 'package', target: pkg });
     } else {
       const chips = allFeatures.map((f) => `<button class="chip-feature" data-a="pickFeature" data-id="${esc(str(f, 'feature'))}">${esc(str(f, 'feature'))}</button>`).join('');
       const briefRows = briefFiles.length
@@ -3244,19 +3834,23 @@ ${tabBar}
     const localOtherResolved = S.work.otherResolved.filter((item) => isLocalOther(item)).length;
     const aiCount = (i) => (!ai ? 0 : i === 0 ? ai.toReview.decisions : i === 2 ? ai.toReview.safety : i === 3 ? ai.toReview.assumptions : i === 4 ? ai.toReview.rules : 0);
     const ex = exampleCounts(view);
+    const unrec = list(view, 'unrecorded_examples').length;
+    const showExamplesTab = !(view && view.takes_examples === false && !ex.total && !unrec);
+    if (ui.view === 8 && !showExamplesTab) ui.view = 0;
     const drift = list(view, 'drift');
     if (ui.view === 9 && !drift.length) ui.view = 2;
     const driftDot = (place) => drift.some((r) => str(r, 'place') === place) ? '<span class="drift-dot">●</span>' : '';
     const hasPlaceDrift = (i) => (i === 0 && drift.some((r) => str(r, 'place') === 'decisions'))
       || (i === 2 && drift.some((r) => str(r, 'place') === 'safety'));
-    const viewBar = VIEW_ORDER.map((i) => {  // every view always shows, Examples too (before Tasks); Drift only while drifting
+    const viewBar = VIEW_ORDER.map((i) => {  // every view always shows, Examples hidden only on examples:false types; Drift only while drifting
       const name = names[i];
+      if (i === 8 && !showExamplesTab) return '';
       if (i === 9) {
         return drift.length ? `<button class="tab drift-tab ${ui.view === 9 ? 'current' : ''}" data-a="view" data-i="9" title="${esc(t('Why this component drifts, place by place', 'Pourquoi ce composant dérive, endroit par endroit'))}">${esc(name + ' · ' + drift.length)}</button>` : '';
       }
       const label = i < 6 ? name + (counts.pending[i] > 0 ? ' · ' + counts.pending[i] + (i === 5 ? t(' to build', ' à construire') : '') : counts.total[i] > 0 && !hasPlaceDrift(i) ? ' ✓' : '')
         : i === 7 ? name + (localOtherPending ? ' · ' + localOtherPending : localOtherResolved ? ' ✓' : '')
-        : i === 8 ? name + (!ex.total ? '' : ' ' + ex.total + (ex.failing ? ' · ' + ex.failing + ' ✖' : ex.passing === ex.total ? ' ✓' : '')) : name;
+        : i === 8 ? name + (!ex.total ? '' : ' ' + ex.total + (ex.failing ? ' · ' + ex.failing + ' ✖' : ex.passing === ex.total ? ' ✓' : '')) + (!ex.total && unrec ? ' · ' + unrec : '') : name;
       const dot = aiCount(i);
       const tip = i === 5 ? (counts.pending[i] > 0 ? t(`${counts.pending[i]} to build: the AI (or you) writes the code and its marked tests; each task is done when they exist`,
           `${counts.pending[i]} à construire : l'IA (ou toi) écrit le code et ses tests marqués ; chaque tâche est faite quand ils existent`) : t('Nothing to build', 'Rien à construire'))
@@ -3348,10 +3942,13 @@ ${tabBar}
 
   /** "+ Add": what a person adds to this component (a new component is added from the Components tab). */
   function addMenu() {
+    const view = snapshot();
+    const canExample = !view || view.takes_examples !== false;
     const item = (label, cmd, does) => `<button class="ai-item" role="menuitem" ${cmd}><span class="grow"><b>${esc(label)}</b></span><span class="mono small muted">${esc(does)}</span></button>`;
     return `<div class="ai-menu add-menu" role="menu">${item(t('A question', 'Une question'), `data-a="openCommand" data-command="question add" data-component="${esc(ui.component)}"`, 'question add')}
   ${item(t('A rule', 'Une règle'), 'data-a="addRule"', 'rule add')}
-  ${item(t('An assumption', 'Une hypothèse'), `data-a="openCommand" data-command="assumption add" data-component="${esc(ui.component)}"`, 'assumption add')}</div>`;
+  ${item(t('An assumption', 'Une hypothèse'), `data-a="openCommand" data-command="assumption add" data-component="${esc(ui.component)}"`, 'assumption add')}${canExample ? `
+  ${item(t('A business example', 'Un exemple métier'), `data-a="openCommand" data-command="example add" data-component="${esc(ui.component)}"`, 'example add')}` : ''}</div>`;
   }
 
   /** "All AI skills": the five, in the order of the work, plain names, the skill small, and why one cannot run yet. */
@@ -3498,9 +4095,9 @@ ${tabBar}
     const failed = r.status !== 'done';
     const next = !failed && r.review ? btn(t('Open the report ›', 'Ouvrir le rapport ›'), 'reviewOpen', '', false, 'link')
       : !failed && r.added ? btn(t('Review them ›', 'Les relire ›'), 'runReview', '', false, 'link') : '';
-    return `<div class="run-result ${failed ? 'bad' : ''}"><b class="${failed ? 'tone-bad' : 'tone-good'}">${failed ? '✗' : '✓'}</b> ${esc(r.message)}`
-      + `${next ? ' · ' + next : ''}${failed && !r.review ? `<div class="muted small">${esc(t('Copy instructions gives the same task to an AI you start yourself.', "Copier les consignes donne la même tâche à une IA que tu lances toi-même."))}</div>` : ''}`
-      + `${r.log ? ' ' + btn(t('Show log', 'Voir le journal'), 'skillLog', '', false, 'link') : ''}</div>`;
+    return `<div class="run-result ${failed ? 'bad' : ''}"><div class="run-result-head"><span><b class="${failed ? 'tone-bad' : 'tone-good'}">${failed ? '✗' : '✓'}</b> ${esc(r.message)}`
+      + `${next ? ' · ' + next : ''}${r.log ? ' ' + btn(t('Show log', 'Voir le journal'), 'skillLog', '', false, 'link') : ''}</span>${dismissBtn('dismissSkillRun')}</div>`
+      + `${failed && !r.review ? `<div class="muted small">${esc(t('Copy instructions gives the same task to an AI you start yourself.', "Copier les consignes donne la même tâche à une IA que tu lances toi-même."))}</div>` : ''}</div>`;
   }
   if (typeof setInterval === "function") setInterval(() => {
     if (!ui.skillRun || ui.skillRun.status !== 'running') return;
@@ -3697,28 +4294,61 @@ ${tabBar}
     return ordered.map((rule) => ({ rule, text: rule ? str(texts, rule) : '', items: rows.filter((e) => str(e, 'rule') === rule) }));
   }
 
-  /** The Examples view (0.18.0): the examples as cards grouped by rule, left; the selected one, right - its
-   *  scenario, then each output file expected/ | actual/ side by side, by kind, with the differences marked. */
-  function examplesView(view) {
+  /** The Examples view (0.18.0 + 0108): shared across Component, Feature, and Package scopes.
+   *  Cards grouped by rule (with title beside EX<n>) + vertical Found on disk list with per-row Load EX<n> left;
+   *  the selected example right (Open-in-editor vertical file lists, ARCH055 Accept updated files…, bottom Remove…). */
+  function examplesView(view, scopeOpt) {
+    const scope = (scopeOpt && scopeOpt.scope) || 'component';
+    const target = (scopeOpt && scopeOpt.target) || ui.component || '';
     const rows = list(view, 'examples');
-    if (!rows.length) {
-      return split(`<p class="muted">${esc(t('No business example on this component.', "Aucun exemple métier sur ce composant."))}</p>
-  <div class="row">${btn(t('Record an example…', 'Enregistrer un exemple…'), 'openCommand', attrs({ command: 'example add', component: ui.component }), false, 'secondary')}</div>`, '');
+    const unrecorded = list(view, 'unrecorded_examples');
+    const openBase = scope === 'package' ? { command: 'example add', package: 'true' }
+      : scope === 'feature' ? { command: 'example add', feature: target }
+      : { command: 'example add', component: target };
+    const emptyText = scope === 'package'
+      ? t('No package-level business example yet.', 'Aucun exemple métier au niveau paquet.')
+      : scope === 'feature'
+        ? t('No feature-level business example yet.', 'Aucun exemple métier sur cette fonctionnalité.')
+        : t('No business example on this component.', 'Aucun exemple métier sur ce composant.');
+    if (!rows.length && !unrecorded.length) {
+      return split(`<p class="muted">${esc(emptyText)}</p>
+  <div class="row">${btn(t('Record an example…', 'Enregistrer un exemple…'), 'openCommand', attrs(openBase), false, 'secondary')}</div>`, '');
     }
-    if (!rows.some((e) => str(e, 'name') === ui.sel.example)) {
+    const selKey = scope === 'package' ? 'packageExample' : scope === 'feature' ? 'featureExample:' + target : 'example';
+    const getSel = () => (scope === 'feature' ? (ui.sel.featureExample && ui.sel.featureExample[target]) || '' : ui.sel[selKey] || '');
+    const setSel = (v) => {
+      if (scope === 'feature') {
+        if (!ui.sel.featureExample) ui.sel.featureExample = {};
+        ui.sel.featureExample[target] = v;
+      } else {
+        ui.sel[selKey] = v;
+      }
+    };
+    if (rows.length && !rows.some((e) => str(e, 'name') === getSel())) {
       const first = rows.find((e) => exampleState(e).result === 'failing') || rows[0];
-      ui.sel.example = str(first, 'name');
+      setSel(str(first, 'name'));
     }
-    const grouped = exampleGroups(view).map((g) => `<div class="example-rule"><b class="mono">${esc(g.rule || t('No rule named', 'Aucune règle nommée'))}</b>${g.text ? ` <span class="muted small">${esc(g.text)}</span>` : ''}</div>
+    const curSel = getSel();
+    const headAction = `<div class="row examples-head-row">${btn(t('+ Record example…', '+ Enregistrer un exemple…'), 'openCommand', attrs(openBase), false, 'secondary small')}</div>`;
+    const grouped = rows.length ? exampleGroups(view).map((g) => `<div class="example-rule"><b class="mono">${esc(g.rule || t('No rule named', 'Aucune règle nommée'))}</b>${g.text ? ` <span class="muted small">${esc(g.text)}</span>` : ''}</div>
   <ul class="cards" data-scroll="cards-example-${esc(g.rule || 'none')}">${g.items.map((e) => {
     const state = exampleState(e);
     const name = str(e, 'name');
-    return `<li class="item-card example-card ${ui.sel.example === name ? 'selected' : ''} ${state.result === 'passing' ? 'done' : 'open'}" data-a="sel" data-kind="example" data-key="${esc(name)}">
-  <div class="card-q" title="${esc(name)}"><b class="mark tone-${state.tone}">${esc(state.mark)}</b> ${esc(name)}</div>
+    const title = str(e, 'title');
+    return `<li class="item-card example-card ${curSel === name ? 'selected' : ''} ${state.result === 'passing' ? 'done' : 'open'}" data-a="selExample" data-scope="${esc(scope)}" data-target="${esc(target)}" data-key="${esc(name)}">
+  <div class="card-q" title="${esc(title ? name + ' — ' + title : name)}"><b class="mark tone-${state.tone}">${esc(state.mark)}</b> <span class="mono">${esc(name)}</span>${title ? ` <span class="example-card-title">${esc(title)}</span>` : ''}</div>
   <div class="card-note tone-${state.tone}" title="${esc(state.text)}">${esc(state.result === 'passing' ? [str(e, 'level'), byOn(e)].filter(Boolean).join(' · ') : state.text)}</div></li>`;
-  }).join('')}</ul>`).join('');
-    const selected = rows.find((e) => str(e, 'name') === ui.sel.example);
-    return split(grouped, exampleDetail(view, selected));
+  }).join('')}</ul>`).join('') : `<p class="muted small">${esc(t('No example recorded in the vow yet.', 'Aucun exemple enregistré dans le vow.'))}</p>`;
+    const diskList = unrecorded.length ? `<div class="example-disk"><div class="example-disk-head">${esc(t(`Found on disk (${unrecorded.length})`, `Trouvés sur disque (${unrecorded.length})`))}</div>
+  <ul class="plain-list example-disk-list">${unrecorded.map((u) => {
+    const id = str(u, 'name');
+    const inCount = Array.isArray(u.input) ? u.input.length : (Number(u.input_count) || 0);
+    const expCount = Array.isArray(u.expected) ? u.expected.length : (Number(u.expected_count) || 0);
+    const counts = `${inCount} in · ${expCount} exp${(u.has_scenario || u.scenario) ? ' · scenario' : ''}`;
+    return `<li class="example-disk-row"><span><b class="mono">${esc(id)}</b> <span class="muted small">${esc(counts)}</span></span>${btn(t(`Load ${id}`, `Charger ${id}`), 'openCommand', attrs({ ...openBase, name: id, locked: 'true' }), false, 'secondary small')}</li>`;
+  }).join('')}</ul></div>` : '';
+    const selected = rows.find((e) => str(e, 'name') === curSel);
+    return split(headAction + grouped + diskList, selected ? exampleDetail(view, selected, { scope, target }) : `<p class="muted small">${esc(t('Load a folder from "Found on disk" or record a new example.', 'Charge un dossier depuis « Trouvés sur disque » ou enregistre un nouvel exemple.'))}</p>`);
   }
 
   /** The test of an example, from show --json `evidence` ("example NAME" -> ["file::test"]). */
@@ -3729,8 +4359,11 @@ ${tabBar}
   }
 
   /** The selected example: what the business team said, and what the code gave. */
-  function exampleDetail(view, e) {
+  function exampleDetail(view, e, scopeOpt) {
+    const scope = (scopeOpt && scopeOpt.scope) || 'component';
+    const target = (scopeOpt && scopeOpt.target) || ui.component || '';
     const name = str(e, 'name');
+    const title = str(e, 'title');
     const state = exampleState(e);
     const folder = str(e, 'folder');
     const files = list(e, 'files');
@@ -3739,7 +4372,22 @@ ${tabBar}
     const src = e.source && typeof e.source === 'object' ? e.source : null;
     const ref = src && str(src, 'file') ? (str(src, 'section') ? `${str(src, 'file')}#${str(src, 'section')}` : str(src, 'file')) : '';
     const test = exampleTest(view, name);
-    const command = `archvow example add ${ui.component} ${name}`;
+    const command = scope === 'package' ? `archvow example add --package ${name}`
+      : scope === 'feature' ? `archvow example add --feature ${target} ${name}`
+      : `archvow example add ${target} ${name}`;
+    const markName = scope === 'package' ? `package:${name}` : scope === 'feature' ? `${target}:${name}` : name;
+    const openBase = scope === 'package' ? { command: 'example add', package: 'true', name, locked: 'true' }
+      : scope === 'feature' ? { command: 'example add', feature: target, name, locked: 'true' }
+      : { command: 'example add', component: target, name, locked: 'true' };
+    const inputFiles = Array.isArray(e.input_files) ? e.input_files.map(String) : [];
+    const expectedFiles = Array.isArray(e.expected_files) ? e.expected_files.map(String) : files.filter((f) => str(f, 'state') !== 'extra').map((f) => str(f, 'name'));
+    const pathRows = [
+      ...inputFiles.map((f) => ({ rel: `input/${f}`, full: `${folder}/input/${f}` })),
+      ...expectedFiles.map((f) => ({ rel: `expected/${f}`, full: `${folder}/expected/${f}` })),
+      ...(str(e, 'scenario') ? [{ rel: 'scenario.feature', full: `${folder}/scenario.feature` }] : []),
+    ];
+    const filePathList = pathRows.length ? `<div class="example-paths"><div class="example-paths-head muted small">${esc(t('Files', 'Fichiers'))} <span class="mono">${esc(folder)}/</span></div>
+  <ul class="plain-list example-path-list">${pathRows.map((p) => `<li class="example-path-row"><span class="mono small">${esc(p.rel)}</span>${btn(t('Open', 'Ouvrir'), 'openFile', attrs({ file: p.full, line: 0 }), false, 'secondary small')}</li>`).join('')}</ul></div>` : '';
     const fileButtons = files.length > 1 ? `<div class="row wrap example-files">${files.map((f) => btn(str(f, 'name'), 'exampleFile', attrs({ id: name, key: str(f, 'name') })
       + ` title="${esc(str(f, 'kind') + ' · ' + str(f, 'state'))}"`, false, shown && str(shown, 'name') === str(f, 'name') ? 'on small' : 'secondary small')).join('')}</div>` : '';
     const opens = [
@@ -3747,21 +4395,32 @@ ${tabBar}
       shown && e.actual ? btn(t('Open actual/', 'Ouvrir actual/'), 'openFile', attrs({ file: `${folder}/actual/${str(shown, 'name')}`, line: 0 }), str(shown, 'state') === 'missing', 'secondary small') : '',
       test ? btn(t('Open test', 'Ouvrir le test'), 'openFile', attrs({ file: test, line: 0 }), false, 'secondary small') : '',
     ].join('');
+    const acceptUpdated = e.unchanged === false
+      ? `<div class="alert bad"><b>${esc(t('Files changed since recorded (ARCH055).', 'Fichiers modifiés depuis leur enregistrement (ARCH055).'))}</b>
+  <div>${esc(t('Put the files back, or accept the updated files as the new expected fingerprint.', 'Remets les fichiers en place, ou accepte les fichiers modifiés comme nouvelle empreinte attendue.'))}</div>
+  <div class="row">${btn(t('Accept updated files…', 'Accepter les fichiers modifiés…'), 'openCommand', attrs(openBase), false, 'secondary small')}</div></div>` : '';
     const fix = state.result === 'failing' ? `<div class="alert bad"><b>${esc(t('Fix the code, not the example.', "Corrige le code, pas l'exemple."))}</b> ${esc(t('Click ↻ Resume AI so the AI fixes the code.', "Clique sur ↻ Reprendre l'IA pour que l'IA corrige le code."))}
   <div>${esc(t('The AI is told the same. If the business team says the expected result is wrong, a person replaces the files and records them again:', "L'IA a la même consigne. Si le métier dit que le résultat attendu est faux, une personne remplace les fichiers et les enregistre à nouveau :"))}</div>
   <div class="row">${terminalCommand(command, { copy: false })}${btn(t('Copy command', 'Copier la commande'), 'copyText', attrs({ text: command }), false, 'small')}</div></div>`
       : state.result === 'no_test' ? `<div class="alert warn"><b>${esc(t('No test yet, so no actual/.', "Pas encore de test, donc pas d'actual/."))}</b>
-  <div>${esc(t(`Ask the AI: implement the test of example ${name}. Its card lists the files and the mark @pytest.mark.example("${name}").`,
-    `Demande à l'IA : implémente le test de l'exemple ${name}. Sa fiche donne les fichiers et la marque @pytest.mark.example("${name}").`))}</div></div>` : '';
+  <div>${esc(t(`Ask the AI: implement the test of example ${name}. Its card lists the files and the mark @pytest.mark.example("${markName}").`,
+    `Demande à l'IA : implémente le test de l'exemple ${name}. Sa fiche donne les fichiers et la marque @pytest.mark.example("${markName}").`))}</div></div>` : '';
+    const rmOpen = ui.exampleRemove && ui.exampleRemove.scope === scope && ui.exampleRemove.target === target && ui.exampleRemove.id === name;
+    const removeBlock = rmOpen
+      ? `<div class="alert warn example-remove-confirm"><b>${esc(t(`Remove ${name} from the spec?`, `Retirer ${name} de la spec ?`))}</b>
+  <div>${esc(t(`Detaches ${name} from the vow. Its files in ${folder}/ stay on disk.`, `Détache ${name} du vow. Ses fichiers dans ${folder}/ restent sur disque.`))}</div>
+  <div class="row end">${btn(t('Cancel', 'Annuler'), 'removeExampleCancel', '', false, 'secondary small')}${btn(t('Remove', 'Retirer'), 'removeExampleConfirm', attrs({ scope, target, id: name }), false, 'small')}</div></div>`
+      : `<div class="row end example-remove-bar">${btn(t('Remove…', 'Retirer…'), 'removeExampleAsk', attrs({ scope, target, id: name }), false, 'secondary small remove-quiet')}</div>`;
     return `${answerHead(t('Example', 'Exemple') + (str(e, 'ticket') ? ' · ' + str(e, 'ticket') : ''), state.mark + ' ' + (state.result === 'failing' ? t('failing', 'en échec') : state.result === 'passing' ? t('passing', 'réussi') : state.result === 'no_test' ? t('no test yet', 'pas encore de test') : t('not run', 'pas lancé')), state.tone)}
-  <h3 class="example-name">${esc(name)}</h3>
+  <h3 class="example-name"><span class="mono">${esc(name)}</span>${title ? ` <span class="example-detail-title">— ${esc(title)}</span>` : ''}</h3>
   <p class="muted small">${esc([str(e, 'rule') ? t('rule ', 'règle ') + str(e, 'rule') : t('no rule named', 'aucune règle nommée'), str(e, 'level'), byOn(e),
     str(e, 'run_on') ? t('last run ', 'dernier lancement ') + str(e, 'run_on') : ''].filter(Boolean).join(' · '))}</p>
   ${ref ? `<p class="drawn-from muted small">${esc(t('Drawn from', 'Tiré de'))}: <span class="link" data-a="openBrief" data-ref="${esc(ref)}">${esc(ref)}</span></p>` : ''}
-  ${e.unchanged === false ? `<p class="tone-bad small">${esc(t('Its files changed since they were recorded (ARCH055): put them back, or a person records them again.', 'Ses fichiers ont changé depuis leur enregistrement (ARCH055) : les remettre, ou une personne les enregistre à nouveau.'))}</p>` : ''}
+  ${acceptUpdated}
   ${str(e, 'scenario') ? `<pre class="plain scenario">${esc(str(e, 'scenario'))}</pre>` : ''}
+  ${filePathList}
   ${fileButtons}${shown ? exampleDiff(shown, e) : ''}
-  <div class="row wrap">${opens}</div>${fix}`;
+  <div class="row wrap">${opens}</div>${fix}${removeBlock}`;
   }
 
   /** One output file, expected/ | actual/ side by side (show --json `files`): a table (CSV, JSON Lines) row by
@@ -3814,10 +4473,50 @@ ${tabBar}
     if (command === 'feature add') return briefChoices();  // 1.7.5: a brief, or its section (a plan's feature)
     return command === 'brief attach' ? [...briefChoices(), ...componentIds(), ...featureNames()] : briefChoices();
   }
-  /** 1.7.4: the files archvow found without a component (ARCH001), for Existing code. */
+  /** 1.7.7: AST-backed adoption hints from `workspace --json` (`unadopted`, including frozen ARCH001 files). */
+  function unadoptedHints() {
+    return list(S, 'unadopted');
+  }
+  function unadoptedHintFor(file) {
+    const clean = String(file || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+    if (!clean) return null;
+    return unadoptedHints().find((h) => str(h, 'file').replace(/\\/g, '/') === clean) || null;
+  }
+  function unadoptedPrefill(hint) {
+    if (!hint) return {};
+    const out = { file: str(hint, 'file') };
+    if (str(hint, 'type')) out.type = str(hint, 'type');
+    if (str(hint, 'name')) out.name = str(hint, 'name');
+    if (str(hint, 'description')) out.description = str(hint, 'description');
+    const uses = names(hint, 'uses');
+    if (uses.length) out.uses = uses.join(',');
+    return out;
+  }
+  function applyUnadoptedHint(file) {
+    const hint = unadoptedHintFor(file);
+    if (!hint) return false;
+    const pre = unadoptedPrefill(hint);
+    const hintLayer = hint.mapped === true ? str(hint, 'layer') : '';
+    const byLayer = (S && S.addable) || {};
+    const validTypes = hintLayer && Array.isArray(byLayer[hintLayer]) ? byLayer[hintLayer].map((x) => str(x, 'type')).filter(Boolean) : [];
+    let changed = false;
+    for (const key of ['type', 'name', 'description', 'uses']) {
+      if (!pre[key]) continue;
+      const cur = String(ui.form[key] || '').trim();
+      const invalidLayerType = key === 'type' && validTypes.length > 0 && !!cur && !validTypes.includes(cur);
+      if (!cur || cur === String(ui.adoptAuto[key] || '') || invalidLayerType) {
+        ui.form[key] = pre[key];
+        ui.adoptAuto[key] = pre[key];
+        changed = true;
+      }
+    }
+    return changed;
+  }
+  /** 1.7.4 + 1.7.7: the files archvow found without a component (ARCH001, active or frozen), for Existing code. */
   function unadopted() {
-    return list(S && S.check, 'violations').filter((v) => str(v, 'code') === 'ARCH001' && str(v, 'file'))
-      .map((v) => str(v, 'file')).filter((f, i, all) => all.indexOf(f) === i);
+    const fromHints = unadoptedHints().map((h) => str(h, 'file')).filter(Boolean);
+    const fromCheck = list(S && S.check, 'violations').filter((v) => str(v, 'code') === 'ARCH001' && str(v, 'file')).map((v) => str(v, 'file'));
+    return [...fromHints, ...fromCheck].filter((f, i, all) => all.indexOf(f) === i);
   }
   /** 1.7.5: the Plan form's brief - empty: archvow writes the title and the description; ✦ Draft with AI asks one of
    *  the project's AI assistants for one (one ## section per feature), text only; what the box holds is written. */
@@ -3941,6 +4640,16 @@ ${tabBar}
     if (file && !packages().some((p) => file.startsWith(p.replace(/\/$/, '') + '/')))
       return t(`archvow will refuse it: ${file} is not inside ${where}, the package it checks. Move its code there first.`,
         `archvow le refusera : ${file} n'est pas dans ${where}, le paquet qu'il vérifie. Déplace d'abord son code là.`);
+    if (file) {
+      const hint = unadoptedHintFor(file);
+      if (hint) {
+        const parts = [];
+        if (str(hint, 'layer')) parts.push(`${t('layer', 'couche')} ${str(hint, 'layer')}`);
+        const syms = names(hint, 'symbols');
+        if (syms.length) parts.push(`${t('symbols', 'symboles')}: ${syms.slice(0, 4).join(', ')}${syms.length > 4 ? '…' : ''}`);
+        if (parts.length) return parts.join(' · ');
+      }
+    }
     return !file && !unadopted().length ? t(`No code without a component in ${where}: archvow adopts only code inside its package.`,
       `Aucun code sans composant dans ${where} : archvow n'adopte que le code de son paquet.`) : '';
   }
@@ -3978,16 +4687,21 @@ ${tabBar}
   function drawnFrom(view) {
     const src = view && typeof view.source === 'object' && view.source ? view.source : null;
     const file = src ? str(src, 'file') : '';
-    if (!file) {  // 1.7.3: no brief yet - Add file… writes its section in the feature's brief
+    if (!file) {  // 1.7.3 + 0108: Link brief… (component edit --from) beside Attach file… (brief attach)
       const id = str(view, 'component');
       if (!id) return '';
-      return `<div class="drawn-from muted small row wrap">${esc(t('No brief yet', 'Pas encore de brief'))} · ${btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key: 'component:' + id, brief: id, section: '' }), false, 'secondary small')}</div>
-  ${attachArea('component:' + id, id, [], '', true, true)}`;
+      const linking = ui.linkBrief && ui.linkBrief.component === id;
+      const choices = briefChoices();
+      const linkBox = linking ? `<div class="attach-area"><div class="row wrap"><label class="small muted">${esc(t('Brief or section', 'Brief ou section'))}</label>
+  <select data-change="linkBriefPick"><option value="">${esc(t('Choose a brief section…', 'Choisir une section de brief…'))}</option>${choices.map((c) => `<option value="${esc(c)}" ${ui.linkBrief.ref === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+  <div class="row">${btn(t('Link', 'Lier'), 'linkBriefSave', attrs({ component: id }), !ui.linkBrief.ref)}${btn(t('Cancel', 'Annuler'), 'linkBriefCancel', '', false, 'secondary')}</div></div>` : '';
+      return `<div class="drawn-from muted small row wrap">${esc(t('No brief yet', 'Pas encore de brief'))} · ${choices.length ? btn(t('Link brief…', 'Lier un brief…'), 'linkBriefOpen', attrs({ component: id }), false, 'secondary small') + ' · ' : ''}${btn(t('Attach file…', 'Joindre un fichier…'), 'attachOpen', attrs({ key: 'component:' + id, brief: id, section: '' }), false, 'secondary small')}</div>
+  ${linkBox}${attachArea('component:' + id, id, [], '', true, true)}`;
     }
     const ref = str(src, 'section') ? `${file}#${str(src, 'section')}` : file;
-    // 1.7.2: the section's files, and Add file… for that section (no pick)
+    // 1.7.2: the section's files, and Attach file… for that section (no pick)
     const key = 'component:' + ref;
-    const add = file.endsWith('.md') ? btn(t('Add file…', 'Ajouter un fichier…'), 'attachOpen', attrs({ key, brief: file, section: str(src, 'section') }), false, 'secondary small') : '';
+    const add = file.endsWith('.md') ? btn(t('Attach file…', 'Joindre un fichier…'), 'attachOpen', attrs({ key, brief: file, section: str(src, 'section') }), false, 'secondary small') : '';
     return `<div class="drawn-from muted small row wrap">${esc(t('Drawn from', 'Tiré de'))}: <span class="link" data-a="openBrief" data-ref="${esc(ref)}" title="${esc(t('Open the brief at this heading', 'Ouvrir la brief à ce titre'))}">${esc(ref)}</span> <span class="spec-role role-brief" title="${esc(t('Brief context — the component spec always wins', 'Contexte du brief — la spec du composant prime toujours'))}">${esc(t('CONTEXT', 'CONTEXTE'))}</span>${fileChips(list(src, 'attachments'), ref, true)}${add}</div>
   ${attachArea(key, file, [], str(src, 'section'), true)}`;
   }
@@ -4244,7 +4958,7 @@ ${tabBar}
         : t('The draft says what is missing — write the answer itself or keep this decision open.', 'Le brouillon dit ce qui manque — écris la réponse elle-même ou laisse cette décision ouverte.'))}</p>`
       : ai ? `<p class="ai-draft-note${ai.source === 'brief' ? ' brief' : ''} small">${esc(draftOriginNote(ai))}</p>` : '';
     const r = ui.results[target];
-    const refusal = r && r.refusal ? `<p class="tone-bad small answer-refusal" role="alert">${esc(r.refusal)}</p>` : '';
+    const refusal = r && r.refusal ? `<div class="answer-refusal-row" role="alert"><p class="tone-bad small answer-refusal">${esc(r.refusal)}</p>${dismissBtn('dismissAnswerRefusal', attrs({ target }))}</div>` : '';
     const suggestBtn = canSuggest ? btn(t('✦ Suggest a concrete answer', '✦ Proposer une réponse concrète'), 'suggestMissing', attrs({ key, target }) + ` title="${esc(t('Ask the AI for a concrete default answer you can review, edit and save (archvow draft --suggest)', 'Demander à l\'IA une réponse concrète par défaut que tu pourras relire, modifier et enregistrer (archvow draft --suggest)'))}"`, !!ui.aiDrafting[key], 'secondary') : '';
     const keepBtn = btn(t('Keep it open', 'Laisser ouverte'), 'keepOpen', attrs({ key, target }) + ` title="${esc(t('Drop the draft and keep this decision open', 'Abandonner le brouillon et laisser cette décision ouverte'))}"`);
     const actionsRow = missing
@@ -4334,9 +5048,10 @@ ${tabBar}
     }).join('\n');
   }
 
-  /** Three fixed answers as buttons, the chosen one pressed (the row's Nullable, Personal...). */
-  function smartSegments(kind, key, row, name, value, options) {
-    return `<div class="segmented compact" role="radiogroup">${options.map(([id, label]) => `<button type="button" role="radio" aria-checked="${value === id}" class="${value === id ? 'on' : 'secondary'}" data-a="smartSeg" ${attrs({ kind, key, row, name, value: id })}>${esc(label)}</button>`).join('')}</div>`;
+  /** 0090 + 0091: shared compact dropdown for fixed column attributes (Nullable? / Personal data?). */
+  function smartSelect(key, row, name, value, options) {
+    return `<select class="smart-select" data-input="smartField" data-key="${esc(key)}" data-row="${row}" data-name="${esc(name)}">`
+      + options.map(([val, lbl]) => `<option value="${esc(val)}"${value === val ? ' selected' : ''}>${esc(lbl)}</option>`).join('') + '</select>';
   }
 
   const TRASH = () => icon('remove');
@@ -4351,18 +5066,19 @@ ${tabBar}
     // only what this question asks about: a personal-data question has no Nullable column
     const heads = [t('Column', 'Colonne'), ...(asks.type ? [t('Type', 'Type')] : []), ...(asks.nullable ? [t('Nullable?', 'Nullable ?')] : []),
       ...(asks.personal ? [t('Personal data?', 'Donnée personnelle ?')] : []), t('Notes', 'Notes'), ''];
-    const cols = ['minmax(110px,1.2fr)', ...(asks.type ? ['minmax(90px,.9fr)'] : []), ...(asks.nullable ? ['auto'] : []), ...(asks.personal ? ['auto'] : []), 'minmax(90px,1fr)', '28px'].join(' ');
+    const cols = ['minmax(108px,1.15fr)', ...(asks.type ? ['minmax(82px,.85fr)'] : []), ...(asks.nullable ? ['minmax(96px,auto)'] : []), ...(asks.personal ? ['minmax(96px,auto)'] : []), 'minmax(118px,1fr)', '24px'].join(' ');
+    const minW = 108 + (asks.type ? 90 : 0) + (asks.nullable ? 104 : 0) + (asks.personal ? 104 : 0) + 126 + 32;
     const field = (i, name, value, extra = '') => `<input data-input="smartField" data-key="${esc(key)}" data-row="${i}" data-name="${name}" value="${esc(value)}" ${extra}>`;
     return `<details class="card smart-answer"${ui.smartExpanded === key ? ' open' : ''} data-smart-key="${esc(key)}"><summary>${esc(t('Answer with a table (optional)', 'Répondre avec un tableau (facultatif)'))}</summary>
       <p class="muted small">${esc(t('One row per column: what is not known stays Unknown. The table writes your answer below as you edit it.', 'Une ligne par colonne : ce qui n’est pas connu reste Inconnu. Le tableau écrit ta réponse ci-dessous au fil des modifications.'))}</p>
       <datalist id="archvow-type-suggestions">${['string','integer','long','float','double','decimal','boolean','date','timestamp'].map((type) => `<option value="${type}">`).join('')}</datalist>
-      <div class="smart-grid" data-style="grid-template-columns:${cols}">${heads.map((h) => `<div class="smart-head">${esc(h)}</div>`).join('')}
-      ${rows.map((r, i) => smartLine([[heads[0], field(i, 'name', r.name, `placeholder="${esc(t('column', 'colonne'))}"`), 'wide'],
+      <div class="smart-scroll"><div class="smart-grid" data-style="grid-template-columns:${cols};min-width:${minW}px">${heads.map((h) => `<div class="smart-head">${esc(h)}</div>`).join('')}
+      ${rows.map((r, i) => smartLine([[heads[0], field(i, 'name', r.name, `placeholder="${esc(t('column', 'colonne'))}"`)],
         ...(asks.type ? [[t('Type', 'Type'), field(i, 'type', r.type, `list="archvow-type-suggestions" placeholder="${esc(t('Unknown', 'Inconnu'))}"`)]] : []),
-        ...(asks.nullable ? [[t('Nullable?', 'Nullable ?'), smartSegments('column', key, i, 'nullable', r.nullable, [['no', t('Never null', 'Jamais nul')], ['yes', 'Nullable'], ['unknown', t('Unknown', 'Inconnu')]]), 'wide']] : []),
-        ...(asks.personal ? [[t('Personal data?', 'Donnée personnelle ?'), smartSegments('column', key, i, 'personal', r.personal, [['yes', t('Yes', 'Oui')], ['no', t('No', 'Non')], ['unknown', t('Unknown', 'Inconnu')]]), 'wide']] : []),
-        [t('Notes', 'Notes'), field(i, 'note', r.note || '', `placeholder="${esc(t('optional', 'facultatif'))}"`), 'wide'],
-        ['', `<button class="icon smart-remove" data-a="smartRemove" ${attrs({ key, row: i })} title="${esc(t('Remove this column from the table', 'Retirer cette colonne du tableau'))}" aria-label="${esc(t('Remove', 'Retirer'))}">${TRASH()}</button>`, 'remove']])).join('')}</div>
+        ...(asks.nullable ? [[t('Nullable?', 'Nullable ?'), smartSelect(key, i, 'nullable', r.nullable || 'unknown', [['unknown', t('Unknown', 'Inconnu')], ['no', t('Never null', 'Jamais nul')], ['yes', 'Nullable']])]] : []),
+        ...(asks.personal ? [[t('Personal data?', 'Donnée personnelle ?'), smartSelect(key, i, 'personal', r.personal || 'unknown', [['unknown', t('Unknown', 'Inconnu')], ['yes', t('Yes', 'Oui')], ['no', t('No', 'Non')]])]] : []),
+        [t('Notes', 'Notes'), field(i, 'note', r.note || '', `placeholder="${esc(t('optional', 'facultatif'))}"`)],
+        ['', `<button class="icon smart-remove" data-a="smartRemove" ${attrs({ key, row: i })} title="${esc(t('Remove this column from the table', 'Retirer cette colonne du tableau'))}" aria-label="${esc(t('Remove', 'Retirer'))}">${TRASH()}</button>`, 'remove']])).join('')}</div></div>
       <div class="row wrap">${btn(t('+ Add column', '+ Ajouter une colonne'), 'smartAdd', attrs({ key }), false, 'secondary')}</div>
       <p class="muted small hand-line" data-hand="${esc(key)}"${ui.byHand[key] ? '' : ' hidden'}>${esc(t('Edited by hand: the table no longer writes over it ·', "Modifiée à la main : le tableau ne l'écrase plus ·"))} ${btn(t('Write it from the table again', 'La réécrire depuis le tableau'), 'smartRewrite', attrs({ key }), false, 'link')}</p>
     </details>`;
@@ -4416,15 +5132,15 @@ ${tabBar}
     return `<details class="card smart-answer"${ui.smartExpanded === key ? ' open' : ''} data-smart-key="${esc(key)}"><summary>${esc(t('Answer with a table (optional)', 'Répondre avec un tableau (facultatif)'))}</summary>
       <p class="muted small">${esc(t('One row per parameter: Required, or a default. The table writes your answer below as you edit it.', 'Une ligne par paramètre : Obligatoire, ou une valeur par défaut. Le tableau écrit ta réponse ci-dessous au fil des modifications.'))}</p>
       <datalist id="archvow-param-types">${types.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
-      <div class="smart-grid" data-style="grid-template-columns:minmax(110px,1.1fr) minmax(70px,.6fr) auto minmax(110px,1fr) minmax(90px,1fr) 28px">
+      <div class="smart-scroll"><div class="smart-grid" data-style="grid-template-columns:minmax(108px,1.1fr) minmax(76px,.6fr) auto minmax(96px,1fr) minmax(112px,1fr) 24px;min-width:510px">
       ${[t('Parameter', 'Paramètre'), t('Type', 'Type'), t('Required', 'Obligatoire'), t('Default', 'Défaut'), t('Notes', 'Notes'), ''].map((h) => `<div class="smart-head">${esc(h)}</div>`).join('')}
-      ${rows.map((r, i) => smartLine([[t('Parameter', 'Paramètre'), field(i, 'name', r.name, 'placeholder="input_path"'), 'wide'],
+      ${rows.map((r, i) => smartLine([[t('Parameter', 'Paramètre'), field(i, 'name', r.name, 'placeholder="input_path"')],
         [t('Type', 'Type'), field(i, 'type', r.type, 'list="archvow-param-types"')],
         [t('Required', 'Obligatoire'), required(r, i)],
         [t('Default', 'Défaut'), r.required !== false ? field(i, 'default', '', 'disabled placeholder="—"')
           : field(i, 'default', r.default, missing(r) ? `class="missing" title="${esc(t('a default, or tick Required', 'une valeur par défaut, ou cocher Obligatoire'))}" placeholder="${esc(t('a default, or tick Required', 'une valeur par défaut, ou cocher Obligatoire'))}"` : '')],
         [t('Notes', 'Notes'), field(i, 'note', r.note || '', `placeholder="${esc(t('optional', 'facultatif'))}"`)],
-        ['', `<button class="icon smart-remove" data-a="paramRemove" ${attrs({ key, row: i })} title="${esc(t('Remove this parameter from the table', 'Retirer ce paramètre du tableau'))}" aria-label="${esc(t('Remove', 'Retirer'))}">${TRASH()}</button>`, 'remove']])).join('')}</div>
+        ['', `<button class="icon smart-remove" data-a="paramRemove" ${attrs({ key, row: i })} title="${esc(t('Remove this parameter from the table', 'Retirer ce paramètre du tableau'))}" aria-label="${esc(t('Remove', 'Retirer'))}">${TRASH()}</button>`, 'remove']])).join('')}</div></div>
       <div class="row wrap">${btn(t('+ Add parameter', '+ Ajouter un paramètre'), 'paramAdd', attrs({ key }), false, 'secondary')}</div>
       <p class="muted small hand-line" data-hand="${esc(key)}"${ui.byHand[key] ? '' : ' hidden'}>${esc(t('Edited by hand: the table no longer writes over it ·', "Modifiée à la main : le tableau ne l'écrase plus ·"))} ${btn(t('Write it from the table again', 'La réécrire depuis le tableau'), 'smartRewrite', attrs({ key }), false, 'link')}</p>
     </details>`;
@@ -5133,8 +5849,8 @@ ${tabBar}
   }
 
   /**
-   * Spec: one view of the component's spec - the task the AI implements (archvow prompt: nothing generated is
-   * committed since archvow 2.0) and the vow it is written from. One place to read them; both read only.
+   * Spec: read-only view of the component's .vow source alongside its Component files tree.
+   * The AI build task lives in the shared Prompt preview drawer (one renderer, one cache).
    */
   function vowView() {
     const text = S.vows[ui.component];
@@ -5142,20 +5858,12 @@ ${tabBar}
       post({ type: 'vow', component: ui.component });
       return `<p class="muted">${esc(t('Loading', 'Chargement'))}…</p>`;
     }
-    const part = ui.specPart === 'vow' ? 'vow' : 'card';
-    const toggle = `<div class="segmented" role="radiogroup">${[['card', t('The task the AI implements', "La tâche que l'IA implémente")], ['vow', t('The vow it is written from', 'Le vow dont elle est écrite')]]
-      .map(([id, l]) => `<button type="button" role="radio" aria-checked="${part === id}" class="${part === id ? 'on' : 'secondary'}" data-a="specPart" data-id="${id}">${esc(l)}</button>`).join('')}</div>`;
     const entry = list(S.spec, 'containers').flatMap((c) => list(c, 'components')).find((x) => str(x, 'id') === ui.component) || {};
-    const file = part === 'vow' ? `.archvow/features/${str(entry, 'feature') || '…'}/components/${ui.component}.vow` : `archvow prompt ${ui.component}`;
-    const bar = `<div class="row wrap">${toggle}<span class="muted small"><code>${esc(file)}</code> - ${esc(t('read only: change it with the commands (Edit, + Question, + Rule...)', 'en lecture seule : la changer avec les commandes (Modifier, + Question, + Règle...)'))}</span>
-  ${part === 'vow' ? btn(t('Open in the editor', "Ouvrir dans l'éditeur"), 'openVowFile', '', false, 'secondary') : btn(t('Copy', 'Copier'), 'aiPrompt', '', false, 'secondary')}${btn(t('Project vow', 'Vow du projet'), 'openProjectVow', '', false, 'secondary')}</div>`;
-    // 1.1.0: "Where it is" on the right of the text, its own title and scroll; above it when the panel is narrow
-    const where = filesBlock(componentFiles(ui.component), t('Where it is', 'Où il est'), true);
+    const file = `.archvow/features/${str(entry, 'feature') || '…'}/components/${ui.component}.vow`;
+    const bar = `<div class="row wrap">${btn(t('◧ Preview task', '◧ Aperçu de la tâche'), 'openTaskPreview', '', false, 'secondary')}${btn(t('Open in the editor', "Ouvrir dans l'éditeur"), 'openVowFile', '', false, 'secondary')}${btn(t('Project vow', 'Vow du projet'), 'openProjectVow', '', false, 'secondary')}<span class="muted small"><code>${esc(file)}</code> - ${esc(t('read only: change it with the commands (Edit, + Question, + Rule...)', 'en lecture seule : la changer avec les commandes (Modifier, + Question, + Règle...)'))}</span></div>`;
+    // 1.1.0 + 0106: "Component files" on the right of the .vow source, its own title and scroll; above it when narrow
+    const where = filesBlock(componentFiles(ui.component), t('Component files', 'Fichiers du composant'), true);
     const split = (inner) => `<div class="spec-split"><div class="spec-text">${inner}</div>${where ? `<aside class="spec-where">${where}</aside>` : ''}</div>`;
-    if (part === 'card') {
-      const card = ui.cards[ui.component] || '';
-      return bar + split(card ? `<pre class="plain card-md">${esc(card)}</pre>` : `<p class="muted">${esc(t('archvow prompt gave nothing for this component.', "archvow prompt n'a rien donné pour ce composant."))}</p>`);
-    }
     if (!text) return bar + split(`<p class="muted">${esc(t('No vow for this component.', 'Pas de vow pour ce composant.'))}</p>`);
     const lines = text.split('\n').map((line) => {
       const m = /^(\s*)("(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z0-9_./-]*)(.*)$/.exec(line);
@@ -5264,13 +5972,302 @@ ${tabBar}
     return true;
   }
 
-  function setCommand(name, values, help) {
+  /** 1.7.7: concise language-neutral counts from `init --adopt --dry-run --json` (`scan.counts`). */
+  function scanCountsText(scan) {
+    const c = (scan && scan.counts) || {};
+    const inPkg = Number(c.in_package) || 0;
+    const outside = Number(c.outside) || 0;
+    const tests = Number(c.tests) || 0;
+    const parts = [];
+    if (inPkg > 0) parts.push(t(`${inPkg} ${inPkg === 1 ? 'package file' : 'package files'}`, `${inPkg} ${inPkg === 1 ? 'fichier dans le paquet' : 'fichiers dans le paquet'}`));
+    if (outside > 0) parts.push(t(`${outside} ${outside === 1 ? 'file outside' : 'files outside'}`, `${outside} ${outside === 1 ? 'fichier hors paquet' : 'fichiers hors paquet'}`));
+    if (tests > 0) parts.push(t(`${tests} ${tests === 1 ? 'test' : 'tests'}`, `${tests} ${tests === 1 ? 'test' : 'tests'}`));
+    return parts.join(' · ');
+  }
+
+  /** 1.7.7: compact 1-line notice on NOT_INITIALIZED Welcome when the workspace folder already has code. */
+  function welcomeScanNotice() {
+    const scan = S && S.initScan && S.initScan.scan;
+    if (!scan || scan.state !== 'existing') return '';
+    const counts = scanCountsText(scan);
+    return `<div class="init-scan-notice" role="status"><span class="init-scan-dot"></span><b>${esc(t('Existing code', 'Code existant'))}</b>${counts ? ` <span class="muted small">· ${esc(counts)}</span>` : ''}</div>`;
+  }
+
+  /** 1.7.7: group `adopt.unmapped` paths by top folder under the package (single root files stay as 1-file rows). */
+  function unmappedFolders(adopt) {
+    const raw = adopt && Array.isArray(adopt.unmapped) ? adopt.unmapped.map(String) : [];
+    const pkg = String(ui.form.package || (ui.initScan && ui.initScan.scan && ui.initScan.scan.package) || '').trim();
+    const src = String(ui.form.src || (ui.initScan && ui.initScan.scan && ui.initScan.scan.src) || 'src').trim();
+    const prefix = (src === '.' || !src ? pkg : `${src}/${pkg}`).replace(/^\/+|\/+$/g, '');
+    const map = new Map();
+    for (const rel of raw) {
+      const clean = rel.replace(/\\/g, '/').replace(/^\.\//, '');
+      const inside = prefix && clean.startsWith(prefix + '/') ? clean.slice(prefix.length + 1) : clean;
+      const slash = inside.indexOf('/');
+      const key = slash >= 0 ? (prefix ? `${prefix}/${inside.slice(0, slash)}/` : `${inside.slice(0, slash)}/`) : clean;
+      const leaf = slash >= 0 ? inside.slice(slash + 1) : inside;
+      if (!map.has(key)) map.set(key, { dir: key, count: 0, files: [] });
+      const entry = map.get(key);
+      entry.count += 1;
+      entry.files.push(leaf);
+    }
+    return [...map.values()];
+  }
+
+  /** 1.7.7: active template's layer names (for Layer map dropdowns and preview ordering). */
+  function initTemplateLayers() {
+    const tpl = templates().find((x) => str(x, 'name') === (ui.initTemplate || ui.form.template));
+    const fromTpl = tpl ? list(tpl, 'layers').map((l) => str(l, 'name')).filter(Boolean) : [];
+    if (fromTpl.length) return fromTpl;
+    const layers = ui.initScan && ui.initScan.adopt && ui.initScan.adopt.layers;
+    return layers && typeof layers === 'object' ? Object.keys(layers) : [];
+  }
+
+  /** 1.7.8: auto-mapped entries `{ path, layer }` proposed by `init --adopt --dry-run`. */
+  function adoptMappedEntries(adopt) {
+    const out = [];
+    if (!adopt || !adopt.layers || typeof adopt.layers !== 'object') return out;
+    for (const [layer, items] of Object.entries(adopt.layers)) {
+      for (const p of (Array.isArray(items) ? items : [items])) {
+        const clean = String(p || '').trim();
+        if (clean) out.push({ path: clean, layer });
+      }
+    }
+    return out;
+  }
+
+  /** 1.7.8: whether the Adopt Layer map step has anything to review (unmapped folders OR proposed auto-mappings). */
+  function hasAdoptMappings(adopt) {
+    return unmappedFolders(adopt).length > 0 || adoptMappedEntries(adopt).length > 0;
+  }
+
+  /** 1.7.7: keep `ui.form.layer_path` synced with `ui.initLayerMap` ONLY when --adopt is enabled. */
+  function syncLayerPathField() {
+    if (ui.command !== 'init' || ui.form.adopt !== 'true') {
+      ui.form.layer_path = '';
+      return;
+    }
+    const adopt = ui.initScan && ui.initScan.adopt;
+    const validUnmapped = new Set(unmappedFolders(adopt).map((f) => f.dir));
+    const proposedByPath = new Map(adoptMappedEntries(adopt).map((e) => [e.path, e.layer]));
+    ui.form.layer_path = Object.entries(ui.initLayerMap || {})
+      .filter(([dir, layer]) => layer && (validUnmapped.has(dir) || (proposedByPath.has(dir) && proposedByPath.get(dir) !== layer)))
+      .map(([dir, layer]) => `${layer}=${dir}`)
+      .join('\n');
+  }
+
+  /** 1.7.7 + 1.7.8: Layer map step (shown in Adopt mode when unmapped OR auto-mapped entries exist). */
+  function initLayerMapStep() {
+    const adopt = ui.initScan && ui.initScan.adopt;
+    const folders = unmappedFolders(adopt);
+    const mapped = adoptMappedEntries(adopt);
+    if (!folders.length && !mapped.length) return `<p class="muted small">${esc(t('No files inside the package to map yet.', 'Aucun fichier dans le paquet à mapper pour le moment.'))}</p>`;
+    const layers = initTemplateLayers();
+    const unmappedRows = folders.map((f) => {
+      const val = (ui.initLayerMap && ui.initLayerMap[f.dir]) || '';
+      const opts = `<option value="" ${!val ? 'selected' : ''}>${esc(t('Leave frozen (skip)', 'Laisser gelé (ignorer)'))}</option>`
+        + layers.map((l) => `<option value="${esc(l)}" ${val === l ? 'selected' : ''}>${esc(l)}</option>`).join('');
+      const badge = val ? `<span class="lmap-badge mapped">${esc(val)}</span>` : `<span class="lmap-badge frozen">${esc(t('frozen', 'gelé'))}</span>`;
+      return `<tr><td class="mono"><b>${esc(f.dir)}</b></td><td class="muted">${f.count}</td>
+        <td><select data-change="initLayerAssign" data-dir="${esc(f.dir)}">${opts}</select></td><td>${badge}</td></tr>`;
+    }).join('');
+    const mappedRows = mapped.map((m) => {
+      const override = (ui.initLayerMap && ui.initLayerMap[m.path]) || '';
+      const current = override || m.layer;
+      const changed = !!override && override !== m.layer;
+      const rowLayers = layers.includes(m.layer) ? layers : [...layers, m.layer];
+      const opts = rowLayers.map((l) => `<option value="${esc(l === m.layer ? '' : l)}" ${current === l ? 'selected' : ''}>${esc(l)}${l === m.layer ? t(' (auto)', ' (auto)') : ''}</option>`).join('');
+      const badge = changed
+        ? `<span class="lmap-badge mapped">${esc(current)}</span>`
+        : `<span class="lmap-badge mapped">${esc(t('auto', 'auto'))}</span>`;
+      return `<tr><td class="mono"><b>${esc(m.path)}</b></td><td class="muted">—</td>
+        <td><select data-change="initLayerAssign" data-dir="${esc(m.path)}">${opts}</select></td><td>${badge}</td></tr>`;
+    }).join('');
+    return `<p class="muted small">${esc(t('Review proposed layer mappings and optionally assign unmapped folders (or leave unmapped ones frozen for later).',
+      'Vérifie les couches proposées et assigne éventuellement les dossiers non mappés (ou laisse-les gelés pour plus tard).'))}</p>
+      <table class="lmap-table"><thead><tr><th>${esc(t('Path', 'Chemin'))}</th><th>${esc(t('Files', 'Fichiers'))}</th><th>${esc(t('Layer (--layer-path)', 'Couche (--layer-path)'))}</th><th>${esc(t('Status', 'Statut'))}</th></tr></thead><tbody>${unmappedRows}${mappedRows}</tbody></table>`;
+  }
+
+  /** 1.7.7: uniform 4-state summary card for `archvow init` Step 1 (merged with Edit ▾ in Adopt mode; no duplicate CLI strip). */
+  function initScanBox() {
+    if (ui.initScanLoading && !ui.initScan) {
+      return `<div class="init-scan-card loading"><span class="muted small">${esc(t('Inspecting folder…', 'Analyse du dossier…'))}</span></div>`;
+    }
+    const scan = ui.initScan && ui.initScan.scan;
+    if (!scan || !scan.state) return '';
+    if (scan.state === 'new') {
+      return `<div class="init-scan-card state-new"><div class="init-scan-head"><b>${esc(t('New folder', 'Nouveau dossier'))}</b></div>
+      <div class="muted small">${esc(t('Folder will be created on initialize.', "Ce dossier sera créé à l'initialisation."))}</div></div>`;
+    }
+    if (scan.state === 'empty') {
+      return `<div class="init-scan-card state-empty"><div class="init-scan-head"><b>${esc(t('Empty folder', 'Dossier vide'))}</b></div>
+      <div class="muted small">${esc(t('Ready for a new Archvow project.', 'Prêt pour un nouveau projet Archvow.'))}</div></div>`;
+    }
+    if (scan.state === 'initialized') {
+      return `<div class="init-scan-card state-init"><div class="init-scan-head"><b>${esc(t('Already initialized', 'Déjà initialisé'))}</b></div>
+      <div class="muted small">${esc(t('Has .archvow/. Use --force in Advanced CLI or Undo archvow init…',
+        "Contient déjà .archvow/. Utilise --force ou Annuler l'init d'archvow…"))}</div></div>`;
+    }
+    const targets = list(scan, 'targets');
+    const active = targets[ui.initScanTarget] || targets[0] || null;
+    const tpl = (active && str(active, 'template')) || str(scan, 'template') || ui.initTemplate || 'python-app';
+    const pkg = (active && str(active, 'package')) || str(scan, 'package') || ui.form.package || '';
+    const src = (active && str(active, 'src')) || str(scan, 'src') || 'src';
+    const dir = (active && str(active, 'dir')) || str(scan, 'dir') || '.';
+    const pkgPath = (dir !== '.' ? dir + '/' : '') + (src === '.' ? pkg + '/' : `${src}/${pkg}/`);
+    const keptFiles = [...names(scan, 'kept'), ...names(scan, 'merged')];
+    const keptLine = keptFiles.length ? keptFiles.slice(0, 4).join(', ') + (keptFiles.length > 4 ? '…' : '') : t('All files stay in place', 'Fichiers conservés');
+    const counts = scanCountsText(scan);
+    const rootName = (S && S.project && S.project.name) || '';
+    const rootRow = ui.initAdoptMode && rootName
+      ? `<dt>${esc(t('Root', 'Racine'))}</dt><dd><code>${esc(rootName)}/</code> <span class="muted small">(${esc(t('.archvow/ created here', '.archvow/ créé ici'))})</span></dd>`
+      : '';
+    const editBtn = ui.initAdoptMode
+      ? `<button type="button" class="init-edit-btn" data-a="toggleInitOverride">${esc(ui.initEditOverride ? t('Hide ▲', 'Masquer ▲') : t('Edit ▾', 'Modifier ▾'))}</button>`
+      : '';
+    const picker = targets.length > 1 ? `<div class="init-scan-target"><label class="muted small">${esc(t('Target package', 'Paquet cible'))}</label><select data-change="initScanTarget">${targets.map((tg, i) => {
+      const label = `${str(tg, 'dir') !== '.' ? str(tg, 'dir') + '/' : ''}${str(tg, 'src') === '.' ? str(tg, 'package') : str(tg, 'src') + '/' + str(tg, 'package')} (${Number(tg.files) || 0})`;
+      return `<option value="${i}" ${i === ui.initScanTarget ? 'selected' : ''}>${esc(label)}</option>`;
+    }).join('')}</select></div>` : '';
+    return `<div class="init-scan-card state-existing">
+      <div class="init-scan-head"><b>${esc(t('Existing code', 'Code existant'))}</b>${counts ? ` <span class="muted small">· ${esc(counts)}</span>` : ''}${editBtn}</div>
+      ${picker}
+      <dl class="init-scan-rows">
+        ${rootRow}
+        <dt>${esc(t('Setup', 'Config'))}</dt><dd>${esc(`${tpl} · ${pkgPath}`)}</dd>
+        <dt>${esc(t('Kept', 'Conservé'))}</dt><dd>${esc(keptLine)}</dd>
+      </dl>
+    </div>`;
+  }
+
+  /** 1.7.7: Prompt-Preview-style stacked miniature Layer map + folder-grouped Unmapped preview (when --adopt is on). */
+  function initAdoptPreview() {
+    if (ui.command !== 'init' || ui.form.adopt !== 'true' || !ui.initScan || !ui.initScan.adopt) return '';
+    const adopt = ui.initScan.adopt;
+    const scan = ui.initScan.scan || {};
+    const folders = unmappedFolders(adopt);
+    const byLayer = new Map();
+    const order = initTemplateLayers();
+    for (const l of order) byLayer.set(l, []);
+    if (adopt.layers && typeof adopt.layers === 'object') {
+      for (const [layer, items] of Object.entries(adopt.layers)) {
+        for (const raw of (Array.isArray(items) ? items : [items])) {
+          const p = String(raw);
+          const override = ui.initLayerMap && ui.initLayerMap[p];
+          const dest = override || layer;
+          if (!byLayer.has(dest)) byLayer.set(dest, []);
+          byLayer.get(dest).push({ path: p, added: !!override && override !== layer });
+        }
+      }
+    }
+    for (const f of folders) {
+      const chosen = ui.initLayerMap && ui.initLayerMap[f.dir];
+      if (chosen) {
+        if (!byLayer.has(chosen)) byLayer.set(chosen, []);
+        byLayer.get(chosen).push({ path: f.dir, added: true });
+      }
+    }
+    const mappedEntries = [...byLayer.entries()].filter(([, arr]) => arr.length > 0);
+    const remaining = folders.filter((f) => !(ui.initLayerMap && ui.initLayerMap[f.dir]));
+    const unmappedTotal = remaining.reduce((acc, f) => acc + f.count, 0);
+    if (!mappedEntries.length && !remaining.length) return '';
+    const layerRows = mappedEntries.map(([layer, items]) =>
+      `<div class="map-group"><div class="map-layer">${esc(layer)}</div>${items.map((it, idx) =>
+        `<div class="map-path${it.added ? ' map-added' : ''}"><span class="map-guide">${idx === items.length - 1 ? '└─' : '├─'}</span>${esc(it.path)}${it.added ? ` <span class="map-tag">${esc(t('mapped', 'mappé'))}</span>` : ''}</div>`).join('')}</div>`
+    ).join('');
+    const unmappedHtml = remaining.length
+      ? `<div class="map-unmapped-head"><span>${esc(t('Unmapped (frozen)', 'Non mappés (gelés)'))}</span><span>${esc(t(`${unmappedTotal} files · ${remaining.length} folders`, `${unmappedTotal} fichiers · ${remaining.length} dossiers`))}</span></div>`
+        + remaining.map((f, idx) => {
+          const open = ui.initOpenUnmapped === f.dir;
+          const guide = idx === remaining.length - 1 ? '└─' : '├─';
+          return `<div class="unmapped-row" data-a="toggleUnmappedFolder" data-dir="${esc(f.dir)}"><span><span class="map-guide">${guide}</span>${open ? '▾' : '▸'} ${esc(f.dir)}</span><span class="unmapped-count">${f.count}</span></div>`
+            + (open ? `<div class="unmapped-files">${f.files.map((x) => esc(x)).join('<br>')}</div>` : '');
+        }).join('')
+      : `<div class="map-unmapped-head mapped-all"><span>${esc(t('All folders mapped', 'Tous les dossiers mappés'))}</span><span>0</span></div>`;
+    const testsCount = Number((scan.counts && scan.counts.tests) || 0);
+    const foot = testsCount > 0
+      ? t(`${testsCount} test files excluded · 0 source files moved`, `${testsCount} fichiers de test exclus · 0 fichier déplacé`)
+      : t('0 source files moved', '0 fichier source déplacé');
+    return `<div class="adopt-preview"><div class="pp-map-head"><span>${esc(t('Layer map (layer_paths)', 'Couches (layer_paths)'))}</span><span class="muted">${esc(t(`${mappedEntries.length} layers`, `${mappedEntries.length} couches`))}</span></div>
+      <div class="map-card">${layerRows}${unmappedHtml}<div class="map-note">${esc(foot)}</div></div></div>`;
+  }
+
+  function requestInitScan(immediate) {
+    if (ui.command !== 'init') return;
+    clearTimeout(ui.initScanTimer);
+    const go = () => {
+      ui.initScanLoading = true;
+      const box = document.getElementById('init-scan-box');
+      if (box && !ui.initScan) box.innerHTML = initScanBox();
+      const customEdit = !!(ui.initPkgTouched || ui.initSrcTouched);
+      const customPkg = customEdit ? String(ui.form.package || '').trim() : '';
+      const customSrc = customEdit ? String(ui.form.src || '').trim() : '';
+      post({ type: 'scanInitDir', dir: String(ui.form.dir || ''),
+        template: ui.initTemplateTouched ? String(ui.form.template || ui.initTemplate || '') : '',
+        pkg: customPkg, src: customSrc });
+    };
+    if (immediate) go(); else ui.initScanTimer = setTimeout(go, 250);
+  }
+
+  function applyInitScan(data, targetIndex) {
+    ui.initScan = data;
+    ui.initScanTarget = targetIndex;
+    const scan = data && data.scan;
+    if (!scan || !scan.state) return;
+    const targets = list(scan, 'targets');
+    const active = targets[targetIndex] || targets[0] || null;
+    if (scan.state === 'existing') {
+      const pkg = (active && str(active, 'package')) || str(scan, 'package');
+      const curPkg = String(ui.form.package || '').trim();
+      if (pkg && (!curPkg || curPkg === ui.autoPackage || curPkg === ui.initAuto.pkg)) {
+        ui.form.package = ui.autoPackage = ui.initAuto.pkg = pkg;
+      }
+      const src = (active && str(active, 'src')) || str(scan, 'src');
+      const curSrc = String(ui.form.src || '').trim();
+      if (src && src !== 'src' && (!curSrc || curSrc === ui.initAuto.src)) {
+        ui.form.src = ui.initAuto.src = src;
+      } else if (src === 'src' && ui.initAuto.src && curSrc === ui.initAuto.src) {
+        ui.form.src = ui.initAuto.src = '';
+      }
+      const tpl = (active && str(active, 'template')) || str(scan, 'template');
+      if (tpl && !ui.initTemplateTouched && templates().some((x) => str(x, 'name') === tpl)) {
+        ui.initTemplate = ui.form.template = ui.initAuto.template = tpl;
+      }
+      if (!ui.initAdoptTouched) {
+        ui.form.adopt = 'true';
+        ui.initAuto.adopt = true;
+      }
+    } else {
+      if (!ui.initAdoptTouched && ui.initAuto.adopt) {
+        ui.form.adopt = '';
+        ui.initAuto.adopt = false;
+      }
+      if (ui.initAuto.src && ui.form.src === ui.initAuto.src) {
+        ui.form.src = '';
+        ui.initAuto.src = '';
+      }
+    }
+    syncLayerPathField();
+    askPreview(0);
+  }
+
+  function setCommand(name, values, help, adoptMode = false) {
     ui.command = name;
+    ui.dismissedDepNotice = false;
     ui.form = Object.assign({}, values);
     ui.formFiles = [];
-    Object.assign(ui, { planText: '', planDrafting: false, planDraftBy: '', planError: '', planTouched: false, planBefore: null, planMenu: false, planReady: false });
+    const newProjectOnExisting = name === 'init' && !adoptMode && !values.adopt
+      && !!(S && S.initScan && S.initScan.scan && S.initScan.scan.state === 'existing');
+    Object.assign(ui, { planText: '', planDrafting: false, planDraftBy: '', planError: '', planTouched: false, planBefore: null, planMenu: false, planReady: false,
+      initScan: null, initScanLoading: false, initScanTarget: 0, initAuto: { pkg: '', src: '', template: '', adopt: false },
+      initAdoptMode: name === 'init' && adoptMode, initEditOverride: false, initLayerMap: {}, initOpenUnmapped: '',
+      initTemplateTouched: false, initAdoptTouched: newProjectOnExisting || (name === 'init' && adoptMode),
+      initPkgTouched: false, initSrcTouched: false, adoptAuto: {} });
+    if (name === 'init' && adoptMode) ui.form.adopt = 'true';
+    if (newProjectOnExisting) { ui.form.adopt = ''; ui.form.layer_path = ''; }
     ui.autoPackage = '';
     if (name === 'init') followFolder();
+    if (name === 'component add' && ui.form.file) applyUnadoptedHint(ui.form.file);
     ui.formSections = {};
     ui.formStep = 0;
     ui.formHelp = help || '';
@@ -5285,6 +6282,11 @@ ${tabBar}
     }
     ui.tplAnswers = {};
     ui.tplLayers = {};
+    if (name === 'init') {
+      ui.initAnswers = {};
+      ui.initBaseline = {};
+      ui.initTouched = {};
+    }
     if (ui.confirm && ui.confirm.target === 'command') ui.confirm = null;
     ui.preview = { text: '', missing: '', files: [] };
     delete ui.results.command;
@@ -5292,9 +6294,303 @@ ${tabBar}
     if (name === 'init') {
       if (!('no_input' in ui.form)) ui.form.no_input = 'true';
       post({ type: 'catalog', template: ui.form.template || '' });
+      requestInitScan(true);
     }
     // template new: the templates to extend and their settings, from the installed archvow
     if (name === 'template new') post({ type: 'catalog', template: '' });
+    if (name === 'example add') initExampleForm(values);
+    if (name === 'freeze') {
+      ui.freeze = { loading: true, plan: null, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {} };
+    }
+  }
+
+  function exampleScopeKey(scope, target) { return `${scope || 'component'}:${target || ''}`; }
+
+  function exampleCurrentTarget(scope) {
+    if (scope === 'package') return (S && S.project && S.project.name) || str(S && S.spec && S.spec.system, 'name') || 'package';
+    return scope === 'feature' ? (ui.form.feature || '') : (ui.form.component || '');
+  }
+
+  function parseExampleScenario(content) {
+    const out = { scenario: '', rule: '', given: '', when: '', then: '' };
+    const strip = (line, words) => {
+      for (const w of words) if (line.startsWith(w)) return line.slice(w.length).trim();
+      return null;
+    };
+    for (const raw of String(content || '').split(/\r?\n/)) {
+      const l = raw.trim();
+      if (!l || l.startsWith('#')) continue;
+      let v;
+      if ((v = strip(l, ['Scenario:', 'Example:', 'Scénario:', 'Exemple:'])) !== null && !out.scenario) out.scenario = v;
+      else if ((v = strip(l, ['Rule:', 'Règle:'])) !== null && !out.rule) out.rule = v;
+      else if ((v = strip(l, ['Given ', 'Soit ', 'Étant donné '])) !== null) out.given = out.given ? `${out.given}; ${v}` : v;
+      else if ((v = strip(l, ['When ', 'Quand ', 'Lorsque '])) !== null) out.when = out.when ? `${out.when}; ${v}` : v;
+      else if ((v = strip(l, ['Then ', 'Alors '])) !== null) out.then = out.then ? `${out.then}; ${v}` : v;
+    }
+    if (out.given === '...') out.given = '';
+    if (out.when === '...') out.when = '';
+    if (out.then === '...') out.then = '';
+    return out;
+  }
+
+  function formatExampleScenario(story, fallbackId) {
+    const g = String((story && story.given) || '').trim();
+    const w = String((story && story.when) || '').trim();
+    const th = String((story && story.then) || '').trim();
+    const r = String((story && story.rule) || '').trim();
+    if (!g && !w && !th && !r) return '';
+    const title = String((story && story.scenario) || '').trim() || String(fallbackId || 'EX1').trim();
+    const french = fr();
+    const lines = [`${french ? 'Scénario: ' : 'Scenario: '}${title}`];
+    if (r) lines.push(`${french ? '  Règle: ' : '  Rule: '}${r}`);
+    if (g) lines.push(`${french ? '  Étant donné ' : '  Given '}${g}`);
+    if (w) lines.push(`${french ? '  Quand ' : '  When '}${w}`);
+    if (th) lines.push(`${french ? '  Alors ' : '  Then '}${th}`);
+    return lines.join('\n') + '\n';
+  }
+
+  function exampleStoryPlaceholders(inputFiles, expectedFiles, target) {
+    const pick = (bucket, files) => (!Array.isArray(files) || !files.length ? ''
+      : files.length === 1 ? `${bucket}/${files[0]}` : `${bucket}/${files[0]} (+${files.length - 1})`);
+    const inRef = pick('input', inputFiles);
+    const expRef = pick('expected', expectedFiles);
+    const cleanTarget = String(target || '').trim();
+    return {
+      given: inRef
+        ? t(`e.g. ${inRef} — describe the starting case`, `ex. ${inRef} — décris le cas d'entrée`)
+        : t('initial state or input (describe the starting case)', "état initial ou entrée (décris le cas d'entrée)"),
+      when: cleanTarget
+        ? t(`e.g. ${cleanTarget} runs — describe the action`, `ex. ${cleanTarget} s'exécute — décris l'action`)
+        : t('action that runs (call, request, job, command)', "action qui s'exécute (appel, requête, traitement, commande)"),
+      then: expRef
+        ? t(`e.g. ${expRef} — describe the expected outcome`, `ex. ${expRef} — décris le résultat attendu`)
+        : t('expected business outcome', 'résultat métier attendu'),
+    };
+  }
+
+  function exampleStoryHint(story) {
+    const g = String((story && story.given) || '').trim();
+    const w = String((story && story.when) || '').trim();
+    const th = String((story && story.then) || '').trim();
+    const r = String((story && story.rule) || '').trim();
+    if ((!g && !w && !th && !r) || (g && w && th)) return '';
+    const missing = [];
+    if (!g) missing.push(t('Given', 'Étant donné'));
+    if (!w) missing.push(t('When', 'Quand'));
+    if (!th) missing.push(t('Then', 'Alors'));
+    return t(
+      `Fill ${missing.join(', ')} — or click Remove to skip the story.`,
+      `Complète ${missing.join(', ')} — ou clique sur Retirer pour ignorer le scénario.`);
+  }
+
+  function markExampleSavedDirty() {
+    const ef = ui.exampleForm;
+    if (ui.command !== 'example add' || !ef.savedId || ef.savedDirty) return;
+    ef.savedDirty = true;
+    const runBtn = document.querySelector('[data-a="runForm"]');
+    if (runBtn) {
+      runBtn.disabled = false;
+      runBtn.textContent = t(`Update ${ef.savedId}`, `Mettre à jour ${ef.savedId}`);
+    }
+    const bar = document.getElementById('example-saved-bar');
+    if (bar) {
+      bar.classList.add('dirty');
+      const status = bar.querySelector('.example-saved-status');
+      if (status) status.textContent = t(`Modified — click Update ${ef.savedId} to save changes`, `Modifié — clique sur Mettre à jour ${ef.savedId} pour enregistrer`);
+    }
+  }
+
+  /** 0108 + 0111: compute next unused EX<n> across recorded + unrecorded + justRecorded for (scope, target). */
+  function nextExampleIdFor(scope, target) {
+    const used = new Set();
+    const addName = (n) => {
+      const m = /^EX(\d+)$/i.exec(String(n || '').trim());
+      if (m) used.add(Number(m[1]));
+    };
+    const take = (arr) => { for (const x of (Array.isArray(arr) ? arr : [])) addName(str(x, 'name')); };
+    if (scope === 'package') {
+      take(S && S.packageExamples);
+      take(S && S.packageUnrecordedExamples);
+    } else if (scope === 'feature') {
+      const f = featureOf(target);
+      take(f && f.examples);
+      take(f && f.unrecorded_examples);
+    } else {
+      const snap = S && S.snapshots && S.snapshots[target];
+      take(snap && snap.examples);
+      take(snap && snap.unrecorded_examples);
+    }
+    const extra = ui.exampleForm && ui.exampleForm.justRecorded && ui.exampleForm.justRecorded[exampleScopeKey(scope, target)];
+    if (Array.isArray(extra)) for (const id of extra) addName(id);
+    let n = 1;
+    while (used.has(n)) n++;
+    return 'EX' + n;
+  }
+
+  function exampleFolderFor(scope, target, id) {
+    const clean = String(id || '').trim();
+    if (!clean) return '';
+    if (scope === 'package') return `tests/examples/package/${clean}`;
+    if (scope === 'feature') return target ? `tests/examples/features/${target}/${clean}` : '';
+    return target ? `tests/examples/components/${target}/${clean}` : '';
+  }
+
+  function findExampleEntry(scope, target, id, unrecorded) {
+    const clean = String(id || '').trim().toUpperCase();
+    if (!clean) return null;
+    let pool = [];
+    if (scope === 'package') {
+      pool = unrecorded ? (S && S.packageUnrecordedExamples) : (S && S.packageExamples);
+    } else if (scope === 'feature') {
+      const f = featureOf(target);
+      pool = unrecorded ? (f && f.unrecorded_examples) : (f && f.examples);
+    } else {
+      const snap = S && S.snapshots && S.snapshots[target];
+      pool = unrecorded ? (snap && snap.unrecorded_examples) : (snap && snap.examples);
+    }
+    return (Array.isArray(pool) ? pool : []).find((x) => str(x, 'name').toUpperCase() === clean) || null;
+  }
+
+  function syncExampleFormTarget(lockedId) {
+    const ef = ui.exampleForm;
+    const scope = ef.scope;
+    const compChoices = choicesNow(fieldOf('example add', 'component'));
+    const featNames = Object.keys((S && S.features) || {}).filter((f) => f && f !== 'shared').sort();
+    let target = '';
+    if (scope === 'package') {
+      ui.form.package = 'true';
+      ui.form.feature = '';
+      ui.form.component = '';
+      target = (S && S.project && S.project.name) || str(S && S.spec && S.spec.system, 'name') || 'package';
+    } else if (scope === 'feature') {
+      ui.form.package = '';
+      ui.form.component = '';
+      if (!ui.form.feature || !featNames.includes(ui.form.feature)) {
+        ui.form.feature = (ui.feature && featNames.includes(ui.feature)) ? ui.feature : (featNames[0] || '');
+      }
+      target = ui.form.feature || '';
+      const f = featureOf(target);
+      if (f && !ui.form.source && str(f, 'brief')) ui.form.source = str(f, 'brief');
+    } else {
+      ui.form.package = '';
+      ui.form.feature = '';
+      const valid = compChoices.map((c) => c.value);
+      if (!ui.form.component || (valid.length && !valid.includes(ui.form.component))) {
+        ui.form.component = (ui.component && valid.includes(ui.component)) ? ui.component : (valid[0] || '');
+      }
+      target = ui.form.component || '';
+      const snap = S && S.snapshots && S.snapshots[target];
+      const entry = list(S && S.spec, 'containers').flatMap((c) => list(c, 'components')).find((c) => str(c, 'id') === target);
+      if (!ui.form.ticket) {
+        const tk = str(snap, 'spec') || str(entry, 'spec');
+        if (tk) ui.form.ticket = tk;
+      }
+      if (!ui.form.source && snap && snap.source && typeof snap.source === 'object' && str(snap.source, 'file')) {
+        ui.form.source = str(snap.source, 'section') ? `${str(snap.source, 'file')}#${str(snap.source, 'section')}` : str(snap.source, 'file');
+      }
+    }
+    const id = lockedId || nextExampleIdFor(scope, target);
+    ef.lockedId = lockedId || '';
+    ef.savedId = '';
+    ef.savedDirty = false;
+    ef.savedDismissed = false;
+    ui.form.name = id;
+    const unrecEntry = findExampleEntry(scope, target, id, true);
+    const recEntry = findExampleEntry(scope, target, id, false);
+    if (recEntry) {
+      if (!ui.form.title && str(recEntry, 'title')) ui.form.title = str(recEntry, 'title');
+      if (!ui.form.ticket && str(recEntry, 'ticket')) ui.form.ticket = str(recEntry, 'ticket');
+      if (!ui.form.source && recEntry.source && typeof recEntry.source === 'object' && str(recEntry.source, 'file')) {
+        ui.form.source = str(recEntry.source, 'section')
+          ? `${str(recEntry.source, 'file')}#${str(recEntry.source, 'section')}`
+          : str(recEntry.source, 'file');
+      }
+    }
+    const knownFolder = str(unrecEntry, 'folder') || str(recEntry, 'folder');
+    const folder = knownFolder || exampleFolderFor(scope, target, id);
+    ef.folder = folder;
+    ef.input = unrecEntry && Array.isArray(unrecEntry.input) ? unrecEntry.input.map(String)
+      : (recEntry && Array.isArray(recEntry.input_files) ? recEntry.input_files.map(String) : []);
+    ef.expected = unrecEntry && Array.isArray(unrecEntry.expected) ? unrecEntry.expected.map(String)
+      : (recEntry && Array.isArray(recEntry.expected_files) ? recEntry.expected_files.map(String) : []);
+    const knownScen = str(recEntry, 'scenario');
+    ef.hasScenario = !!((unrecEntry && (unrecEntry.has_scenario || unrecEntry.scenario)) || knownScen);
+    ef.scenario = knownScen;
+    ef.story = parseExampleScenario(knownScen);
+    ef.scenarioDirty = false;
+    ef.scenarioOpen = !!knownScen.trim();
+    ef.newBucket = ''; ef.newName = ''; ef.newContent = ''; ef.newError = '';
+    if (folder) post({ type: 'inspectExampleFolder', folder });
+    askPreview(0);
+  }
+
+  function initExampleForm(values) {
+    const scope = values.package === 'true' ? 'package' : values.feature ? 'feature' : 'component';
+    const locked = values.locked === 'true' && values.name ? String(values.name).trim() : '';
+    delete ui.form.locked;
+    ui.exampleForm.scope = scope;
+    syncExampleFormTarget(locked);
+  }
+
+  /** 0108: Top of unified example add form — Scope switcher, target selector, and read-only auto-assigned EX<n>. */
+  function exampleAddTop() {
+    const ef = ui.exampleForm;
+    const scope = ef.scope;
+    const locked = !!ef.lockedId;
+    const pkgName = (S && S.project && S.project.name) || str(S && S.spec && S.spec.system, 'name') || 'package';
+    const featNames = Object.keys((S && S.features) || {}).filter((f) => f && f !== 'shared').sort();
+    const compChoices = choicesNow(fieldOf('example add', 'component'));
+    const scopeBtn = (id, label) => `<button type="button" class="scope-pill ${scope === id ? 'on' : ''}" data-a="exampleScope" data-scope="${id}" ${locked ? 'disabled' : ''}>${esc(label)}</button>`;
+    const targetRow = scope === 'package'
+      ? `<div class="field"><label>${esc(t('Package', 'Paquet'))}</label><div class="mono small example-readonly">${esc(pkgName)}</div><div class="muted small">${esc(t('Whole-package end-to-end example stored in project.vow.', 'Exemple bout-en-bout du paquet enregistré dans project.vow.'))}</div></div>`
+      : scope === 'feature'
+        ? `<div class="field"><label for="ex-feature">${esc(t('Feature', 'Fonctionnalité'))}</label><select id="ex-feature" data-change="exampleTarget" data-scope="feature" ${locked ? 'disabled' : ''}>${featNames.length ? featNames.map((f) => `<option value="${esc(f)}" ${ui.form.feature === f ? 'selected' : ''}>${esc(f)}</option>`).join('') : `<option value="">${esc(t('No feature yet', 'Aucune fonctionnalité'))}</option>`}</select><div class="muted small">${esc(t('Feature that owns this end-to-end example.', 'Fonctionnalité propriétaire de cet exemple bout-en-bout.'))}</div></div>`
+        : `<div class="field"><label for="ex-component">${esc(t('Component', 'Composant'))}</label><select id="ex-component" data-change="exampleTarget" data-scope="component" ${locked ? 'disabled' : ''}>${compChoices.length ? compChoices.map((c) => `<option value="${esc(c.value)}" ${ui.form.component === c.value ? 'selected' : ''}>${esc(c.label)}</option>`).join('') : `<option value="">${esc(t('No component type takes business examples here.', "Aucun type de composant ne prend d'exemple métier ici."))}</option>`}</select><div class="muted small">${esc(t('Only types that take business examples are listed.', 'Seuls les types acceptant des exemples métier sont proposés.'))}</div></div>`;
+    return `<div class="field"><label>${esc(t('Scope', 'Portée'))}</label><div class="row wrap example-scopes">${scopeBtn('package', t('Package', 'Paquet'))}${scopeBtn('feature', t('Feature', 'Fonctionnalité'))}${scopeBtn('component', t('Component', 'Composant'))}</div></div>
+  ${targetRow}
+  <div class="field"><label>${esc(t('Example ID', 'Identifiant'))}</label><div class="row wrap"><span class="example-id-badge mono">${esc(ui.form.name || 'EX1')}</span><span class="muted small">${esc(locked ? t('Locked to folder on disk', 'Verrouillé sur le dossier sur disque') : t('Assigned automatically — next unused EX<n>', 'Attribué automatiquement — prochain EX<n> libre'))}</span></div></div>`;
+  }
+
+  /** 0108–0110: Unified Example files card matching approved mockup — full relative paths in bordered banners + Write story / Remove. */
+  function exampleAddFiles() {
+    const ef = ui.exampleForm;
+    const folder = ef.folder;
+    const inCount = ef.input.length;
+    const expCount = ef.expected.length;
+    const ready = inCount > 0 && expCount > 0;
+    const bucketHtml = (bucket, heading) => {
+      const files = bucket === 'input' ? ef.input : ef.expected;
+      const creating = ef.newBucket === bucket;
+      const rows = files.length
+        ? `<ul class="plain-list example-path-list">${files.map((f) => {
+          const fullRel = `${folder}/${bucket}/${f}`;
+          return `<li class="example-file-banner"><span class="mono small ellipsis" title="${esc(fullRel)}">${esc(fullRel)}</span><span class="row tight example-banner-acts"><button type="button" class="link small" data-a="openFile" ${attrs({ file: fullRel, line: 0 })}>${esc(t('Open', 'Ouvrir'))}</button><button type="button" class="example-banner-x" data-a="exampleDeleteFile" ${attrs({ bucket, file: f })} title="${esc(t('Remove file', 'Supprimer ce fichier'))}">×</button></span></li>`;
+        }).join('')}</ul>`
+        : `<div class="mono small muted example-none">${esc(t('none yet', 'aucun fichier'))}</div>`;
+      const creator = creating ? `<div class="example-new-file"><div class="small"><b>${esc(t(`New file in ${bucket}/`, `Nouveau fichier dans ${bucket}/`))}</b></div><input class="mono" data-input="exampleNewName" data-keep="exampleNewName" placeholder="${esc(bucket === 'input' ? t('e.g. data.csv, payload.json, stdin.txt', 'ex. data.csv, payload.json, stdin.txt') : t('e.g. result.csv, response.json, stdout.txt', 'ex. result.csv, response.json, stdout.txt'))}" value="${esc(ef.newName)}">
+  <textarea rows="4" class="mono" data-input="exampleNewContent" data-keep="exampleNewContent" placeholder="${esc(t('Type or paste content here…', 'Saisis ou colle le contenu ici…'))}">${esc(ef.newContent)}</textarea>
+  ${ef.newError ? `<div class="tone-bad small">${esc(ef.newError)}</div>` : ''}
+  <div class="row">${btn(t(`Save into ${bucket}/`, `Enregistrer dans ${bucket}/`), 'exampleNewCreate', attrs({ bucket }), !ef.newName.trim(), 'small')}${btn(t('Cancel', 'Annuler'), 'exampleNewCancel', '', false, 'secondary small')}</div></div>` : '';
+      return `<div class="example-bucket-group"><div class="row example-bucket-head"><b class="mono ${files.length ? 'tone-good' : 'tone-bad'}">${files.length ? '✓' : '✖'} ${esc(heading)}</b><span class="grow"></span>${btn(t('Load file…', 'Charger un fichier…'), 'examplePickFile', attrs({ bucket }), !folder, 'secondary small')}${btn(t('+ New file', '+ Nouveau fichier'), 'exampleNewOpen', attrs({ bucket }), !folder, 'secondary small')}</div>${rows}${creator}</div>`;
+    };
+    const st = ef.story || { scenario: '', rule: '', given: '', when: '', then: '' };
+    const storyHint = ef.scenarioOpen ? exampleStoryHint(st) : '';
+    const ph = exampleStoryPlaceholders(ef.input, ef.expected, exampleCurrentTarget(ef.scope));
+    const storyRow = (part, kw, placeholder, req) => `<div class="example-story-row"><span class="example-story-kw mono${req ? ' req-kw' : ' muted'}">${esc(kw)}</span><input class="mono" data-input="exampleStoryField" data-part="${part}" data-keep="exampleStory-${part}" placeholder="${esc(placeholder)}" value="${esc(st[part] || '')}"></div>`;
+    const story = `<div class="example-story-section"><div class="row example-story-head"><div><span class="${ef.scenarioOpen ? 'tone-good' : 'muted'}">${ef.scenarioOpen ? `<b>✓ ${esc(t('Business story (Given, When, Then)', 'Scénario métier (Étant donné, Quand, Alors)'))}</b>` : esc(t('Optional: Business story (Given, When, Then)', 'Facultatif : Scénario métier (Étant donné, Quand, Alors)'))}</span> <span class="mono small muted">scenario.feature</span></div><span class="grow"></span>${btn(ef.scenarioOpen ? t('Remove', 'Retirer') : t('+ Write story', '+ Écrire un scénario'), 'exampleToggleStory', '', false, 'secondary small')}</div>
+  ${ef.scenarioOpen
+    ? `<div class="example-story-grid">${storyRow('scenario', t('Scenario:', 'Scénario :'), ui.form.name || 'EX1', false)}${storyRow('given', t('Given', 'Étant donné'), ph.given, true)}${storyRow('when', t('When', 'Quand'), ph.when, true)}${storyRow('then', t('Then', 'Alors'), ph.then, true)}${storyRow('rule', t('Rule:', 'Règle :'), t('optional — e.g. R1 or INV1', 'facultatif — ex. R1 ou INV1'), false)}</div><div id="example-story-warn" class="example-story-warn tone-warn small"${storyHint ? '' : ' hidden'}>${esc(storyHint)}</div>`
+    : `<div class="muted small">${esc(t('Explains the case in plain words (optional Rule: line links it to an invariant or project rule).', 'Explique le cas en mots simples (une ligne Rule: facultative le relie à un invariant ou une règle).'))}</div>`}</div>`;
+    const nextId = ef.savedId ? nextExampleIdFor(ef.scope, exampleCurrentTarget(ef.scope)) : '';
+    const savedBar = ef.savedId && !ef.savedDismissed
+      ? `<div id="example-saved-bar" class="example-saved-bar${ef.savedDirty ? ' dirty' : ''}"><span class="example-saved-status ${ef.savedDirty ? 'tone-warn' : 'tone-good'}"><b>${esc(ef.savedDirty ? t(`Modified — click Update ${ef.savedId} to save changes`, `Modifié — clique sur Mettre à jour ${ef.savedId} pour enregistrer`) : t(`✓ Recorded ${ef.savedId}`, `✓ ${ef.savedId} enregistré`))}</b></span><span class="row tight">${btn(t('Open in Examples', 'Ouvrir dans Exemples'), 'exampleOpenOwner', '', false, 'secondary small')}${btn(t(`+ Record another (${nextId})`, `+ Enregistrer un autre (${nextId})`), 'exampleRecordAnother', '', false, 'secondary small')}${btn(t(`Remove ${ef.savedId}…`, `Retirer ${ef.savedId}…`), 'exampleRemoveSaved', '', false, 'secondary small')}${dismissBtn('exampleDismissSaved')}</span></div>`
+      : '';
+    return `<div class="field"><div class="row example-files-head"><label>${esc(t('Example files', "Fichiers de l'exemple"))} <span class="req">*</span></label>${folder ? `<span class="mono small muted">${esc(folder)}/</span>` : ''}<span class="grow"></span>${btn(t('↻ Refresh', '↻ Actualiser'), 'exampleRefreshFolder', '', !folder, 'secondary small')}</div>
+  <div class="example-files-card ${ready ? 'ready' : 'pending'}">
+  <div class="example-ready-line ${ready ? 'tone-good' : 'tone-warn'}"><b>${esc(ready ? t(`✓ Ready (${inCount} input · ${expCount} expected)`, `✓ Prêt (${inCount} input · ${expCount} expected)`) : t('Add at least 1 input file and 1 expected output file', 'Ajoute au moins 1 fichier dans input/ et 1 fichier dans expected/'))}</b></div>
+  ${bucketHtml('input', 'input/')}
+  ${bucketHtml('expected', 'expected/')}
+  ${story}</div>${savedBar}</div>`;
   }
 
   /** The init form's own button (1.5.0): in a project, Undo archvow init (archvow's list, then the confirmation).
@@ -5539,6 +6835,28 @@ ${tabBar}
     }
     const field = p.boolean ? null : fieldOf(name, p.name);
     if (field) control = choiceControl(p, field, value, id, control);
+    if (name === 'component add' && p.name === 'type' && (ui.form.file || '').trim()) {
+      const fileHint = unadoptedHintFor(ui.form.file);
+      const hintLayer = fileHint && fileHint.mapped === true ? str(fileHint, 'layer') : '';
+      const byLayer = (S && S.addable) || {};
+      const layerTypes = hintLayer && Array.isArray(byLayer[hintLayer]) ? byLayer[hintLayer].map((x) => str(x, 'type')).filter(Boolean) : [];
+      if (layerTypes.length && field && field.kind === 'select') {
+        const allChoices = choicesNow(field);
+        const inLayer = allChoices.filter((c) => layerTypes.includes(c.value));
+        if (inLayer.length) {
+          const opt = (c) => `<option value="${esc(c.value)}" ${c.value === value ? 'selected' : ''}>${esc(c.label)}</option>`;
+          control = `<select data-change="choice" data-name="type" data-keep="${id}"><option value="">${esc(t('— choose —', '— choisir —'))}</option>`
+            + inLayer.map(opt).join('') + '</select>'
+            + `<div class="muted small">${esc(t(`Filtered to layer ${hintLayer} (mapped for this file). To use another layer's type, remap first with archvow layer map.`,
+              `Filtré sur la couche ${hintLayer} (mappée pour ce fichier). Pour un type d'une autre couche, remappe d'abord avec archvow layer map.`))}</div>`;
+        }
+      }
+    }
+    const fieldHintPh = pair((formEntry(name).hints || {})[p.name]);
+    if (fieldHintPh && !control.includes('placeholder=')) {
+      if (control.startsWith('<textarea ')) control = control.replace('<textarea ', `<textarea placeholder="${esc(fieldHintPh)}" `);
+      else if (control.startsWith('<input ')) control = control.replace('<input ', `<input placeholder="${esc(fieldHintPh)}" `);
+    }
     if (name === 'component add' && p.name === 'type') {
       const def = I.types[value];
       control += `<div class="muted small">${esc(def ? `${value} — ${def.description}${def.hint ? ' | ' + t('Name', 'Nom') + ': ' + def.hint : ''}${def.pattern ? ' | name_pattern: ' + def.pattern : ''}`
@@ -5568,7 +6886,10 @@ ${tabBar}
       control = `<div class="row">${picker}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'from_file' }), false, 'secondary')}</div>`;
     }
     if (name === 'component add' && p.name === 'file') control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'file', folder: packages()[0] || '' }), false, 'secondary')}</div><div id="code-where" class="muted small">${esc(codeWhere(value))}</div>`;
-    if ((name === 'init' || name === 'try') && p.name === 'dir') control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'dir' }), false, 'secondary')}</div>`;
+    if ((name === 'init' || name === 'try') && p.name === 'dir') {
+      control = `<div class="row">${control}${btn(t('Browse…', 'Parcourir…'), 'browse', attrs({ field: 'dir' }), false, 'secondary')}</div>`;
+      if (name === 'init') control += `<div id="init-scan-box">${initScanBox()}</div>`;
+    }
     if (name === 'try' && p.name === 'example') control += `<div class="try-where"><span class="muted small">${esc(t('Copied to', 'Copié dans'))}</span> <code id="try-where">${esc(tryWhere())}</code></div>`;
     let help = pair((formEntry(name).hints || {})[p.name]) || (p.boolean ? '' : p.help);
     if (field && field.note && field.kind !== 'note') help += (help ? '  ·  ' : '') + field.note;
@@ -5608,9 +6929,17 @@ ${tabBar}
   function formAlerts() {
     const r = ui.results.command;
     if (!r || r.running) return '';
-    const refusal = r.refusal ? `<div class="alert error" role="alert"><b>${esc(t('archvow refuses:', 'archvow refuse :'))}</b><div>${esc(r.refusal)}</div></div>` : '';
-    const warnings = (r.warnings || []).map((w) => `<div class="alert warn" role="status"><b>${esc(t('Written, but:', 'Écrit, mais :'))}</b><div>${esc(w)}</div></div>`).join('');
-    return refusal + warnings;
+    const warnList = Array.isArray(r.warnings) ? r.warnings : [];
+    const total = (r.refusal ? 1 : 0) + warnList.length;
+    if (!total) return '';
+    const clearAll = total > 1
+      ? `<div class="form-alerts-bar"><button type="button" class="link small" data-a="dismissAllFormAlerts">${esc(t('Dismiss all ×', 'Tout fermer ×'))}</button></div>`
+      : '';
+    const refusal = r.refusal
+      ? `<div class="alert error" role="alert"><div class="alert-head"><b>${esc(t('archvow refuses:', 'archvow refuse :'))}</b>${dismissBtn('dismissFormAlert', attrs({ kind: 'refusal' }))}</div><div>${esc(r.refusal)}</div></div>`
+      : '';
+    const warnings = warnList.map((w, i) => `<div class="alert warn" role="status"><div class="alert-head"><b>${esc(t('Written, but:', 'Écrit, mais :'))}</b>${dismissBtn('dismissFormAlert', attrs({ kind: 'warning', index: String(i) }))}</div><div>${esc(w)}</div></div>`).join('');
+    return clearAll + refusal + warnings;
   }
 
   // Guided forms change presentation only. Command values, preview, validation and
@@ -5641,8 +6970,8 @@ ${tabBar}
     const seen = new Set();
     const ooFields = new Set(['implements', 'method', 'extends']);
     const hideOo = (name === 'component add' || name === 'component edit') && !isClassComponentForm(name);
-    // init's dry_run / undo / yes are not fields (1.5.0): the Undo button sets them; --dry-run alone stays in the terminal
-    const possible = params.filter((p) => !((name === 'init' && ['template', 'answer', 'dry_run', 'undo', 'yes'].includes(p.name))
+    // init's dry_run / undo / yes / layer_path are handled by dedicated UI (Undo button & Layer map step)
+    const possible = params.filter((p) => !((name === 'init' && ['template', 'answer', 'layer_path', 'dry_run', 'undo', 'yes'].includes(p.name))
       || (name === 'template new' && ['answer', 'layer'].includes(p.name))
       || (hideOo && ooFields.has(p.name))));
     const stage = (en, fr, names, extra = '') => {
@@ -5652,7 +6981,15 @@ ${tabBar}
     };
     const stages = [];
     if (name === 'init') {
-      stages.push(stage('Project', 'Projet', ['package', 'description', 'dir', 'src'], 'init-template'));
+      if (ui.initAdoptMode) {
+        stages.push(stage('Template', 'Modèle', ui.initEditOverride ? ['package', 'src', 'description'] : [], 'init-template'));
+        ['dir', 'package', 'description', 'src', 'adopt'].forEach((k) => seen.add(k));
+      } else {
+        stages.push(stage('Project', 'Projet', ['dir', 'package', 'description', 'src', 'adopt'], 'init-template'));
+      }
+      if (ui.form.adopt === 'true' && hasAdoptMappings(ui.initScan && ui.initScan.adopt)) {
+        stages.push({ title: t('Layer map', 'Couches'), names: [], extra: 'init-layer-map' });
+      }
       const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
       const questions = template ? list(template, 'questions').filter((q) => !!str(q, 'id')) : [];
       const used = new Set();
@@ -5661,22 +6998,24 @@ ${tabBar}
         matching.forEach((key) => used.add(key));
         if (matching.length) stages.push({ title: t(en, fr), names: [], questions: matching });
       };
-      qStage('Foundations', 'Fondations', ['foundations']);  // 0019 (archvow 0010): right after Project
-      qStage('Governance', 'Gouvernance', ['language', 'architects', 'mode', 'sandbox', 'rules', 'auto_approve']);
+      qStage('Mode & sandbox', 'Mode et sandbox', ['mode', 'sandbox']);  // dedicated early step for critical AI autonomy & containment choices
+      qStage('Foundations', 'Fondations', ['foundations']);  // 0019 (archvow 0010): right after Mode & sandbox
+      qStage('Governance', 'Gouvernance', ['language', 'architects', 'rules', 'auto_approve']);
       qStage('AI & briefs', 'IA et briefs', ['ai_tools', 'ai_runs', 'reviewers', 'briefs', 'ticket_pattern']);
       qStage('CI & quality', 'CI et qualité', ['platform', 'ci', 'sonar', 'git_hooks', 'branch_naming', 'line_length']);
       qStage('Runtime', 'Exécution', ['python_version', 'spark_version', 'fastapi_version', 'langgraph_version', 'scheduler', 'dependencies']);
       qStage('Limits & integration', 'Limites et intégration', ['max_components', 'max_code_lines', 'mr_max_files', 'mr_max_added_lines', 'pip_index_url', 'ci_image']);
       const rest = questions.map((q) => str(q, 'id')).filter((id) => !used.has(id));
       for (let i = 0; i < rest.length; i += 5) stages.push({ title: t('Other template answers', 'Autres réponses du modèle'), names: [], questions: rest.slice(i, i + 5) });
-      stages.push(stage('Advanced CLI', 'Options CLI avancées', ['force', 'no_git', 'no_input', 'adopt'], 'init-other'));
+      stages.push(stage('Advanced CLI', 'Options CLI avancées', ui.initAdoptMode ? ['force', 'no_git', 'no_input', 'adopt'] : ['force', 'no_git', 'no_input'], 'init-other'));
     } else if (name === 'component add') {
-      stages.push(stage('Basics', 'Essentiel', ['type', 'name', 'description', 'feature']));
+      const hasUnadopted = unadopted().length > 0;
+      stages.push(stage('Basics', 'Essentiel', hasUnadopted ? ['file', 'type', 'name', 'description', 'feature'] : ['type', 'name', 'description', 'feature']));
       stages.push(stage('Architecture', 'Architecture', ['kind', 'ticket', 'uses', 'container', 'group']));
-      // 1.7.3: Documents & images after the brief; the existing code apart, in its own step (Adopt)
+      // 1.7.3: Documents & images after the brief; the existing code apart, in its own step (Adopt) when empty
       stages.push(stage('Source & advanced', 'Source et options', ['signature', 'route', 'expose', 'source'], 'files'));
       stages.push(stage('Class contract', 'Contrat de classe', ['implements', 'method', 'extends']));
-      stages.push(stage('Adopt', 'Adopter', ['file'], 'adopt'));
+      if (!hasUnadopted) stages.push(stage('Adopt', 'Adopter', ['file'], 'adopt'));
     } else if (name === 'component edit') {
       stages.push(stage('Identity & changes', 'Identité et modifications', ['component', 'description', 'ticket', 'uses', 'expose']));
       stages.push(stage('Class contract', 'Contrat de classe', ['implements', 'method', 'extends']));
@@ -5690,6 +7029,9 @@ ${tabBar}
     } else if (name === 'brief plan') {  // 1.7.5 + 0084: select/import an existing brief OR write a new brief (yours, or an AI draft you keep)
       stages.push(stage('Plan', 'Plan', ['from_file', 'name', 'description'], 'plan'));
       ['draft', 'with_tool', 'prompt', 'stdin'].forEach((key) => seen.add(key));  // the form does these itself
+    } else if (name === 'example add') {  // 0108: unified 3-scope example form with read-only auto EX<n> and inline file manager
+      stages.push(stage('Business example', 'Exemple métier', ['title', 'ticket', 'source'], 'example-add'));
+      ['package', 'feature', 'component', 'name'].forEach((key) => seen.add(key));
     } else if (name === 'check') {
       stages.push(stage('Scope', 'Périmètre', ['base', 'complete', 'file', 'stdin']));
       stages.push(stage('Validation options', 'Options de validation', ['accept_weakening', 'all', 'test_report']));
@@ -5724,7 +7066,7 @@ ${tabBar}
       const template = name === 'init' ? templates().find((x) => str(x, 'name') === ui.initTemplate) : name === 'template new' ? baseTemplate() : null;
       const answers = template ? list(template, 'questions').map((q) => {
         const id = str(q, 'id');
-        const value = name === 'init' ? (id in ui.initAnswers ? ui.initAnswers[id] : str(q, 'default'))
+        const value = name === 'init' ? initValue(template, q)
           : (id in ui.tplAnswers ? ui.tplAnswers[id] : str(q, 'default'));
         return `<div class="guided-review-item"><b>${esc(id)}</b><span>${esc(value || '—')}</span></div>`;
       }).join('') : '';
@@ -5732,7 +7074,10 @@ ${tabBar}
     }
     const fieldMap = new Map(params.map((p) => [p.name, p]));
     let html = stage.names.map((key) => fieldMap.get(key)).filter(Boolean).map((p) => fieldRow(name, p)).join('');
-    if (stage.extra === 'init-template') html += initWizard([], true);
+    if (stage.extra === 'init-template') {
+      html = (ui.initAdoptMode ? `<div id="init-scan-box">${initScanBox()}</div>` : '') + html + initWizard([], true);
+    }
+    if (stage.extra === 'init-layer-map') html += initLayerMapStep();
     if (stage.questions && name === 'init') html += initWizard(stage.questions, false);
     if (stage.extra === 'init-other') html += initOtherAnswers();
     if (stage.extra === 'template-basics') html += templateWizard([], true, false);
@@ -5740,6 +7085,7 @@ ${tabBar}
     if (stage.extra === 'template-answers') html += templateWizard(stage.questions || [], false, false);
     if (stage.extra === 'files') html += formFiles(name);
     if (stage.extra === 'plan') html += planBrief();
+    if (stage.extra === 'example-add') html = exampleAddTop() + html + exampleAddFiles();
     if (stage.extra === 'adopt') html = `<p class="muted small">${esc(t('Only when the code is already written: archvow records the module where it is, instead of planning a new one. Leave empty for a new component.',
       "Seulement quand le code est déjà écrit : archvow enregistre le module là où il est, au lieu d'en prévoir un nouveau. Laisser vide pour un nouveau composant."))}</p>` + html;
     if (['decision make', 'decision propose', 'decision accept', 'question remove'].includes(name)
@@ -5764,8 +7110,8 @@ ${tabBar}
     return (stage.questions || []).every((id) => {
       const question = questions.find((q) => str(q, 'id') === id);
       if (!question || question.ask !== true) return true;
-      const input = command.path.join(' ') === 'init' ? ui.initAnswers : ui.tplAnswers;
-      const value = id in input ? input[id] : str(question, 'default');
+      const value = command.path.join(' ') === 'init' ? initValue(source, question)
+        : (id in ui.tplAnswers ? ui.tplAnswers[id] : str(question, 'default'));
       return String(value ?? '').trim().length > 0;
     });
   }
@@ -5788,8 +7134,349 @@ ${tabBar}
     });
   }
 
+  /** 1.7.8: Unified, template-agnostic Adopt / Freeze workbench fed by `archvow freeze --dry-run --json`. */
+  function freezeMatchesQuery(q, ...parts) {
+    if (!q) return true;
+    const needle = q.toLowerCase();
+    return parts.some((p) => String(p || '').toLowerCase().includes(needle));
+  }
+
+  function freezeStatusPill(frozen) {
+    return frozen
+      ? `<span class="fz-pill frozen">${esc(t('Frozen', 'Gelé'))}</span>`
+      : `<span class="fz-pill active">${esc(t('Active', 'Actif'))}</span>`;
+  }
+
+  function freezeAiFixableItems(plan, familyId = '') {
+    if (!plan) return [];
+    const out = [];
+    if (!familyId) {
+      for (const item of list(plan, 'floor')) {
+        if (item.ai_fixable === true) out.push(item);
+      }
+    }
+    for (const fam of list(plan, 'families')) {
+      if (familyId && str(fam, 'family') !== familyId) continue;
+      for (const item of list(fam, 'items')) {
+        if (item.ai_fixable === true && item.frozen !== true) out.push(item);
+      }
+    }
+    return out;
+  }
+
+  function buildFreezeAiFixPrompt(items, scopeLabel) {
+    const projectName = (typeof S !== 'undefined' && S && S.project && str(S.project, 'name')) || 'this project';
+    const comps = [...new Set(items.map((i) => str(i, 'component')).filter(Boolean))];
+    const hasArch002 = items.some((i) => str(i, 'code') === 'ARCH002');
+    const hasArch011 = items.some((i) => str(i, 'code') === 'ARCH011');
+    const lines = [
+      `# ✦ ${t('AI Fix', 'Correction IA')} — ${scopeLabel}`,
+      '',
+      t(
+        `Fix the following Archvow code finding${items.length > 1 ? 's' : ''} in \`${projectName}\`. Never edit \`.archvow/\` files or weaken specs.`,
+        `Corrige ${items.length > 1 ? 'les constats Archvow suivants' : 'le constat Archvow suivant'} dans \`${projectName}\`. Ne modifie jamais \`.archvow/\` et n’affaiblis aucune spec.`,
+      ),
+      '',
+      `## ${t('Findings', 'Constats')}`,
+      '',
+    ];
+    for (const it of items) {
+      const code = str(it, 'code');
+      const file = str(it, 'file');
+      const line = Number(it.line) || 0;
+      const loc = file ? (line > 0 ? `${file}:${line}` : file) : '';
+      const comp = str(it, 'component');
+      const meta = [loc ? `\`${loc}\`` : '', comp ? `${t('component', 'composant')} \`${comp}\`` : ''].filter(Boolean).join(', ');
+      const fixText = str(it, 'fix');
+      lines.push(`- **${code}**${meta ? ` (${meta})` : ''}: ${str(it, 'message')}${fixText ? ` — *${fixText}*` : ''}`);
+    }
+    if (hasArch002 || hasArch011) {
+      lines.push('', `## ${t('Guardrails', 'Garde-fous')}`, '');
+      if (hasArch002) {
+        lines.push(t(
+          '- **ARCH002**: if the symbol is an internal helper, rename it with a leading `_` and update its callers. If it is meant to be public, stop and give the developer the exact `archvow component edit <component> --expose ...` command instead.',
+          '- **ARCH002** : si le symbole est interne, renomme-le avec un `_` en préfixe et mets à jour les appels. S’il doit être public, arrête-toi et donne au développeur la commande `archvow component edit <component> --expose ...`.',
+        ));
+      }
+      if (hasArch011) {
+        lines.push(t(
+          '- **ARCH011**: fix the underlying violation and remove `# archvow: ignore[...]`. Never invent a justification comment; if suppression is genuinely required, stop and ask the developer for the exact business reason.',
+          '- **ARCH011** : corrige la violation d’origine et supprime `# archvow: ignore[...]`. N’invente jamais de justification ; si la suppression est vraiment requise, demande la raison métier au développeur.',
+        ));
+      }
+    }
+    lines.push('', `## ${t('Steps', 'Étapes')}`, '');
+    if (comps.length) {
+      lines.push(t(
+        `1. Read the component spec & exact file header first: ${comps.map((c) => `\`archvow prompt ${c}\``).join(', ')}.`,
+        `1. Lis d’abord la spec et l’en-tête exact du composant : ${comps.map((c) => `\`archvow prompt ${c}\``).join(', ')}.`,
+      ));
+      lines.push(t(
+        '2. Apply the minimal code/test fix only to the affected source/test file(s).',
+        '2. Applique la correction minimale uniquement dans les fichiers de code ou de test concernés.',
+      ));
+      lines.push(t(
+        '3. Run `archvow check` (and `pytest` if tests exist) until all listed errors are resolved.',
+        '3. Lance `archvow check` (et `pytest` si des tests existent) jusqu’à ce que toutes les erreurs listées disparaissent.',
+      ));
+    } else {
+      lines.push(t(
+        '1. Apply the minimal code/test fix to the affected file(s).',
+        '1. Applique la correction minimale dans les fichiers concernés.',
+      ));
+      lines.push(t(
+        '2. Run `archvow check` until all listed errors are resolved.',
+        '2. Lance `archvow check` jusqu’à ce que toutes les erreurs listées disparaissent.',
+      ));
+    }
+    return { title: `${t('AI fix', 'Correction IA')} · ${scopeLabel}`, text: lines.join('\n') };
+  }
+
+  function freezeFixAction(item) {
+    const cmd = item && item.command && typeof item.command === 'object' ? item.command : null;
+    const file = str(item, 'file');
+    const isSpecFile = file.startsWith('.archvow/');
+    const openBtn = file && !isSpecFile
+      ? btn(t('↗ Open in editor', "↗ Ouvrir dans l'éditeur"), 'openFile', attrs({ file, line: String(Math.max(0, (Number(item.line) || 0) - 1)) }), false, 'secondary small')
+      : '';
+    if (cmd && cmd.name === 'dependency allow' && cmd.values && cmd.values.name) {
+      const pkg = String(cmd.values.name);
+      return btn(t(`Allow ${pkg}`, `Autoriser ${pkg}`), 'freezeAllowPkg', attrs({ pkg }), false, 'secondary small');
+    }
+    const allowCmd = typeof offered === 'function' ? offered(cmd && cmd.name) : true;
+    if (cmd && cmd.name && !cmd.readOnly && allowCmd) {
+      const prep = btn(t(`Prepare fix: ${cmd.name}`, `Préparer : ${cmd.name}`), 'openCommand', attrs({ command: cmd.name, ...(cmd.values || {}) }), false, 'secondary small');
+      return `${prep}${openBtn}`;
+    }
+    const aiBtn = item && item.ai_fixable === true && item.frozen !== true
+      ? btn(t('✦ Copy AI fix', '✦ Copier le fix IA'), 'freezeCopyAiFix',
+        attrs({ scope: 'item', code: str(item, 'code'), file, line: String(Number(item.line) || 0) }), false, 'small')
+      : '';
+    if (aiBtn || openBtn) return `${aiBtn}${openBtn}`;
+    if (file) {
+      const line = Math.max(0, (Number(item.line) || 0) - 1);
+      return btn(t('↗ Open in editor', "↗ Ouvrir dans l'éditeur"), 'openFile', attrs({ file, line: String(line) }), false, 'secondary small');
+    }
+    return '';
+  }
+
+  function freezeToggleButton(item, extraAttrs = {}) {
+    const frozen = item && item.frozen === true;
+    const file = str(item, 'file');
+    const code = str(item, 'code');
+    const multi = Array.isArray(item.files) && item.files.length > 1;
+    const scope = Object.assign({ unfreeze: frozen ? '1' : '' }, multi ? { rule: code } : { file, rule: code }, extraAttrs);
+    return frozen
+      ? btn(t('↺ Unfreeze', '↺ Dégeler'), 'freezeScope', attrs(scope), false, 'secondary small')
+      : btn(t('❄ Freeze', '❄ Geler'), 'freezeScope', attrs(scope), false, 'secondary small');
+  }
+
+  function freezeSection(id, title, subtitle, rowsHtml, headerActions = '') {
+    const collapsed = !!ui.freeze.collapsed[id];
+    return `<section class="fz-section${collapsed ? ' collapsed' : ''}" data-section="${esc(id)}">
+      <div class="fz-sec-head">
+        <button type="button" class="fz-sec-toggle" data-a="freezeToggleSection" data-id="${esc(id)}" aria-expanded="${!collapsed}">
+          <span class="fz-chev" aria-hidden="true">${collapsed ? '▸' : '▾'}</span>
+          <b>${esc(title)}</b>
+          <span class="muted small">${esc(subtitle)}</span>
+        </button>
+        <div class="fz-sec-actions">${headerActions}</div>
+      </div>
+      ${collapsed ? '' : `<div class="fz-sec-body">${rowsHtml}</div>`}
+    </section>`;
+  }
+
+  function freezeWorkbench() {
+    const fz = ui.freeze || { loading: false, plan: null, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {} };
+    const plan = fz.plan;
+    const head = `<div class="form-head fz-head">
+      <div class="fz-head-main">
+        <div><h3>${esc(t('Adopt or freeze existing code', "Adopter ou geler l'existant"))}</h3>
+        <div class="muted small">${esc(t('Map or adopt existing modules, fix what you want now, or freeze remaining findings so only new issues block.',
+          'Mappe ou adopte les modules existants, corrige ce que tu veux maintenant, ou gèle le reste pour ne bloquer que les nouveaux problèmes.'))}${plan && plan.template ? ` · <code>${esc(plan.template)}</code>` : ''}</div></div>
+        <div class="fz-head-btns">${btn(fz.loading ? t('↻ Refreshing…', '↻ Actualisation…') : t('↻ Refresh', '↻ Actualiser'), 'freezeRefresh', '', !!fz.loading, 'secondary small')}</div>
+      </div>
+    </div>`;
+
+    if (fz.loading && !plan) {
+      return `${head}<div class="fz-loading muted">${esc(t('Scanning existing findings…', 'Analyse des constats existants…'))}</div>${confirmation('command')}${resultCard('command')}`;
+    }
+    if (fz.error && !plan) {
+      return `${head}<div class="alert error" role="alert"><b>${esc(t('Could not inspect freeze plan:', 'Impossible de charger le plan de gel :'))}</b> ${esc(fz.error)}</div>${confirmation('command')}${resultCard('command')}`;
+    }
+    if (!plan) {
+      return `${head}<div class="fz-loading muted">${esc(t('No freeze plan loaded.', 'Aucun plan de gel chargé.'))}</div>${confirmation('command')}${resultCard('command')}`;
+    }
+
+    const counts = plan.counts || {};
+    const activeCount = Number(counts.active_freezable) || 0;
+    const frozenCount = Number(counts.frozen) || 0;
+    const staleCount = Number(counts.stale_frozen) || 0;
+    const floorList = list(plan, 'floor');
+    const warnCount = Number(counts.warnings) || 0;
+    const layers = names(plan, 'layers');
+    const unmapped = list(plan, 'unmapped');
+    const mapped = list(plan, 'mapped');
+    const legacy = list(plan, 'legacy');
+    const families = list(plan, 'families');
+    const q = String(fz.query || '').trim();
+    const filter = fz.filter || 'all';
+
+    const aiFixAll = freezeAiFixableItems(plan);
+    const topBar = `<div class="fz-topbar">
+      <div class="fz-stats">
+        <span class="fz-stat${activeCount ? ' warn' : ' ok'}"><b>${activeCount}</b> ${esc(t('to resolve or freeze', 'à résoudre ou geler'))}</span>
+        <span class="fz-stat"><b>${frozenCount}</b> ${esc(t('frozen', 'gelés'))}</span>
+        ${floorList.length ? `<span class="fz-stat err"><b>${floorList.length}</b> ${esc(t('must fix (FLOOR)', 'à corriger (FLOOR)'))}</span>` : ''}
+        ${warnCount ? `<span class="fz-stat muted"><b>${warnCount}</b> ${esc(t('warnings (never frozen)', 'avertissements (jamais gelés)'))}</span>` : ''}
+      </div>
+      <div class="fz-top-actions">
+        ${aiFixAll.length >= 2 ? btn(t(`✦ Copy all AI fixes (${aiFixAll.length})`, `✦ Copier tous les fixes IA (${aiFixAll.length})`), 'freezeCopyAiFix', attrs({ scope: 'all' }), false, 'secondary') : ''}
+        ${btn(t(`❄ Freeze all (${activeCount})`, `❄ Tout geler (${activeCount})`), 'freezeAll', '', activeCount === 0)}
+        ${(frozenCount > 0 || staleCount > 0) ? btn(t('↺ Undo freeze', '↺ Annuler le gel'), 'freezeUndo', '', false, 'secondary') : ''}
+      </div>
+    </div>`;
+
+    const allClean = activeCount === 0 && frozenCount === 0 && staleCount === 0 && floorList.length === 0 && unmapped.length === 0 && mapped.length === 0;
+    if (allClean) {
+      return `${head}${topBar}<div class="fz-clean"><b>✓ ${esc(t('Everything is resolved!', 'Tout est résolu !'))}</b>
+        <span>${esc(t('No active or frozen findings remain. .archvow/frozen.json is removed and Step 1 clears automatically.',
+          'Plus aucun constat actif ni gelé. .archvow/frozen.json est retiré et l’étape 1 disparaît automatiquement.'))}</span></div>${confirmation('command')}${resultCard('command')}`;
+    }
+
+    const floorHtml = floorList.length ? `<div class="fz-floor" role="alert">
+      <div class="fz-floor-head"><b>${esc(t(`Must fix now (${floorList.length}) — FLOOR rules cannot be frozen`, `À corriger maintenant (${floorList.length}) — les règles FLOOR ne peuvent pas être gelées`))}</b></div>
+      <ul class="fz-list">${floorList.map((item) => `<li class="fz-row">
+        <div class="fz-row-main"><span class="fz-code err">${esc(str(item, 'code'))}</span> <code class="fz-file">${esc(str(item, 'file'))}${Number(item.line) > 0 ? ':' + Number(item.line) : ''}</code>
+        <div class="fz-msg">${esc(str(item, 'message'))}</div></div>
+        <div class="fz-row-actions">${freezeFixAction(item)}</div>
+      </li>`).join('')}</ul></div>` : '';
+
+    const pills = [
+      ['all', t('All', 'Tout'), activeCount + frozenCount],
+      ...(unmapped.length ? [['unmapped', t('Unmapped', 'Non mappés'), unmapped.length]] : []),
+      ...(mapped.length ? [['mapped', t('Mapped', 'Mappés'), mapped.length]] : []),
+      ...(legacy.length ? [['legacy', t('Legacy', 'Héritage'), legacy.length]] : []),
+      ...families.map((fam) => [`fam:${str(fam, 'family')}`, str(fam, 'family'), list(fam, 'items').length]),
+      ...(frozenCount ? [['frozen', t('Frozen', 'Gelés'), frozenCount]] : []),
+    ];
+    const filterBar = `<div class="fz-controls">
+      <div class="fz-pills" role="group" aria-label="${esc(t('Filter findings', 'Filtrer les constats'))}">
+        ${pills.map(([id, lbl, n]) => `<button type="button" class="fz-filter${filter === id ? ' on' : ''}" data-a="freezeFilter" data-id="${esc(id)}">${esc(lbl)} <span>${n}</span></button>`).join('')}
+      </div>
+      <div class="fz-search-row">
+        <input type="search" class="fz-search" data-input="freezeSearch" data-keep="fz-search" value="${esc(fz.query || '')}" placeholder="${esc(t('Filter by file, code or message…', 'Filtrer par fichier, code ou message…'))}">
+        <button type="button" class="link small" data-a="freezeExpandAll">${esc(Object.values(fz.collapsed || {}).some(Boolean) ? t('Expand all', 'Tout déplier') : t('Collapse all', 'Tout replier'))}</button>
+      </div>
+    </div>`;
+
+    const wantItem = (item) => (filter !== 'frozen' || item.frozen === true);
+    const sections = [];
+
+    if (unmapped.length && (filter === 'all' || filter === 'unmapped' || filter === 'frozen')) {
+      const rows = unmapped.filter((u) => wantItem(u) && freezeMatchesQuery(q, u.file, u.folder, u.message));
+      if (rows.length) {
+        const activeIn = rows.filter((r) => !r.frozen).length;
+        const secAct = activeIn > 0 ? btn(t(`❄ Freeze unmapped (${activeIn})`, `❄ Geler les non mappés (${activeIn})`), 'freezeScope', attrs({ unmapped: '1' }), false, 'secondary small') : '';
+        const body = `<ul class="fz-list">${rows.map((u) => {
+          const f = str(u, 'file');
+          const picked = (fz.layerChoice || {})[f] || '';
+          const selectHtml = `<select class="fz-layer-sel" data-change="freezeLayer" data-file="${esc(f)}" aria-label="${esc(t('Target layer', 'Couche cible'))}">
+            <option value="">${esc(t('Select layer…', 'Choisir une couche…'))}</option>
+            ${layers.map((l) => `<option value="${esc(l)}" ${l === picked ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+          </select>`;
+          return `<li class="fz-row${u.frozen ? ' is-frozen' : ''}">
+            <div class="fz-row-main">
+              <div class="fz-row-top"><button type="button" class="link fz-file-link" data-a="openFile" ${attrs({ file: f, line: '0' })}>${esc(f)}</button>${freezeStatusPill(u.frozen)}</div>
+              <div class="fz-msg muted small">${esc(t('Unmapped module — choose a template layer to map it, or freeze for now.', 'Module non mappé — choisis une couche du modèle pour le mapper, ou gèle pour l’instant.'))}</div>
+            </div>
+            <div class="fz-row-actions">${selectHtml}${btn(t('→ Map', '→ Mapper'), 'freezeMapLayer', attrs({ file: f }), !picked, 'secondary small')}${freezeToggleButton(u)}</div>
+          </li>`;
+        }).join('')}</ul>`;
+        sections.push(freezeSection('unmapped', t('Unmapped modules', 'Modules non mappés'),
+          t(`${rows.length} outside layer_paths`, `${rows.length} hors layer_paths`), body, secAct));
+      }
+    }
+
+    if (mapped.length && (filter === 'all' || filter === 'mapped' || filter === 'frozen')) {
+      const rows = mapped.filter((m) => wantItem(m) && freezeMatchesQuery(q, m.file, m.layer, m.type, m.name, m.description));
+      if (rows.length) {
+        const activeIn = rows.filter((r) => !r.frozen).length;
+        const secAct = activeIn > 0 ? btn(t(`❄ Freeze mapped (${activeIn})`, `❄ Geler les mappés (${activeIn})`), 'freezeScope', attrs({ mapped: '1' }), false, 'secondary small') : '';
+        const body = `<ul class="fz-list">${rows.map((m) => {
+          const f = str(m, 'file');
+          const lyr = str(m, 'layer');
+          return `<li class="fz-row${m.frozen ? ' is-frozen' : ''}">
+            <div class="fz-row-main">
+              <div class="fz-row-top"><button type="button" class="link fz-file-link" data-a="openFile" ${attrs({ file: f, line: '0' })}>${esc(f)}</button>${lyr ? `<span class="fz-layer-tag">${esc(lyr)}</span>` : ''}${freezeStatusPill(m.frozen)}</div>
+              <div class="fz-msg muted small">${esc(str(m, 'description') || t('Mapped to layer — adopt as a component or freeze for now.', 'Mappé vers une couche — adopte comme composant ou gèle pour l’instant.'))}</div>
+            </div>
+            <div class="fz-row-actions">${btn(t('+ Adopt', '+ Adopter'), 'freezeAdoptFile', attrs({ file: f }), false, '')}${freezeToggleButton(m)}</div>
+          </li>`;
+        }).join('')}</ul>`;
+        sections.push(freezeSection('mapped', t('Mapped unadopted modules', 'Modules mappés non adoptés'),
+          t(`${rows.length} ready to adopt`, `${rows.length} prêts à adopter`), body, secAct));
+      }
+    }
+
+    if (legacy.length && (filter === 'all' || filter === 'legacy' || filter === 'frozen')) {
+      const rows = legacy.filter((x) => wantItem(x) && freezeMatchesQuery(q, x.code, x.file, x.message));
+      if (rows.length) {
+        const body = `<ul class="fz-list">${rows.map((item) => `<li class="fz-row${item.frozen ? ' is-frozen' : ''}">
+          <div class="fz-row-main">
+            <div class="fz-row-top"><span class="fz-code">${esc(str(item, 'code'))}</span><code class="fz-file">${esc(str(item, 'file'))}${Number(item.line) > 0 ? ':' + Number(item.line) : ''}</code>${freezeStatusPill(item.frozen)}</div>
+            <div class="fz-msg">${esc(str(item, 'message'))}</div>
+          </div>
+          <div class="fz-row-actions">${freezeFixAction(item)}${freezeToggleButton(item)}</div>
+        </li>`).join('')}</ul>`;
+        sections.push(freezeSection('legacy', t('Legacy & outside files', 'Fichiers hérités et hors paquet'),
+          `${rows.length}`, body));
+      }
+    }
+
+    for (const fam of families) {
+      const famId = str(fam, 'family');
+      if (filter !== 'all' && filter !== 'frozen' && filter !== `fam:${famId}`) continue;
+      const items = list(fam, 'items').filter((x) => wantItem(x) && freezeMatchesQuery(q, x.code, x.file, x.message, famId));
+      if (!items.length) continue;
+      const activeIn = items.filter((r) => !r.frozen).length;
+      const frozenIn = items.filter((r) => r.frozen).length;
+      const aiInFam = items.filter((r) => r.ai_fixable === true && !r.frozen);
+      const secAct = [
+        aiInFam.length >= 2 ? btn(t(`✦ Copy AI fix (${aiInFam.length})`, `✦ Copier le fix IA (${aiInFam.length})`), 'freezeCopyAiFix', attrs({ scope: 'family', family: famId }), false, 'secondary small') : '',
+        activeIn > 0 ? btn(t(`❄ Freeze ${famId}`, `❄ Geler ${famId}`), 'freezeScope', attrs({ family: famId }), false, 'secondary small') : '',
+        frozenIn > 0 ? btn(t(`↺ Unfreeze ${famId}`, `↺ Dégeler ${famId}`), 'freezeScope', attrs({ family: famId, unfreeze: '1' }), false, 'secondary small') : '',
+      ].filter(Boolean).join('');
+      const body = `<ul class="fz-list">${items.map((item) => {
+        const occ = Number(item.occurrences) || 1;
+        const where = occ > 1
+          ? t(`${str(item, 'file')} (+${occ - 1} more)`, `${str(item, 'file')} (+${occ - 1} autres)`)
+          : `${str(item, 'file')}${Number(item.line) > 0 ? ':' + Number(item.line) : ''}`;
+        return `<li class="fz-row${item.frozen ? ' is-frozen' : ''}">
+          <div class="fz-row-main">
+            <div class="fz-row-top"><span class="fz-code">${esc(str(item, 'code'))}</span><code class="fz-file">${esc(where)}</code>${freezeStatusPill(item.frozen)}</div>
+            <div class="fz-msg">${esc(str(item, 'message'))}</div>
+          </div>
+          <div class="fz-row-actions">${freezeFixAction(item)}${freezeToggleButton(item)}</div>
+        </li>`;
+      }).join('')}</ul>`;
+      sections.push(freezeSection(`fam:${famId}`, `${famId} — ${str(fam, 'title') || famId}`,
+        t(`${activeIn} active · ${frozenIn} frozen`, `${activeIn} actifs · ${frozenIn} gelés`), body, secAct));
+    }
+
+    const emptyFiltered = !sections.length && !floorList.length
+      ? `<p class="muted small fz-empty">${esc(t('No findings match this filter.', 'Aucun constat ne correspond à ce filtre.'))}</p>` : '';
+    const staleNote = staleCount > 0
+      ? `<div class="fz-note muted small">${esc(t(`${staleCount} stale frozen entries will be cleaned up on the next Freeze or Undo freeze.`, `${staleCount} entrées gelées obsolètes seront nettoyées au prochain gel ou à l’annulation.`))}</div>` : '';
+    const warnNote = warnCount > 0
+      ? `<div class="fz-note muted small">${esc(t(`${warnCount} advisory warnings are never frozen.`, `${warnCount} avertissements informatifs ne sont jamais gelés.`))}</div>` : '';
+
+    return `<div class="fz-workbench">${head}${topBar}${floorHtml}${filterBar}<div class="fz-sections" data-scroll="freeze-sections">${sections.join('')}${emptyFiltered}</div>${staleNote}${warnNote}${confirmation('command')}${resultCard('command')}</div>`;
+  }
+
   function commandForm(command) {
     const name = command.path.join(' ');
+    if (name === 'freeze') return freezeWorkbench();
     const entry = formEntry(name);
     const extra = name === 'specify' ? t('IDE mode: clarification without interactive terminal.', 'Mode IDE : clarification sans terminal interactif.')
       : name === 'rule add' ? t('One argument per line in words.', 'Un argument par ligne dans le champ words.') : '';
@@ -5810,27 +7497,34 @@ ${tabBar}
     const counter = wizard ? `<div class="guided-counter">${esc(current.title)} · ${ui.formStep + 1} / ${stages.length}</div>` : '';
     const previous = wizard && ui.formStep > 0 ? btn(t('← Previous', '← Précédent'), 'formPrevious', '', false, 'secondary') : '';
     const next = wizard && ui.formStep < stages.length - 1 ? btn(t('Next →', 'Suivant →'), 'formNext', '', false, 'secondary') : '';
-    const title = pair(entry.title) || command.description;
-    const verb = (ui.form.output || '').trim() && command.parameters.some((p) => p.plugin && p.name === 'output')
-      ? t('Save the report', 'Enregistrer le rapport') : pair(entry.verb) || t('Run command', 'Exécuter la commande');
-    const undo = name === 'init' && ui.preview.mode === 'undo';
-    const does = undo ? ui.preview.does : pair(entry.does);
-    const shown = ui.preview.text || ui.preview.missing;
-    const pane = `<aside class="form-pane"><h4>${esc(t('What archvow will do', 'Ce que va faire archvow'))}</h4>
-  ${does ? `<p>${esc(does)}</p>` : ''}<div class="muted small">${esc(t('The command', 'La commande'))}</div>
-  ${terminalCommand(shown || 'archvow ' + name, { id: 'form-preview', missing: !ui.preview.text })}
-  ${name === 'init' && !undo ? `<p class="muted small">${esc(t('Main files preview; the chosen template and answers may generate additional guard files. No source code folders are created.', 'Aperçu des principaux fichiers ; le modèle et les réponses peuvent générer d’autres fichiers de garde. Aucun dossier de code source n’est créé.'))}</p>` : ''}
-  <div id="form-files">${filesBlock(ui.preview.files)}</div>
-  <p class="muted small">${esc(t('If archvow refuses (a name already taken, words that protect nothing...), its message shows in red under the form, before anything is written.',
-    "Si archvow refuse (un nom déjà pris, des mots qui ne protègent rien...), son message s'affiche en rouge sous le formulaire, avant que rien ne soit écrit."))}</p></aside>`;
-    const depNotice = name === 'dependency allow'
-      ? `<div class="alert warn"><b>${esc(t('Architect approval in MR:', 'Approbation architecte dans la MR :'))}</b> ${esc(t('This edits .archvow/project.vow only (no archvow init, no guard files touched). An architect approves .archvow/project.vow in the merge request via CODEOWNERS & ARCH020.', 'Modifie uniquement .archvow/project.vow (aucun archvow init, aucun fichier de garde touché). Un architecte approuve .archvow/project.vow dans la merge request via CODEOWNERS et ARCH020.'))}</div>`
+    const title = name === 'init' && ui.initAdoptMode
+      ? t('Adopt existing code into Archvow', 'Adopter du code existant dans Archvow')
+      : (pair(entry.title) || command.description);
+    const exSavedClean = name === 'example add' && !!ui.exampleForm.savedId && !ui.exampleForm.savedDirty;
+    const exSavedDirty = name === 'example add' && !!ui.exampleForm.savedId && ui.exampleForm.savedDirty;
+    const verb = exSavedClean
+      ? t(`✓ Recorded ${ui.exampleForm.savedId}`, `✓ ${ui.exampleForm.savedId} enregistré`)
+      : exSavedDirty
+        ? t(`Update ${ui.exampleForm.savedId}`, `Mettre à jour ${ui.exampleForm.savedId}`)
+        : ((ui.form.output || '').trim() && command.parameters.some((p) => p.plugin && p.name === 'output')
+          ? t('Save the report', 'Enregistrer le rapport')
+          : (name === 'init' && ui.initAdoptMode ? t('Adopt', 'Adopter') : pair(entry.verb) || t('Run command', 'Exécuter la commande')));
+    const showDockedPreview = ui.promptOpen && !ui.promptFloating;
+    const pane = showDockedPreview ? commandPreviewHtml(command) : '';
+    const depNotice = name === 'dependency allow' && !ui.dismissedDepNotice
+      ? `<div class="alert warn"><div class="alert-head"><b>${esc(t('Architect approval in MR:', 'Approbation architecte dans la MR :'))}</b>${dismissBtn('dismissDepNotice')}</div><div>${esc(t('This edits .archvow/project.vow only (no archvow init, no guard files touched). An architect approves .archvow/project.vow in the merge request via CODEOWNERS & ARCH020.', 'Modifie uniquement .archvow/project.vow (aucun archvow init, aucun fichier de garde touché). Un architecte approuve .archvow/project.vow dans la merge request via CODEOWNERS et ARCH020.'))}</div></div>`
       : '';
+    const adoptFilesInline = name === 'component add' && !showDockedPreview && ui.preview && Array.isArray(ui.preview.files) && ui.preview.files.length > 0
+      ? `<div class="fz-adopt-files"><div class="muted small"><b>${esc(t('Files written / kept:', 'Fichiers créés / conservés :'))}</b></div>${filesBlock(ui.preview.files, '', false, true)}</div>` : '';
+    const adoptFrozenNote = name === 'component add' && (ui.form.file || '').trim()
+      && ui.freeze && ui.freeze.plan && list(ui.freeze.plan, 'mapped').some((m) => str(m, 'file') === (ui.form.file || '').trim() && m.frozen)
+      ? `<div class="fz-note muted small">${esc(t('This file is currently frozen in .archvow/frozen.json — adopting it removes its frozen ARCH001 entry automatically.',
+        'Ce fichier est actuellement gelé dans .archvow/frozen.json — l’adopter retire automatiquement son entrée ARCH001 gelée.'))}</div>` : '';
     // Keep Cancel, Run and the result in their original location. Next/Previous
     // affect only the visible form fields, never the command submitted.
     return `<div class="form-head"><h3>${esc(title)}</h3><div class="muted small"><code>archvow ${esc(name)}</code> - ${esc(command.description)}${extra ? ' ' + esc(extra) : ''}</div>${ui.formHelp ? `<pre class="help">${esc(ui.formHelp)}</pre>` : ''}</div>
-  <div class="form-grid guided-command-layout${ui.confirm && ui.confirm.target === 'command' ? ' has-confirm' : ''}"><div class="form guided-command-column">${nav}<div class="guided-command-fields" data-scroll="command-fields"><section class="guided-panel">${counter}${fields}</section></div>${depNotice}${formAlerts()}
-  <div class="row end guided-actions">${name === 'init' ? initButtons() : ''}${previous}${next}${btn(t('Cancel', 'Annuler'), 'cancelForm', '', false, 'secondary')}${btn(verb, 'runForm')}</div></div>${pane}${confirmation('command')}</div>${resultCard('command')}${tryFollowUp('command', false)}`;
+  <div class="form-grid guided-command-layout${showDockedPreview ? '' : ' no-preview'}${ui.confirm && ui.confirm.target === 'command' ? ' has-confirm' : ''}"><div class="form guided-command-column">${nav}<div class="guided-command-fields" data-scroll="command-fields"><section class="guided-panel">${counter}${fields}${adoptFilesInline}${adoptFrozenNote}</section></div>${depNotice}${formAlerts()}
+  <div class="row end guided-actions">${name === 'init' ? initButtons() : ''}${previous}${next}${btn(t('Cancel', 'Annuler'), 'cancelForm', '', false, 'secondary')}${btn(verb, 'runForm', '', exSavedClean)}</div></div>${pane}${confirmation('command')}</div>${resultCard('command')}${tryFollowUp('command', false)}`;
   }
 
   /** The files the command writes (filePlan.ts): a small tree per folder, then the code it plans. */
@@ -5958,7 +7652,7 @@ ${tabBar}
     return `<div class="ctx-menu" role="menu" data-style="left:${left}px;top:${top}px">${menu.head ? `<div class="ctx-head">${esc(menu.head)}</div>` : ''}${body}</div>`;
   }
 
-  function filesBlock(rows, heading, clickable) {
+  function filesBlock(rows, heading, clickable, compact) {
     if (!Array.isArray(rows) || !rows.length) return '';
     const word = { new: t('new', 'nouveau'), updated: t('updated', 'modifié'), removed: t('removed', 'retiré'), kept: t('kept', 'gardé'), planned: t('planned', 'prévu') };
     // nested lists: the connectors are drawn by CSS (.file-tree li::before / ::after), so they run on beside a note
@@ -5974,7 +7668,7 @@ ${tabBar}
         ? `<button type="button" class="file-open" data-a="openFile" data-file="${esc(r.path)}" data-menu="file" data-path="${esc(r.path)}" title="${esc(t('Open ', 'Ouvrir ') + r.path + t(' · right-click: more', ' · clic droit : plus'))}"><code>${esc(k.name)}</code></button>`
         : r ? `<code>${esc(k.name)}</code>` : `<span>${esc(k.name)}</span>`;
       const head = `<div class="file-row change-${esc(change)}${r ? '' : ' file-dir'}">${icon(k.dir ? 'folder' : 'document')}${name}${status}${line}</div>`;
-      const note = r && r.note && !locationOnly ? `<div class="file-note muted small">${esc(r.note)}</div>` : '';
+      const note = !compact && r && r.note && !locationOnly ? `<div class="file-note muted small">${esc(r.note)}</div>` : '';
       const kids = [...k.children.values()];
       return `<li>${head}${note}${kids.length ? `<ul>${kids.map(item).join('')}</ul>` : ''}</li>`;
     };
@@ -6044,6 +7738,119 @@ ${tabBar}
       ui.initTemplate = names.includes(own) ? own : builtin || names[0] || '';
       if (ui.initTemplate) ui.form.template = ui.initTemplate;
     }
+    const activeTpl = templates().find((x) => str(x, 'name') === ui.initTemplate);
+    if (activeTpl) prefillInitFromSpec(activeTpl);
+  }
+
+  /** Normalize a single/multi init answer for reliable comparison (`none`/`all`/comma-joined). */
+  function normInitAnswer(q, raw) {
+    const text = String(raw ?? '').trim();
+    if (!q || q.multiple !== true) return text;
+    const picked = text.split(',').map((x) => x.trim()).filter(Boolean);
+    if (picked.includes('none')) return 'none';
+    if (picked.includes('all')) return 'all';
+    return [...new Set(picked)].join(',');
+  }
+
+  /** Resolve a template question's default, honoring `default_from` (e.g. sandbox/ai_runs from mode). */
+  function questionDefault(template, q, values) {
+    const df = q && typeof q.default_from === 'object' && q.default_from ? q.default_from : null;
+    if (df) {
+      const qs = template ? list(template, 'questions') : [];
+      for (const [driver, mapping] of Object.entries(df)) {
+        if (!mapping || typeof mapping !== 'object') continue;
+        let earlier = values && driver in values ? values[driver] : undefined;
+        if (earlier === undefined) {
+          const dq = qs.find((x) => str(x, 'id') === driver);
+          earlier = dq ? str(dq, 'default') : undefined;
+        }
+        if (earlier !== undefined && Object.prototype.hasOwnProperty.call(mapping, String(earlier))) {
+          return String(mapping[String(earlier)]);
+        }
+      }
+    }
+    return str(q, 'default');
+  }
+
+  /** Effective value of an init question: user/prefilled value, else `default_from`/static default. */
+  function initValue(template, q) {
+    const id = str(q, 'id');
+    return id in ui.initAnswers ? ui.initAnswers[id] : questionDefault(template, q, ui.initAnswers);
+  }
+
+  /** Reconstruct an existing project's current init answers from `project.vow` (`S.spec`) + `init_answers`. */
+  function existingInitAnswers(spec, template) {
+    if (!spec || typeof spec !== 'object' || !list(spec, 'containers').length) return {};
+    const out = {};
+    const saved = spec.init_answers && typeof spec.init_answers === 'object' ? spec.init_answers : {};
+    for (const [k, v] of Object.entries(saved)) {
+      if (v !== null && v !== undefined) out[k] = String(v);
+    }
+    if (spec.mode) out.mode = String(spec.mode);
+    if (spec.language) out.language = String(spec.language);
+    if (Array.isArray(spec.ai_tools)) out.ai_tools = spec.ai_tools.map(String).join(',');
+    if (Array.isArray(spec.reviewers)) out.reviewers = spec.reviewers.map(String).join(',');
+    if (Array.isArray(spec.dependencies)) out.dependencies = spec.dependencies.map(String).join(',');
+    if (Array.isArray(spec.ai_runs)) out.ai_runs = spec.ai_runs.length ? spec.ai_runs.map(String).join(',') : 'none';
+    const rulesQ = template && list(template, 'questions').find((x) => str(x, 'id') === 'rules');
+    if (rulesQ && Array.isArray(rulesQ.choices)) {
+      const every = rulesQ.choices.map(String).filter((c) => c !== 'all' && c !== 'none');
+      const complianceSet = new Set(['TST', 'DORA', 'GDPR', 'GLBA', 'US-PRIVACY']);
+      for (const r of list(S && S.catalog, 'regimes')) {
+        const nm = str(r, 'name') || str(r, 'id');
+        if (nm) complianceSet.add(nm.toUpperCase());
+      }
+      const fams = Array.isArray(spec.families) ? spec.families.map(String) : null;
+      const code = !fams || fams.includes('all')
+        ? every.filter((n) => !complianceSet.has(n.toUpperCase()))
+        : fams.filter((f) => f !== 'none').map((f) => f.toUpperCase());
+      const comp = Array.isArray(spec.compliance)
+        ? spec.compliance.filter((c) => c !== 'none').map((c) => String(c).toUpperCase()) : [];
+      const active = every.filter((n) => code.includes(n.toUpperCase()) || comp.includes(n.toUpperCase()));
+      out.rules = active.length === every.length ? 'all' : (active.join(',') || 'none');
+    }
+    return out;
+  }
+
+  /** Prefill `ui.initBaseline` and untouched `ui.initAnswers` from the current project (`init --force`). */
+  function prefillInitFromSpec(template) {
+    const base = existingInitAnswers(S && S.spec, template);
+    ui.initBaseline = base;
+    for (const [k, v] of Object.entries(base)) {
+      if (!ui.initTouched[k]) ui.initAnswers[k] = v;
+    }
+  }
+
+  /** Update an init answer and cascade untouched `default_from` dependents whose value matched the old default. */
+  function updateInitAnswer(id, newValue, shouldRender) {
+    const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
+    const qs = template ? list(template, 'questions') : [];
+    const targetQ = qs.find((x) => str(x, 'id') === id);
+    const prevValue = targetQ ? initValue(template, targetQ) : (ui.initAnswers[id] ?? '');
+    const beforeMap = Object.assign({}, ui.initAnswers, { [id]: prevValue });
+    ui.initAnswers[id] = newValue;
+    ui.initTouched[id] = true;
+    let cascaded = false;
+    if (template && String(prevValue) !== String(newValue)) {
+      const afterMap = Object.assign({}, ui.initAnswers);
+      for (const q of qs) {
+        const qid = str(q, 'id');
+        const df = q && typeof q.default_from === 'object' && q.default_from ? q.default_from : null;
+        if (!qid || !df || !Object.prototype.hasOwnProperty.call(df, id) || ui.initTouched[qid]) continue;
+        const oldDef = questionDefault(template, q, beforeMap);
+        const newDef = questionDefault(template, q, afterMap);
+        if (oldDef === newDef) continue;
+        const curVal = qid in beforeMap ? beforeMap[qid] : oldDef;
+        if (normInitAnswer(q, curVal) === normInitAnswer(q, oldDef)) {
+          ui.initAnswers[qid] = newDef;
+          afterMap[qid] = newDef;
+          cascaded = true;
+        }
+      }
+    }
+    askPreview(0);
+    if (cascaded || shouldRender) render();
+    else refreshCommandStepIndicators();
   }
 
   /** Several lines on one: each line's words kept apart by one space. */
@@ -6097,12 +7904,12 @@ ${tabBar}
     }
     const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
     const q = template && list(template, 'questions').find((x) => str(x, 'id') === id);
-    return id in ui.initAnswers ? ui.initAnswers[id] : str(q, 'default');
+    return q ? initValue(template, q) : (ui.initAnswers[id] || '');
   }
 
   function setAnswer(kind, id, value) {
     if (kind === 'tpl') ui.tplAnswers[id] = value;
-    else { ui.initAnswers[id] = value; ui.initTouched[id] = true; }
+    else updateInitAnswer(id, value, false);
   }
 
   function addAgent(kind, id, name) {
@@ -6160,7 +7967,7 @@ ${tabBar}
         if (!id) continue;
         const essential = q.ask === true;
         if (questionIds ? !questionIds.includes(id) : !essential && !ui.advanced) continue;
-        const value = id in ui.initAnswers ? ui.initAnswers[id] : str(q, 'default');
+        const value = initValue(template, q);
         questions += `<div class="field"><label title="${esc(str(q, 'prompt'))}">${esc(id)}${essential ? '  •' : ''}</label><div>${questionControl(q, value, 'init')}<div class="muted small">${esc(str(q, 'prompt'))}</div></div></div>`;
       }
     }
@@ -6255,22 +8062,25 @@ ${tabBar}
     return out;
   }
 
-  /** The -a KEY=VALUE answers of the wizard: the shown questions, and those a person changed. */
+  /** The -a KEY=VALUE answers of the wizard: in an existing project only changed values; in a new one,
+   *  the shown questions (with `default_from` resolved) and those a person edited. */
   function initAnswers() {
     const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
     if (!template) return [];
+    const hasBaseline = Object.keys(ui.initBaseline || {}).length > 0;
     const answers = [];
     for (const q of list(template, 'questions')) {
       const id = str(q, 'id');
       if (!id) continue;
+      const value = normInitAnswer(q, initValue(template, q));
+      if (hasBaseline) {
+        const before = normInitAnswer(q, id in ui.initBaseline ? ui.initBaseline[id] : questionDefault(template, q, ui.initBaseline));
+        if (value && value !== before) answers.push(id + '=' + value);
+        continue;
+      }
       const shown = q.ask === true || ui.advanced;
       if (!shown && !ui.initTouched[id]) continue;
-      let value = id in ui.initAnswers ? ui.initAnswers[id] : str(q, 'default');
-      if (q.multiple === true) {
-        const picked = value.split(',').map((x) => x.trim()).filter((x) => x);
-        value = picked.includes('none') ? 'none' : picked.includes('all') ? 'all' : picked.join(',');
-      }
-      if (value.trim()) answers.push(id + '=' + value.trim());
+      if (value) answers.push(id + '=' + value);
     }
     return answers;
   }
@@ -6762,10 +8572,13 @@ ${tabBar}
     const isStrictMode = projectMode() === 'strict';
     let primary = buildPrimaryStep(showResume, w.copied, resumeNeeded, w.checkOk || compVerified);
     const nextReady = w.checkOk || compVerified;
+    const compTests = targetTests(new Set([w.current]));
+    const compRev = targetReview(new Set([w.current]));
     const compSt = resolveBuildStatus(`component:${w.current}`, {
       strict: isStrictMode, allDone: nextReady,
       budgetFull: !!(S && S.budget && S.budget.full) && !compVerified,
       toReviewCount: compToReview, openAiQuestions: targetOpenAiQuestions(new Set([w.current])),
+      tests: compTests, review: compRev,
       errors: compErrs, started: showResume,
       hasCoded: !!(view && ['implemented', 'tested', 'verified'].includes(str(view, 'status').toLowerCase())),
       resumeNeeded, readyDetail: '',
@@ -6773,10 +8586,13 @@ ${tabBar}
     });
     const tone = compSt.tone === 'info' && (w.checkLine || '').startsWith('✖') ? 'bad' : compSt.tone;
     const aiDisabled = isStrictMode && compOpen > 0;
-    if (compSt.waiting || compSt.kind === 'budget') primary = 'check';
+    const stepPrim = buildStepPrimary(compSt, nextReady);
+    if (stepPrim === 'check') primary = 'check';
+    else if (stepPrim === 'tests') primary = 'tests';
     else if ((compSt.kind === 'checks' || compSt.kind === 'budget-reset') && showResume) primary = 'resume';
-    const step1Done = primary === 'check' || primary === 'next';
-    const detail = `${t('1 Code', '1 Code')}${step1Done ? ' ✓' : ''} → ${t('2 Check', '2 Vérifier')}${nextReady ? ' ✓' : ''} → ${t('3 Next', '3 Suivant')}`;
+    const step1Done = primary === 'check' || primary === 'tests' || primary === 'next';
+    const testsDone = !!(compTests && compTests.ran && compTests.failed === 0 && compTests.staleCount === 0);
+    const detail = `${t('1 Code', '1 Code')}${step1Done ? ' ✓' : ''} → ${t('2 Check', '2 Vérifier')}${nextReady ? ' ✓' : ''} → 3 Tests${testsDone ? ' ✓' : ''} → ${t('4 Next', '4 Suivant')}`;
     const arrow = '<span class="walk-arrow" aria-hidden="true">→</span>';
     const step1 = showResume
       ? [btn(t('↻ Resume AI', "↻ Reprendre l'IA"), 'walkResume', '', aiDisabled, primary === 'resume' ? 'small' : 'secondary small')]
@@ -6785,7 +8601,9 @@ ${tabBar}
       ...step1, arrow,
       btn(t('Check', 'Vérifier'), 'walkCheck', '', false, primary === 'check' ? 'small' : 'secondary small'),
       arrow,
-      btn(t('Build next ▸', 'Construire le suivant ▸'), 'walkBuildNext', '', !nextReady, nextReady ? 'small' : 'secondary small')], w.done.length, true, compSt.pill, compSt.statusLine);
+      btn('Tests', 'runTests', '', false, primary === 'tests' ? 'small' : 'secondary small'),
+      arrow,
+      btn(t('Build next ▸', 'Construire le suivant ▸'), 'walkBuildNext', '', !nextReady, (nextReady && primary !== 'tests') ? 'small' : 'secondary small')], w.done.length, true, compSt.pill, compSt.statusLine);
   }
 
   function viewForItem(item) {
@@ -6821,12 +8639,15 @@ ${tabBar}
 
   /** The pending / resolved counters: the first component with such work, else Other / Project. */
   function openQuickList(index) {
+    const prev = here() || ui.back;
     ui.forceWorkspace = true;
-    ui.mode = 'component';
     const all = index === 0 ? S.work.pending : S.work.resolved;
     const first = all.find((item) => item.component && item.source !== 'check' && !isOther(item))
       || all.find((item) => item.component && item.source !== 'check');
     if (first) {
+      pushBack({ component: first.component }, prev);
+      ui.back = null;
+      ui.mode = 'component';
       ui.filter = index === 0 ? 'pending' : 'resolved';
       selectComponent(first.component);
       ui.view = viewForItem(first);
@@ -6836,8 +8657,11 @@ ${tabBar}
       ui.otherList = index;
       ui.sel.other = -1;
       const projectItems = all.filter(isProjectOther);
-      if (projectItems.length || index === 1) { ui.mode = 'project'; }
-      else { ui.mode = 'checks'; ui.checkSel = 0; }
+      const nextMode = (projectItems.length || index === 1) ? 'project' : 'checks';
+      pushBack({ mode: nextMode }, prev);
+      ui.back = null;
+      ui.mode = nextMode;
+      if (nextMode === 'checks') ui.checkSel = 0;
     }
   }
 
@@ -6961,6 +8785,15 @@ ${tabBar}
         to = ui.backStack.pop();
       }
       if (!to) { ui.mode = 'empty'; return; }  // Cancel with nowhere to go back to: leave the form
+      if (to.freeze) {
+        ui.goingBack = true;
+        ui.forceWorkspace = true;
+        ui.mode = 'command';
+        ui.command = 'freeze';
+        if (ui.freeze) ui.freeze.loading = true;
+        post({ type: 'openCommand', command: 'freeze', values: {}, selected: '' });
+        return;
+      }
       if (to.mode) {
         ui.forceWorkspace = true;
         ui.mode = to.mode;
@@ -6997,11 +8830,121 @@ ${tabBar}
       if (e.dataset.sub === 'briefs') { actions.openBriefCommands(); return; }
       ui.overSub = e.dataset.sub;
     },
-    refresh: () => post({ type: 'refresh' }),
+    refresh: () => {
+      post({ type: 'refresh' });
+      if (isFreezePage() && !ui.freeze.loading) { ui.freeze.loading = true; post({ type: 'loadFreezePlan' }); }
+    },
     install: () => post({ type: 'install' }),
     openBrief: (e) => post({ type: 'openBrief', ref: e.dataset.ref }),
     // 1.7.2: a brief section's files - Add file… in place, a chip's Open / Remove…
-    attachOpen: (e) => { ui.attach = ui.attach && ui.attach.key === e.dataset.key ? null : { key: e.dataset.key, section: e.dataset.section || '', file: '' }; },
+    attachOpen: (e) => { ui.attach = ui.attach && ui.attach.key === e.dataset.key ? null : { key: e.dataset.key, section: e.dataset.section || '', file: '' }; ui.linkBrief = null; },
+    linkBriefOpen: (e) => { ui.linkBrief = ui.linkBrief && ui.linkBrief.component === e.dataset.component ? null : { component: e.dataset.component, ref: '' }; ui.attach = null; },
+    linkBriefCancel: () => { ui.linkBrief = null; },
+    linkBriefSave: (e) => { if (ui.linkBrief && ui.linkBrief.ref) post({ type: 'linkComponentBrief', component: e.dataset.component, ref: ui.linkBrief.ref }); ui.linkBrief = null; },
+    selExample: (e) => {
+      const scope = e.dataset.scope || 'component';
+      if (scope === 'package') ui.sel.packageExample = e.dataset.key || '';
+      else if (scope === 'feature') {
+        if (!ui.sel.featureExample) ui.sel.featureExample = {};
+        ui.sel.featureExample[e.dataset.target || ''] = e.dataset.key || '';
+      } else ui.sel.example = e.dataset.key || '';
+      ui.exampleRemove = null;
+    },
+    removeExampleAsk: (e) => { ui.exampleRemove = { scope: e.dataset.scope || 'component', target: e.dataset.target || '', id: e.dataset.id || '' }; },
+    removeExampleCancel: () => { ui.exampleRemove = null; },
+    removeExampleConfirm: (e) => {
+      ui.exampleRemove = null;
+      post({ type: 'removeExample', scope: e.dataset.scope || 'component', target: e.dataset.target || '', id: e.dataset.id || '' });
+    },
+    exampleScope: (e) => {
+      if (ui.exampleForm.lockedId) return;
+      ui.exampleForm.scope = e.dataset.scope || 'component';
+      ui.form.ticket = '';
+      ui.form.source = '';
+      syncExampleFormTarget('');
+    },
+    examplePickFile: (e) => { if (ui.exampleForm.folder) post({ type: 'pickExampleFile', folder: ui.exampleForm.folder, bucket: e.dataset.bucket || 'input' }); },
+    exampleRefreshFolder: () => { if (ui.exampleForm.folder) post({ type: 'inspectExampleFolder', folder: ui.exampleForm.folder }); },
+    exampleDeleteFile: (e) => { if (ui.exampleForm.folder) post({ type: 'deleteExampleFile', folder: ui.exampleForm.folder, bucket: e.dataset.bucket || 'input', file: e.dataset.file || '' }); },
+    exampleNewOpen: (e) => {
+      const b = e.dataset.bucket || 'input';
+      ui.exampleForm.newBucket = ui.exampleForm.newBucket === b ? '' : b;
+      ui.exampleForm.newName = '';
+      ui.exampleForm.newContent = '';
+      ui.exampleForm.newError = '';
+    },
+    exampleNewCancel: () => { ui.exampleForm.newBucket = ''; ui.exampleForm.newName = ''; ui.exampleForm.newContent = ''; ui.exampleForm.newError = ''; },
+    exampleNewCreate: (e) => {
+      const ef = ui.exampleForm;
+      if (!ef.folder) return;
+      post({ type: 'createExampleFile', folder: ef.folder, bucket: e.dataset.bucket || 'input', filename: ef.newName, content: ef.newContent });
+    },
+    exampleToggleStory: () => {
+      const ef = ui.exampleForm;
+      if (ef.scenarioOpen) {
+        ef.scenarioOpen = false;
+        ef.scenario = '';
+        ef.story = { scenario: '', rule: '', given: '', when: '', then: '' };
+        ef.scenarioDirty = false;
+        if (ef.folder && ef.hasScenario) {
+          post({ type: 'saveExampleScenario', folder: ef.folder, content: '' });
+          if (ef.savedId) ef.savedDirty = true;
+        }
+      } else {
+        ef.scenarioOpen = true;
+        if (!ef.story) ef.story = { scenario: '', rule: '', given: '', when: '', then: '' };
+        ef.scenarioDirty = false;
+      }
+    },
+    exampleOpenOwner: () => {
+      const ef = ui.exampleForm;
+      const target = exampleCurrentTarget(ef.scope);
+      if (ef.scope === 'package') {
+        ui.mode = 'package'; ui.packageTab = 'examples'; ui.back = null;
+      } else if (ef.scope === 'feature' && target) {
+        ui.mode = 'feature'; ui.feature = target; ui.featureTab = 'examples'; ui.back = null;
+      } else if (target) {
+        ui.mode = 'component'; ui.component = target; ui.view = 8; ui.back = null;
+      }
+    },
+    exampleRecordAnother: () => {
+      const ef = ui.exampleForm;
+      ui.form.title = '';
+      delete ui.results.command;
+      ef.savedId = '';
+      ef.savedDirty = false;
+      ef.savedDismissed = false;
+      syncExampleFormTarget('');
+    },
+    exampleDismissSaved: () => { ui.exampleForm.savedDismissed = true; },
+    dismissFormAlert: (e) => {
+      const r = ui.results.command;
+      if (!r) return;
+      if (e.dataset.kind === 'refusal') {
+        r.refusal = '';
+      } else if (e.dataset.kind === 'warning' && Array.isArray(r.warnings)) {
+        const idx = Number(e.dataset.index);
+        if (Number.isInteger(idx) && idx >= 0 && idx < r.warnings.length) r.warnings.splice(idx, 1);
+      }
+    },
+    dismissAllFormAlerts: () => {
+      const r = ui.results.command;
+      if (!r) return;
+      r.refusal = '';
+      r.warnings = [];
+    },
+    dismissDepNotice: () => { ui.dismissedDepNotice = true; },
+    dismissBranchWarning: () => { ui.dismissedBranchWarning = (S && S.branch) || ''; },
+    dismissSkillRun: () => { ui.skillRun = null; },
+    dismissAnswerRefusal: (e) => {
+      const target = e.dataset.target || '';
+      if (ui.results[target]) ui.results[target].refusal = '';
+    },
+    exampleRemoveSaved: () => {
+      const ef = ui.exampleForm;
+      if (!ef.savedId) return;
+      post({ type: 'removeExample', scope: ef.scope, target: exampleCurrentTarget(ef.scope), id: ef.savedId, fromCommand: true });
+    },
     attachSection: (e) => { if (ui.attach) ui.attach.section = e.dataset.section || ''; },
     attachBrowse: () => post({ type: 'browse', field: 'attach' }),
     formFilesBrowse: () => post({ type: 'browse', field: 'formFiles' }),
@@ -7018,10 +8961,23 @@ ${tabBar}
     openCommands: () => { ui.tab = 'commands'; },  // 0056: CLI commands catalog from footer beside Settings…
     sidebar: () => post({ type: 'sidebar' }),
     init: () => {
-      if (NAV) { post({ type: 'initCommand' }); return; }
+      if (NAV) { post({ type: 'initCommand', adopt: false }); return; }
       ui.forceWorkspace = true;
       ui.mode = 'command';
-      setCommand('init', {}, '');
+      setCommand('init', {}, '', false);
+    },
+    adoptInit: () => {
+      if (NAV) { post({ type: 'initCommand', adopt: true }); return; }
+      ui.forceWorkspace = true;
+      ui.mode = 'command';
+      setCommand('init', { adopt: 'true' }, '', true);
+    },
+    toggleInitOverride: () => { ui.initEditOverride = !ui.initEditOverride; },
+    toggleUnmappedFolder: (e) => {
+      const dir = e.dataset.dir || '';
+      ui.initOpenUnmapped = ui.initOpenUnmapped === dir ? '' : dir;
+      const adoptEl = document.getElementById('form-adopt');
+      if (adoptEl) adoptEl.innerHTML = initAdoptPreview();
     },
     run: (e) => post({ type: 'run', label: e.dataset.label, args: e.dataset.args.split(' '), target: e.dataset.target }),
     budget: () => {
@@ -7033,6 +8989,43 @@ ${tabBar}
     openChecks: () => post({ type: 'openChecks' }),
     openTemplates: () => post({ type: 'openTemplates' }),  // 1.6.1: in the editor tab, as IntelliJ
     openTryLocally: () => post({ type: 'openTryLocally' }),  // 0019: the Try it locally form, in the editor tab
+    openReviewView: (e) => post({ type: 'openReviewView', scope: e.dataset.scope || '', target: e.dataset.target || '' }),  // 1.7.7
+    copyReviewPrompt: (e) => post({ type: 'copyReviewPrompt', scope: e.dataset.scope || '', target: e.dataset.target || '', base: e.dataset.base || reviewBaseBranch() }),
+    reviewOpenPreview: () => { ui.promptOpen = true; ui.promptKind = 'review'; keep({ promptOpen: true }); },
+    reviewInlineOpen: (e) => {
+      ui.reviewInline = { openId: e.dataset.id || '', comp: e.dataset.comp || '', question: e.dataset.question || '', answer: '', saving: false, error: '', saved: null };
+    },
+    reviewInlineClose: () => {
+      ui.reviewInline = { openId: '', comp: '', question: '', answer: '', saving: false, error: '', saved: null };
+    },
+    reviewInlineSave: () => {
+      const ri = ui.reviewInline || {};
+      if (ri.saving || !ri.comp || !(ri.question || '').trim()) return;
+      ri.saving = true; ri.error = '';
+      post({ type: 'reviewSaveSpec', component: ri.comp, question: ri.question, answer: ri.answer || '' });
+    },
+    reviewInlineOpenComp: (e) => {
+      const cid = e.dataset.id || (ui.reviewInline && ui.reviewInline.comp) || '';
+      if (!cid) return;
+      pushBack({ component: cid });
+      ui.mode = 'component'; ui.back = null;
+      selectComponent(cid);
+      ui.view = 0;
+    },
+    reviewInlineResume: (e) => {
+      const cid = e.dataset.id || (ui.reviewInline && ui.reviewInline.comp) || '';
+      if (!cid) return;
+      ui.copiedComponents[cid] = true;
+      delete ui.resumeNeeded[cid];
+      post({ type: 'copy', text: resumePromptText(cid), assist: true, scope: 'component', target: cid });
+    },
+    copyFixPrompt: (e) => {
+      const f = e.dataset.finding || '';
+      const text = t('Fix this AI review finding (without weakening tests or guards):\n- ', 'Corrige ce constat de revue IA (sans affaiblir les tests ni les gardes) :\n- ')
+        + f + '\n' + t('Write a failing test first, fix the code, then run `archvow check` and `pytest --junitxml=test-results.xml`.',
+          "Écris d'abord un test qui échoue, corrige le code, puis lance `archvow check` et `pytest --junitxml=test-results.xml`.");
+      post({ type: 'copyFixPrompt', text });
+    },
     tryLocallyRun: () => post({ type: 'tryLocallyRun', component: ui.tryForm.component, command: ui.tryForm.command || '',
       parameters: ui.tryForm.parameters || '', env: ui.tryForm.env || '' }),
     tryLocallyCopy: () => post({ type: 'copy', text: tryLine() }),
@@ -7149,6 +9142,7 @@ ${tabBar}
       delete ui.resumeNeeded[cid];
       if (ui.walk && ui.walk.kind === 'specify') ui.walk = null;
       if (ui.walk && ui.walk.current === cid) { ui.walk.copied = true; ui.walk.checkOk = false; ui.walk.checkLine = ''; }
+      ui.promptKind = 'resume';
       post({ type: 'copy', text: resumePromptText(cid), assist: true, scope: 'component', target: cid });
     },
     driftResume: (e) => {
@@ -7206,6 +9200,75 @@ ${tabBar}
     pick: (e) => { if (NAV) ui.component = e.dataset.id; else ui.backArmed = here(); const v = e.dataset.view !== undefined ? Number(e.dataset.view) : -1; post({ type: 'show', component: e.dataset.id, ...(Number.isInteger(v) && v >= 0 ? { view: v } : {}) }); },
     filter: (e) => { ui.filterMenu = false; ui.filter = e.dataset.filter; ui.tab = 'components'; },
     addComponent: () => post({ type: 'openCommand', command: 'component add', values: {}, selected: '' }),
+    adoptNext: () => post({ type: 'openCommand', command: 'component add', values: unadoptedPrefill(unadoptedHints()[0]), selected: '' }),
+    freezeFilter: (e) => { ui.freeze.filter = e.dataset.id || 'all'; },
+    freezeToggleSection: (e) => { const id = e.dataset.id; if (id) ui.freeze.collapsed[id] = !ui.freeze.collapsed[id]; },
+    freezeExpandAll: () => {
+      const anyCollapsed = Object.values(ui.freeze.collapsed || {}).some(Boolean);
+      const ids = ['unmapped', 'mapped', 'legacy', ...list(ui.freeze.plan, 'families').map((f) => `fam:${str(f, 'family')}`)];
+      ui.freeze.collapsed = anyCollapsed ? {} : Object.fromEntries(ids.map((id) => [id, true]));
+    },
+    freezeRefresh: () => { ui.freeze.loading = true; post({ type: 'refresh' }); post({ type: 'loadFreezePlan' }); },
+    freezeAll: () => post({ type: 'run', label: 'freeze', args: ['freeze', '--json'], target: 'command' }),
+    freezeUndo: () => post({ type: 'run', label: 'freeze --undo', args: ['freeze', '--undo', '--json'], target: 'command' }),
+    freezeScope: (e) => {
+      const args = ['freeze'];
+      if (e.dataset.unfreeze === '1') args.push('--unfreeze');
+      if (e.dataset.file) args.push('--file', e.dataset.file);
+      if (e.dataset.rule) args.push('--rule', e.dataset.rule);
+      if (e.dataset.family) args.push('--family', e.dataset.family);
+      if (e.dataset.mapped === '1') args.push('--mapped');
+      if (e.dataset.unmapped === '1') args.push('--unmapped');
+      args.push('--json');
+      post({ type: 'run', label: e.dataset.unfreeze === '1' ? 'freeze --unfreeze' : 'freeze', args, target: 'command' });
+    },
+    freezeMapLayer: (e) => {
+      const file = e.dataset.file || '';
+      const layer = (ui.freeze.layerChoice || {})[file] || '';
+      if (!file || !layer) return;
+      post({ type: 'run', label: 'layer map', args: ['layer', 'map', layer, file, '--json'], target: 'command' });
+    },
+    freezeAdoptFile: (e) => {
+      const file = e.dataset.file || '';
+      const hint = unadoptedHintFor(file) || list(ui.freeze.plan, 'mapped').find((m) => str(m, 'file') === file);
+      const pre = hint ? unadoptedPrefill(hint) : { file };
+      post({ type: 'openCommand', command: 'component add', values: pre, selected: '' });
+    },
+    freezeAllowPkg: (e) => {
+      const pkg = e.dataset.pkg || '';
+      if (!pkg) return;
+      post({ type: 'run', label: 'dependency allow', args: ['dependency', 'allow', pkg, '--json'], target: 'command' });
+    },
+    freezeCopyAiFix: (e) => {
+      const plan = ui.freeze && ui.freeze.plan;
+      if (!plan) return;
+      const scope = e.dataset.scope || 'item';
+      let items = [];
+      let label = '';
+      if (scope === 'all') {
+        items = freezeAiFixableItems(plan);
+        label = t(`All AI-fixable (${items.length})`, `Tous les fixes IA (${items.length})`);
+      } else if (scope === 'family') {
+        const famId = e.dataset.family || '';
+        items = freezeAiFixableItems(plan, famId);
+        label = `${famId} (${items.length})`;
+      } else {
+        const code = e.dataset.code || '';
+        const file = e.dataset.file || '';
+        const line = Number(e.dataset.line) || 0;
+        const hit = freezeAiFixableItems(plan).find((i) => str(i, 'code') === code && str(i, 'file') === file && (Number(i.line) || 0) === line);
+        if (hit) {
+          items = [hit];
+          label = `${code}${file && !file.startsWith('.archvow/') ? ` · ${file}` : ''}`;
+        }
+      }
+      if (!items.length) return;
+      const built = buildFreezeAiFixPrompt(items, label);
+      ui.freeze.aiPrompt = built;
+      ui.promptOpen = true;
+      if (ui.promptFloating) syncPromptPopoutIfOpen();
+      post({ type: 'copy', text: built.text });
+    },
     groupBy: (e) => { ui.group = e.dataset.id === 'layer' ? 'layer' : 'feature'; },
     fold: (e) => { ui.folded[e.dataset.id] = !ui.folded[e.dataset.id]; },
     pickFeature: (e) => { if (!NAV) ui.backArmed = here(); ui.feature = e.dataset.id; post({ type: 'showFeature', feature: e.dataset.id }); },
@@ -7215,6 +9278,7 @@ ${tabBar}
     packageResume: (e) => {
       ui.packageAiMenu = false;
       ui.packageCopied = true;
+      ui.promptKind = 'resume';
       post({ type: 'copy', text: packageResumePromptText(), assist: true, scope: 'package', target: '' });
       if (e && e.dataset && e.dataset.open === '1') post({ type: 'showPackage', tab: 'features' });
     },
@@ -7250,6 +9314,7 @@ ${tabBar}
       if (fid) {
         ui.copiedFeatures[fid] = true;
         delete ui.resumeNeededFeatures[fid];
+        ui.promptKind = 'resume';
         post({ type: 'copy', text: featureResumePromptText(fid), assist: true, scope: 'feature', target: fid });
       }
     },
@@ -7288,7 +9353,17 @@ ${tabBar}
     quickPrimary, quickSecondary,
     openSpec: () => { if (ui.component) post({ type: 'openSpec', component: ui.component }); },
     openVowFile: () => { if (ui.component) post({ type: 'openVowFile', component: ui.component }); },
-    specPart: (e) => { ui.specPart = e.dataset.id; },
+    openTaskPreview: () => {
+      ui.promptOpen = true;
+      ui.promptKind = 'build';
+      ui.promptScope = 'component';
+      keep({ promptOpen: true });
+      const spec = activePromptSpec();
+      if (spec) {
+        requestPromptPreview(spec);
+        if (ui.promptFloating) post({ type: 'promptPopout', ...promptPopoutPayload(spec) });
+      }
+    },
     togglePromptPreview: () => {
       ui.promptOpen = !ui.promptOpen;
       if (!ui.promptOpen && ui.promptFloating) {
@@ -7308,6 +9383,11 @@ ${tabBar}
     togglePromptFloat: () => {
       ui.promptFloating = !ui.promptFloating;
       if (ui.promptFloating) {
+        if (isCommandPreviewPage()) {
+          const cmd = commandByName(ui.command);
+          if (cmd) post({ type: 'promptPopout', ...commandPopoutPayload(cmd) });
+          return;
+        }
         const spec = activePromptSpec();
         if (spec) {
           requestPromptPreview(spec);
@@ -7318,10 +9398,11 @@ ${tabBar}
       }
     },
     setPromptScope: (e) => { ui.promptScope = e.dataset.scope || ''; },
+    setPromptKind: (e) => { ui.promptKind = e.dataset.kind || 'build'; },
     openFullPrompt: () => {
       if (ui.promptFullLoading) return;
       const spec = activePromptSpec();
-      if (!spec) return;
+      if (!spec || spec.kind !== 'build') return;
       ui.promptFullLoading = true;
       if (ui.promptFloating) syncPromptPopoutIfOpen();
       post({ type: 'openFullPrompt', scope: spec.scope, target: spec.target, titleName: spec.titleName, comp: spec.comp, drafts: activeComponentDrafts(spec.comp) });
@@ -7333,8 +9414,18 @@ ${tabBar}
       post({ type: 'cancelFullPrompt' });
     },
     copyPromptPreview: () => {
+      if (isCommandPreviewPage()) {
+        const text = ui.preview.text || ui.preview.missing || '';
+        if (text) post({ type: 'copy', text });
+        return;
+      }
       const spec = activePromptSpec();
-      const text = spec ? currentPromptPreviewText(spec) : '';
+      if (!spec) return;
+      if (spec.kind === 'review') {
+        post({ type: 'copyReviewPrompt', scope: spec.scope === 'package' ? '' : spec.scope, target: spec.scope === 'package' ? '' : spec.target, base: spec.base || '' });
+        return;
+      }
+      const text = currentPromptPreviewText(spec);
       if (text) post({ type: 'copy', text });
     },
     openCode: () => { if (ui.component) post({ type: 'openCode', component: ui.component }); },
@@ -7363,6 +9454,8 @@ ${tabBar}
     openCommand: (e) => {
       const values = {};
       if (e.dataset.component) values.component = e.dataset.component;
+      if (e.dataset.package) values.package = e.dataset.package;  // 0108: package-level example add
+      if (e.dataset.locked) values.locked = e.dataset.locked;  // 0108: lock EX<n> from Found on disk / Accept updated files…
       if (e.dataset.uses) values.uses = e.dataset.uses;  // 0034: ARCH006 Add '<target>' to uses… from Drift
       if (e.dataset.expose !== undefined) values.expose = e.dataset.expose;  // 0046: ARCH002 Expose ▾ from Drift
       if (e.dataset.type) values.type = e.dataset.type;  // 0032: + Add <entry point> from Overview
@@ -7384,7 +9477,7 @@ ${tabBar}
     openSkill: (e) => {
       const values = { component: e.dataset.component || (ui.mode === 'component' ? ui.component : ''), brief: e.dataset.brief || '' };
       if (NAV) { post({ type: 'openSkill', skill: e.dataset.skill, values }); return; }
-      if (ui.mode !== 'skill' && ui.mode !== 'command') ui.back = here();
+      if ((ui.mode !== 'skill' && ui.mode !== 'command') || isFreezePage()) ui.back = here();
       ui.aiMenu = false;
       ui.mode = 'skill';
       ui.skill = e.dataset.skill;
@@ -7661,7 +9754,10 @@ ${tabBar}
       }
       post({ type: 'form', command: ui.command, values, initAnswers: ui.command === 'init' ? initAnswers() : [], selected: ui.component, baseline: ui.formBaseline,
         files: ['component add', 'component edit', 'feature add'].includes(ui.command) ? ui.formFiles || [] : [],
-        planText: ui.command === 'brief plan' ? planSent() : '' });
+        planText: ui.command === 'brief plan' ? planSent() : '',
+        exampleFolder: ui.command === 'example add' ? ui.exampleForm.folder : '',
+        exampleScenario: ui.command === 'example add' ? ui.exampleForm.scenario : '',
+        exampleScenarioDirty: ui.command === 'example add' && ui.exampleForm.scenarioDirty === true });
     },
     undoInit: () => {
       post({ type: 'form', command: 'init', values: { undo: 'true', dir: (ui.form.dir || '').trim() }, initAnswers: [], selected: '', baseline: {} });
@@ -7892,6 +9988,18 @@ ${tabBar}
       case 'exposeName': ui.exposeName = e.value; return;
       case 'exposeExtra': ui.exposeExtra = e.value; return;
       case 'driftNote': ui.driftNotes[e.dataset.key || ''] = e.value; return;
+      case 'reviewInlineQ': {
+        ui.reviewInline.question = e.value;
+        const sb = document.querySelector('[data-a="reviewInlineSave"]');
+        if (sb) sb.disabled = ui.reviewInline.saving || !ui.reviewInline.comp || !e.value.trim();
+        return;
+      }
+      case 'reviewInlineA': {
+        ui.reviewInline.answer = e.value;
+        const sb = document.querySelector('[data-a="reviewInlineSave"]');
+        if (sb) sb.textContent = e.value.trim() ? t('Save decision', 'Enregistrer la décision') : t('Save open question', 'Enregistrer la question ouverte');
+        return;
+      }
       case 'tryIssueQuestion': {
         ui.tryIssue.question = e.value;
         const hit = detectTryComponent(e.value);
@@ -7923,6 +10031,31 @@ ${tabBar}
         ui.planTouched = true;
         askPreview();
         return;
+      case 'exampleNewName': {
+        ui.exampleForm.newName = e.value;
+        ui.exampleForm.newError = '';
+        const b = document.querySelector('[data-a="exampleNewCreate"]');
+        if (b) b.disabled = !e.value.trim();
+        return;
+      }
+      case 'exampleNewContent':
+        ui.exampleForm.newContent = e.value;
+        return;
+      case 'exampleStoryField': {
+        const ef = ui.exampleForm;
+        if (!ef.story) ef.story = { scenario: '', rule: '', given: '', when: '', then: '' };
+        ef.story[e.dataset.part] = e.value;
+        ef.scenario = formatExampleScenario(ef.story, ui.form.name);
+        ef.scenarioDirty = true;
+        const warn = document.getElementById('example-story-warn');
+        if (warn) {
+          const hint = exampleStoryHint(ef.story);
+          warn.textContent = hint;
+          warn.hidden = !hint;
+        }
+        markExampleSavedDirty();
+        return;
+      }
       case 'draft': {
         ui.drafts[e.dataset.key] = e.value;
         if ('missing' in e.dataset) {
@@ -7976,6 +10109,7 @@ ${tabBar}
       }
       case 'base': ui.base = e.value; ui.baseTouched = true; return;
       case 'commandFilter': ui.commandFilter = e.value; render(); return;
+      case 'freezeSearch': ui.freeze.query = e.value; render(); return;
       case 'skill': {
         ui.skillValues[e.dataset.name] = e.value;
         render();  // archvow writes the instructions for the new target (skillPrompt)
@@ -7983,9 +10117,17 @@ ${tabBar}
       }
       case 'form':
         ui.form[e.dataset.name] = e.value;
-        if (ui.command === 'init' && e.dataset.name === 'dir' && followFolder()) {
-          const pkg = document.querySelector('[data-input="form"][data-name="package"]');
-          if (pkg) pkg.value = ui.form.package;
+        if (ui.command === 'init' && e.dataset.name === 'dir') {
+          if (followFolder()) {
+            const pkg = document.querySelector('[data-input="form"][data-name="package"]');
+            if (pkg) pkg.value = ui.form.package;
+          }
+          requestInitScan(false);
+        }
+        if (ui.command === 'init' && (e.dataset.name === 'package' || e.dataset.name === 'src')) {
+          if (e.dataset.name === 'package') ui.initPkgTouched = true;
+          else ui.initSrcTouched = true;
+          requestInitScan(false);
         }
         if (ui.command === 'try' && document.getElementById('try-where')) document.getElementById('try-where').textContent = tryWhere();
         if (ui.command === 'brief plan' && e.dataset.name === 'from_file') {
@@ -8001,13 +10143,17 @@ ${tabBar}
           const ready = !!String(ui.form.name || '').trim() && !!String(ui.form.description || '').trim();
           if (ready !== !!ui.planReady) { ui.planReady = ready; render(); }
         }
-        if (ui.command === 'component add' && e.dataset.name === 'file' && document.getElementById('code-where')) document.getElementById('code-where').textContent = codeWhere(e.value);
+        if (ui.command === 'component add' && e.dataset.name === 'file') {
+          if (document.getElementById('code-where')) document.getElementById('code-where').textContent = codeWhere(e.value);
+          if (applyUnadoptedHint(e.value)) { askPreview(0); render(); return; }
+        }
+        if (ui.command === 'example add') markExampleSavedDirty();
         askPreview();
         refreshCommandStepIndicators();
         if (['component', 'question', 'number', 'type', 'extends'].includes(e.dataset.name)
           || (e.dataset.name === 'output' && !!e.value.trim() !== !!(ui.outputShown || ''))) { ui.outputShown = e.value.trim() ? '1' : ''; render(); }
         return;
-      case 'initAnswer': ui.initAnswers[e.dataset.id] = e.value; ui.initTouched[e.dataset.id] = true; refreshCommandStepIndicators(); return;
+      case 'initAnswer': updateInitAnswer(e.dataset.id, e.value, false); return;
       case 'tplAnswer': ui.tplAnswers[e.dataset.id] = e.value; refreshCommandStepIndicators(); return;
       case 'tplLayer': ui.tplLayers[e.dataset.id] = e.value; return;
       default:
@@ -8078,10 +10224,21 @@ ${tabBar}
       case 'tryExample': ui.tryExample = e.value; return;
       case 'tryPick': tryPick(e.value); render(); return;
       case 'tryIssueComp': ui.tryIssue.component = e.value; ui.tryIssue.detected = ''; render(); return;
+      case 'reviewInlineComp': ui.reviewInline.comp = e.value; render(); return;
+      case 'linkBriefPick': if (ui.linkBrief) ui.linkBrief.ref = e.value; render(); return;
+      case 'exampleTarget':
+        if (e.dataset.scope === 'feature') ui.form.feature = e.value;
+        else ui.form.component = e.value;
+        ui.form.ticket = '';
+        ui.form.source = '';
+        syncExampleFormTarget('');
+        render();
+        return;
       case 'severity': ui.severity[e.dataset.key] = e.value; watchSave(); return;
       case 'askWith': ui.asking[e.dataset.key + ':with'] = e.value; return;
       case 'form':
         ui.form[e.dataset.name] = e.value;
+        if (ui.command === 'example add') markExampleSavedDirty();
         if (ui.command === 'init' && e.dataset.name === 'template') post({ type: 'catalog', template: e.value });
         askPreview(0);
         render();
@@ -8107,7 +10264,38 @@ ${tabBar}
         if (row && ['name','type','nullable','personal','note'].includes(e.dataset.name)) row[e.dataset.name] = e.value;
         ui.smartExpanded = e.dataset.key; fromTable(e.dataset.key); render(); return;
       }
-      case 'formBool': ui.form[e.dataset.name] = e.checked ? 'true' : ''; askPreview(0); refreshCommandStepIndicators(); return;
+      case 'formBool':
+        ui.form[e.dataset.name] = e.checked ? 'true' : '';
+        if (ui.command === 'init' && e.dataset.name === 'adopt') {
+          ui.initAdoptTouched = true;
+          syncLayerPathField();
+          askPreview(0);
+          render();
+          return;
+        }
+        askPreview(0);
+        refreshCommandStepIndicators();
+        return;
+      case 'initLayerAssign':
+        if (e.dataset.dir) {
+          if (e.value) ui.initLayerMap[e.dataset.dir] = e.value;
+          else delete ui.initLayerMap[e.dataset.dir];
+          syncLayerPathField();
+          askPreview(0);
+          render();
+        }
+        return;
+      case 'freezeLayer':
+        if (e.dataset.file) {
+          if (e.value) ui.freeze.layerChoice[e.dataset.file] = e.value;
+          else delete ui.freeze.layerChoice[e.dataset.file];
+          render();
+        }
+        return;
+      case 'initScanTarget':
+        applyInitScan(ui.initScan, Number(e.value) || 0);
+        render();
+        return;
       case 'choice': choose(e.dataset.name, e.value); askPreview(0); render(); return;
       case 'tplAnswer': ui.tplAnswers[e.dataset.id] = e.value; render(); return;
       case 'tplMulti': {
@@ -8125,11 +10313,18 @@ ${tabBar}
       case 'initTemplate':
         ui.initTemplate = e.value;
         ui.form.template = e.value;
+        ui.initTemplateTouched = true;
         ui.initAnswers = {};
+        ui.initBaseline = {};
         ui.initTouched = {};
+        {
+          const activeTpl = templates().find((x) => str(x, 'name') === e.value);
+          if (activeTpl) prefillInitFromSpec(activeTpl);
+        }
+        requestInitScan(true);
         render();
         return;
-      case 'initAnswer': ui.initAnswers[e.dataset.id] = e.value; ui.initTouched[e.dataset.id] = true; refreshCommandStepIndicators(); return;
+      case 'initAnswer': updateInitAnswer(e.dataset.id, e.value, false); return;
       case 'foundation': {  // 0019: every one ticked = all, none = none, else the list
         const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
         const q = template && list(template, 'questions').find((x) => str(x, 'id') === e.dataset.id);
@@ -8137,17 +10332,17 @@ ${tabBar}
         const on = boxes.filter((b) => b.checked).map((b) => b.dataset.choice);
         ui.initAnswers[e.dataset.id] = on.length === boxes.length ? 'all' : on.length ? on.join(',') : 'none';
         ui.initTouched[e.dataset.id] = true;
+        askPreview(0);
         if (q) render();
         return;
       }
       case 'initMulti': {
         const template = templates().find((x) => str(x, 'name') === ui.initTemplate);
         const q = template && list(template, 'questions').find((x) => str(x, 'id') === e.dataset.id);
-        const current = (e.dataset.id in ui.initAnswers ? ui.initAnswers[e.dataset.id] : str(q, 'default')).split(',').map((x) => x.trim()).filter((x) => x);
+        const current = (q ? initValue(template, q) : (ui.initAnswers[e.dataset.id] || '')).split(',').map((x) => x.trim()).filter((x) => x);
         const set = new Set(current);
         if (e.checked) set.add(e.dataset.choice); else set.delete(e.dataset.choice);
-        ui.initAnswers[e.dataset.id] = [...set].join(',');
-        ui.initTouched[e.dataset.id] = true;
+        updateInitAnswer(e.dataset.id, [...set].join(','), false);
         return;
       }
       case 'skill': ui.skillValues[e.dataset.name] = e.value; render(); return;

@@ -153,7 +153,7 @@ public final class ResponsiveViewsRegression {
             at(table, width, 420);
             table.fitWidth();
             grown(table, width);
-            check(table.stackedForTest() == (width < ArchvowColumnAnswerPanel.STACK_BELOW), "stacked below " + ArchvowColumnAnswerPanel.STACK_BELOW + " px: " + width);
+            check(!table.stackedForTest(), "0091: answer table never stacks vertically (uses horizontal scroll when narrow): " + width);
             probe("parameters @" + width, table, table);
             shot(table, "parameters-" + width);
         }
