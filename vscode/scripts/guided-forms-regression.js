@@ -101,10 +101,21 @@ for (const template of catalog.templates) {
     assert.equal(listed.filter(id => id === q.id).length, 1, `${template.name}: missing ${q.id}`);
     total++;
   }
-  // 0019 (archvow 0010): the Foundations step, right after Project - one checkbox per foundation, with what it does
+  // Dedicated Mode & sandbox step right after Project (before Foundations and Governance)
+  const hasModeSandbox = template.questions.some(q => q.id === 'mode') && template.questions.some(q => q.id === 'sandbox');
+  if (hasModeSandbox) {
+    assert.equal(JSON.stringify([steps[0].title, steps[1].title, steps[1].questions]),
+      JSON.stringify(['Project', 'Mode & sandbox', ['mode', 'sandbox']]), `${template.name}: Mode & sandbox second`);
+    const gov = steps.find(s => s.title === 'Governance');
+    assert.ok(!gov || (!gov.questions.includes('mode') && !gov.questions.includes('sandbox')),
+      `${template.name}: Governance no longer owns mode/sandbox`);
+  }
+  // 0019 (archvow 0010): the Foundations step, right after Mode & sandbox - one checkbox per foundation, with what it does
   const foundations = template.questions.find(q => q.id === 'foundations');
   if (foundations) {
-    assert.equal(JSON.stringify([steps[0].title, steps[1].title, steps[1].questions]), JSON.stringify(['Project', 'Foundations', ['foundations']]), `${template.name}: Foundations second`);
+    const fIdx = hasModeSandbox ? 2 : 1;
+    assert.equal(JSON.stringify([steps[0].title, steps[fIdx].title, steps[fIdx].questions]),
+      JSON.stringify(['Project', 'Foundations', ['foundations']]), `${template.name}: Foundations after Mode & sandbox`);
     const html = audit.initWizard(['foundations'], false);
     for (const f of foundations.foundations) {
       assert.ok(html.includes(`data-choice="${f.id}" checked`), `${template.name}: ${f.id} ticked`);

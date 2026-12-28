@@ -189,7 +189,8 @@ test('the editor tab goes back to the component a command was opened from (0.11.
   // 1.4.1: from the tool window too, back to what the editor showed (a component, briefs, a feature, its home page)
   assert.match(page, /if \(ui\.mode === 'component' && ui\.component && ui\.view !== 7\) return \{ component: ui\.component, view: ui\.view \};/);
   assert.match(page, /if \(!NAV && \(m\.type === 'openCommand' \|\| \(m\.type === 'choose' && ui\.mode === 'component'\)\)\) ui\.backArmed = here\(\);/);
-  assert.match(page, /case 'openCommand':\s*ui\.forceWorkspace = true;\s*\/\/[^\n]*\n\s*ui\.back = ui\.backArmed \|\| \(ui\.mode === 'command' \|\| ui\.mode === 'skill' \? ui\.back : here\(\)\);\s*ui\.backArmed = null;/);
+  assert.match(page, /const commandBackTarget = \(\) => ui\.backArmed \|\| \(\(\(ui\.mode === 'command' && !isFreezePage\(\)\) \|\| ui\.mode === 'skill'\) \? ui\.back : here\(\)\);/);
+  assert.match(page, /case 'openCommand':\s*ui\.forceWorkspace = true;[\s\S]*?ui\.back = commandBackTarget\(\);[\s\S]*?ui\.backArmed = null;/);
   assert.match(page, /case 'select':\s*ui\.forceWorkspace = true;\s*ui\.mode = 'component';\s*ui\.back = null;/);
   assert.match(page, /<button class="secondary back" data-a="back"/);
   assert.match(page, /ui\.view = to\.view;\s*post\(\{ type: 'show', component: to\.component \}\);/);

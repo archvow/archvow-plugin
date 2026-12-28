@@ -406,3 +406,62 @@ test('1.7.9: Adopt / Freeze AI fix buttons, guarded prompts, and reused guided f
   assert.match(built.text, /`archvow check`/);
 });
 
+test('1.7.9: Back arrow returns to Adopt / Freeze from Adopt component and other navigated pages', () => {
+  const navSource = piece('  /** 1.7.8: Adopt / Freeze workbench is rendered inside command mode', '  const btn = (label, action');
+  const posted: any[] = [];
+  const ui: any = {
+    mode: 'empty', command: '', component: '', view: 0, feature: '', featureTab: 'components',
+    packageTab: 'features', resultLabel: '', back: null, backArmed: null, backStack: [], goingBack: false,
+    freeze: { loading: false, plan: null },
+  };
+  const nav = new Function('NAV', 'ui', 'vscode',
+    `${navSource}; return { isFreezePage, here, samePlace, pushBack, commandBackTarget, post };`)(
+    false, ui, { postMessage: (m: unknown) => posted.push(m) },
+  );
+
+  // 1. Package -> Adopt / Freeze pushes Package onto backStack; Adopt / Freeze is recognized by here()
+  ui.mode = 'package';
+  nav.pushBack({ freeze: true }, nav.here() || ui.back);
+  ui.back = null; ui.mode = 'command'; ui.command = 'freeze';
+  assert.equal(nav.isFreezePage(), true);
+  assert.deepEqual(nav.here(), { freeze: true });
+  assert.deepEqual(ui.backStack, [{ pkg: true, packageTab: 'features' }]);
+
+  // 2. Adopt / Freeze -> + Adopt (component add) via in-page post arms and records { freeze: true }
+  nav.post({ type: 'openCommand', command: 'component add', values: { file: 'pkg/a.py' }, selected: '' });
+  assert.deepEqual(ui.backArmed, { freeze: true });
+  ui.back = nav.commandBackTarget();
+  ui.backArmed = null;
+  ui.command = 'component add';
+  assert.deepEqual(ui.back, { freeze: true });
+  assert.equal(nav.here(), null, 'regular command form is not itself a back target');
+
+  // 3. Navigating from component add to a newly added component preserves { freeze: true } on backStack
+  nav.pushBack({ component: 'a' }, nav.here() || ui.back);
+  ui.back = null; ui.mode = 'component'; ui.component = 'a';
+  assert.deepEqual(ui.backStack[ui.backStack.length - 1], { freeze: true });
+
+  // 4. Sidebar command opened directly from Adopt / Freeze (no backArmed) still records { freeze: true }
+  ui.backStack = [];
+  ui.mode = 'command'; ui.command = 'freeze'; ui.back = null; ui.backArmed = null;
+  assert.deepEqual(nav.commandBackTarget(), { freeze: true });
+
+  // 5. Navigating from Adopt / Freeze to Checks / Feature / Package pushes { freeze: true } and never self-loops
+  nav.pushBack({ mode: 'checks' });
+  assert.deepEqual(ui.backStack, [{ freeze: true }]);
+  nav.pushBack({ freeze: true }, { freeze: true });
+  assert.equal(ui.backStack.length, 1, 'no self-loop when re-opening Adopt / Freeze');
+
+  // 6. Header renders localized ← Adopt / Freeze and back action restores freeze without re-pushing
+  assert.match(page, /backTarget\.freeze[\s\S]*t\('Back to ', 'Retour à '\) \+ t\('Adopt \/ Freeze', 'Adopter \/ Geler'\)/);
+  assert.match(page, /if \(to\.freeze\)\s*\{[\s\S]*ui\.goingBack = true;[\s\S]*command: 'freeze'/);
+  assert.match(page, /if \(\(ui\.mode !== 'skill' && ui\.mode !== 'command'\) \|\| isFreezePage\(\)\) ui\.back = here\(\);/);
+
+  // 7. Refresh (header, sidebar state completion, and in-panel button) always reloads the Adopt / Freeze plan
+  assert.match(page, /refresh:\s*\(\)\s*=>\s*\{[\s\S]*post\(\{ type: 'refresh' \}\);[\s\S]*isFreezePage\(\)[\s\S]*loadFreezePlan/);
+  assert.match(page, /freezeRefresh:\s*\(\)\s*=>\s*\{[\s\S]*post\(\{ type: 'refresh' \}\)[\s\S]*post\(\{ type: 'loadFreezePlan' \}\)/);
+  assert.match(page, /prevLoading && !S\.loading && isFreezePage\(\) && !ui\.freeze\.loading/);
+  assert.match(page, /fz\.loading \? t\('↻ Refreshing…', '↻ Actualisation…'\)/);
+});
+
+

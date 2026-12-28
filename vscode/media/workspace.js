@@ -104,12 +104,15 @@
   /** A list of names (strings) of an object, e.g. a template's `extends`. */
   const names = (o, k) => (o && Array.isArray(o[k]) ? o[k].filter((x) => typeof x === 'string') : []);
   const short = (s, n) => (s.length <= n ? s : s.substring(0, n - 1) + '…');
+  /** 1.7.8: Adopt / Freeze workbench is rendered inside command mode but acts as a first-class returnable page. */
+  const isFreezePage = () => ui.mode === 'command' && ui.command === 'freeze';
   /** 1.4.1 + 0054: the page the editor shows now, as a place to come back to (universal ← Back across every view). */
   const here = () => {
     if (ui.mode === 'component' && ui.component && ui.view !== 7) return { component: ui.component, view: ui.view };
     if (ui.mode === 'briefs') return { briefs: true };
     if (ui.mode === 'feature' && ui.feature) return { feature: ui.feature, featureTab: ui.featureTab || 'components' };
     if (ui.mode === 'package') return { pkg: true, packageTab: ui.packageTab || 'features' };
+    if (isFreezePage()) return { freeze: true };
     if (['result', 'search', 'checks', 'project', 'commandDocs', 'templates', 'try'].includes(ui.mode)) {
       return ui.mode === 'result' && ui.resultLabel ? { mode: ui.mode, label: ui.resultLabel } : { mode: ui.mode };
     }
@@ -120,16 +123,21 @@
     (a.feature && a.feature === b.feature) ||
     (a.pkg && b.pkg) ||
     (a.briefs && b.briefs) ||
+    (a.freeze && b.freeze) ||
     (a.mode && a.mode === b.mode)
   ));
   const pushBack = (next, prev) => {
     if (NAV || ui.goingBack) return;
-    const cur = ui.backArmed || (prev !== undefined ? prev : here());
+    const cur = ui.backArmed || (prev !== undefined ? prev : (here() || ui.back));
     ui.backArmed = null;
     if (!cur || samePlace(cur, next)) return;
+    const top = ui.backStack.length ? ui.backStack[ui.backStack.length - 1] : null;
+    if (samePlace(top, cur)) return;
     ui.backStack.push(cur);
     if (ui.backStack.length > 25) ui.backStack.shift();
   };
+  /** Back target when entering a command or skill form (preserves prior return across stacked forms, except when leaving Adopt / Freeze). */
+  const commandBackTarget = () => ui.backArmed || (((ui.mode === 'command' && !isFreezePage()) || ui.mode === 'skill') ? ui.back : here());
   const post = (m) => {
     // a command opened from a page (Edit spec, + Question, Accept...): the editor tab can go back to it
     if (!NAV && (m.type === 'openCommand' || (m.type === 'choose' && ui.mode === 'component'))) ui.backArmed = here();
@@ -298,7 +306,7 @@
 
   window.addEventListener('message', (event) => {
     const m = event.data;
-    const prevHere = here();
+    const prevHere = here() || ui.back;
     switch (m.type) {
       case 'init':
         I = { commands: m.commands || [], catalog: m.catalog, knownVersion: m.knownVersion, rules: m.rules || { en: '', fr: '' }, types: m.types || {}, forms: m.forms || {}, icons: m.icons || {}, tmpdir: m.tmpdir || '' };
@@ -309,13 +317,19 @@
         if (m.kept && Number(m.kept.promptWidth) >= 220) ui.promptWidth = Math.min(540, Math.max(220, Number(m.kept.promptWidth)));
         ICONS.clear();
         break;
-      case 'state':
+      case 'state': {
+        const prevLoading = Boolean(S && S.loading);
         S = m.state;
         ui.promptCache = {};
         ui.promptPending = {};
         if (ui.component && !(ui.component in (S.snapshots || {})) && S.spec && !componentIds().includes(ui.component)) ui.component = '';
         walkAfterState();
+        if (prevLoading && !S.loading && isFreezePage() && !ui.freeze.loading) {
+          ui.freeze.loading = true;
+          post({ type: 'loadFreezePlan' });
+        }
         break;
+      }
       case 'select':
         ui.forceWorkspace = true;
         ui.mode = 'component';
@@ -618,15 +632,21 @@
         break;
       case 'openCommand':
         ui.forceWorkspace = true;
-        // from this editor's page, or from the tool window: back to what this editor showed (1.4.1)
-        ui.back = ui.backArmed || (ui.mode === 'command' || ui.mode === 'skill' ? ui.back : here());
+        if (m.command === 'freeze') {
+          if (ui.goingBack) ui.goingBack = false;
+          else pushBack({ freeze: true }, prevHere);
+          ui.back = null;
+        } else {
+          // from this editor's page, or from the tool window: back to what this editor showed (1.4.1)
+          ui.back = commandBackTarget();
+        }
         ui.backArmed = null;
         ui.mode = 'command';
         setCommand(m.command, m.values || {}, m.help || '', m.adoptMode === true);
         break;
       case 'skill':
         ui.forceWorkspace = true;
-        ui.back = ui.backArmed || (ui.mode === 'command' || ui.mode === 'skill' ? ui.back : here());
+        ui.back = commandBackTarget();
         ui.backArmed = null;
         ui.mode = 'skill';
         ui.aiMenu = false;
@@ -926,6 +946,8 @@
     const back = backTarget
       ? backTarget.mode
         ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + (backTarget.label || backTo[backTarget.mode]))}">← ${esc(backTarget.label || backTo[backTarget.mode])}</button>`
+        : backTarget.freeze
+        ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + t('Adopt / Freeze', 'Adopter / Geler'))}">← ${esc(t('Adopt / Freeze', 'Adopter / Geler'))}</button>`
         : backTarget.pkg
         ? `<button class="secondary back" data-a="back" title="${esc(t('Back to ', 'Retour à ') + ((S && S.project && S.project.name) || 'Package'))}">← ${esc((S && S.project && S.project.name) || 'Package')}</button>`
         : backTarget.briefs
@@ -6976,8 +6998,9 @@ ${tabBar}
         matching.forEach((key) => used.add(key));
         if (matching.length) stages.push({ title: t(en, fr), names: [], questions: matching });
       };
-      qStage('Foundations', 'Fondations', ['foundations']);  // 0019 (archvow 0010): right after Project
-      qStage('Governance', 'Gouvernance', ['language', 'architects', 'mode', 'sandbox', 'rules', 'auto_approve']);
+      qStage('Mode & sandbox', 'Mode et sandbox', ['mode', 'sandbox']);  // dedicated early step for critical AI autonomy & containment choices
+      qStage('Foundations', 'Fondations', ['foundations']);  // 0019 (archvow 0010): right after Mode & sandbox
+      qStage('Governance', 'Gouvernance', ['language', 'architects', 'rules', 'auto_approve']);
       qStage('AI & briefs', 'IA et briefs', ['ai_tools', 'ai_runs', 'reviewers', 'briefs', 'ticket_pattern']);
       qStage('CI & quality', 'CI et qualité', ['platform', 'ci', 'sonar', 'git_hooks', 'branch_naming', 'line_length']);
       qStage('Runtime', 'Exécution', ['python_version', 'spark_version', 'fastapi_version', 'langgraph_version', 'scheduler', 'dependencies']);
@@ -7271,7 +7294,7 @@ ${tabBar}
         <div><h3>${esc(t('Adopt or freeze existing code', "Adopter ou geler l'existant"))}</h3>
         <div class="muted small">${esc(t('Map or adopt existing modules, fix what you want now, or freeze remaining findings so only new issues block.',
           'Mappe ou adopte les modules existants, corrige ce que tu veux maintenant, ou gèle le reste pour ne bloquer que les nouveaux problèmes.'))}${plan && plan.template ? ` · <code>${esc(plan.template)}</code>` : ''}</div></div>
-        <div class="fz-head-btns">${btn(t('↻ Refresh', '↻ Actualiser'), 'freezeRefresh', '', !!fz.loading, 'secondary small')}</div>
+        <div class="fz-head-btns">${btn(fz.loading ? t('↻ Refreshing…', '↻ Actualisation…') : t('↻ Refresh', '↻ Actualiser'), 'freezeRefresh', '', !!fz.loading, 'secondary small')}</div>
       </div>
     </div>`;
 
@@ -8616,12 +8639,15 @@ ${tabBar}
 
   /** The pending / resolved counters: the first component with such work, else Other / Project. */
   function openQuickList(index) {
+    const prev = here() || ui.back;
     ui.forceWorkspace = true;
-    ui.mode = 'component';
     const all = index === 0 ? S.work.pending : S.work.resolved;
     const first = all.find((item) => item.component && item.source !== 'check' && !isOther(item))
       || all.find((item) => item.component && item.source !== 'check');
     if (first) {
+      pushBack({ component: first.component }, prev);
+      ui.back = null;
+      ui.mode = 'component';
       ui.filter = index === 0 ? 'pending' : 'resolved';
       selectComponent(first.component);
       ui.view = viewForItem(first);
@@ -8631,8 +8657,11 @@ ${tabBar}
       ui.otherList = index;
       ui.sel.other = -1;
       const projectItems = all.filter(isProjectOther);
-      if (projectItems.length || index === 1) { ui.mode = 'project'; }
-      else { ui.mode = 'checks'; ui.checkSel = 0; }
+      const nextMode = (projectItems.length || index === 1) ? 'project' : 'checks';
+      pushBack({ mode: nextMode }, prev);
+      ui.back = null;
+      ui.mode = nextMode;
+      if (nextMode === 'checks') ui.checkSel = 0;
     }
   }
 
@@ -8756,6 +8785,15 @@ ${tabBar}
         to = ui.backStack.pop();
       }
       if (!to) { ui.mode = 'empty'; return; }  // Cancel with nowhere to go back to: leave the form
+      if (to.freeze) {
+        ui.goingBack = true;
+        ui.forceWorkspace = true;
+        ui.mode = 'command';
+        ui.command = 'freeze';
+        if (ui.freeze) ui.freeze.loading = true;
+        post({ type: 'openCommand', command: 'freeze', values: {}, selected: '' });
+        return;
+      }
       if (to.mode) {
         ui.forceWorkspace = true;
         ui.mode = to.mode;
@@ -8792,7 +8830,10 @@ ${tabBar}
       if (e.dataset.sub === 'briefs') { actions.openBriefCommands(); return; }
       ui.overSub = e.dataset.sub;
     },
-    refresh: () => post({ type: 'refresh' }),
+    refresh: () => {
+      post({ type: 'refresh' });
+      if (isFreezePage() && !ui.freeze.loading) { ui.freeze.loading = true; post({ type: 'loadFreezePlan' }); }
+    },
     install: () => post({ type: 'install' }),
     openBrief: (e) => post({ type: 'openBrief', ref: e.dataset.ref }),
     // 1.7.2: a brief section's files - Add file… in place, a chip's Open / Remove…
@@ -9167,7 +9208,7 @@ ${tabBar}
       const ids = ['unmapped', 'mapped', 'legacy', ...list(ui.freeze.plan, 'families').map((f) => `fam:${str(f, 'family')}`)];
       ui.freeze.collapsed = anyCollapsed ? {} : Object.fromEntries(ids.map((id) => [id, true]));
     },
-    freezeRefresh: () => { ui.freeze.loading = true; post({ type: 'loadFreezePlan' }); },
+    freezeRefresh: () => { ui.freeze.loading = true; post({ type: 'refresh' }); post({ type: 'loadFreezePlan' }); },
     freezeAll: () => post({ type: 'run', label: 'freeze', args: ['freeze', '--json'], target: 'command' }),
     freezeUndo: () => post({ type: 'run', label: 'freeze --undo', args: ['freeze', '--undo', '--json'], target: 'command' }),
     freezeScope: (e) => {
@@ -9436,7 +9477,7 @@ ${tabBar}
     openSkill: (e) => {
       const values = { component: e.dataset.component || (ui.mode === 'component' ? ui.component : ''), brief: e.dataset.brief || '' };
       if (NAV) { post({ type: 'openSkill', skill: e.dataset.skill, values }); return; }
-      if (ui.mode !== 'skill' && ui.mode !== 'command') ui.back = here();
+      if ((ui.mode !== 'skill' && ui.mode !== 'command') || isFreezePage()) ui.back = here();
       ui.aiMenu = false;
       ui.mode = 'skill';
       ui.skill = e.dataset.skill;

@@ -61,10 +61,16 @@ public final class InitWizardRegression {
             if (shipped == null) throw new AssertionError("Missing bundled init catalog");
             wizard.setCatalog(shipped, "pyspark-pipeline");
             List<String> pages = wizard.pageNames();
-            // 0019 (archvow 0010): Foundations first, right after Project - all kept by default
-            if (!pages.equals(List.of("Foundations", "Governance", "AI & briefs", "CI & quality",
+            // Dedicated Mode & sandbox step right after Project, followed by Foundations and Governance
+            if (!pages.equals(List.of("Mode & sandbox", "Foundations", "Governance", "AI & briefs", "CI & quality",
                     "Runtime", "Limits & integration")))
                 throw new AssertionError("Missing optional-question steps: " + pages);
+            ArchvowInitQuestions frenchWizard = new ArchvowInitQuestions(true, () -> {}, n -> {});
+            frenchWizard.useParentSteps(() -> {});
+            frenchWizard.setCatalog(shipped, "pyspark-pipeline");
+            if (!frenchWizard.pageNames().equals(List.of("Mode et sandbox", "Fondations", "Gouvernance", "IA et briefs",
+                    "CI et qualité", "Exécution", "Limites et intégration")))
+                throw new AssertionError("Unexpected French init steps: " + frenchWizard.pageNames());
             var review = wizard.reviewAnswers();
             JsonObject spark = null;
             for (JsonElement item : shipped.getAsJsonArray("templates"))

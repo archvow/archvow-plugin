@@ -569,8 +569,8 @@ final class ArchvowInitQuestions extends JPanel {
         questionPageNames.clear();
         questionPages.clear();
         for (String name : french
-                ? List.of("Fondations", "Gouvernance", "IA et briefs", "CI et qualité", "Exécution", "Limites et intégration")
-                : List.of("Foundations", "Governance", "AI & briefs", "CI & quality", "Runtime", "Limits & integration")) {
+                ? List.of("Mode et sandbox", "Fondations", "Gouvernance", "IA et briefs", "CI et qualité", "Exécution", "Limites et intégration")
+                : List.of("Mode & sandbox", "Foundations", "Governance", "AI & briefs", "CI & quality", "Runtime", "Limits & integration")) {
             List<JComponent> page = byGroup.remove(name);
             if (page != null) { questionPageNames.add(name); questionPages.add(page); }
         }
@@ -590,8 +590,10 @@ final class ArchvowInitQuestions extends JPanel {
     }
 
     private String questionGroup(String id) {
-        if ("foundations".equals(id)) return french ? "Fondations" : "Foundations";  // 0019: right after Project
-        if (List.of("language", "architects", "mode", "sandbox", "rules", "auto_approve").contains(id))
+        if (List.of("mode", "sandbox").contains(id))
+            return french ? "Mode et sandbox" : "Mode & sandbox";
+        if ("foundations".equals(id)) return french ? "Fondations" : "Foundations";  // 0019: right after Mode & sandbox
+        if (List.of("language", "architects", "rules", "auto_approve").contains(id))
             return french ? "Gouvernance" : "Governance";
         if (List.of("ai_tools", "ai_runs", "reviewers", "briefs", "ticket_pattern").contains(id))
             return french ? "IA et briefs" : "AI & briefs";

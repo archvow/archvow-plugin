@@ -135,8 +135,11 @@ final class ArchvowFreezePanel extends JPanel {
             copyAllAiBtn.setName("archvow.freeze.aifix.all");
             topButtons.add(copyAllAiBtn);
         }
-        JButton refreshBtn = ArchvowOverviewCards.button(t("↻ Refresh", "↻ Actualiser"), false, host::refreshPlan);
+        JButton refreshBtn = ArchvowOverviewCards.button(
+            loading ? t("↻ Refreshing…", "↻ Actualisation…") : t("↻ Refresh", "↻ Actualiser"),
+            false, host::refreshPlan);
         refreshBtn.setName("archvow.freeze.refresh");
+        refreshBtn.setEnabled(!loading);
         topButtons.add(refreshBtn);
         if (c.frozen() > 0 || c.staleFrozen() > 0) {
             JButton undoBtn = ArchvowOverviewCards.button(t("↺ Undo freeze", "↺ Annuler le gel"), false,

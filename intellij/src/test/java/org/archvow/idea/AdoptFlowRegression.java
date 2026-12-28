@@ -337,9 +337,22 @@ public final class AdoptFlowRegression {
             collapseAll = findByName(fp2, "archvow.freeze.collapseAll", javax.swing.JButton.class);
             collapseAll.doClick();
             check(findByName(fp2, "archvow.freeze.aifix.ARCH018", javax.swing.JButton.class) != null, "Expand all restores section rows");
+
+            // 9. Refresh button shows disabled Refreshing… state during load and re-enables on showPlan
+            fp2.showLoading();
+            javax.swing.JButton refreshBtn = findByName(fp2, "archvow.freeze.refresh", javax.swing.JButton.class);
+            check(refreshBtn != null && !refreshBtn.isEnabled() && refreshBtn.getText().contains("Refreshing"),
+                "Refresh button disables and shows Refreshing… while reloading an existing plan");
+            fp2.showPlan(aiPlan, "");
+            refreshBtn = findByName(fp2, "archvow.freeze.refresh", javax.swing.JButton.class);
+            check(refreshBtn != null && refreshBtn.isEnabled() && refreshBtn.getText().contains("Refresh"),
+                "Refresh button re-enables once fresh plan arrives");
         });
         check(panel.contains("isFreezePromptActive()"), "ArchvowPanel wires freeze AI fix prompt into shared PromptPreviewPane");
         check(panel.contains("spacer.weighty = 1;"), "ArchvowPanel adds trailing weighty=1 spacer for freezePanel");
+        check(panel.contains("if (refreshed && isFreezePage()) loadFreezePlan();"),
+            "ArchvowPanel reloads freezePanel whenever workspace refresh pushes to detail tab");
+        check(panel.contains("saveOpenDocuments();"), "ArchvowPanel flushes open editor documents on manual refresh");
         System.out.println("AdoptFlowRegression OK");
     }
 

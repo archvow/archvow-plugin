@@ -1204,6 +1204,10 @@ final class ArchvowPanel extends JPanel {
 
     /** The editor tab: what archvow said, as the tool window read it. */
     void adoptFrom(ArchvowPanel source) {
+        adoptFrom(source, false);
+    }
+
+    private void adoptFrom(ArchvowPanel source, boolean refreshed) {
         if (role != Role.DETAIL || source == null || source == this) return;
         boolean newManifest = manifest != source.manifest;
         manifest = source.manifest;
@@ -1249,13 +1253,14 @@ final class ArchvowPanel extends JPanel {
         promptPreviewPending.clear();
         promptLiveDrafts.clear();
         refreshPromptPreview(false);
+        if (refreshed && isFreezePage()) loadFreezePlan();
     }
 
     /** The tool window: hands what it read to the editor tab, when the tab is open. */
     private void pushToDetail() {
         if (role != Role.NAVIGATION) return;
         ArchvowPanel detail = ArchvowEditorTab.openPanel(project);
-        if (detail != null) detail.adoptFrom(this);
+        if (detail != null) detail.adoptFrom(this, true);
     }
 
     /** 0087: true when a detail home card holds a real page worth returning to via ← Back (never an empty Result card). */
@@ -1275,12 +1280,28 @@ final class ArchvowPanel extends JPanel {
             && resultLabel != null && !resultLabel.isBlank();
     }
 
+    /** 1.7.8: true when the detail editor tab is showing the Adopt / Freeze workbench (a returnable page). */
+    private boolean isFreezePage() {
+        return tabs.getSelectedIndex() == 2 && freezePanel != null;
+    }
+
+    private void clearBackReturn() {
+        backComponent = null;
+        backHome = null;
+        backFeature = "";
+        backFeatureTab = "";
+        backPackageTab = "";
+    }
+
     /** 0044 + 0054 + 0087: capture current editor page (including active tab) before navigating anywhere else. */
     private NavStep currentNavStep() {
         if (role != Role.DETAIL) return null;
         int index = tabs.getSelectedIndex();
         if (index == 1 && selectedComponent != null && !selectedComponent.id.isBlank()) {
             return new NavStep("component", selectedComponent.id, componentViewNav == null ? 0 : componentViewNav.activeIndex(), "", selectedComponent.id);
+        }
+        if (isFreezePage()) {
+            return new NavStep("freeze", "freeze", 0, "", homeName("freeze"));
         }
         if (index == 0 && canReturnToDetailHome(detailHomeMode, hasOverviewResult(), shownFeature)) {
             if ("feature".equals(detailHomeMode)) {
@@ -1293,6 +1314,18 @@ final class ArchvowPanel extends JPanel {
             }
             return new NavStep("home", detailHomeMode, 0, "", homeName(detailHomeMode));
         }
+        // Navigating away from a command/skill overlay (e.g. component add opened from Adopt / Freeze) carries its return target.
+        if (index == 2 || (index == 0 && "skill".equals(detailHomeMode))) {
+            if (backComponent != null && !backComponent.isBlank()) {
+                return new NavStep("component", backComponent, backView, "", backComponent);
+            }
+            if (backHome != null && !backHome.isBlank()) {
+                if ("freeze".equals(backHome)) return new NavStep("freeze", "freeze", 0, "", homeName("freeze"));
+                if ("feature".equals(backHome)) return new NavStep("feature", backFeature, 0, backFeatureTab, homeName("feature"));
+                if ("package".equals(backHome)) return new NavStep("package", "package", 0, backPackageTab, homeName("package"));
+                return new NavStep("home", backHome, 0, "", homeName(backHome));
+            }
+        }
         return null;
     }
 
@@ -1300,6 +1333,8 @@ final class ArchvowPanel extends JPanel {
         NavStep cur = currentNavStep();
         if (cur == null) return;
         if (cur.kind().equals(nextKind) && cur.target().equals(nextTarget)) return;
+        NavStep top = navHistory.peek();
+        if (top != null && top.kind().equals(cur.kind()) && top.target().equals(cur.target())) return;
         navHistory.push(cur);
         while (navHistory.size() > 25) navHistory.removeLast();
     }
@@ -6435,6 +6470,10 @@ final class ArchvowPanel extends JPanel {
     }
 
     private void openCommand(String name, Map<String, String> initial) {
+        openCommand(name, initial, true);
+    }
+
+    private void openCommand(String name, Map<String, String> initial, boolean recordHistory) {
         if (role == Role.NAVIGATION) {
             ArchvowEditorTab.showCommand(project, name, initial == null ? Map.of() : initial);
             return;
@@ -6442,11 +6481,16 @@ final class ArchvowPanel extends JPanel {
         showWorkspace();
         String knownComponent = selectedComponent == null ? "" : selectedComponent.id;
         if (role == Role.DETAIL) {
-            // from a component (Edit spec, + Question, Accept...): Back returns to it; from the tool window: none
-            boolean onComponent = tabs.getSelectedIndex() == 1 && !knownComponent.isBlank()
-                && (componentViewNav == null || componentViewNav.activeIndex() != 7);
-            // 1.4.1: from the tool window too - back to what this editor tab showed (a component, or its home page)
-            rememberBack(onComponent, knownComponent);
+            if ("freeze".equals(name)) {
+                if (recordHistory) pushNavHistory("freeze", "freeze");
+                clearBackReturn();
+            } else {
+                // from a component (Edit spec, + Question, Accept...): Back returns to it; from the tool window: none
+                boolean onComponent = tabs.getSelectedIndex() == 1 && !knownComponent.isBlank()
+                    && (componentViewNav == null || componentViewNav.activeIndex() != 7);
+                // 1.4.1: from the tool window too - back to what this editor tab showed (a component, or its home page)
+                rememberBack(onComponent, knownComponent);
+            }
         }
         String target = initial == null ? knownComponent : initial.getOrDefault("component", knownComponent);
         JsonObject snapshot = componentSnapshots.get(target);
@@ -6507,12 +6551,13 @@ final class ArchvowPanel extends JPanel {
      *  skill page opened over another one keeps that one's way back. */
     private void rememberBack(boolean onComponent, String component) {
         int index = tabs.getSelectedIndex();
+        if (isFreezePage()) {
+            clearBackReturn();
+            backHome = "freeze";
+            return;
+        }
         if (index == 2 || (index == 0 && "skill".equals(detailHomeMode))) return;
-        backComponent = null;
-        backHome = null;
-        backFeature = "";
-        backFeatureTab = "";
-        backPackageTab = "";
+        clearBackReturn();
         if (onComponent) { backComponent = component; backView = componentViewNav == null ? 0 : componentViewNav.activeIndex(); }
         else if (index == 0 && canReturnToDetailHome(detailHomeMode, hasOverviewResult(), shownFeature)) {
             backHome = detailHomeMode;
@@ -6544,6 +6589,7 @@ final class ArchvowPanel extends JPanel {
             case "feature" -> !backFeature.isBlank() ? backFeature : shownFeature;
             case "package" -> project == null ? "Package" : project.getName();
             case "try" -> ArchvowI18n.text(project, "Try it locally", "Essayer en local");
+            case "freeze" -> ArchvowI18n.text(project, "Adopt / Freeze", "Adopter / Geler");
             default -> resultLabel.isBlank() ? ArchvowI18n.text(project, "Result", "Résultat") : resultLabel;
         };
     }
@@ -6566,6 +6612,7 @@ final class ArchvowPanel extends JPanel {
                 if (featureView != null && !featTab.isBlank()) featureView.restoreTab(featTab);
                 return;
             }
+            if ("freeze".equals(home)) { openCommand("freeze", Map.of(), false); return; }
             if ("package".equals(home)) { restorePackageView(pkgTab); return; }
             if ("briefs".equals(home)) { openBriefsDetails(false); return; }
             if ("checks".equals(home)) { openDiagnosticDetails(0, false); return; }
@@ -6594,6 +6641,8 @@ final class ArchvowPanel extends JPanel {
                 if (featureView != null && !prev.subTab().isBlank()) featureView.restoreTab(prev.subTab());
                 showFeature(prev.target(), false);
                 if (featureView != null && !prev.subTab().isBlank()) featureView.restoreTab(prev.subTab());
+            } else if ("freeze".equals(prev.kind())) {
+                openCommand("freeze", Map.of(), false);
             } else if ("package".equals(prev.kind())) {
                 restorePackageView(prev.subTab());
             } else if ("briefs".equals(prev.target())) {
@@ -6733,7 +6782,6 @@ final class ArchvowPanel extends JPanel {
                     exampleSavedFields = "";
                     exampleAddPanel.markRemoved(exampleAddPanel.savedId());
                 }
-                if (freezePanel != null && origin == 2) loadFreezePlan();
                 ownLoad = true;  // the vow change that follows is this action's: the watcher stays quiet
                 ownChangeUntil = System.currentTimeMillis() + 3000;
                 reload(false);
@@ -6744,7 +6792,16 @@ final class ArchvowPanel extends JPanel {
     /** 1.7.8: Host actions for the unified Adopt / Freeze workbench (modal-free, standard bottom confirmation). */
     private ArchvowFreezePanel.Host freezeHost() {
         return new ArchvowFreezePanel.Host() {
-            @Override public void refreshPlan() { loadFreezePlan(); }
+            @Override public void refreshPlan() {
+                saveOpenDocuments();
+                if (freezePanel != null) freezePanel.showLoading();
+                ArchvowPanel nav = role == Role.DETAIL ? navigation() : null;
+                if (nav != null && !nav.refreshing && !nav.cli.isRunning()) {
+                    nav.reload(false, false);
+                } else {
+                    loadFreezePlan();
+                }
+            }
             @Override public void confirmCli(String title, List<String> args) {
                 String cmdLine = ArchvowConfirmPanel.preview(args);
                 requestConfirmation(title, cmdLine, cmdLine,
@@ -6900,12 +6957,27 @@ final class ArchvowPanel extends JPanel {
      * archvow says {@code unchanged} while no file changed and the panel keeps what it shows; never after an action
      * or when a person asks.
      */
+    /** Flush unsaved editor buffers before manual reloads so archvow reads the latest files on disk. */
+    private static void saveOpenDocuments() {
+        try {
+            if (com.intellij.openapi.application.ApplicationManager.getApplication() != null) {
+                com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().saveAllDocuments();
+            }
+        } catch (RuntimeException ignored) { }
+    }
+
     private void reload(boolean switchToOverview, boolean keep) {
+        if (!keep) saveOpenDocuments();
         if (role == Role.DETAIL) {
             // the tool window reads the project and hands it over; alone, the tab reads it itself
             ArchvowPanel nav = navigation();
             if (nav != null) {
-                if (nav.manifest != null && !nav.refreshing) adoptFrom(nav);
+                if (nav.manifest != null && !nav.refreshing) adoptFrom(nav, false);
+                if (isFreezePage() && !keep) freezePanel.showLoading();
+                if (nav.refreshing || nav.cli.isRunning()) {
+                    if (isFreezePage() && !keep) loadFreezePlan();
+                    return;
+                }
                 nav.reload(false, keep);
                 return;
             }
@@ -7021,6 +7093,7 @@ final class ArchvowPanel extends JPanel {
             if (own) ownChangeUntil = System.currentTimeMillis() + 3000;
             ArchvowRunLog.refreshEnded(project);
             if (role == Role.DETAIL && selectedComponent != null) loadComponent(selectedComponent);
+            if (role == Role.DETAIL && isFreezePage()) loadFreezePlan();
             pushToDetail();
         });
     }
@@ -10943,7 +11016,6 @@ final class ArchvowPanel extends JPanel {
             return;
         }
         showWorkspace();
-        tabs.setSelectedIndex(1);
         boolean pending = listIndex == 0;
         DefaultListModel<QuickItem> all = pending ? pendingModel : resolvedModel;
         QuickItem firstComponent = null;
@@ -10954,6 +11026,9 @@ final class ArchvowPanel extends JPanel {
                 break;
             }
         }
+        pushNavHistory(firstComponent != null ? "component" : "other", firstComponent != null ? firstComponent.componentId : "other");
+        clearBackReturn();
+        tabs.setSelectedIndex(1);
         if (firstComponent != null) {
             setComponentFilter(pending ? "pending" : "resolved");
             if (locate(componentsRoot, new ArrayList<>(), firstComponent.componentId)) {
@@ -10993,6 +11068,8 @@ final class ArchvowPanel extends JPanel {
             return;
         }
         showWorkspace();
+        pushNavHistory("other", "other");
+        clearBackReturn();
         tabs.setSelectedIndex(1);
         setComponentFilter("all");
         selectComponentView(7);
