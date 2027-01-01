@@ -313,9 +313,14 @@ test('1.7.8: Unified Adopt / Freeze workbench renders template-agnostic plan wit
   assert.match(html, /<option value="">Select layer…<\/option>/);
   assert.match(html, /data-a="freezeMapLayer" data-file="scripts\/process_bmc_bpc\.py" disabled>→ Map<\/button>/);
 
-  // Mapped: + Adopt and ↺ Unfreeze (since frozen: true)
-  assert.match(html, /data-a="freezeAdoptFile" data-file="scripts\/main_bmc_bpc\.py"[^>]*>\+ Adopt<\/button>/);
-  assert.match(html, /↺ Unfreeze/);
+  // Mapped (frozen: true) is hidden from All and listed under the Frozen tab with + Adopt and ↺ Unfreeze
+  assert.doesNotMatch(html, /data-a="freezeAdoptFile" data-file="scripts\/main_bmc_bpc\.py"/);
+  assert.match(html, /data-a="freezeFilter" data-id="frozen">Frozen <span>1<\/span><\/button>/);
+  ui.freeze.filter = 'frozen';
+  const frozenHtml: string = fns.freezeWorkbench();
+  assert.match(frozenHtml, /data-a="freezeAdoptFile" data-file="scripts\/main_bmc_bpc\.py"[^>]*>\+ Adopt<\/button>/);
+  assert.match(frozenHtml, /↺ Unfreeze/);
+  ui.freeze.filter = 'all';
 
   // Deduplicated ARCH023 offers 1-click Allow spark_helper; SPK007 opens directly in editor (no dialog)
   assert.match(html, /data-a="freezeAllowPkg" data-pkg="spark_helper"[^>]*>Allow spark_helper<\/button>/);
@@ -463,5 +468,412 @@ test('1.7.9: Back arrow returns to Adopt / Freeze from Adopt component and other
   assert.match(page, /prevLoading && !S\.loading && isFreezePage\(\) && !ui\.freeze\.loading/);
   assert.match(page, /fz\.loading \? t\('↻ Refreshing…', '↻ Actualisation…'\)/);
 });
+
+test('1.7.10: Adopt / Freeze renders SPK001 solutions, ARCH016 target picker + AI fix, and ARCH033 existing Specify + missing fallback', () => {
+  const source = piece('  /** 1.7.8: Unified, template-agnostic Adopt / Freeze workbench', '  function commandForm(command)');
+  const mkBtn = (label: string, a: string, extra = '', disabled = false, cls = '') =>
+    `<button class="${cls}" data-a="${a}" ${extra}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+  const attrs = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
+  const plan: any = {
+    template: 'pyspark-pipeline@3.7.7',
+    layers: ['p0_common', 'p1_domain', 'p2_io', 'p3_jobs', 'p4_entrypoints'],
+    io_layers: [{ layer: 'p2_io', canonical_dir: 'src/bpc/p2_io/', mapped_paths: [], component_types: ['reader', 'writer'] }],
+    free_test_dirs: ['tests/integration'],
+    components: [
+      { id: 'spark_helper', layer: 'p0_common', feature: 'scripts', type: 'utility', source: 'scripts/spark_helper.py', test: 'tests/p0_common/test_spark_helper.py' },
+      { id: 'process_bmc_bpc', layer: 'p1_domain', feature: 'scripts', type: 'transformation', source: 'scripts/process_bmc_bpc.py', test: 'tests/p1_domain/test_process_bmc_bpc.py' },
+      { id: 'spark_io_reader', layer: 'p2_io', feature: 'scripts', type: 'reader', source: 'src/bpc/p2_io/spark_io_reader.py', test: 'tests/p2_io/test_spark_io_reader.py' },
+    ],
+    counts: { active_freezable: 6, frozen: 0, stale_frozen: 0, floor: 0, warnings: 0, unmapped: 0, mapped: 0, unadopted: 0, ai_fixable: 0 },
+    unmapped: [],
+    mapped: [],
+    legacy: [
+      {
+        code: 'ARCH016', file: 'tests/spark_helper.py', line: 0, message: 'legacy test', frozen: false, ai_fixable: false, command: null,
+        solution: { kind: 'test_move', classification: 'matched', matched_component: 'spark_helper', default_target: 'comp:spark_helper', target_path: 'tests/p0_common/test_spark_helper.py', free_test_dirs: ['tests/integration'] },
+      },
+      {
+        code: 'ARCH016', file: 'tests/common_functions.py', line: 0, message: 'helper file', frozen: false, ai_fixable: false, command: null,
+        solution: { kind: 'test_move', classification: 'helper', matched_component: '', default_target: '', target_path: '', helper_test_dir: 'tests/helpers', free_test_dirs: ['tests/integration'] },
+      },
+      {
+        code: 'ARCH016', file: 'tests/test_bmc_bpc_enat.py', line: 0, message: 'unmatched test', frozen: false, ai_fixable: false, command: null,
+        solution: { kind: 'test_move', classification: 'unmatched_test', matched_component: '', default_target: '', target_path: '', inferred_name: 'bmc_bpc_enat', free_test_dirs: ['tests/integration'], prefill: { name: 'bmc_bpc_enat', feature: 'scripts', description: 'Component tested by tests/test_bmc_bpc_enat.py' } },
+      },
+    ],
+    families: [
+      {
+        family: 'SPARK', title: 'PySpark rules',
+        items: [
+          {
+            code: 'SPK001', file: 'scripts/spark_helper.py', line: 91, component: 'spark_helper', occurrences: 2, files: ['scripts/spark_helper.py'], lines: [91, 228],
+            details: [{ line: 91, message: "'.read' performs I/O", frozen: false }, { line: 228, message: "'.write' performs I/O", frozen: false }],
+            message: "'.read' performs I/O; move it to an I/O layer (layer 'p0_common' is I/O-free)", ai_fixable: false, frozen: false, command: null,
+            solution: {
+              kind: 'io_move', current_layer: 'p0_common', is_declared: true, has_session_builder: true,
+              remap_blocked_reason: "File builds SparkSession (SPK003 requires 'p0_common')",
+              target_layers: [{ layer: 'p2_io', canonical_path: 'src/bpc/p2_io/spark_helper.py', canonical_dir: 'src/bpc/p2_io/', mapped_paths: [], component_types: ['reader', 'writer'] }],
+              existing_io_components: [{ id: 'spark_io_reader', layer: 'p2_io', source: 'src/bpc/p2_io/spark_io_reader.py' }],
+              prefill: { type: 'reader', name: 'spark_helper_io', feature: 'scripts', description: 'I/O helpers extracted from spark_helper' },
+            },
+          },
+        ],
+      },
+      {
+        family: 'ARCH', title: 'Architecture',
+        items: [
+          {
+            code: 'ARCH033', file: '.archvow/features/scripts/components/process_bmc_bpc.vow', line: 0, component: 'process_bmc_bpc',
+            message: "'process_bmc_bpc' is implemented but 9 decision(s) are still to make", ai_fixable: false, frozen: false,
+            command: { name: 'decision make', values: { component: 'process_bmc_bpc' }, missing: ['number', 'decision'], readOnly: false },
+            solution: { kind: 'open_specify', component: 'process_bmc_bpc', component_exists: true, view: 0, open_count: 9, prefill: { name: 'process_bmc_bpc', feature: 'scripts', description: 'Component process_bmc_bpc' } },
+          },
+          {
+            code: 'ARCH033', file: '.archvow/features/scripts/components/ghost_job.vow', line: 0, component: 'ghost_job',
+            message: "'ghost_job' is implemented but 2 decision(s) are still to make", ai_fixable: false, frozen: false,
+            command: { name: 'decision make', values: { component: 'ghost_job' }, missing: ['number', 'decision'], readOnly: false },
+            solution: { kind: 'open_specify', component: 'ghost_job', component_exists: false, view: 0, open_count: 2, prefill: { name: 'ghost_job', feature: 'scripts', description: 'Component ghost_job' } },
+          },
+        ],
+      },
+    ],
+    floor: [],
+  };
+  const ui: any = { freeze: { loading: false, plan, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {}, testTarget: {}, ioTarget: {}, expandedLines: {}, missingComponent: null } };
+  const S: any = { project: { name: 'bpc' } };
+  const fns = new Function('t', 'esc', 'str', 'list', 'names', 'btn', 'attrs', 'ui', 'S', 'offered', 'confirmation', 'resultCard',
+    `${source}; return { freezeWorkbench, buildFreezeArch016Prompt, buildFreezeSpk001SplitPrompt };`)(
+    (en: string) => en, esc, str, list, names, mkBtn, attrs, ui, S, () => true, () => '', () => '',
+  );
+  const html: string = fns.freezeWorkbench();
+
+  // 1. SPK001 shows target p2_io path, hides blocked remap button (shows SPK003 warning), offers + Create p2_io component & enabled AI split
+  assert.match(html, /src\/bpc\/p2_io\/spark_helper\.py/);
+  assert.match(html, /SPK003 requires/);
+  assert.doesNotMatch(html, /data-a="freezeRemapIo"/);
+  assert.match(html, /data-a="freezeCreateComponent"[^>]*>\+ Create p2_io component<\/button>/);
+  assert.match(html, /data-a="freezeCopySpkSplit"[^>]*>✦ Copy AI split → spark_io_reader<\/button>/);
+  assert.match(html, /Show all 2 lines ▾/);
+
+  // 2. ARCH016: matched component ready, helper starts unselected (no blind conftest auto-pick), no duplicate Proposed target line, tests/helpers/ offered for helper only
+  assert.doesNotMatch(html, /Proposed target:/);
+  assert.match(html, /tests\/p0_common\/test_spark_helper\.py/);
+  assert.match(html, /Move helper → tests\/helpers\/common_functions\.py/);
+  assert.doesNotMatch(html, /Move helper → tests\/helpers\/test_bmc_bpc_enat\.py/);
+  assert.match(html, /data-a="freezeCopyArch016Ai" data-scope="item" data-file="tests\/common_functions\.py" disabled>/);
+  assert.match(html, /data-a="freezeCreateComponent"[^>]*data-name="bmc_bpc_enat"[^>]*>\+ Create component<\/button>/);
+
+  // Picking tests/helpers/ for common_functions enables per-row & batch AI fix (2 ready)
+  ui.freeze.testTarget['tests/common_functions.py'] = 'helper';
+  const pickedHtml: string = fns.freezeWorkbench();
+  assert.match(pickedHtml, /data-a="freezeCopyArch016Ai" data-scope="all"[^>]*>✦ Copy AI fix \(2\)<\/button>/);
+
+  // 3. ARCH033 opens existing Component Decisions view instead of raw decision make CLI, and warns when component is missing
+  assert.match(html, /data-a="freezeOpenSpecify" data-component="process_bmc_bpc"[^>]*>✎ Open in Specify \(9\)<\/button>/);
+  assert.doesNotMatch(html, /Prepare fix: decision make/);
+  assert.match(html, /data-a="freezeOpenSpecify" data-component="ghost_job" data-missing="1"[^>]*>⚠ Create component first<\/button>/);
+
+  // Missing component banner offers prefilled + Create component button
+  ui.freeze.missingComponent = { component: 'ghost_job', prefill: { name: 'ghost_job', feature: 'scripts', description: 'Component ghost_job' } };
+  const warnHtml: string = fns.freezeWorkbench();
+  assert.match(warnHtml, /Create component 'ghost_job' first/);
+  assert.match(warnHtml, /data-a="freezeCreateComponent" data-name="ghost_job"/);
+
+  // Prompts are grounded and forbid editing .archvow/
+  const archPrompt = fns.buildFreezeArch016Prompt(plan, plan.legacy);
+  assert.match(archPrompt.text, /tests\/p0_common\/test_spark_helper\.py/);
+  assert.match(archPrompt.text, /tests\/helpers\/common_functions\.py/);
+  assert.match(archPrompt.text, /never edit `\.archvow\/`/);
+
+  const spkPrompt = fns.buildFreezeSpk001SplitPrompt(plan.families[0].items[0], plan.families[0].items[0].solution.existing_io_components[0]);
+  assert.match(spkPrompt.text, /scripts\/spark_helper\.py:91/);
+  assert.match(spkPrompt.text, /src\/bpc\/p2_io\/spark_io_reader\.py/);
+  assert.match(spkPrompt.text, /Never edit `\.archvow\/`/);
+});
+
+test('1.7.11: SPK001 diagnostics gate AI split on caller layer order, read/write roles, target readiness, and caller uses', () => {
+  const source = piece('  /** 1.7.8: Unified, template-agnostic Adopt / Freeze workbench', '  function commandForm(command)');
+  const mkBtn = (label: string, a: string, extra = '', disabled = false, cls = '') =>
+    `<button class="${cls}" data-a="${a}" ${extra}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+  const attrs = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
+  const makeSpkItem = (overrides: any) => ({
+    code: 'SPK001', file: 'scripts/spark_helper.py', line: 91, component: 'spark_helper', occurrences: 2,
+    files: ['scripts/spark_helper.py'], lines: [91, 228],
+    details: [
+      { line: 91, op: 'read', message: "'.read' performs I/O", frozen: false },
+      { line: 228, op: 'write', message: "'.write' performs I/O", frozen: false },
+    ],
+    message: "'.read' performs I/O; move it to an I/O layer (layer 'p0_common' is I/O-free)",
+    ai_fixable: false, frozen: false, command: null,
+    solution: {
+      kind: 'io_move', current_layer: 'p0_common', is_declared: true, has_session_builder: true,
+      remap_blocked_reason: "File builds SparkSession (SPK003 requires 'p0_common')",
+      io_ops: { read: 1, write: 1, other: 0 },
+      required_roles: ['reader', 'writer'],
+      allowed_caller_layers: ['p2_io', 'p3_jobs'],
+      callers: [
+        { id: 'process_sic', layer: 'p1_domain', file: 'scripts/process_sic.py', uses: [], compatible: false },
+        { id: 'main_bmc_main', layer: 'p4_entrypoints', file: 'scripts/main_bmc.py', uses: [], compatible: false },
+      ],
+      target_layers: [{ layer: 'p2_io', canonical_path: 'scripts/p2_io/spark_helper.py', canonical_dir: 'scripts/p2_io/', mapped_paths: [], component_types: ['reader', 'writer'], role_types: { reader: 'reader', writer: 'writer' } }],
+      existing_io_components: [
+        { id: 'spark_helper_io_reader', layer: 'p2_io', type: 'reader', role: 'reader', source: 'scripts/p2_io/spark_helper_io_reader.py', open_decisions: 4, missing_uses_types: ['schema'], ready: false },
+      ],
+      role_prefills: {
+        reader: { name: 'spark_helper_io', type: 'reader', feature: 'bmc', description: 'Read I/O helpers' },
+        writer: { name: 'spark_helper_io', type: 'writer', feature: 'bmc', description: 'Write I/O helpers' },
+      },
+      prefill: { name: 'spark_helper_io', type: 'writer', feature: 'bmc', description: 'Write I/O helpers' },
+      ...overrides,
+    },
+  });
+  const renderWith = (solOverrides: any) => {
+    const item = makeSpkItem(solOverrides);
+    const plan: any = {
+      template: 'pyspark-pipeline@3.7.7', layers: ['p0_common', 'p1_domain', 'p2_io', 'p3_jobs', 'p4_entrypoints'],
+      io_layers: [], free_test_dirs: [], components: [],
+      counts: { active_freezable: 1, frozen: 0, stale_frozen: 0, floor: 0, warnings: 0, unmapped: 0, mapped: 0, unadopted: 0, ai_fixable: 0 },
+      unmapped: [], mapped: [], legacy: [], floor: [],
+      families: [{ family: 'SPARK', title: 'PySpark style and layer purity', items: [item] }],
+    };
+    const ui: any = { freeze: { loading: false, plan, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {}, testTarget: {}, ioTarget: {}, expandedLines: {}, missingComponent: null } };
+    const S: any = { project: { name: 'bmc_bpc' } };
+    const fns = new Function('t', 'esc', 'str', 'list', 'names', 'btn', 'attrs', 'ui', 'S', 'offered', 'confirmation', 'resultCard',
+      `${source}; return { freezeWorkbench, analyzeFreezeSpk001, buildFreezeSpk001SplitPrompt };`)(
+      (en: string) => en, esc, str, list, names, mkBtn, attrs, ui, S, () => true, () => '', () => '',
+    );
+    return { html: fns.freezeWorkbench() as string, fns, item };
+  };
+
+  // 1. Blocked state: incompatible callers + missing writer + unready reader -> disables AI split, offers native Freeze, Create writer, Edit uses, Open in Specify
+  const blocked = renderWith({});
+  assert.match(blocked.html, /Layer conflict/);
+  assert.match(blocked.html, /process_sic/);
+  assert.match(blocked.html, /main_bmc_main/);
+  assert.match(blocked.html, /data-a="freezeScope"[^>]*>❄ Freeze for now<\/button>/);
+  assert.match(blocked.html, /data-a="freezeCreateComponent"[^>]*data-type="writer"[^>]*>\+ Create p2_io writer<\/button>/);
+  assert.match(blocked.html, /data-a="openCommand" data-command="component edit" data-component="spark_helper_io_reader"[^>]*>✎ Edit uses<\/button>/);
+  assert.match(blocked.html, /data-a="freezeOpenSpecify" data-component="spark_helper_io_reader"[^>]*>✎ Open in Specify \(4\)<\/button>/);
+  assert.match(blocked.html, /data-a="freezeCopySpkSplit"[^>]*disabled>/);
+
+  // 2. Compatible p3_jobs caller missing uses -> opens native component edit with merged uses, keeps AI split disabled until wired
+  const readyTargets = [
+    { id: 'spark_helper_io_reader', layer: 'p2_io', type: 'reader', role: 'reader', source: 'scripts/p2_io/spark_helper_io_reader.py', open_decisions: 0, missing_uses_types: [], ready: true },
+    { id: 'spark_helper_io_writer', layer: 'p2_io', type: 'writer', role: 'writer', source: 'scripts/p2_io/spark_helper_io_writer.py', open_decisions: 0, missing_uses_types: [], ready: true },
+  ];
+  const needsWire = renderWith({
+    callers: [{ id: 'bpc_job', layer: 'p3_jobs', file: 'scripts/p3_jobs/bpc_job.py', uses: ['bpc_schema'], compatible: true }],
+    existing_io_components: readyTargets,
+  });
+  assert.match(needsWire.html, /data-a="openCommand" data-command="component edit" data-component="bpc_job" data-uses="bpc_schema,spark_helper_io_reader,spark_helper_io_writer"[^>]*>⚡ Wire uses on bpc_job<\/button>/);
+  assert.match(needsWire.html, /data-a="freezeCopySpkSplit"[^>]*disabled>/);
+
+  // 3. Fully wired p3_jobs caller + ready reader & writer -> enables dual AI split prompt with Reads/Writes sections & verified callers
+  const ready = renderWith({
+    callers: [{ id: 'bpc_job', layer: 'p3_jobs', file: 'scripts/p3_jobs/bpc_job.py', uses: ['bpc_schema', 'spark_helper_io_reader', 'spark_helper_io_writer'], compatible: true }],
+    existing_io_components: readyTargets,
+  });
+  assert.doesNotMatch(ready.html, /data-a="freezeCopySpkSplit"[^>]*disabled>/);
+  assert.match(ready.html, /✦ Copy AI split → spark_helper_io_reader \+ spark_helper_io_writer/);
+  const analysis = ready.fns.analyzeFreezeSpk001(ready.item);
+  const prompt = ready.fns.buildFreezeSpk001SplitPrompt(ready.item, analysis.selectedTargets, analysis);
+  assert.match(prompt.text, /Reads → `spark_helper_io_reader`/);
+  assert.match(prompt.text, /Writes → `spark_helper_io_writer`/);
+  assert.match(prompt.text, /Verified Callers/);
+  assert.match(prompt.text, /`bpc_job`/);
+  assert.doesNotMatch(prompt.text, /archvow component edit <caller>/);
+});
+
+test('1.7.12: Universal red rule pill with upright i inside, AST layer hints, SPK002/SPK003 cards, and Back preserves freeze filter', () => {
+  const source = piece('  /** 1.7.8: Unified, template-agnostic Adopt / Freeze workbench', '  function commandForm(command)');
+  const mkBtn = (label: string, a: string, extra = '', disabled = false, cls = '') =>
+    `<button class="${cls}" data-a="${a}" ${extra}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+  const attrs = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
+  const plan: any = {
+    template: 'pyspark-pipeline@3.7.7', layers: ['p0_common', 'p1_domain', 'p2_io', 'p3_jobs', 'p4_entrypoints'],
+    io_layers: [], free_test_dirs: [], components: [],
+    counts: { active_freezable: 3, frozen: 0, stale_frozen: 0, floor: 1, warnings: 0, unmapped: 1, mapped: 0, unadopted: 1, ai_fixable: 0 },
+    unmapped: [{
+      file: 'scripts/process_bpc_transco.py', folder: 'scripts/', code: 'ARCH001', line: 0, message: 'unmapped', frozen: false,
+      hint: { suggested_layer: 'p3_jobs', signals: ['Spark actions (.head)'], reason: 'Mixed legacy job', warn_layers: { p1_domain: 'p1_domain is lazy-only; prefer p3_jobs.' } },
+    }],
+    mapped: [], legacy: [],
+    floor: [{ code: 'SEC001', rule_title: 'Hardcoded secret', file: 'scripts/cfg.py', line: 4, message: 'secret', fix: 'Use env var', command: null }],
+    families: [{
+      family: 'SPARK', title: 'PySpark style and layer purity',
+      items: [
+        { code: 'SPK002', rule_title: 'Spark action in a lazy layer', file: 'scripts/process_bpc_transco.py', line: 52, occurrences: 2, message: "'.head()' triggers execution", fix: 'Move to p3_jobs', frozen: false, command: null, solution: { kind: 'lazy_violation', current_layer: 'p1_domain', is_declared: false, suggested_layer: 'p3_jobs', can_remap: true } },
+        { code: 'SPK003', rule_title: 'SparkSession built outside the session layer', file: 'scripts/process_bpc_transco.py', line: 83, occurrences: 1, message: "build the SparkSession only in 'p0_common'", fix: 'Use p0_common', frozen: false, command: null, solution: { kind: 'session_violation', current_layer: 'p3_jobs', session_layer: 'p0_common', in_main_guard: true, is_declared: true, can_remap: false } },
+      ],
+    }],
+  };
+  const ui: any = {
+    rulePopover: 'fz:SPK003:scripts/process_bpc_transco.py:83',
+    freeze: {
+      loading: false, plan, error: '', filter: 'all', query: '', collapsed: {},
+      layerChoice: { 'scripts/process_bpc_transco.py': 'p1_domain' }, testTarget: {}, ioTarget: {}, expandedLines: {}, missingComponent: null,
+    },
+  };
+  const S: any = {
+    project: { name: 'integration_bmc_bpc' },
+    ruleRows: {
+      SPK003: { when: 'SparkSession.builder outside p0_common', fix: 'Build once in p0_common' },
+      SEC001: { when: 'Hardcoded credential', fix: 'Read from env' },
+    },
+  };
+  const fns = new Function('t', 'esc', 'str', 'list', 'names', 'btn', 'attrs', 'ui', 'S', 'offered', 'confirmation', 'resultCard',
+    `${source}; return { freezeWorkbench, rulePillHtml };`)(
+    (en: string) => en, esc, str, list, names, mkBtn, attrs, ui, S, () => true, () => '', () => '',
+  );
+  const html: string = fns.freezeWorkbench();
+
+  // 1. Round i icon sits INSIDE the red rule-pill on SPK002, SPK003, and FLOOR SEC001; open popover shows Fails when, Fix & openRule redirect
+  assert.match(html, /class="rule-pill"><button[^>]*data-a="openRule" data-code="SPK003"[^>]*>SPK003<\/button><button[^>]*class="rule-pill-i active"[^>]*>i<\/button><\/span>/);
+  assert.match(html, /class="rule-pill"><button[^>]*data-a="openRule" data-code="SEC001"[^>]*>SEC001<\/button><button[^>]*class="rule-pill-i"[^>]*>i<\/button><\/span>/);
+  assert.match(html, /class="rule-pop"[\s\S]*SparkSession\.builder outside p0_common[\s\S]*data-a="openRule" data-code="SPK003"[^>]*>↗ View rule in ArchVow<\/button>/);
+
+  // 2. AST hints on unmapped file + bad-layer warning when p1_domain is picked + SPK002 Remap to p3_jobs + SPK003 plain Freeze for now
+  assert.match(html, /Suggested: p3_jobs/);
+  assert.match(html, /p1_domain is lazy-only; prefer p3_jobs/);
+  assert.match(html, /data-a="freezeRemapIo"[^>]*data-layer="p3_jobs"[^>]*>→ Remap to p3_jobs<\/button>/);
+  assert.match(html, /__main__/);
+  assert.match(html, /data-a="freezeScope"[^>]*data-rule="SPK003"[^>]*title="Freeze SPK003 — SparkSession built outside the session layer/);
+
+  // 3. setCommand('freeze') preserves filter, query, collapsed across Back navigation (never resets filter to 'all')
+  const fullSrc = fs.readFileSync(path.resolve(__dirname, '../../media/workspace.js'), 'utf8');
+  assert.match(fullSrc, /if \(name === 'freeze'\) \{\s*const prev = \(ui\.freeze/);
+  assert.match(fullSrc, /filter: (?:reqFilter \|\| )?prev\.filter \|\| 'all',\s*query: prev\.query \|\| ''/);
+  assert.match(fullSrc, /ui\.revealConfirm = !isFreezePage\(\);/);
+});
+
+test('1.7.13: Frozen items disappear from active tabs, Freeze all shows clean banner + View frozen, and Frozen tab lists all frozen items', () => {
+  const source = piece('  /** 1.7.8: Unified, template-agnostic Adopt / Freeze workbench', '  function commandForm(command)');
+  const mkBtn = (label: string, a: string, extra = '', disabled = false, cls = '') =>
+    `<button class="${cls}" data-a="${a}" ${extra}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+  const attrs = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
+  const renderPlan = (plan: any, filter: string) => {
+    const ui: any = { freeze: { loading: false, plan, error: '', filter, query: '', collapsed: {}, layerChoice: {}, testTarget: {}, ioTarget: {}, expandedLines: {}, missingComponent: null } };
+    const S: any = { project: { name: 'bmc_bpc' }, ruleRows: {} };
+    const fns = new Function('t', 'esc', 'str', 'list', 'names', 'btn', 'attrs', 'ui', 'S', 'offered', 'confirmation', 'resultCard',
+      `${source}; return { freezeWorkbench };`)(
+      (en: string) => en, esc, str, list, names, mkBtn, attrs, ui, S, () => true, () => '', () => '',
+    );
+    return fns.freezeWorkbench() as string;
+  };
+
+  // 1. Mixed plan: 1 active (SPK002) + 1 frozen (SPK003) -> All shows ONLY SPK002, hides SPK003; Frozen tab shows ONLY SPK003
+  const mixedPlan: any = {
+    template: 'pyspark-pipeline@3.7.7', layers: ['p0_common', 'p1_domain', 'p2_io', 'p3_jobs', 'p4_entrypoints'],
+    io_layers: [], free_test_dirs: [], components: [],
+    counts: { active_freezable: 1, frozen: 1, stale_frozen: 0, floor: 0, warnings: 0, unmapped: 0, mapped: 0, unadopted: 0, ai_fixable: 0 },
+    unmapped: [], mapped: [], legacy: [], floor: [],
+    families: [{
+      family: 'SPARK', title: 'PySpark style and layer purity',
+      items: [
+        { code: 'SPK002', rule_title: 'Spark action', file: 'scripts/a.py', line: 10, message: 'head()', fix: '', frozen: false, command: null },
+        { code: 'SPK003', rule_title: 'SparkSession', file: 'scripts/b.py', line: 80, message: 'builder', fix: '', frozen: true, command: null },
+      ],
+    }],
+  };
+  const allHtml = renderPlan(mixedPlan, 'all');
+  assert.match(allHtml, /scripts\/a\.py/);
+  assert.doesNotMatch(allHtml, /scripts\/b\.py/);
+  assert.match(allHtml, /data-a="freezeFilter" data-id="all">All <span>1<\/span><\/button>/);
+  assert.match(allHtml, /data-a="freezeFilter" data-id="frozen">Frozen <span>1<\/span><\/button>/);
+
+  const frozenHtml = renderPlan(mixedPlan, 'frozen');
+  assert.doesNotMatch(frozenHtml, /scripts\/a\.py/);
+  assert.match(frozenHtml, /scripts\/b\.py/);
+  assert.match(frozenHtml, /↺ Unfreeze/);
+
+  // 2. All frozen: All tab hides all rows and displays All active findings are frozen + View frozen (2)
+  const allFrozenPlan: any = {
+    ...mixedPlan,
+    counts: { ...mixedPlan.counts, active_freezable: 0, frozen: 2 },
+    families: [{
+      family: 'SPARK', title: 'PySpark style and layer purity',
+      items: mixedPlan.families[0].items.map((x: any) => ({ ...x, frozen: true })),
+    }],
+  };
+  const emptyAllHtml = renderPlan(allFrozenPlan, 'all');
+  assert.doesNotMatch(emptyAllHtml, /scripts\/a\.py/);
+  assert.doesNotMatch(emptyAllHtml, /scripts\/b\.py/);
+  assert.match(emptyAllHtml, /All active findings are frozen \(2 frozen\)/);
+  assert.match(emptyAllHtml, /data-a="freezeFilter" data-id="frozen"[^>]*>👁 View frozen \(2\)<\/button>/);
+
+  const viewAllFrozenHtml = renderPlan(allFrozenPlan, 'frozen');
+  assert.match(viewAllFrozenHtml, /scripts\/a\.py/);
+  assert.match(viewAllFrozenHtml, /scripts\/b\.py/);
+});
+
+test('1.7.14: Overview Step 1 done, Checks card, quiet itemsLine, and Checks view link directly to Frozen tab (Architect only)', () => {
+  const firstStepsSrc = piece('  function firstStepsCard()', '  /** 0019: the card\'s ⋯');
+  const checksSrc = piece('  /** 0019: one quiet line under Checks', '  /** The editor shows every diagnostic');
+  const checksViewSrc = piece('  function checksView(inEditor = false)', '  /** "By rule:');
+  const mkBtn = (label: string, a: string, extra = '', disabled = false, cls = '') =>
+    `<button class="${cls}" data-a="${a}" ${extra}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+  const attrs = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
+
+  const evalOverview = (role: string, errors: number, warnings: number, frozen: number) => {
+    const S: any = {
+      spec: { system: { name: 'integration_bmc_bpc' } },
+      role,
+      checkFailure: '',
+      check: { ok: errors === 0, errors, warnings, frozen, violations: warnings > 0 ? [{ code: 'ARCH035', severity: 'warning', title: 'Safety question', message: 'msg', file: 'main.py', line: 1 }] : [] },
+      overview: {
+        errors, warnings, itemsOpen: 44, itemsDone: 0, projectItems: 0,
+        firstFinding: warnings > 0 ? { title: 'Safety question', code: 'ARCH035', severity: 'warning', file: 'main.py', line: 1, where: 'ARCH035 · main.py:1' } : null,
+        firstSteps: {
+          state: 'first', feature: 'bmc_bpc', done: 1, current: 1,
+          steps: [
+            { step: 'freeze', title: 'Adopt or freeze existing code', detail: `${frozen} frozen in .archvow/frozen.json — only new issues block`, command: 'archvow freeze', done: true, progress: null, also: null },
+            { step: 'foundations', title: 'Answer the foundations', detail: '4 decisions', command: 'archvow specify config', done: false, progress: null, also: null },
+          ],
+        },
+      },
+    };
+    const offered = (cmd: string) => !(role === 'developer' && cmd === 'freeze');
+    const ui: any = { checkSel: 0 };
+    const fns = new Function(
+      't', 'esc', 'str', 'list', 'btn', 'attrs', 'S', 'ui', 'W', 'offered', 'projectMode', 'trFirstStep',
+      'cardMenu', 'testsLine', 'componentIds', 'byRule', 'ruleExplanation', 'checkWorkItem', 'checkFixable',
+      'checkFileLabel', 'short', 'chip',
+      `${firstStepsSrc}\n${checksSrc}\n${checksViewSrc}\nreturn { firstStepsCard, checksCard, itemsLine, checksView };`,
+    )(
+      (en: string) => en, esc, str, list, mkBtn, attrs, S, ui, () => ({ ready: [], featureOf: {} }), offered,
+      () => 'strict', (s: string) => s, () => '', () => '', () => [], () => '', () => '', () => null, () => false,
+      (f: string) => f, (s: string) => s, (s: string) => s,
+    );
+    return {
+      steps: fns.firstStepsCard() as string,
+      checks: fns.checksCard() as string,
+      items: fns.itemsLine() as string,
+      view: fns.checksView(true) as string,
+    };
+  };
+
+  // Architect with 28 frozen & 29 warnings: Step 1 shows View frozen (28), Checks card shows ❄ 28 frozen, Checks view shows ❄ 28 frozen → View frozen
+  const arch = evalOverview('architect', 0, 29, 28);
+  assert.match(arch.steps, /data-a="openCommand" data-command="freeze" data-filter="frozen"[^>]*>View frozen \(28\)<\/button>/);
+  assert.match(arch.checks, /data-a="openCommand" data-command="freeze" data-filter="frozen"[^>]*>❄ 28 frozen<\/button>/);
+  assert.match(arch.view, /data-a="openCommand" data-command="freeze" data-filter="frozen"[^>]*>❄ 28 frozen → View frozen<\/button>/);
+
+  // Architect with 0 errors, 0 warnings, 28 frozen (quiet state): itemsLine exposes ❄ 28 frozen
+  const quietArch = evalOverview('architect', 0, 0, 28);
+  assert.equal(quietArch.checks, '');
+  assert.match(quietArch.items, /✓ Nothing to fix/);
+  assert.match(quietArch.items, /data-a="openCommand" data-command="freeze" data-filter="frozen"[^>]*>❄ 28 frozen<\/button>/);
+
+  // Developer role: freeze entry points are hidden on Overview & Checks
+  const dev = evalOverview('developer', 0, 29, 28);
+  assert.doesNotMatch(dev.steps, /View frozen|data-command="freeze"/);
+  assert.doesNotMatch(dev.checks, /28 frozen|data-command="freeze"/);
+  assert.doesNotMatch(dev.view, /28 frozen|data-command="freeze"/);
+
+  // Source guards: dataset.filter forwarded to openCommand and applied in setCommand('freeze')
+  assert.match(page, /if \(e\.dataset\.filter\) values\.filter = e\.dataset\.filter;/);
+  assert.match(page, /const reqFilter = values && values\.filter \? String\(values\.filter\) : '';/);
+});
+
 
 

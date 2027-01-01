@@ -218,6 +218,58 @@
         "title": "Find in archvow project",
         "category": "archvow",
         "icon": "$(search)"
+      },
+      {
+        "command": "archvow.fileGuide",
+        "title": "Open file guide (drifts, decisions, frozen)",
+        "category": "archvow",
+        "icon": {
+          "light": "media/vow.svg",
+          "dark": "media/vow_dark.svg"
+        }
+      },
+      {
+        "command": "archvow.copyFilePrompt",
+        "title": "Copy AI fix prompt for this file",
+        "category": "archvow",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "archvow.openFrozenView",
+        "title": "View all frozen findings",
+        "category": "archvow",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "archvow.guideJumpLine",
+        "title": "Jump to Archvow finding line",
+        "category": "archvow"
+      },
+      {
+        "command": "archvow.guideOpenRule",
+        "title": "Open Archvow rule",
+        "category": "archvow"
+      },
+      {
+        "command": "archvow.guideOpenSpecify",
+        "title": "Open Archvow Specify item",
+        "category": "archvow"
+      },
+      {
+        "command": "archvow.guideCloseThread",
+        "title": "Close Archvow file guide",
+        "category": "archvow",
+        "icon": "$(close)"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "archvow.editorMenu",
+        "label": "Archvow",
+        "icon": {
+          "light": "media/vow.svg",
+          "dark": "media/vow_dark.svg"
+        }
       }
     ],
     "menus": {
@@ -236,27 +288,81 @@
           "when": "false"
         },
         {
+          "command": "archvow.guideJumpLine",
+          "when": "false"
+        },
+        {
+          "command": "archvow.guideOpenRule",
+          "when": "false"
+        },
+        {
+          "command": "archvow.guideOpenSpecify",
+          "when": "false"
+        },
+        {
+          "command": "archvow.guideCloseThread",
+          "when": "false"
+        },
+        {
+          "command": "archvow.openFrozenView",
+          "when": "archvow.project && !archvow.developer"
+        },
+        {
           "command": "archvow.initialize",
           "when": "!archvow.developer"
         }
       ],
       "editor/title/context": [
         {
-          "command": "archvow.showFile",
+          "submenu": "archvow.editorMenu",
           "when": "archvow.project && resourceScheme == file",
           "group": "archvow@1"
         }
       ],
       "editor/context": [
         {
-          "command": "archvow.showFile",
+          "submenu": "archvow.editorMenu",
           "when": "archvow.project && resourceScheme == file",
           "group": "archvow@1"
+        }
+      ],
+      "archvow.editorMenu": [
+        {
+          "command": "archvow.fileGuide",
+          "when": "archvow.fileHasGuide",
+          "group": "1_guide@1"
+        },
+        {
+          "command": "archvow.copyFilePrompt",
+          "when": "archvow.fileHasPrompt",
+          "group": "1_guide@2"
+        },
+        {
+          "command": "archvow.showFile",
+          "when": "archvow.project && resourceScheme == file",
+          "group": "2_nav@1"
         },
         {
           "command": "archvow.findName",
           "when": "archvow.project",
-          "group": "archvow@2"
+          "group": "2_nav@2"
+        },
+        {
+          "command": "archvow.openFrozenView",
+          "when": "archvow.project && !archvow.developer && archvow.hasFrozen",
+          "group": "3_arch@1"
+        }
+      ],
+      "comments/commentThread/title": [
+        {
+          "command": "archvow.copyFilePrompt",
+          "when": "commentController == archvow-file-guide && archvow.fileHasPrompt",
+          "group": "navigation@1"
+        },
+        {
+          "command": "archvow.guideCloseThread",
+          "when": "commentController == archvow-file-guide",
+          "group": "navigation@2"
         }
       ]
     },
