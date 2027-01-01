@@ -43,6 +43,8 @@ final class ArchvowOverviewCards {
         default void addEntryPoint(String type) {}
         /** 1.7.7: open the shared AI Review view in the Editor tab. */
         default void openReview() {}
+        /** 0137: open Adopt / Freeze directly on the Frozen tab. */
+        default void openFrozen() {}
         /** 0019: the steps card's ⋯ - Next, Release check, then the other project commands. */
         default List<MenuCommand> projectCommands() { return List.of(); }
     }
@@ -75,6 +77,9 @@ final class ArchvowOverviewCards {
         area.setWrapStyleWord(true);
         area.setEditable(false);
         area.setFocusable(false);
+        if (area.getCaret() instanceof javax.swing.text.DefaultCaret dc) {
+            dc.setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
+        }
         area.setOpaque(false);
         area.setBorder(BorderFactory.createEmptyBorder());
         area.setForeground(color);
@@ -279,6 +284,12 @@ final class ArchvowOverviewCards {
 
     /** 0055: mode-oriented journey card (strict = component-level, guided = feature-level, free = package-level). */
     static JPanel firstSteps(ArchvowOverview.FirstSteps f, ArchvowOverview.TestRun tests, boolean running, String projectMode, boolean fr, Actions actions) {
+        return firstSteps(f, tests, running, projectMode, 0, false, fr, actions);
+    }
+
+    /** 0137: overload with frozen count & architect freeze permission so done Step 1 offers View frozen (N). */
+    static JPanel firstSteps(ArchvowOverview.FirstSteps f, ArchvowOverview.TestRun tests, boolean running, String projectMode,
+                             int frozenCount, boolean canFreeze, boolean fr, Actions actions) {
         if (f == null) return null;
         String mode = "guided".equals(projectMode) || "free".equals(projectMode) ? projectMode : "strict";
         JPanel card = card(yellow(), 2, dark() ? new Color(42, 38, 24) : new Color(255, 250, 235));
@@ -356,18 +367,28 @@ final class ArchvowOverviewCards {
             JPanel east = new JPanel(new ArchvowWrapLayout(FlowLayout.RIGHT, 10, 0));
             east.setOpaque(false);
             ArchvowOverview.FirstStep again = step.also();
+            boolean hasEastLink = false;
             if (again != null) {
                 Link also = link(alsoLabel(step.alsoLabel(), fr), () -> actions.step(again));
                 also.setName("archvow.firstSteps.also." + step.step());
                 also.setToolTipText(step.alsoCommand());
                 east.add(also);
+                hasEastLink = true;
+            } else if ("freeze".equals(step.step()) && step.done() && canFreeze) {
+                Link frozenLink = frozenCount > 0
+                    ? link(t(fr, "View frozen (" + frozenCount + ")", "Voir les gelés (" + frozenCount + ")"), actions::openFrozen)
+                    : link(t(fr, "Adopt / Freeze", "Adopter / Geler"), () -> actions.step(step));
+                frozenLink.setName("archvow.firstSteps.viewFrozen");
+                frozenLink.setToolTipText("archvow freeze");
+                east.add(frozenLink);
+                hasEastLink = true;
             }
             JButton main = null;
             if (now) {
                 String verb = stepVerb(step, fr);
                 if (!verb.isBlank()) main = button(verb, true, () -> actions.step(step));
             }
-            if (again == null) { if (main != null) body.add(main); }  // as before: the button alone
+            if (!hasEastLink) { if (main != null) body.add(main); }  // as before: the button alone
             else {
                 if (main != null) east.add(main);
                 body.add(east);
@@ -494,10 +515,21 @@ final class ArchvowOverviewCards {
      *  Open / Done / Project items, Components →; "✓ Nothing to fix" first when check found nothing (as VS Code's
      *  itemsLine()). */
     static JPanel itemsLine(boolean nothingToFix, int ready, int open, int done, int projectItems, boolean fr, Actions actions) {
+        return itemsLine(nothingToFix, 0, false, ready, open, done, projectItems, fr, actions);
+    }
+
+    static JPanel itemsLine(boolean nothingToFix, int frozen, boolean canFreeze, int ready, int open, int done, int projectItems, boolean fr, Actions actions) {
         JPanel line = new Line(new ArchvowWrapLayout(FlowLayout.LEFT, 6, 0));
         line.setOpaque(false);
         line.setName("archvow.overview.items");
         if (nothingToFix) line.add(label("✓ " + t(fr, "Nothing to fix", "Rien à corriger") + " ·", muted(), Font.PLAIN, 12f));
+        if (nothingToFix && frozen > 0 && canFreeze) {
+            Link frozenLink = link("❄ " + frozen + t(fr, " frozen", " gelés"), actions::openFrozen);
+            frozenLink.setName("archvow.items.frozen");
+            frozenLink.setToolTipText(t(fr, "View frozen findings", "Voir les constats gelés"));
+            line.add(frozenLink);
+            line.add(label("·", muted(), Font.PLAIN, 12f));
+        }
         if (ready > 0) {
             line.add(link(t(fr, "Ready to build: " + ready + " → Build", "Prêts à construire : " + ready + " → Construire"), actions::build));
             line.add(label("·", muted(), Font.PLAIN, 12f));
@@ -763,19 +795,34 @@ final class ArchvowOverviewCards {
 
     /** "10 errors · 20 warnings", red and amber when there are some, green when there are none. */
     static JComponent totals(int errors, int warnings, boolean fr) {
+        return totals(errors, warnings, 0, false, fr, null);
+    }
+
+    static JComponent totals(int errors, int warnings, int frozen, boolean canFreeze, boolean fr, Runnable openFrozen) {
         JPanel line = new Line(new ArchvowWrapLayout(FlowLayout.LEFT, 0, 0));
         line.add(label(errors + t(fr, " errors", " erreurs"), errors > 0 ? bad() : good(), errors > 0 ? Font.BOLD : Font.PLAIN, 13f));
         line.add(label(" · ", muted(), Font.PLAIN, 13f));
         line.add(label(warnings + t(fr, " warnings", " avertissements"), warnings > 0 ? warn() : errors > 0 ? muted() : good(), Font.PLAIN, 13f));
+        if (frozen > 0 && canFreeze && openFrozen != null) {
+            line.add(label(" · ", muted(), Font.PLAIN, 13f));
+            Link fl = link("❄ " + frozen + t(fr, " frozen", " gelés"), openFrozen);
+            fl.setName("archvow.checks.frozen");
+            fl.setToolTipText(t(fr, "View frozen findings", "Voir les constats gelés"));
+            line.add(fl);
+        }
         return line;
     }
 
     /** Checks: the totals and, when there is one, the first finding - its rule in words, where, Open component or Checks. */
     static JPanel checks(int errors, int warnings, ArchvowOverview.Finding first, boolean fr, Actions actions) {
-        return checks(errors, warnings, first, "", fr, actions);
+        return checks(errors, warnings, 0, false, first, "", fr, actions);
     }
 
     static JPanel checks(int errors, int warnings, ArchvowOverview.Finding first, String firstComponent, boolean fr, Actions actions) {
+        return checks(errors, warnings, 0, false, first, firstComponent, fr, actions);
+    }
+
+    static JPanel checks(int errors, int warnings, int frozen, boolean canFreeze, ArchvowOverview.Finding first, String firstComponent, boolean fr, Actions actions) {
         JPanel card = card(border(), 1, null);
         Link open = link(t(fr, "Open Checks →", "Voir les contrôles →"), actions::openChecks);
         if (first == null) {
@@ -784,13 +831,13 @@ final class ArchvowOverviewCards {
             words.setLayout(new BoxLayout(words, BoxLayout.Y_AXIS));
             words.add(label(t(fr, "Checks", "Contrôles"), text(), Font.BOLD, 14f));
             words.add(gap(4));
-            words.add(totals(errors, warnings, fr));
+            words.add(totals(errors, warnings, frozen, canFreeze, fr, actions::openFrozen));
             card.add(row(words, open));
             return card;
         }
         card.add(row(label(t(fr, "Checks", "Contrôles"), text(), Font.BOLD, 14f), open));
         card.add(gap(10));
-        card.add(totals(errors, warnings, fr));
+        card.add(totals(errors, warnings, frozen, canFreeze, fr, actions::openFrozen));
         card.add(gap(10));
         JPanel box = new Line(new BorderLayout(12, 0));
         box.setBackground(well());

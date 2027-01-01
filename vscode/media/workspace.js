@@ -565,7 +565,7 @@
       case 'confirm':
         ui.confirm = { token: m.token, title: m.title, summary: m.summary, target: m.target, command: m.command };
         ui.confirmCmdOpen = false;
-        ui.revealConfirm = true;  // 1.4.1: down to Confirm and run, as IntelliJ does
+        ui.revealConfirm = !isFreezePage();  // 1.7.11: Adopt/Freeze shows confirmation at the top without yanking scroll
         if (m.target === 'overview') { pushBack({ mode: 'result' }); ui.mode = 'result'; ui.resultLabel = m.title || ''; }
         break;
       case 'commandDocs':
@@ -830,6 +830,7 @@
     const focus = active && active.dataset && active.dataset.keep ? { key: active.dataset.keep, start: active.selectionStart, end: active.selectionEnd } : null;
     const scrolls = {};
     document.querySelectorAll('[data-scroll]').forEach((e) => { scrolls[e.dataset.scroll] = e.scrollTop; });
+    const winScrollY = (typeof window !== 'undefined' && typeof window.scrollY === 'number') ? window.scrollY : 0;
     // The step strip is horizontal and survives field/preview rerenders.
     const previousSteps = document.querySelector('.guided-command-column .guided-steps');
     const previousStepScroll = previousSteps ? previousSteps.scrollLeft : 0;
@@ -846,6 +847,9 @@
       syncPromptPopoutIfOpen();
     }
     document.querySelectorAll('[data-scroll]').forEach((e) => { if (scrolls[e.dataset.scroll]) e.scrollTop = scrolls[e.dataset.scroll]; });
+    if (isFreezePage() && winScrollY > 0 && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo(0, winScrollY);
+    }
     const steps = document.querySelector('.guided-command-column .guided-steps');
     if (steps) {
       steps.scrollLeft = previousStepScroll;
@@ -2164,10 +2168,17 @@
     const steps = f.steps.map((step, i) => {
       const now = i === f.current;
       const mark = step.done ? '✓' : String(i + 1);
+      const doneFreeze = step.step === 'freeze' && step.done && offered('freeze');
+      const frozenCount = Number(S.check && S.check.frozen) || 0;
+      const doneFreezeLink = doneFreeze
+        ? (frozenCount > 0
+          ? `<button class="link step-also" data-a="openCommand" ${attrs({ command: 'freeze', filter: 'frozen' })} title="archvow freeze">${esc(t(`View frozen (${frozenCount})`, `Voir les gelés (${frozenCount})`))}</button>`
+          : `<button class="link step-also" data-a="openCommand" ${attrs({ command: 'freeze' })} title="archvow freeze">${esc(t('Adopt / Freeze', 'Adopter / Geler'))}</button>`)
+        : '';
       return `<li class="first-step${now ? ' now' : ''}${step.done ? ' done' : ''}"><span class="step-mark" aria-hidden="true">${mark}</span>
         <div class="step-text"><span class="step-title">${esc(trFirstStep(step.title))}</span><span class="step-detail" title="${esc(step.command)}">${esc(trFirstStep(step.detail))}</span>${now && step.progress && step.progress.total > 1 && step.progress.done > 0
           ? `<span class="step-bars" aria-hidden="true">${Array.from({ length: step.progress.total }, (_, k) => `<i class="${k < step.progress.done ? 'done' : ''}"></i>`).join('')}</span>` : ''}${step.step === 'build' ? testsLine() : ''}</div>
-        ${also(step)}${now ? button(step) : ''}</li>`;
+        ${also(step) || doneFreezeLink}${now ? button(step) : ''}</li>`;
     }).join('');
     return `<section class="card first-steps" aria-label="${esc(title)}"><div class="card-head"><h3 class="card-title-mode">${esc(title)}${modePill}</h3>
       <span class="muted">${esc(t(`${f.done} of ${f.steps.length} done`, `${f.done} sur ${f.steps.length} faits`))} ${cardMenu()}</span></div>
@@ -2566,8 +2577,13 @@
     const o = S.overview || {};
     const ready = W().ready || [];
     const quiet = !o.errors && !o.warnings && !S.checkFailure;
+    const frozenCount = Number(S.check && S.check.frozen) || 0;
+    const frozenQuietLink = quiet && frozenCount > 0 && offered('freeze')
+      ? `<button class="link" data-a="openCommand" ${attrs({ command: 'freeze', filter: 'frozen' })} title="${esc(t('View frozen findings', 'Voir les constats gelés'))}">❄ ${esc(t(`${frozenCount} frozen`, `${frozenCount} gelés`))}</button>`
+      : '';
     const links = [
       quiet ? `✓ ${esc(t('Nothing to fix', 'Rien à corriger'))}` : '',
+      frozenQuietLink,
       ready.length ? `<button class="link" data-a="walk" ${attrs({ kind: 'build', scope: 'feature', value: (W().featureOf || {})[ready[0]] || '' })} title="${esc(ready.join(', '))}">${esc(t(`Ready to build: ${ready.length} → Build`, `Prêts à construire : ${ready.length} → Construire`))}</button>` : '',
       `<button class="link" data-a="quickList" data-i="0">${esc(t(`Open items (${o.itemsOpen || 0})`, `Éléments ouverts (${o.itemsOpen || 0})`))}</button>`,
       `<button class="link" data-a="quickList" data-i="1">${esc(t(`Done items (${o.itemsDone || 0})`, `Éléments faits (${o.itemsDone || 0})`))}</button>`,
@@ -2607,7 +2623,11 @@
   /** Overview › Checks (0.25.0 & 0051): the totals and the first finding - jumps to the component (or Open Checks). */
   function checksCard() {
     const o = S.overview || {};
-    const totals = `<span class="${o.errors ? 'tone-bad' : 'tone-good'}">${Number(o.errors) || 0} ${esc(t('errors', 'erreurs'))}</span> · <span class="${o.warnings ? 'tone-warn' : (o.errors ? '' : 'tone-good')}">${Number(o.warnings) || 0} ${esc(t('warnings', 'avertissements'))}</span>`;
+    const frozenCount = Number(S.check && S.check.frozen) || 0;
+    const frozenPart = frozenCount > 0 && offered('freeze')
+      ? ` · <button class="link" data-a="openCommand" ${attrs({ command: 'freeze', filter: 'frozen' })} title="${esc(t('View frozen findings', 'Voir les constats gelés'))}">❄ ${esc(t(`${frozenCount} frozen`, `${frozenCount} gelés`))}</button>`
+      : '';
+    const totals = `<span class="${o.errors ? 'tone-bad' : 'tone-good'}">${Number(o.errors) || 0} ${esc(t('errors', 'erreurs'))}</span> · <span class="${o.warnings ? 'tone-warn' : (o.errors ? '' : 'tone-good')}">${Number(o.warnings) || 0} ${esc(t('warnings', 'avertissements'))}</span>${frozenPart}`;
     const open = `<button class="link" data-a="openChecks">${esc(t('Open Checks', 'Voir les contrôles'))} →</button>`;
     const f = o.firstFinding;
     if (!o.errors && !o.warnings && !S.checkFailure) return '';  // 0019: nothing to fix - said by itemsLine()
@@ -2717,13 +2737,17 @@
     const items = list(check, 'violations');
     const ok = check && check.ok === true;
     const rules = byRule(check);
+    const frozenCount = Number(check && check.frozen) || 0;
+    const frozenLink = frozenCount > 0 && typeof offered === 'function' && offered('freeze')
+      ? ` · <button class="link" data-a="openCommand" ${attrs({ command: 'freeze', filter: 'frozen' })} title="${esc(t('View frozen findings', 'Voir les constats gelés'))}">❄ ${esc(t(`${frozenCount} frozen → View frozen`, `${frozenCount} gelés → Voir les gelés`))}</button>`
+      : '';
     const totals = !check
       ? `<p class="tone-bad">${esc(t('No check result available', 'Résultat indisponible'))}</p><p class="muted">${esc(S.checkFailure || t('Run Check or verify the CLI.', 'Exécute le contrôle ou vérifie le CLI.'))}</p>`
-      : `<p class="${ok ? 'tone-good' : 'tone-bad'}"><b>${esc(ok ? t('PASSED', 'VALIDÉ') : t('FAILED', 'NON VALIDÉ'))}</b> · ${Number(check.errors) || 0} ${esc(t('errors', 'erreurs'))} · ${Number(check.warnings) || 0} ${esc(t('warnings', 'avertissements'))}</p>
+      : `<p class="${ok ? 'tone-good' : 'tone-bad'}"><b>${esc(ok ? t('PASSED', 'VALIDÉ') : t('FAILED', 'NON VALIDÉ'))}</b> · ${Number(check.errors) || 0} ${esc(t('errors', 'erreurs'))} · ${Number(check.warnings) || 0} ${esc(t('warnings', 'avertissements'))}${frozenLink}</p>
         ${rules ? `<p class="by-rule">${esc(rules)}</p>` : ''}`;
     if (ui.checkSel >= items.length) ui.checkSel = 0;
     const rows = items.map((v, i) => `<li class="${i === ui.checkSel ? 'selected' : ''} sev-${esc(str(v, 'severity'))}" data-a="checkSel" data-i="${i}" title="${esc(str(v, 'message'))}">
-      ${str(v, 'title') ? `<span class="check-title">${esc(str(v, 'title'))}</span>` : ''}<span class="check-code"><b>${esc(str(v, 'code'))}</b> <span class="chip ${str(v, 'severity') === 'error' ? 'bad' : 'warn'}">${esc(str(v, 'severity'))}</span></span>
+      ${str(v, 'title') ? `<span class="check-title">${esc(str(v, 'title'))}</span>` : ''}<span class="check-code">${typeof rulePillHtml === 'function' ? rulePillHtml(str(v, 'code'), `chk:${i}`, { title: str(v, 'title') }) : `<b>${esc(str(v, 'code'))}</b>`} <span class="chip ${str(v, 'severity') === 'error' ? 'bad' : 'warn'}">${esc(str(v, 'severity'))}</span></span>
       <span class="check-row-message">${esc(short(str(v, 'message'), inEditor ? 180 : 120))}</span></li>`).join('');
     const listPart = `<ul class="list check-list" data-scroll="checks">${rows || `<li class="muted empty">${esc(t('No detailed diagnostics.', 'Aucun diagnostic détaillé.'))}</li>`}</ul>`;
     const title = `<div class="card-head"><h3>${esc(t('Check & Gates', 'Contrôles et validations'))}</h3>${btn(t('Check reference', 'Référence des contrôles'), 'openChecksReference', '', false, 'secondary')}</div>`;
@@ -2739,7 +2763,7 @@
       const fixable = checkFixable(work);
       const file = (work && work.guide && work.guide.file ? work.guide.file.path : str(selected, 'file'));
       const line = (work && work.guide && work.guide.file ? work.guide.file.line : Number(selected.line) || 0);
-      detail = `<div class="check-detail"><h4>${esc(code)}${str(selected, 'title') ? ' — ' + esc(str(selected, 'title')) : ''}</h4>
+      detail = `<div class="check-detail"><h4>${typeof rulePillHtml === 'function' ? rulePillHtml(code, `chkdet:${ui.checkSel}`, { title: str(selected, 'title') }) : esc(code)}${str(selected, 'title') ? ' — ' + esc(str(selected, 'title')) : ''}</h4>
         <div class="row wrap">${chip(str(selected, 'severity'), str(selected, 'severity') === 'error' ? 'bad' : 'warn')}</div>
         <p class="check-message">${esc(str(selected, 'message'))}</p>
         ${file ? `<p class="muted">${esc(file)}${Number(selected.line) ? ':' + Number(selected.line) : ''}</p>` : ''}
@@ -5602,7 +5626,7 @@ ${tabBar}
           + `<span class="muted">${esc(t('How to fix', 'Comment corriger'))}</span><span>${esc(howToFix)}</span></div>`;
       } else {
         detail += `<div class="drift-grid">`
-          + (rule.when ? `<span class="muted">${esc(t('Rule', 'Règle'))}</span><span>${esc(`${code} — ${rule.when}`)}</span>` : '')
+          + (rule.when ? `<span class="muted">${esc(t('Rule', 'Règle'))}</span><span>${typeof rulePillHtml === 'function' ? `${rulePillHtml(code, `drift:${compId}:${i}`, { when: rule.when, fix: rule.fix })} ${esc(rule.when)}` : esc(`${code} — ${rule.when}`)}</span>` : '')
           + `<span class="muted">${esc(t('How to fix', 'Comment corriger'))}</span><span>${esc(howToFix)}</span></div>`;
       }
       const actions = [];
@@ -6300,7 +6324,16 @@ ${tabBar}
     if (name === 'template new') post({ type: 'catalog', template: '' });
     if (name === 'example add') initExampleForm(values);
     if (name === 'freeze') {
-      ui.freeze = { loading: true, plan: null, error: '', filter: 'all', query: '', collapsed: {}, layerChoice: {} };
+      const prev = (ui.freeze && typeof ui.freeze === 'object') ? ui.freeze : {};
+      const reqFilter = values && values.filter ? String(values.filter) : '';
+      ui.freeze = {
+        loading: true, plan: prev.plan || null, error: '',
+        filter: reqFilter || prev.filter || 'all', query: prev.query || '',
+        collapsed: prev.collapsed || {}, layerChoice: prev.layerChoice || {},
+        testTarget: prev.testTarget || {}, ioTarget: prev.ioTarget || {},
+        expandedLines: prev.expandedLines || {}, missingComponent: null,
+        aiPrompt: prev.aiPrompt || null,
+      };
     }
   }
 
@@ -7232,13 +7265,276 @@ ${tabBar}
     return { title: `${t('AI fix', 'Correction IA')} · ${scopeLabel}`, text: lines.join('\n') };
   }
 
-  function freezeFixAction(item) {
+  function freezeKnownComponentIds(plan) {
+    const ids = new Set(list(plan, 'components').map((c) => str(c, 'id')).filter(Boolean));
+    if (typeof componentIds === 'function') {
+      for (const cid of componentIds()) if (cid) ids.add(cid);
+    }
+    return ids;
+  }
+
+  function freezeArch016Target(plan, item) {
+    const file = str(item, 'file');
+    const sol = (item && item.solution && typeof item.solution === 'object') ? item.solution : {};
+    const saved = (ui.freeze && ui.freeze.testTarget && file in ui.freeze.testTarget)
+      ? ui.freeze.testTarget[file]
+      : str(sol, 'default_target');
+    const key = String(saved || '');
+    const base = file.split('/').pop() || file;
+    if (key === 'helper') {
+      const hdir = (str(sol, 'helper_test_dir') || 'tests/helpers').replace(/\/+$/, '');
+      return { key, kind: 'helper', path: `${hdir}/${base}`, component: '' };
+    }
+    if (key === 'conftest') return { key, kind: 'conftest', path: 'tests/conftest.py', component: '' };
+    if (key.startsWith('free:')) {
+      const dir = key.slice(5).replace(/\/+$/, '');
+      return { key, kind: 'free', path: `${dir}/${base}`, component: '' };
+    }
+    if (key.startsWith('comp:')) {
+      const cid = key.slice(5);
+      const comp = list(plan, 'components').find((c) => str(c, 'id') === cid);
+      const tp = comp ? str(comp, 'test') : str(sol, 'target_path');
+      if (tp) return { key, kind: 'component', path: tp, component: cid };
+    }
+    return { key: '', kind: 'none', path: '', component: '' };
+  }
+
+  function buildFreezeArch016Prompt(plan, items) {
+    const projectName = (typeof S !== 'undefined' && S && S.project && str(S.project, 'name')) || 'this project';
+    const ready = items
+      .filter((it) => it && !it.frozen)
+      .map((it) => ({ item: it, target: freezeArch016Target(plan, it) }))
+      .filter((x) => x.target.kind !== 'none');
+    const freeDirs = names(plan, 'free_test_dirs');
+    const lines = [
+      `# ✦ ${t('AI Fix', 'Correction IA')} — ARCH016 (${ready.length})`,
+      '',
+      t(
+        `Fix the following Archvow test-layout finding${ready.length > 1 ? 's' : ''} in \`${projectName}\`. Edit only files under \`tests/\` — never edit \`.archvow/\` or weaken specs.`,
+        `Corrige ${ready.length > 1 ? 'les constats de structure de tests suivants' : 'le constat de structure de test suivant'} dans \`${projectName}\`. Modifie uniquement \`tests/\` — ne touche jamais \`.archvow/\` et n’affaiblis aucune spec.`,
+      ),
+      '',
+      `## ${t('Target Moves', 'Déplacements cibles')}`,
+      '',
+    ];
+    for (const { item, target } of ready) {
+      const f = str(item, 'file');
+      if (target.kind === 'helper') {
+        lines.push(t(
+          `- **ARCH016** (\`${f}\`): move shared test helper module to \`${target.path}\`, update imports across tests, and remove \`${f}\`.`,
+          `- **ARCH016** (\`${f}\`) : déplace le module helper de test vers \`${target.path}\`, mets à jour les imports dans les tests et supprime \`${f}\`.`,
+        ));
+      } else if (target.kind === 'conftest') {
+        lines.push(t(
+          `- **ARCH016** (\`${f}\`): move shared fixtures into \`tests/conftest.py\`, update imports across tests, and remove \`${f}\`.`,
+          `- **ARCH016** (\`${f}\`) : déplace les fixtures partagées dans \`tests/conftest.py\`, mets à jour les imports dans les tests et supprime \`${f}\`.`,
+        ));
+      } else if (target.kind === 'free') {
+        lines.push(t(
+          `- **ARCH016** (\`${f}\`): move integration test/helper to \`${target.path}\` (allowed by \`free_test_dirs\`), update imports, and remove \`${f}\`.`,
+          `- **ARCH016** (\`${f}\`) : déplace le test/helper d’intégration vers \`${target.path}\` (autorisé par \`free_test_dirs\`), mets à jour les imports et supprime \`${f}\`.`,
+        ));
+      } else {
+        lines.push(t(
+          `- **ARCH016** (\`${f}\`, component \`${target.component}\`): move/rename to \`${target.path}\`, update imports, and remove \`${f}\`.`,
+          `- **ARCH016** (\`${f}\`, composant \`${target.component}\`) : déplace/renomme vers \`${target.path}\`, mets à jour les imports et supprime \`${f}\`.`,
+        ));
+      }
+    }
+    lines.push('', `## ${t('Steps', 'Étapes')}`, '');
+    lines.push(t(
+      `1. Keep all existing assertions intact. Valid paths under \`tests/\`: \`tests/<layer>/[<group>/]test_<component>.py\`, \`tests/helpers/*\` (non-test helpers), \`conftest.py\`, \`__init__.py\`${freeDirs.length ? `, and ${freeDirs.map((d) => `\`${d}/*\``).join(', ')}` : ''}.`,
+      `1. Conserve toutes les assertions existantes. Chemins valides sous \`tests/\` : \`tests/<layer>/[<group>/]test_<component>.py\`, \`tests/helpers/*\` (helpers hors tests), \`conftest.py\`, \`__init__.py\`${freeDirs.length ? `, et ${freeDirs.map((d) => `\`${d}/*\``).join(', ')}` : ''}.`,
+    ));
+    lines.push(t('2. Run `pytest` and `archvow check` until all listed ARCH016 errors disappear.', '2. Lance `pytest` et `archvow check` jusqu’à disparition de toutes les erreurs ARCH016 listées.'));
+    const scopeLabel = ready.length === 1 ? `ARCH016 · ${str(ready[0].item, 'file')}` : `ARCH016 (${ready.length})`;
+    return { title: `${t('AI fix', 'Correction IA')} · ${scopeLabel}`, text: lines.join('\n') };
+  }
+
+  /** 1.7.12: Universal red rule pill [ CODE (i) ] with upright round i inside the pill, inline info popover, and openRule redirect. */
+  function ruleInfoFor(code, opts = {}) {
+    const key = String(code || '').trim().toUpperCase();
+    const rows = (typeof S !== 'undefined' && S && S.ruleRows && typeof S.ruleRows === 'object') ? S.ruleRows : {};
+    const row = rows[key] || {};
+    const title = String(opts.title || '').trim();
+    const when = String(opts.when || row.when || '').trim();
+    const fix = String(opts.fix || row.fix || '').trim();
+    return { code: key, title, when, fix };
+  }
+
+  function rulePillHtml(code, popId, opts = {}) {
+    const info = ruleInfoFor(code, opts);
+    if (!info.code) return '';
+    const pid = popId || `rule:${info.code}`;
+    const isOpen = !!(ui && ui.rulePopover === pid);
+    const tip = [info.code, info.title || info.when].filter(Boolean).join(' — ');
+    const popHtml = isOpen ? `<div class="rule-pop" role="dialog" aria-label="${esc(info.code)}">
+      <div class="rule-pop-head">
+        <span><b>${esc(info.code)}</b>${info.title ? ` — ${esc(info.title)}` : ''}</span>
+        <button type="button" class="link small" data-a="closeRuleInfo" aria-label="${esc(t('Close', 'Fermer'))}">✕</button>
+      </div>
+      ${info.when ? `<div class="small muted"><b>${esc(t('Fails when:', 'Échoue si :'))}</b> ${esc(info.when)}</div>` : ''}
+      ${info.fix ? `<div class="small muted"><b>${esc(t('Fix:', 'Correction :'))}</b> ${esc(info.fix)}</div>` : ''}
+      ${(!info.when && !info.fix && !info.title) ? `<div class="small muted">${esc(t('Click below to view this rule in ArchVow documentation.', 'Clique ci-dessous pour ouvrir cette règle dans la documentation ArchVow.'))}</div>` : ''}
+      <div class="rule-pop-foot">${btn(t('↗ View rule in ArchVow', '↗ Voir la règle dans ArchVow'), 'openRule', attrs({ code: info.code }), false, 'small')}</div>
+    </div>` : '';
+    return `<span class="rule-pill-wrap" data-rule-pop="${esc(pid)}"><span class="rule-pill"><button type="button" class="rule-pill-code" data-a="openRule" data-code="${esc(info.code)}" title="${esc(tip)}">${esc(info.code)}</button><button type="button" class="rule-pill-i${isOpen ? ' active' : ''}" data-a="toggleRuleInfo" data-pop="${esc(pid)}" aria-label="${esc(t(`Info for ${info.code}`, `Infos sur ${info.code}`))}" aria-expanded="${isOpen ? 'true' : 'false'}" title="${esc(tip)}">i</button></span>${popHtml}</span>`;
+  }
+
+  function freezeRuleTooltip(item, frozen) {
+    const code = str(item, 'code');
+    const info = ruleInfoFor(code, { title: str(item, 'rule_title') });
+    const label = info.title ? `${code} — ${info.title}` : code;
+    if (frozen) {
+      return t(`Unfreeze ${label} (remove from .archvow/frozen.json so archvow check reports it again).`,
+        `Dégeler ${label} (retire de .archvow/frozen.json pour que archvow check le signale à nouveau).`);
+    }
+    return t(`Freeze ${label} in .archvow/frozen.json: your script keeps running and stays editable; only new occurrences will block archvow check.`,
+      `Geler ${label} dans .archvow/frozen.json : ton script continue de tourner et reste éditable ; seules les nouvelles occurrences bloqueront archvow check.`);
+  }
+
+  function analyzeFreezeSpk001(item) {
+    const file = str(item, 'file');
+    const sol = (item && item.solution && typeof item.solution === 'object') ? item.solution : {};
+    const targets = list(sol, 'target_layers');
+    const firstTarget = targets[0] || null;
+    const targetLayer = firstTarget ? str(firstTarget, 'layer') : '';
+    const existingIo = list(sol, 'existing_io_components');
+    const rawRoles = names(sol, 'required_roles');
+    const requiredRoles = rawRoles.length ? rawRoles : ['io'];
+    const ioOps = (sol.io_ops && typeof sol.io_ops === 'object') ? sol.io_ops : { read: 0, write: 0, other: 0 };
+    const rolePrefills = (sol.role_prefills && typeof sol.role_prefills === 'object') ? sol.role_prefills : {};
+    const fallbackPre = (sol.prefill && typeof sol.prefill === 'object') ? sol.prefill : {};
+    const roleTypes = (firstTarget && firstTarget.role_types && typeof firstTarget.role_types === 'object') ? firstTarget.role_types : {};
+    const pickedMap = (ui.freeze && ui.freeze.ioTarget) || {};
+
+    const roleSlots = requiredRoles.map((role) => {
+      const candidates = role === 'io'
+        ? existingIo
+        : existingIo.filter((c) => (str(c, 'role') || 'io') === role);
+      const pickKey = `${file}:${role}`;
+      const wanted = pickedMap[pickKey] || (requiredRoles.length === 1 ? pickedMap[file] : '') || '';
+      const selected = candidates.find((c) => str(c, 'id') === wanted)
+        || candidates.find((c) => c.ready !== false)
+        || candidates[0] || null;
+      const openDec = selected ? (Number(selected.open_decisions) || 0) : 0;
+      const missingTypes = selected ? names(selected, 'missing_uses_types') : [];
+      const ready = !!selected && selected.ready !== false && openDec === 0 && missingTypes.length === 0;
+      const pre = (rolePrefills[role] && typeof rolePrefills[role] === 'object') ? rolePrefills[role] : fallbackPre;
+      return { role, typeName: str(roleTypes, role) || str(pre, 'type') || role, candidates, selected, openDec, missingTypes, ready, prefill: pre };
+    });
+
+    const selectedTargets = roleSlots.map((s) => s.selected).filter(Boolean);
+    const selectedIds = selectedTargets.map((c) => str(c, 'id')).filter(Boolean);
+    const allowedLayers = names(sol, 'allowed_caller_layers');
+    const callers = list(sol, 'callers').map((c) => {
+      const uses = names(c, 'uses');
+      const compatible = c.compatible !== false;
+      const missing = compatible ? selectedIds.filter((id) => !uses.includes(id)) : [];
+      const mergedUses = compatible && missing.length ? [...new Set([...uses, ...missing])] : uses;
+      return { id: str(c, 'id'), layer: str(c, 'layer'), file: str(c, 'file'), uses, compatible, missing, mergedUses };
+    });
+    const incompatibleCallers = callers.filter((c) => !c.compatible);
+    const missingUsesCallers = callers.filter((c) => c.compatible && c.missing.length > 0);
+    const missingRoles = roleSlots.filter((s) => !s.selected);
+    const unreadySlots = roleSlots.filter((s) => s.selected && !s.ready);
+    const readyForSplit = !item.frozen && selectedTargets.length > 0
+      && incompatibleCallers.length === 0 && missingRoles.length === 0
+      && unreadySlots.length === 0 && missingUsesCallers.length === 0;
+    return {
+      file, sol, firstTarget, targetLayer, ioOps, requiredRoles, roleSlots, selectedTargets, selectedIds,
+      allowedLayers, callers, incompatibleCallers, missingUsesCallers, missingRoles, unreadySlots, readyForSplit,
+    };
+  }
+
+  function buildFreezeSpk001SplitPrompt(item, targetComps, analysis) {
+    const projectName = (typeof S !== 'undefined' && S && S.project && str(S.project, 'name')) || 'this project';
+    const comps = Array.isArray(targetComps) ? targetComps.filter(Boolean) : (targetComps ? [targetComps] : []);
+    const file = str(item, 'file');
+    const comp = str(item, 'component');
+    const sol = (item && item.solution && typeof item.solution === 'object') ? item.solution : {};
+    const curLayer = str(sol, 'current_layer') || 'I/O-free layer';
+    const targetIds = comps.map((c) => str(c, 'id')).filter(Boolean);
+    const targetLabel = targetIds.join(' + ');
+    const targetLayer = comps[0] ? str(comps[0], 'layer') : '';
+    const targetDesc = comps.map((c) => `\`${str(c, 'id')}\` (\`${str(c, 'source')}\`)`).join(', ');
+    const details = list(item, 'details');
+    const fmtDetail = (d) => `- \`${file}:${Number(d.line) || 0}\`: ${str(d, 'message')}`;
+    const readerComp = comps.find((c) => str(c, 'role') === 'reader') || null;
+    const writerComp = comps.find((c) => str(c, 'role') === 'writer') || null;
+    const findingLines = [];
+    if (readerComp && writerComp && details.length) {
+      const reads = details.filter((d) => str(d, 'op') !== 'write').map(fmtDetail);
+      const writes = details.filter((d) => str(d, 'op') === 'write').map(fmtDetail);
+      if (reads.length) findingLines.push(`### ${t(`Reads → \`${str(readerComp, 'id')}\``, `Lectures → \`${str(readerComp, 'id')}\``)}`, ...reads, '');
+      if (writes.length) findingLines.push(`### ${t(`Writes → \`${str(writerComp, 'id')}\``, `Écritures → \`${str(writerComp, 'id')}\``)}`, ...writes);
+    } else if (details.length) {
+      findingLines.push(...details.map(fmtDetail));
+    } else {
+      findingLines.push(`- \`${file}${Number(item.line) > 0 ? ':' + Number(item.line) : ''}\`: ${str(item, 'message')}`);
+    }
+    const wiredCallers = (analysis && Array.isArray(analysis.callers) ? analysis.callers : []).filter((c) => c.compatible && !c.missing.length);
+    const promptTargets = [...new Set([comp, ...targetIds, ...wiredCallers.map((c) => c.id)].filter(Boolean))];
+    const promptCmds = promptTargets.map((c) => `\`archvow prompt ${c}\``).join(', ');
+    const moveStep = (readerComp && writerComp)
+      ? t(`2. Move read functions into \`${str(readerComp, 'source')}\` and write functions into \`${str(writerComp, 'source')}\`, keeping non-I/O helpers${sol.has_session_builder ? ' and `SparkSession.builder`' : ''} in \`${file}\`.`,
+        `2. Déplace les fonctions de lecture dans \`${str(readerComp, 'source')}\` et les écritures dans \`${str(writerComp, 'source')}\`, tout en gardant les helpers sans I/O${sol.has_session_builder ? ' et `SparkSession.builder`' : ''} dans \`${file}\`.`)
+      : t(`2. Move the I/O functions into \`${comps[0] ? str(comps[0], 'source') : ''}\` while keeping non-I/O helpers${sol.has_session_builder ? ' and `SparkSession.builder`' : ''} in \`${file}\`.`,
+        `2. Déplace les fonctions I/O dans \`${comps[0] ? str(comps[0], 'source') : ''}\` tout en gardant les helpers sans I/O${sol.has_session_builder ? ' et `SparkSession.builder`' : ''} dans \`${file}\`.`);
+    const callerStep = wiredCallers.length
+      ? t(`3. Update the verified callers (${wiredCallers.map((c) => `\`${c.id}\``).join(', ')}) to use ${targetIds.map((id) => `\`${id}\``).join(' / ')}.`,
+        `3. Mets à jour les appelants vérifiés (${wiredCallers.map((c) => `\`${c.id}\``).join(', ')}) pour utiliser ${targetIds.map((id) => `\`${id}\``).join(' / ')}.`)
+      : t(`3. Update compatible callers (${(analysis && analysis.allowedLayers && analysis.allowedLayers.length) ? analysis.allowedLayers.map((l) => `\`${l}\``).join(', ') : 'I/O-allowed callers'}) to use ${targetIds.map((id) => `\`${id}\``).join(' / ')}. Never suggest \`--uses\` on a layer that may not import \`${targetLayer}\`.`,
+        `3. Mets à jour les appelants compatibles (${(analysis && analysis.allowedLayers && analysis.allowedLayers.length) ? analysis.allowedLayers.map((l) => `\`${l}\``).join(', ') : 'couches autorisées'}) pour utiliser ${targetIds.map((id) => `\`${id}\``).join(' / ')}. Ne propose jamais \`--uses\` sur une couche interdite d'importer \`${targetLayer}\`.`);
+    const lines = [
+      `# ✦ ${t('AI Refactor', 'Refactorisation IA')} — SPK001 (${file} → ${targetLabel})`,
+      '',
+      t(
+        `Extract the Spark/file I/O calls out of \`${file}\` (layer \`${curLayer}\`) into the declared \`${targetLayer}\` ${comps.length > 1 ? 'components' : 'component'} ${targetDesc} in \`${projectName}\`. Never edit \`.archvow/\` files or weaken specs.`,
+        `Extrais les appels I/O Spark/fichier de \`${file}\` (couche \`${curLayer}\`) vers ${comps.length > 1 ? 'les composants' : 'le composant'} \`${targetLayer}\` ${targetDesc} dans \`${projectName}\`. Ne modifie jamais \`.archvow/\` et n’affaiblis aucune spec.`,
+      ),
+      '',
+      `## ${t('SPK001 Findings', 'Constats SPK001')}`,
+      '',
+      ...findingLines,
+      ...(wiredCallers.length ? ['', `## ${t('Verified Callers', 'Appelants vérifiés')}`, '', ...wiredCallers.map((c) => `- \`${c.id}\` (\`${c.layer}\`, \`${c.file}\`) — uses: \`${c.uses.join(', ')}\``)] : []),
+      '',
+      `## ${t('Steps', 'Étapes')}`,
+      '',
+      promptCmds ? t(`1. Read specs & headers first: ${promptCmds}.`, `1. Lis d’abord les specs et en-têtes : ${promptCmds}.`) : '',
+      moveStep,
+      callerStep,
+      t('4. Run `archvow check` and `pytest` until all SPK001 errors on this file disappear.', '4. Lance `archvow check` et `pytest` jusqu’à disparition de toutes les erreurs SPK001 sur ce fichier.'),
+    ].filter((l) => l !== '');
+    return { title: `${t('AI split', 'Découpage IA')} · SPK001 → ${targetLabel}`, text: lines.join('\n') };
+  }
+
+  function freezeFixAction(item, plan) {
     const cmd = item && item.command && typeof item.command === 'object' ? item.command : null;
+    const sol = item && item.solution && typeof item.solution === 'object' ? item.solution : null;
     const file = str(item, 'file');
     const isSpecFile = file.startsWith('.archvow/');
     const openBtn = file && !isSpecFile
       ? btn(t('↗ Open in editor', "↗ Ouvrir dans l'éditeur"), 'openFile', attrs({ file, line: String(Math.max(0, (Number(item.line) || 0) - 1)) }), false, 'secondary small')
       : '';
+    if (sol && sol.kind === 'open_specify') {
+      const cid = str(sol, 'component') || str(item, 'component');
+      const known = freezeKnownComponentIds(plan);
+      const exists = sol.component_exists !== false && (!known.size || known.has(cid));
+      const count = Number(sol.open_count) || 0;
+      const pre = (sol.prefill && typeof sol.prefill === 'object') ? sol.prefill : {};
+      const dataAttrs = attrs({
+        component: cid,
+        missing: exists ? '' : '1',
+        name: str(pre, 'name') || cid,
+        feature: str(pre, 'feature'),
+        description: str(pre, 'description'),
+      });
+      return exists
+        ? btn(count > 0 ? t(`✎ Open in Specify (${count})`, `✎ Ouvrir dans Spécifier (${count})`) : t('✎ Open in Specify', '✎ Ouvrir dans Spécifier'),
+          'freezeOpenSpecify', dataAttrs, false, 'small')
+        : btn(t('⚠ Create component first', "⚠ Créer le composant d'abord"), 'freezeOpenSpecify', dataAttrs, false, 'secondary small');
+    }
     if (cmd && cmd.name === 'dependency allow' && cmd.values && cmd.values.name) {
       const pkg = String(cmd.values.name);
       return btn(t(`Allow ${pkg}`, `Autoriser ${pkg}`), 'freezeAllowPkg', attrs({ pkg }), false, 'secondary small');
@@ -7260,15 +7556,255 @@ ${tabBar}
     return '';
   }
 
+  function freezeSpk001RowHtml(item) {
+    const file = str(item, 'file');
+    const a = analyzeFreezeSpk001(item);
+    const { sol, firstTarget, targetLayer, ioOps, roleSlots, selectedIds, allowedLayers, callers, incompatibleCallers, readyForSplit } = a;
+    const occ = Number(item.occurrences) || 1;
+    const details = list(item, 'details');
+    const canonicalPath = firstTarget ? str(firstTarget, 'canonical_path') : '';
+    const mappedPaths = firstTarget ? names(firstTarget, 'mapped_paths') : [];
+    const blocked = str(sol, 'remap_blocked_reason');
+    const expanded = !!(ui.freeze && ui.freeze.expandedLines && ui.freeze.expandedLines[file]);
+
+    const linesToggle = occ > 1
+      ? `<button type="button" class="link small" data-a="freezeToggleLines" ${attrs({ file })}>${esc(expanded ? t('Hide lines ▴', 'Masquer les lignes ▴') : t(`Show all ${occ} lines ▾`, `Afficher les ${occ} lignes ▾`))}</button>`
+      : '';
+    const opChips = [
+      Number(ioOps.read) > 0 ? `<span class="fz-pill frozen">${esc(t(`${ioOps.read} read${ioOps.read > 1 ? 's' : ''}`, `${ioOps.read} lecture${ioOps.read > 1 ? 's' : ''}`))}</span>` : '',
+      Number(ioOps.write) > 0 ? `<span class="fz-pill active">${esc(t(`${ioOps.write} write${ioOps.write > 1 ? 's' : ''}`, `${ioOps.write} écriture${ioOps.write > 1 ? 's' : ''}`))}</span>` : '',
+    ].filter(Boolean).join(' ');
+    const pathText = canonicalPath
+      ? `${t('Allowed I/O layer', 'Couche I/O autorisée')}: <code>${esc(targetLayer)}</code> → <code>${esc(canonicalPath)}</code>${mappedPaths.length ? ` (${t('mapped', 'mappé')}: ${mappedPaths.map((p) => `<code>${esc(p)}</code>`).join(', ')})` : ''}${opChips ? ` ${opChips}` : ''}`
+      : t('Move I/O into an I/O-allowed layer declared by the template.', 'Déplace les I/O vers une couche I/O autorisée par le modèle.');
+
+    const callersHtml = callers.length ? `<div class="fz-sol-box${incompatibleCallers.length ? ' err' : ''}">
+      <div class="fz-sol-head small"><b>${esc(t('Caller layer check', 'Vérification des appelants'))}</b>${allowedLayers.length ? `<span class="muted">${esc(t(`Allowed for ${targetLayer}: `, `Autorisées pour ${targetLayer} : `))}<code>${esc(allowedLayers.join(', '))}</code></span>` : ''}</div>
+      ${incompatibleCallers.length ? `<div class="fz-sol-err small">⚠ ${esc(t(
+        `Only ${allowedLayers.join(', ') || targetLayer} may depend on ${targetLayer}. Callers in other layers cannot add ${targetLayer} to uses — move orchestration to an allowed layer first, or Freeze SPK001 for now.`,
+        `Seules ${allowedLayers.join(', ') || targetLayer} peuvent dépendre de ${targetLayer}. Les appelants d'autres couches ne peuvent pas ajouter ${targetLayer} dans uses — déplace l'orchestration vers une couche autorisée ou gèle SPK001 pour l'instant.`,
+      ))}</div>` : ''}
+      <ul class="fz-sol-list">${callers.map((c) => {
+        if (!c.compatible) {
+          return `<li><span><span class="fz-code err">${esc(t('Layer conflict', 'Conflit couche'))}</span> <code>${esc(c.id)}</code> <span class="fz-layer-tag">${esc(c.layer)}</span></span>${c.file ? btn(t('↗ Open', '↗ Ouvrir'), 'openFile', attrs({ file: c.file, line: '0' }), false, 'link small') : ''}</li>`;
+        }
+        if (c.missing.length) {
+          const usesStr = c.mergedUses.join(',');
+          return `<li><span><span class="fz-pill active">${esc(t('Missing uses', 'uses manquant'))}</span> <code>${esc(c.id)}</code> <span class="fz-layer-tag">${esc(c.layer)}</span> <span class="muted small">${esc(c.missing.join(', '))}</span></span>${btn(t(`⚡ Wire uses on ${c.id}`, `⚡ Ajouter uses sur ${c.id}`), 'openCommand', attrs({ command: 'component edit', component: c.id, uses: usesStr }), false, 'small')}</li>`;
+        }
+        return `<li><span><span class="fz-pill">${esc(t('✓ Wired', '✓ Déclaré'))}</span> <code>${esc(c.id)}</code> <span class="fz-layer-tag">${esc(c.layer)}</span></span></li>`;
+      }).join('')}</ul>
+    </div>` : '';
+
+    const showTargetPanel = roleSlots.length > 1 || a.unreadySlots.length > 0;
+    const targetsHtml = showTargetPanel ? `<div class="fz-sol-box">
+      <div class="fz-sol-head small"><b>${esc(t(`Target ${targetLayer || 'I/O'} components`, `Composants cibles ${targetLayer || 'I/O'}`))}</b></div>
+      <ul class="fz-sol-list">${roleSlots.map((slot) => {
+        if (!slot.selected) {
+          return `<li><span><span class="fz-pill active">${esc(t('Missing', 'Manquant'))}</span> <code>${esc(slot.typeName)}</code></span>${btn(t(`+ Create ${targetLayer} ${slot.typeName}`, `+ Créer ${slot.typeName} ${targetLayer}`), 'freezeCreateComponent', attrs({ type: str(slot.prefill, 'type'), name: str(slot.prefill, 'name'), feature: str(slot.prefill, 'feature'), description: str(slot.prefill, 'description') }), false, 'secondary small')}</li>`;
+        }
+        const cid = str(slot.selected, 'id');
+        const selHtml = slot.candidates.length > 1
+          ? `<select class="fz-layer-sel" data-change="freezeIoTarget" data-file="${esc(file)}" data-role="${esc(slot.role)}" aria-label="${esc(t(`Target ${slot.role}`, `Cible ${slot.role}`))}">${slot.candidates.map((c) => `<option value="${esc(str(c, 'id'))}" ${str(c, 'id') === cid ? 'selected' : ''}>${esc(str(c, 'id'))}</option>`).join('')}</select>`
+          : '';
+        if (!slot.ready) {
+          const issues = [
+            slot.missingTypes.length ? t(`missing ${slot.missingTypes.join(', ')} (ARCH019)`, `${slot.missingTypes.join(', ')} manquant (ARCH019)`) : '',
+            slot.openDec > 0 ? t(`${slot.openDec} open decision${slot.openDec > 1 ? 's' : ''} (ARCH033)`, `${slot.openDec} décision${slot.openDec > 1 ? 's' : ''} ouverte${slot.openDec > 1 ? 's' : ''} (ARCH033)`) : '',
+          ].filter(Boolean).join(' · ');
+          const editUsesBtn = slot.missingTypes.length
+            ? btn(t('✎ Edit uses', '✎ Modifier uses'), 'openCommand', attrs({ command: 'component edit', component: cid }), false, 'secondary small')
+            : '';
+          const specBtn = slot.openDec > 0
+            ? btn(t(`✎ Open in Specify (${slot.openDec})`, `✎ Ouvrir dans Spécifier (${slot.openDec})`), 'freezeOpenSpecify', attrs({ component: cid, missing: '' }), false, 'secondary small')
+            : '';
+          return `<li><span><span class="fz-pill active">${esc(t('Not ready', 'Incomplet'))}</span> <code>${esc(cid)}</code> ${selHtml} <span class="muted small">${esc(issues)}</span></span><span class="fz-sol-actions">${editUsesBtn}${specBtn}</span></li>`;
+        }
+        return `<li><span><span class="fz-pill">${esc(t('✓ Ready', '✓ Prêt'))}</span> <code>${esc(cid)}</code> ${selHtml} <code class="muted small">${esc(str(slot.selected, 'source'))}</code></span></li>`;
+      }).join('')}</ul>
+    </div>` : '';
+
+    const remapBtn = targetLayer && !blocked
+      ? btn(t(`→ Remap to ${targetLayer}`, `→ Remapper vers ${targetLayer}`), 'freezeRemapIo', attrs({ file, layer: targetLayer }), false, 'secondary small')
+      : '';
+    const pre = (sol.prefill && typeof sol.prefill === 'object') ? sol.prefill : {};
+    const createIoBtn = targetLayer && !showTargetPanel
+      ? btn(selectedIds.length ? t(`+ Create ${targetLayer} component`, `+ Créer un composant ${targetLayer}`) : t(`1. + Create ${targetLayer} component`, `1. + Créer un composant ${targetLayer}`),
+        'freezeCreateComponent',
+        attrs({ type: str(pre, 'type'), name: str(pre, 'name'), feature: str(pre, 'feature'), description: str(pre, 'description') }), false, selectedIds.length ? 'secondary small' : 'small')
+      : '';
+    const singleSlot = !showTargetPanel && roleSlots.length === 1 ? roleSlots[0] : null;
+    const ioSelect = singleSlot && singleSlot.candidates.length > 1
+      ? `<select class="fz-layer-sel" data-change="freezeIoTarget" data-file="${esc(file)}" data-role="${esc(singleSlot.role)}" aria-label="${esc(t('Target I/O component', 'Composant I/O cible'))}">${singleSlot.candidates.map((c) => `<option value="${esc(str(c, 'id'))}" ${str(c, 'id') === str(singleSlot.selected, 'id') ? 'selected' : ''}>${esc(str(c, 'id'))} (${esc(str(c, 'layer'))})</option>`).join('')}</select>`
+      : '';
+    const freezeNowBtn = incompatibleCallers.length && !item.frozen
+      ? btn(t('❄ Freeze for now', '❄ Geler pour l’instant'), 'freezeScope',
+        attrs({ file, rule: 'SPK001', unfreeze: '' }) + ` title="${esc(freezeRuleTooltip(item, false))}"`, false, 'small')
+      : '';
+    const blockHint = incompatibleCallers.length
+      ? t('Resolve caller layer conflicts first, or Freeze SPK001 for now.', 'Résous d’abord les conflits de couche des appelants, ou gèle SPK001 pour l’instant.')
+      : a.missingRoles.length
+        ? t(`Create missing ${targetLayer} component (${a.missingRoles.map((s) => s.typeName).join(', ')}) first.`, `Crée d'abord le composant ${targetLayer} manquant (${a.missingRoles.map((s) => s.typeName).join(', ')}).`)
+        : a.unreadySlots.length
+          ? t('Finish specifying the target I/O component(s) first.', 'Termine d’abord la spécification des composants I/O cibles.')
+          : a.missingUsesCallers.length
+            ? t('Wire uses on the compatible caller(s) above first.', 'Déclare d’abord uses sur les appelants compatibles ci-dessus.')
+            : '';
+    const splitTitle = blockHint ? ` title="${esc(blockHint)}"` : '';
+    const splitLabel = selectedIds.length
+      ? t(`✦ Copy AI split → ${selectedIds.join(' + ')}`, `✦ Copier le découpage IA → ${selectedIds.join(' + ')}`)
+      : t('2. ✦ Copy AI split (after step 1)', '2. ✦ Copier le découpage IA (après étape 1)');
+    const splitBtn = btn(
+      splitLabel,
+      'freezeCopySpkSplit', attrs({ file, target: selectedIds.join(',') }) + splitTitle, !readyForSplit, readyForSplit ? 'small' : 'secondary small',
+    );
+    const linesList = expanded && details.length
+      ? `<ul class="fz-sublines">${details.map((d) => {
+        const op = str(d, 'op');
+        const opTag = op ? `<span class="fz-pill ${op === 'write' ? 'active' : 'frozen'}">${esc(op)}</span> ` : '';
+        return `<li><span>${opTag}<code>${esc(file)}:${Number(d.line) || 0}</code> <span>${esc(str(d, 'message'))}</span></span>${btn(`↗ L${Number(d.line) || 0}`, 'openFile', attrs({ file, line: String(Math.max(0, (Number(d.line) || 0) - 1)) }), false, 'link small')}</li>`;
+      }).join('')}</ul>`
+      : '';
+
+    return `<li class="fz-row fz-row-block${item.frozen ? ' is-frozen' : ''}">
+      <div class="fz-row-head">
+        <div class="fz-row-main">
+          <div class="fz-row-top">${rulePillHtml('SPK001', `fz:SPK001:${file}`, { title: str(item, 'rule_title'), fix: str(item, 'fix') })}<code class="fz-file">${esc(file)}${occ > 1 ? ` (${occ})` : (Number(item.line) > 0 ? ':' + Number(item.line) : '')}</code>${str(item, 'rule_title') ? `<span class="muted small">${esc(str(item, 'rule_title'))}</span>` : ''}${freezeStatusPill(item.frozen)}${linesToggle}</div>
+          <div class="fz-msg">${esc(str(item, 'message'))}</div>
+        </div>
+        <div class="fz-row-actions">${btn(t('↗ Open in editor', "↗ Ouvrir dans l'éditeur"), 'openFile', attrs({ file, line: String(Math.max(0, (Number(item.line) || 0) - 1)) }), false, 'secondary small')}${freezeToggleButton(item)}</div>
+      </div>
+      <div class="fz-solution">
+        <div class="fz-sol-path small">${pathText}</div>
+        ${blocked ? `<div class="fz-sol-warn small">⚠ ${esc(blocked)}</div>` : ''}
+        ${callersHtml}
+        ${targetsHtml}
+        <div class="fz-sol-actions">${remapBtn}${freezeNowBtn}${createIoBtn}${ioSelect}${splitBtn}${blockHint && !item.frozen ? `<span class="muted small">${esc(blockHint)}</span>` : ''}</div>
+      </div>
+      ${linesList}
+    </li>`;
+  }
+
+  function freezeSpk002RowHtml(item) {
+    const file = str(item, 'file');
+    const sol = (item.solution && typeof item.solution === 'object') ? item.solution : {};
+    const occ = Number(item.occurrences) || 1;
+    const curLayer = str(sol, 'current_layer') || 'p1_domain';
+    const sugLayer = str(sol, 'suggested_layer');
+    const canRemap = sol.can_remap === true && !!sugLayer;
+    const remapBtn = canRemap
+      ? btn(t(`→ Remap to ${sugLayer}`, `→ Remapper vers ${sugLayer}`), 'freezeRemapIo', attrs({ file, layer: sugLayer }), false, 'small')
+      : '';
+    const freezeBtn = !item.frozen
+      ? btn(t('❄ Freeze for now', '❄ Geler pour l’instant'), 'freezeScope',
+        attrs({ file, rule: 'SPK002', unfreeze: '' }) + ` title="${esc(freezeRuleTooltip(item, false))}"`, false, canRemap ? 'secondary small' : 'small')
+      : '';
+    const note = canRemap
+      ? t(`'${curLayer}' must stay pure & lazy. If this legacy script orchestrates reads/actions/writes, remap cleanly to '${sugLayer}' (clears SPK002) or freeze for now.`,
+        `« ${curLayer} » doit rester pure et paresseuse. Si ce script hérité orchestre lectures/actions/écritures, remappe proprement vers « ${sugLayer} » (supprime SPK002) ou gèle pour l'instant.`)
+      : t(`'${curLayer}' must stay pure & lazy — extract execution actions into '${sugLayer || 'jobs'}' or freeze for now.`,
+        `« ${curLayer} » doit rester pure et paresseuse — extrais les actions d'exécution vers « ${sugLayer || 'jobs'} » ou gèle pour l'instant.`);
+    return `<li class="fz-row fz-row-block${item.frozen ? ' is-frozen' : ''}">
+      <div class="fz-row-head">
+        <div class="fz-row-main">
+          <div class="fz-row-top">${rulePillHtml('SPK002', `fz:SPK002:${file}`, { title: str(item, 'rule_title'), fix: str(item, 'fix') })}<code class="fz-file">${esc(file)}${occ > 1 ? ` (${occ})` : (Number(item.line) > 0 ? ':' + Number(item.line) : '')}</code>${str(item, 'rule_title') ? `<span class="muted small">${esc(str(item, 'rule_title'))}</span>` : ''}${freezeStatusPill(item.frozen)}</div>
+          <div class="fz-msg">${esc(str(item, 'message'))}</div>
+        </div>
+        <div class="fz-row-actions">${btn(t('↗ Open in editor', "↗ Ouvrir dans l'éditeur"), 'openFile', attrs({ file, line: String(Math.max(0, (Number(item.line) || 0) - 1)) }), false, 'secondary small')}${freezeToggleButton(item)}</div>
+      </div>
+      <div class="fz-solution">
+        <div class="fz-sol-warn small">⚠ ${esc(note)}</div>
+        <div class="fz-sol-actions">${remapBtn}${freezeBtn}</div>
+      </div>
+    </li>`;
+  }
+
+  function freezeSpk003RowHtml(item) {
+    const file = str(item, 'file');
+    const sol = (item.solution && typeof item.solution === 'object') ? item.solution : {};
+    const sessionLyr = str(sol, 'session_layer') || 'p0_common';
+    const inMain = sol.in_main_guard === true;
+    const canRemap = sol.can_remap === true && !!sessionLyr;
+    const remapBtn = canRemap
+      ? btn(t(`→ Remap to ${sessionLyr}`, `→ Remapper vers ${sessionLyr}`), 'freezeRemapIo', attrs({ file, layer: sessionLyr }), false, 'small')
+      : '';
+    const freezeBtn = !item.frozen
+      ? btn(t('❄ Freeze for now', '❄ Geler pour l’instant'), 'freezeScope',
+        attrs({ file, rule: 'SPK003', unfreeze: '' }) + ` title="${esc(freezeRuleTooltip(item, false))}"`, false, canRemap ? 'secondary small' : 'small')
+      : '';
+    const note = inMain
+      ? t(`Legacy standalone __main__ block builds SparkSession ('${sessionLyr}' only). Freeze for now (your script keeps running normally), then move CLI startup to entrypoints later.`,
+        `Bloc __main__ hérité créant SparkSession (« ${sessionLyr} » uniquement). Gèle pour l'instant (ton script continue de tourner), puis déplace le démarrage CLI vers les points d'entrée.`)
+      : t(`SparkSession must only be built in '${sessionLyr}'. Remap if this is the session factory, or freeze for now.`,
+        `SparkSession ne peut être construite que dans « ${sessionLyr} ». Remappe s'il s'agit de la fabrique de session, ou gèle pour l'instant.`);
+    return `<li class="fz-row fz-row-block${item.frozen ? ' is-frozen' : ''}">
+      <div class="fz-row-head">
+        <div class="fz-row-main">
+          <div class="fz-row-top">${rulePillHtml('SPK003', `fz:SPK003:${file}:${Number(item.line) || 0}`, { title: str(item, 'rule_title'), fix: str(item, 'fix') })}<code class="fz-file">${esc(file)}${Number(item.line) > 0 ? ':' + Number(item.line) : ''}</code>${inMain ? `<span class="fz-pill active">__main__</span>` : ''}${str(item, 'rule_title') ? `<span class="muted small">${esc(str(item, 'rule_title'))}</span>` : ''}${freezeStatusPill(item.frozen)}</div>
+          <div class="fz-msg">${esc(str(item, 'message'))}</div>
+        </div>
+        <div class="fz-row-actions">${btn(t('↗ Open in editor', "↗ Ouvrir dans l'éditeur"), 'openFile', attrs({ file, line: String(Math.max(0, (Number(item.line) || 0) - 1)) }), false, 'secondary small')}${freezeToggleButton(item)}</div>
+      </div>
+      <div class="fz-solution">
+        <div class="small muted">ℹ ${esc(note)}</div>
+        <div class="fz-sol-actions">${remapBtn}${freezeBtn}</div>
+      </div>
+    </li>`;
+  }
+
+  function freezeArch016RowHtml(plan, item) {
+    const file = str(item, 'file');
+    const sol = (item.solution && typeof item.solution === 'object') ? item.solution : {};
+    const cls = str(sol, 'classification');
+    const target = freezeArch016Target(plan, item);
+    const freeDirs = names(plan, 'free_test_dirs');
+    const hdir = (str(sol, 'helper_test_dir') || 'tests/helpers').replace(/\/+$/, '');
+    const comps = list(plan, 'components').filter((c) => str(c, 'test'));
+    const base = file.split('/').pop() || file;
+    const allowHelperDir = !base.startsWith('test_');
+    const tag = cls === 'matched'
+      ? `<span class="fz-layer-tag">${esc(t(`Matched: ${str(sol, 'matched_component')}`, `Associé : ${str(sol, 'matched_component')}`))}</span>`
+      : cls === 'helper'
+        ? `<span class="fz-pill">${esc(t('Test helper', 'Helper de test'))}</span>`
+        : `<span class="fz-pill active">${esc(t('No matching component', 'Aucun composant associé'))}</span>`;
+    const selectHtml = `<select class="fz-layer-sel" data-change="freezeTestTarget" data-file="${esc(file)}" aria-label="${esc(t('Test target destination', 'Destination du test'))}">
+      <option value="" ${!target.key ? 'selected' : ''}>${esc(t('Select target…', 'Choisir la cible…'))}</option>
+      ${allowHelperDir ? `<option value="helper" ${target.key === 'helper' ? 'selected' : ''}>${esc(`${t('Move helper', 'Déplacer helper')} → ${hdir}/${base}`)}</option>` : ''}
+      <option value="conftest" ${target.key === 'conftest' ? 'selected' : ''}>${esc(t('Merge fixtures → tests/conftest.py', 'Fusionner fixtures → tests/conftest.py'))}</option>
+      ${freeDirs.map((d) => `<option value="${esc(`free:${d}`)}" ${target.key === `free:${d}` ? 'selected' : ''}>${esc(`${t('Move', 'Déplacer')} → ${d}/${base}`)}</option>`).join('')}
+      ${comps.length ? `<optgroup label="${esc(t('Declared components', 'Composants déclarés'))}">${comps.map((c) => `<option value="${esc(`comp:${str(c, 'id')}`)}" ${target.key === `comp:${str(c, 'id')}` ? 'selected' : ''}>${esc(`${str(c, 'id')} → ${str(c, 'test')}`)}</option>`).join('')}</optgroup>` : ''}
+    </select>`;
+    const pre = (sol.prefill && typeof sol.prefill === 'object') ? sol.prefill : {};
+    const primaryBtn = (cls === 'unmatched_test' && target.kind === 'none')
+      ? btn(t('+ Create component', '+ Créer le composant'), 'freezeCreateComponent',
+        attrs({ name: str(pre, 'name'), feature: str(pre, 'feature'), description: str(pre, 'description') }), false, 'small')
+      : btn(t('✦ Copy AI fix', '✦ Copier le fix IA'), 'freezeCopyArch016Ai',
+        attrs({ scope: 'item', file }), target.kind === 'none' || !!item.frozen, 'small');
+    const hint = cls === 'matched'
+      ? esc(t(`Matches declared component '${str(sol, 'matched_component')}' — AI-fixable in tests/ only`, `Correspond au composant '${str(sol, 'matched_component')}' — corrigeable par IA dans tests/ uniquement`))
+      : cls === 'helper'
+        ? esc(t(`Shared test helper — choose ${hdir}/, tests/conftest.py, or a component`, `Helper de test partagé — choisis ${hdir}/, tests/conftest.py ou un composant`))
+        : esc(t(`No declared component matches '${str(sol, 'inferred_name') || base}' — choose a target or create component`, `Aucun composant déclaré ne correspond à '${str(sol, 'inferred_name') || base}' — choisis une cible ou crée le composant`));
+
+    return `<li class="fz-row${item.frozen ? ' is-frozen' : ''}">
+      <div class="fz-row-main">
+        <div class="fz-row-top">${rulePillHtml('ARCH016', `fz:ARCH016:${file}`, { title: str(item, 'rule_title'), fix: str(item, 'fix') })}<code class="fz-file">${esc(file)}</code>${freezeStatusPill(item.frozen)}${tag}</div>
+        <div class="fz-msg small">${hint}</div>
+      </div>
+      <div class="fz-row-actions">${selectHtml}${primaryBtn}${btn(t('↗ Open in editor', "↗ Ouvrir dans l'éditeur"), 'openFile', attrs({ file, line: '0' }), false, 'secondary small')}${freezeToggleButton(item)}</div>
+    </li>`;
+  }
+
   function freezeToggleButton(item, extraAttrs = {}) {
     const frozen = item && item.frozen === true;
     const file = str(item, 'file');
     const code = str(item, 'code');
     const multi = Array.isArray(item.files) && item.files.length > 1;
     const scope = Object.assign({ unfreeze: frozen ? '1' : '' }, multi ? { rule: code } : { file, rule: code }, extraAttrs);
+    const tip = ` title="${esc(freezeRuleTooltip(item, frozen))}"`;
     return frozen
-      ? btn(t('↺ Unfreeze', '↺ Dégeler'), 'freezeScope', attrs(scope), false, 'secondary small')
-      : btn(t('❄ Freeze', '❄ Geler'), 'freezeScope', attrs(scope), false, 'secondary small');
+      ? btn(t('↺ Unfreeze', '↺ Dégeler'), 'freezeScope', attrs(scope) + tip, false, 'secondary small')
+      : btn(t('❄ Freeze', '❄ Geler'), 'freezeScope', attrs(scope) + tip, false, 'secondary small');
   }
 
   function freezeSection(id, title, subtitle, rowsHtml, headerActions = '') {
@@ -7346,23 +7882,41 @@ ${tabBar}
 
     const floorHtml = floorList.length ? `<div class="fz-floor" role="alert">
       <div class="fz-floor-head"><b>${esc(t(`Must fix now (${floorList.length}) — FLOOR rules cannot be frozen`, `À corriger maintenant (${floorList.length}) — les règles FLOOR ne peuvent pas être gelées`))}</b></div>
-      <ul class="fz-list">${floorList.map((item) => `<li class="fz-row">
-        <div class="fz-row-main"><span class="fz-code err">${esc(str(item, 'code'))}</span> <code class="fz-file">${esc(str(item, 'file'))}${Number(item.line) > 0 ? ':' + Number(item.line) : ''}</code>
+      <ul class="fz-list">${floorList.map((item, idx) => `<li class="fz-row">
+        <div class="fz-row-main"><div class="fz-row-top">${rulePillHtml(str(item, 'code'), `fz:floor:${idx}`, { title: str(item, 'rule_title'), fix: str(item, 'fix') })} <code class="fz-file">${esc(str(item, 'file'))}${Number(item.line) > 0 ? ':' + Number(item.line) : ''}</code>${str(item, 'rule_title') ? `<span class="muted small">${esc(str(item, 'rule_title'))}</span>` : ''}</div>
         <div class="fz-msg">${esc(str(item, 'message'))}</div></div>
-        <div class="fz-row-actions">${freezeFixAction(item)}</div>
+        <div class="fz-row-actions">${freezeFixAction(item, plan)}</div>
       </li>`).join('')}</ul></div>` : '';
 
+    const missingComp = fz.missingComponent;
+    const missingBanner = missingComp ? `<div class="alert warn fz-missing-comp" role="alert">
+      <div class="fz-missing-head"><b>⚠ ${esc(t(`Create component '${missingComp.component}' first`, `Crée d'abord le composant '${missingComp.component}'`))}</b>
+        <button type="button" class="link small" data-a="freezeDismissMissing" aria-label="${esc(t('Dismiss', 'Fermer'))}">✕</button></div>
+      <div class="small">${esc(t(`Component '${missingComp.component}' is not created in .archvow/ yet — create it first before specifying its decisions.`,
+        `Le composant '${missingComp.component}' n'est pas encore créé dans .archvow/ — crée-le d'abord avant de spécifier ses décisions.`))}</div>
+      <div class="fz-sol-actions">${btn(t(`+ Create component '${missingComp.component}'`, `+ Créer le composant '${missingComp.component}'`), 'freezeCreateComponent',
+        attrs({ name: str(missingComp.prefill, 'name') || missingComp.component, feature: str(missingComp.prefill, 'feature'), description: str(missingComp.prefill, 'description') }), false, 'small')}</div>
+    </div>` : '';
+
+    const activeUnmapped = unmapped.filter((u) => !u.frozen).length;
+    const activeMapped = mapped.filter((m) => !m.frozen).length;
+    const activeLegacy = legacy.filter((x) => !x.frozen).length;
+    const effectiveFilter = (filter === 'frozen' && frozenCount === 0) ? 'all' : filter;
     const pills = [
-      ['all', t('All', 'Tout'), activeCount + frozenCount],
-      ...(unmapped.length ? [['unmapped', t('Unmapped', 'Non mappés'), unmapped.length]] : []),
-      ...(mapped.length ? [['mapped', t('Mapped', 'Mappés'), mapped.length]] : []),
-      ...(legacy.length ? [['legacy', t('Legacy', 'Héritage'), legacy.length]] : []),
-      ...families.map((fam) => [`fam:${str(fam, 'family')}`, str(fam, 'family'), list(fam, 'items').length]),
+      ['all', t('All', 'Tout'), activeCount],
+      ...((activeUnmapped || effectiveFilter === 'unmapped') ? [['unmapped', t('Unmapped', 'Non mappés'), activeUnmapped]] : []),
+      ...((activeMapped || effectiveFilter === 'mapped') ? [['mapped', t('Mapped', 'Mappés'), activeMapped]] : []),
+      ...((activeLegacy || effectiveFilter === 'legacy') ? [['legacy', t('Legacy', 'Héritage'), activeLegacy]] : []),
+      ...families.map((fam) => {
+        const fid = `fam:${str(fam, 'family')}`;
+        const nAct = list(fam, 'items').filter((it) => !it.frozen).length;
+        return (nAct || effectiveFilter === fid) ? [fid, str(fam, 'family'), nAct] : null;
+      }).filter(Boolean),
       ...(frozenCount ? [['frozen', t('Frozen', 'Gelés'), frozenCount]] : []),
     ];
     const filterBar = `<div class="fz-controls">
       <div class="fz-pills" role="group" aria-label="${esc(t('Filter findings', 'Filtrer les constats'))}">
-        ${pills.map(([id, lbl, n]) => `<button type="button" class="fz-filter${filter === id ? ' on' : ''}" data-a="freezeFilter" data-id="${esc(id)}">${esc(lbl)} <span>${n}</span></button>`).join('')}
+        ${pills.map(([id, lbl, n]) => `<button type="button" class="fz-filter${effectiveFilter === id ? ' on' : ''}" data-a="freezeFilter" data-id="${esc(id)}">${esc(lbl)} <span>${n}</span></button>`).join('')}
       </div>
       <div class="fz-search-row">
         <input type="search" class="fz-search" data-input="freezeSearch" data-keep="fz-search" value="${esc(fz.query || '')}" placeholder="${esc(t('Filter by file, code or message…', 'Filtrer par fichier, code ou message…'))}">
@@ -7370,10 +7924,11 @@ ${tabBar}
       </div>
     </div>`;
 
-    const wantItem = (item) => (filter !== 'frozen' || item.frozen === true);
+    // 1.7.13: Frozen items disappear from active tabs (All / buckets / families) and live under the dedicated Frozen tab.
+    const wantItem = (item) => (effectiveFilter === 'frozen' ? item.frozen === true : item.frozen !== true);
     const sections = [];
 
-    if (unmapped.length && (filter === 'all' || filter === 'unmapped' || filter === 'frozen')) {
+    if (unmapped.length && (effectiveFilter === 'all' || effectiveFilter === 'unmapped' || effectiveFilter === 'frozen')) {
       const rows = unmapped.filter((u) => wantItem(u) && freezeMatchesQuery(q, u.file, u.folder, u.message));
       if (rows.length) {
         const activeIn = rows.filter((r) => !r.frozen).length;
@@ -7381,16 +7936,25 @@ ${tabBar}
         const body = `<ul class="fz-list">${rows.map((u) => {
           const f = str(u, 'file');
           const picked = (fz.layerChoice || {})[f] || '';
+          const hint = (u.hint && typeof u.hint === 'object') ? u.hint : {};
+          const sug = str(hint, 'suggested_layer');
+          const signals = names(hint, 'signals');
+          const warnMap = (hint.warn_layers && typeof hint.warn_layers === 'object') ? hint.warn_layers : {};
+          const pickedWarn = picked && warnMap[picked] ? String(warnMap[picked]) : '';
           const selectHtml = `<select class="fz-layer-sel" data-change="freezeLayer" data-file="${esc(f)}" aria-label="${esc(t('Target layer', 'Couche cible'))}">
             <option value="">${esc(t('Select layer…', 'Choisir une couche…'))}</option>
-            ${layers.map((l) => `<option value="${esc(l)}" ${l === picked ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+            ${layers.map((l) => `<option value="${esc(l)}" ${l === picked ? 'selected' : ''}>${esc(l)}${l === sug ? ' ★' : ''}</option>`).join('')}
           </select>`;
+          const quickBtn = sug && !picked
+            ? btn(`→ ${sug}`, 'freezeRemapIo', attrs({ file: f, layer: sug }), false, 'secondary small')
+            : '';
           return `<li class="fz-row${u.frozen ? ' is-frozen' : ''}">
             <div class="fz-row-main">
-              <div class="fz-row-top"><button type="button" class="link fz-file-link" data-a="openFile" ${attrs({ file: f, line: '0' })}>${esc(f)}</button>${freezeStatusPill(u.frozen)}</div>
-              <div class="fz-msg muted small">${esc(t('Unmapped module — choose a template layer to map it, or freeze for now.', 'Module non mappé — choisis une couche du modèle pour le mapper, ou gèle pour l’instant.'))}</div>
+              <div class="fz-row-top"><button type="button" class="link fz-file-link" data-a="openFile" ${attrs({ file: f, line: '0' })}>${esc(f)}</button>${sug ? `<span class="fz-layer-tag">${esc(t(`Suggested: ${sug}`, `Suggéré : ${sug}`))}</span>` : ''}${signals.map((s) => `<span class="fz-pill">${esc(s)}</span>`).join('')}${freezeStatusPill(u.frozen)}</div>
+              <div class="fz-msg muted small">${esc(str(hint, 'reason') || t('Unmapped module — choose a template layer to map it, or freeze for now.', 'Module non mappé — choisis une couche du modèle pour le mapper, ou gèle pour l’instant.'))}</div>
+              ${pickedWarn ? `<div class="fz-sol-warn small">⚠ ${esc(pickedWarn)}</div>` : ''}
             </div>
-            <div class="fz-row-actions">${selectHtml}${btn(t('→ Map', '→ Mapper'), 'freezeMapLayer', attrs({ file: f }), !picked, 'secondary small')}${freezeToggleButton(u)}</div>
+            <div class="fz-row-actions">${selectHtml}${btn(t('→ Map', '→ Mapper'), 'freezeMapLayer', attrs({ file: f }), !picked, 'secondary small')}${quickBtn}${freezeToggleButton(u)}</div>
           </li>`;
         }).join('')}</ul>`;
         sections.push(freezeSection('unmapped', t('Unmapped modules', 'Modules non mappés'),
@@ -7398,7 +7962,7 @@ ${tabBar}
       }
     }
 
-    if (mapped.length && (filter === 'all' || filter === 'mapped' || filter === 'frozen')) {
+    if (mapped.length && (effectiveFilter === 'all' || effectiveFilter === 'mapped' || effectiveFilter === 'frozen')) {
       const rows = mapped.filter((m) => wantItem(m) && freezeMatchesQuery(q, m.file, m.layer, m.type, m.name, m.description));
       if (rows.length) {
         const activeIn = rows.filter((r) => !r.frozen).length;
@@ -7406,12 +7970,20 @@ ${tabBar}
         const body = `<ul class="fz-list">${rows.map((m) => {
           const f = str(m, 'file');
           const lyr = str(m, 'layer');
+          const hint = (m.hint && typeof m.hint === 'object') ? m.hint : {};
+          const sug = str(hint, 'suggested_layer');
+          const warnMap = (hint.warn_layers && typeof hint.warn_layers === 'object') ? hint.warn_layers : {};
+          const layerWarn = lyr && warnMap[lyr] ? String(warnMap[lyr]) : '';
+          const remapSugBtn = layerWarn && sug && sug !== lyr
+            ? btn(t(`⇄ Remap → ${sug}`, `⇄ Remapper → ${sug}`), 'freezeRemapIo', attrs({ file: f, layer: sug }), false, 'small')
+            : '';
           return `<li class="fz-row${m.frozen ? ' is-frozen' : ''}">
             <div class="fz-row-main">
-              <div class="fz-row-top"><button type="button" class="link fz-file-link" data-a="openFile" ${attrs({ file: f, line: '0' })}>${esc(f)}</button>${lyr ? `<span class="fz-layer-tag">${esc(lyr)}</span>` : ''}${freezeStatusPill(m.frozen)}</div>
+              <div class="fz-row-top"><button type="button" class="link fz-file-link" data-a="openFile" ${attrs({ file: f, line: '0' })}>${esc(f)}</button>${lyr ? `<span class="fz-layer-tag">${esc(lyr)}</span>` : ''}${layerWarn && sug ? `<span class="fz-pill active">${esc(t(`Suggested: ${sug}`, `Suggéré : ${sug}`))}</span>` : ''}${freezeStatusPill(m.frozen)}</div>
               <div class="fz-msg muted small">${esc(str(m, 'description') || t('Mapped to layer — adopt as a component or freeze for now.', 'Mappé vers une couche — adopte comme composant ou gèle pour l’instant.'))}</div>
+              ${layerWarn ? `<div class="fz-sol-warn small">⚠ ${esc(layerWarn)}</div>` : ''}
             </div>
-            <div class="fz-row-actions">${btn(t('+ Adopt', '+ Adopter'), 'freezeAdoptFile', attrs({ file: f }), false, '')}${freezeToggleButton(m)}</div>
+            <div class="fz-row-actions">${remapSugBtn}${btn(t('+ Adopt', '+ Adopter'), 'freezeAdoptFile', attrs({ file: f }), false, layerWarn ? 'secondary small' : '')}${freezeToggleButton(m)}</div>
           </li>`;
         }).join('')}</ul>`;
         sections.push(freezeSection('mapped', t('Mapped unadopted modules', 'Modules mappés non adoptés'),
@@ -7419,24 +7991,34 @@ ${tabBar}
       }
     }
 
-    if (legacy.length && (filter === 'all' || filter === 'legacy' || filter === 'frozen')) {
+    if (legacy.length && (effectiveFilter === 'all' || effectiveFilter === 'legacy' || effectiveFilter === 'frozen')) {
       const rows = legacy.filter((x) => wantItem(x) && freezeMatchesQuery(q, x.code, x.file, x.message));
       if (rows.length) {
-        const body = `<ul class="fz-list">${rows.map((item) => `<li class="fz-row${item.frozen ? ' is-frozen' : ''}">
-          <div class="fz-row-main">
-            <div class="fz-row-top"><span class="fz-code">${esc(str(item, 'code'))}</span><code class="fz-file">${esc(str(item, 'file'))}${Number(item.line) > 0 ? ':' + Number(item.line) : ''}</code>${freezeStatusPill(item.frozen)}</div>
-            <div class="fz-msg">${esc(str(item, 'message'))}</div>
-          </div>
-          <div class="fz-row-actions">${freezeFixAction(item)}${freezeToggleButton(item)}</div>
-        </li>`).join('')}</ul>`;
+        const arch016Ready = rows.filter((x) => x.code === 'ARCH016' && !x.frozen && x.solution && x.solution.kind === 'test_move'
+          && freezeArch016Target(plan, x).kind !== 'none');
+        const secAct = arch016Ready.length >= 2
+          ? btn(t(`✦ Copy AI fix (${arch016Ready.length})`, `✦ Copier le fix IA (${arch016Ready.length})`), 'freezeCopyArch016Ai', attrs({ scope: 'all' }), false, 'secondary small')
+          : '';
+        const body = `<ul class="fz-list">${rows.map((item, idx) => {
+          if (item.code === 'ARCH016' && item.solution && item.solution.kind === 'test_move') {
+            return freezeArch016RowHtml(plan, item);
+          }
+          return `<li class="fz-row${item.frozen ? ' is-frozen' : ''}">
+            <div class="fz-row-main">
+              <div class="fz-row-top">${rulePillHtml(str(item, 'code'), `fz:leg:${idx}`, { title: str(item, 'rule_title'), fix: str(item, 'fix') })}<code class="fz-file">${esc(str(item, 'file'))}${Number(item.line) > 0 ? ':' + Number(item.line) : ''}</code>${freezeStatusPill(item.frozen)}</div>
+              <div class="fz-msg">${esc(str(item, 'message'))}</div>
+            </div>
+            <div class="fz-row-actions">${freezeFixAction(item, plan)}${freezeToggleButton(item)}</div>
+          </li>`;
+        }).join('')}</ul>`;
         sections.push(freezeSection('legacy', t('Legacy & outside files', 'Fichiers hérités et hors paquet'),
-          `${rows.length}`, body));
+          `${rows.length}`, body, secAct));
       }
     }
 
     for (const fam of families) {
       const famId = str(fam, 'family');
-      if (filter !== 'all' && filter !== 'frozen' && filter !== `fam:${famId}`) continue;
+      if (effectiveFilter !== 'all' && effectiveFilter !== 'frozen' && effectiveFilter !== `fam:${famId}`) continue;
       const items = list(fam, 'items').filter((x) => wantItem(x) && freezeMatchesQuery(q, x.code, x.file, x.message, famId));
       if (!items.length) continue;
       const activeIn = items.filter((r) => !r.frozen).length;
@@ -7447,31 +8029,50 @@ ${tabBar}
         activeIn > 0 ? btn(t(`❄ Freeze ${famId}`, `❄ Geler ${famId}`), 'freezeScope', attrs({ family: famId }), false, 'secondary small') : '',
         frozenIn > 0 ? btn(t(`↺ Unfreeze ${famId}`, `↺ Dégeler ${famId}`), 'freezeScope', attrs({ family: famId, unfreeze: '1' }), false, 'secondary small') : '',
       ].filter(Boolean).join('');
-      const body = `<ul class="fz-list">${items.map((item) => {
+      const body = `<ul class="fz-list">${items.map((item, idx) => {
+        if (item.code === 'SPK001' && item.solution && item.solution.kind === 'io_move') {
+          return freezeSpk001RowHtml(item);
+        }
+        if (item.code === 'SPK002' && item.solution && item.solution.kind === 'lazy_violation') {
+          return freezeSpk002RowHtml(item);
+        }
+        if (item.code === 'SPK003' && item.solution && item.solution.kind === 'session_violation') {
+          return freezeSpk003RowHtml(item);
+        }
         const occ = Number(item.occurrences) || 1;
         const where = occ > 1
           ? t(`${str(item, 'file')} (+${occ - 1} more)`, `${str(item, 'file')} (+${occ - 1} autres)`)
           : `${str(item, 'file')}${Number(item.line) > 0 ? ':' + Number(item.line) : ''}`;
         return `<li class="fz-row${item.frozen ? ' is-frozen' : ''}">
           <div class="fz-row-main">
-            <div class="fz-row-top"><span class="fz-code">${esc(str(item, 'code'))}</span><code class="fz-file">${esc(where)}</code>${freezeStatusPill(item.frozen)}</div>
+            <div class="fz-row-top">${rulePillHtml(str(item, 'code'), `fz:${famId}:${idx}`, { title: str(item, 'rule_title'), fix: str(item, 'fix') })}<code class="fz-file">${esc(where)}</code>${str(item, 'rule_title') ? `<span class="muted small">${esc(str(item, 'rule_title'))}</span>` : ''}${freezeStatusPill(item.frozen)}</div>
             <div class="fz-msg">${esc(str(item, 'message'))}</div>
           </div>
-          <div class="fz-row-actions">${freezeFixAction(item)}${freezeToggleButton(item)}</div>
+          <div class="fz-row-actions">${freezeFixAction(item, plan)}${freezeToggleButton(item)}</div>
         </li>`;
       }).join('')}</ul>`;
-      sections.push(freezeSection(`fam:${famId}`, `${famId} — ${str(fam, 'title') || famId}`,
-        t(`${activeIn} active · ${frozenIn} frozen`, `${activeIn} actifs · ${frozenIn} gelés`), body, secAct));
+      const famTitle = str(fam, 'title');
+      const famHeading = famTitle && famTitle.toLowerCase() !== famId.toLowerCase() ? `${famId} — ${famTitle}` : famId;
+      const famSub = effectiveFilter === 'frozen'
+        ? t(`${frozenIn} frozen`, `${frozenIn} gelés`)
+        : t(`${activeIn} active`, `${activeIn} actifs`);
+      sections.push(freezeSection(`fam:${famId}`, famHeading, famSub, body, secAct));
     }
 
-    const emptyFiltered = !sections.length && !floorList.length
-      ? `<p class="muted small fz-empty">${esc(t('No findings match this filter.', 'Aucun constat ne correspond à ce filtre.'))}</p>` : '';
+    const allFrozenBanner = !sections.length && effectiveFilter !== 'frozen' && !q && activeCount === 0 && frozenCount > 0
+      ? `<div class="fz-clean"><b>✓ ${esc(t(`All active findings are frozen (${frozenCount} frozen)`, `Tous les constats actifs sont gelés (${frozenCount} gelés)`))}</b>
+        <span>${esc(t('Only new issues will block archvow check. Click below to inspect or unfreeze frozen entries at any time.',
+          'Seuls les nouveaux problèmes bloqueront archvow check. Clique ci-dessous pour voir ou dégeler les entrées gelées à tout moment.'))}</span>
+        <div class="fz-sol-actions">${btn(t(`👁 View frozen (${frozenCount})`, `👁 Voir les gelés (${frozenCount})`), 'freezeFilter', attrs({ id: 'frozen' }), false, 'secondary small')}</div></div>`
+      : '';
+    const emptyFiltered = !sections.length && !allFrozenBanner && !floorList.length
+      ? `<div class="fz-empty muted small">${esc(t('No active findings match this filter.', 'Aucun constat actif ne correspond à ce filtre.'))}${effectiveFilter !== 'all' && activeCount > 0 ? ` ${btn(t(`Show all active (${activeCount})`, `Voir tous les actifs (${activeCount})`), 'freezeFilter', attrs({ id: 'all' }), false, 'link small')}` : ''}${effectiveFilter !== 'frozen' && frozenCount > 0 ? ` ${btn(t(`👁 View frozen (${frozenCount})`, `👁 Voir les gelés (${frozenCount})`), 'freezeFilter', attrs({ id: 'frozen' }), false, 'link small')}` : ''}</div>` : '';
     const staleNote = staleCount > 0
       ? `<div class="fz-note muted small">${esc(t(`${staleCount} stale frozen entries will be cleaned up on the next Freeze or Undo freeze.`, `${staleCount} entrées gelées obsolètes seront nettoyées au prochain gel ou à l’annulation.`))}</div>` : '';
     const warnNote = warnCount > 0
       ? `<div class="fz-note muted small">${esc(t(`${warnCount} advisory warnings are never frozen.`, `${warnCount} avertissements informatifs ne sont jamais gelés.`))}</div>` : '';
 
-    return `<div class="fz-workbench">${head}${topBar}${floorHtml}${filterBar}<div class="fz-sections" data-scroll="freeze-sections">${sections.join('')}${emptyFiltered}</div>${staleNote}${warnNote}${confirmation('command')}${resultCard('command')}</div>`;
+    return `<div class="fz-workbench">${head}${topBar}${confirmation('command')}${resultCard('command')}${floorHtml}${missingBanner}${filterBar}<div class="fz-sections" data-scroll="freeze-sections">${sections.join('')}${allFrozenBanner}${emptyFiltered}</div>${staleNote}${warnNote}</div>`;
   }
 
   function commandForm(command) {
@@ -9065,7 +9666,12 @@ ${tabBar}
     closeEditor: () => post({ type: 'closeEditor' }),
     openChecksReference: () => post({ type: 'openChecksReference' }),
     projectWork: () => post({ type: 'showProjectWork', index: 0 }),
-    openRule: (e) => post({ type: 'openRule', code: e.dataset.code }),
+    openRule: (e) => { ui.rulePopover = ''; post({ type: 'openRule', code: e.dataset.code }); },
+    toggleRuleInfo: (e) => {
+      const pop = e.dataset.pop || '';
+      ui.rulePopover = ui.rulePopover === pop ? '' : pop;
+    },
+    closeRuleInfo: () => { ui.rulePopover = ''; },
     find: (e) => {
       const name = (e.dataset.id || ui.findText || '').trim();
       if (e.dataset.id) ui.findText = e.dataset.id;
@@ -9238,6 +9844,69 @@ ${tabBar}
       const pkg = e.dataset.pkg || '';
       if (!pkg) return;
       post({ type: 'run', label: 'dependency allow', args: ['dependency', 'allow', pkg, '--json'], target: 'command' });
+    },
+    freezeOpenSpecify: (e) => {
+      const cid = e.dataset.component || '';
+      const plan = ui.freeze && ui.freeze.plan;
+      const known = freezeKnownComponentIds(plan);
+      const exists = e.dataset.missing !== '1' && !!cid && (!known.size || known.has(cid));
+      if (exists) {
+        ui.freeze.missingComponent = null;
+        if (!NAV) ui.backArmed = here();
+        post({ type: 'show', component: cid, view: 0 });
+      } else {
+        ui.freeze.missingComponent = {
+          component: cid,
+          prefill: { name: e.dataset.name || cid, feature: e.dataset.feature || '', description: e.dataset.description || '' },
+        };
+      }
+    },
+    freezeDismissMissing: () => { if (ui.freeze) ui.freeze.missingComponent = null; },
+    freezeCreateComponent: (e) => {
+      const values = {};
+      for (const k of ['type', 'name', 'feature', 'description', 'file']) {
+        if (e.dataset[k]) values[k] = e.dataset[k];
+      }
+      post({ type: 'openCommand', command: 'component add', values, selected: '' });
+    },
+    freezeToggleLines: (e) => {
+      const f = e.dataset.file || '';
+      if (!f || !ui.freeze) return;
+      ui.freeze.expandedLines = ui.freeze.expandedLines || {};
+      ui.freeze.expandedLines[f] = !ui.freeze.expandedLines[f];
+    },
+    freezeRemapIo: (e) => {
+      const file = e.dataset.file || '';
+      const layer = e.dataset.layer || '';
+      if (!file || !layer) return;
+      post({ type: 'run', label: 'layer map', args: ['layer', 'map', layer, file, '--json'], target: 'command' });
+    },
+    freezeCopySpkSplit: (e) => {
+      const plan = ui.freeze && ui.freeze.plan;
+      const file = e.dataset.file || '';
+      if (!plan || !file) return;
+      const allItems = list(plan, 'families').flatMap((f) => list(f, 'items'));
+      const item = allItems.find((i) => str(i, 'code') === 'SPK001' && str(i, 'file') === file);
+      if (!item) return;
+      const analysis = analyzeFreezeSpk001(item);
+      if (!analysis.readyForSplit || !analysis.selectedTargets.length) return;
+      const built = buildFreezeSpk001SplitPrompt(item, analysis.selectedTargets, analysis);
+      ui.freeze.aiPrompt = built;
+      ui.promptOpen = true;
+      if (ui.promptFloating) syncPromptPopoutIfOpen();
+      post({ type: 'copy', text: built.text });
+    },
+    freezeCopyArch016Ai: (e) => {
+      const plan = ui.freeze && ui.freeze.plan;
+      if (!plan) return;
+      const legacy = list(plan, 'legacy').filter((i) => str(i, 'code') === 'ARCH016');
+      const items = e.dataset.scope === 'all' ? legacy : legacy.filter((i) => str(i, 'file') === (e.dataset.file || ''));
+      const built = buildFreezeArch016Prompt(plan, items);
+      if (!built || !built.text) return;
+      ui.freeze.aiPrompt = built;
+      ui.promptOpen = true;
+      if (ui.promptFloating) syncPromptPopoutIfOpen();
+      post({ type: 'copy', text: built.text });
     },
     freezeCopyAiFix: (e) => {
       const plan = ui.freeze && ui.freeze.plan;
@@ -9466,6 +10135,7 @@ ${tabBar}
       if (e.dataset.brief) values.brief = e.dataset.brief;  // brief accept, from Overview › Briefs
       if (e.dataset.templatename) values.template = e.dataset.templatename;  // template question / rule project, from Overview › Templates
       if (e.dataset.name) values.name = e.dataset.name;  // 0060: dependency allow / disallow
+      if (e.dataset.filter) values.filter = e.dataset.filter;  // 0137: open freeze directly on Frozen tab
       if (e.dataset.extends) values.extends = e.dataset.extends;  // 0059: ARCH066 Set extends
       if (e.dataset.values) { try { Object.assign(values, JSON.parse(e.dataset.values)); } catch { /* ignore */ } }
       if (e.dataset.field === 'base' && baseNow().trim()) values.base = baseNow().trim();
@@ -9829,6 +10499,10 @@ ${tabBar}
     const target = event.target.closest('[data-a]');
     // The responsive More menu closes after an action or on an outside click.
     // The same action is used in either the toolbar or its overflow menu.
+    if (ui.rulePopover && (!target || !['toggleRuleInfo', 'openRule', 'closeRuleInfo'].includes(target.dataset.a)) && !event.target.closest('.rule-pop')) {
+      ui.rulePopover = '';
+      if (!target) { render(); return; }
+    }
     if (ui.projectMore && (!target || target.dataset.a !== 'projectMore')) {
       ui.projectMore = false;
       if (!target) { render(); return; }
@@ -9934,6 +10608,7 @@ ${tabBar}
       event.preventDefault();
       return;
     }
+    if (ui.rulePopover && event.key === 'Escape') { ui.rulePopover = ''; render(); return; }
     if (ui.ctxMenu && event.key === 'Escape') { ui.ctxMenu = null; render(); return; }
     // 0039: Escape never silently kills a Build strip; only leaves an explicit Specify walk when focus is outside fields
     if (event.key === 'Escape' && ui.walk && ui.walk.kind === 'specify' && !(e && /^(TEXTAREA|INPUT|SELECT)$/.test(e.tagName)) && actions.walkStop) {
@@ -10289,6 +10964,21 @@ ${tabBar}
         if (e.dataset.file) {
           if (e.value) ui.freeze.layerChoice[e.dataset.file] = e.value;
           else delete ui.freeze.layerChoice[e.dataset.file];
+          render();
+        }
+        return;
+      case 'freezeTestTarget':
+        if (e.dataset.file) {
+          ui.freeze.testTarget = ui.freeze.testTarget || {};
+          ui.freeze.testTarget[e.dataset.file] = e.value || '';
+          render();
+        }
+        return;
+      case 'freezeIoTarget':
+        if (e.dataset.file) {
+          ui.freeze.ioTarget = ui.freeze.ioTarget || {};
+          const key = e.dataset.role ? `${e.dataset.file}:${e.dataset.role}` : e.dataset.file;
+          ui.freeze.ioTarget[key] = e.value || '';
           render();
         }
         return;

@@ -20,7 +20,8 @@ const PACKAGE = JSON.parse(read('vscode', 'package.json')) as {
   version: string; icon: string; main: string;
   contributes: {
     commands: { command: string }[];
-    menus: Record<string, { command: string }[]>;
+    submenus?: { id: string; label: string; icon?: { light: string; dark: string } }[];
+    menus: Record<string, { command?: string; submenu?: string }[]>;
     configuration: { properties: Record<string, unknown> };
     languages: { configuration: string; icon: { light: string; dark: string } }[];
     grammars: { path: string }[];
@@ -127,8 +128,12 @@ test('package.json: every command declared is registered, every one registered i
   const declared = PACKAGE.contributes.commands.map((c) => c.command).sort();
   const registered = [...read('vscode', 'src', 'extension.ts').matchAll(/registerCommand\('([^']+)'/g)].map((m) => m[1]).sort();
   assert.deepEqual(registered, declared);
+  const submenus = (PACKAGE.contributes.submenus ?? []).map((s) => s.id);
   for (const [menu, items] of Object.entries(PACKAGE.contributes.menus)) {
-    for (const item of items) assert.ok(declared.includes(item.command), `${menu}: ${item.command}`);
+    for (const item of items) {
+      if (item.submenu) assert.ok(submenus.includes(item.submenu), `${menu}: submenu ${item.submenu}`);
+      else assert.ok(item.command !== undefined && declared.includes(item.command), `${menu}: ${item.command}`);
+    }
   }
   const views = Object.values(PACKAGE.contributes.views).flat().map((v) => v.id);
   for (const id of views) assert.ok(EXTENSION_SOURCES.includes(id.split('.').pop() ?? id), `view ${id}`);

@@ -34,6 +34,7 @@ import { ruleMap, solveCheck } from './guidance';
 import { componentTypes, derive, Derived, readiness, Readiness, ruleExplanation } from './projectState';
 import { folderToOpen } from './initTarget';
 import { archvowText, automaticOrder, Found, placesHere, probe, runsText, whereText } from './pythons';
+import { EditorGuideController } from './editorGuide';
 
 const QUIET_MS = 800;
 
@@ -192,6 +193,8 @@ export class ArchvowProject {
   private liveCatalog: { scope: string; data: Json } | undefined;
   /** The session log: what was asked of archvow, in the "archvow" output channel (0.19.0). */
   readonly runLog: RunLog;
+  /** Pure-icon file guide (drifts, open decisions, frozen findings) in the code editor. */
+  readonly editorGuide: EditorGuideController;
 
   constructor(private readonly context: vscode.ExtensionContext, readonly root: string, private readonly log: vscode.LogOutputChannel) {
     this.resources = path.join(context.extensionPath, 'resources', 'archvow');
@@ -216,11 +219,14 @@ export class ArchvowProject {
     this.state = this.emptyState();
     const vows = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(root, '.archvow/**/*.vow'));
     const checkLocal = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(root, '.archvow/check.local'));
-    // a vow or check.local changed: refresh, unless it is the action the extension just ran (it refreshes after it)
+    const frozenJson = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(root, '.archvow/frozen.json'));
+    // a vow, check.local or frozen.json changed: refresh, unless it is the action the extension just ran (it refreshes after it)
     const soon = (): void => { if (Date.now() > this.ownChangeUntil) this.refreshSoon(); };
     this.lastEditor = vscode.window.activeTextEditor;
-    context.subscriptions.push(this.problems, vows, vows.onDidChange(soon), vows.onDidCreate(soon), vows.onDidDelete(soon),
+    this.editorGuide = new EditorGuideController(context, this);
+    context.subscriptions.push(this.problems, this.editorGuide, vows, vows.onDidChange(soon), vows.onDidCreate(soon), vows.onDidDelete(soon),
       checkLocal, checkLocal.onDidChange(soon), checkLocal.onDidCreate(soon), checkLocal.onDidDelete(soon),
+      frozenJson, frozenJson.onDidChange(() => this.editorGuide.refreshAll()), frozenJson.onDidCreate(() => this.editorGuide.refreshAll()), frozenJson.onDidDelete(() => this.editorGuide.refreshAll()),
       vscode.window.onDidChangeActiveTextEditor((e) => { if (e) this.lastEditor = e; }),
       vscode.workspace.onDidSaveTextDocument((d) => void this.checkFile(d)),
       vscode.workspace.onDidChangeConfiguration((e) => {
@@ -851,6 +857,7 @@ export class ArchvowProject {
     const message = { type: 'state', state: this.state };
     this.toNav(message);
     if (this.panel !== undefined && this.editorReady) void this.panel.webview.postMessage(message);
+    this.editorGuide.refreshAll();
   }
 
   private sendResult(target: Target, labelText: string, result: CliResult, from?: From): void {
@@ -2762,8 +2769,29 @@ export class ArchvowProject {
     await this.openDoc('', ['## Checks', '## Contrôles']);
   }
 
+  /** Bundled rules markdown in the current workspace language, used by the per-file editor guide. */
+  rulesMarkdown(): string {
+    try {
+      return fs.readFileSync(path.join(this.resources, this.state.fr ? 'rules.fr.md' : 'rules.md'), 'utf8');
+    } catch {
+      return '';
+    }
+  }
+
+  /** Jump straight to a component's view tab (Decisions, Questions, Safety, Assumptions) from the file guide. */
+  showComponentView(component: string, viewIndex: number): void {
+    if (!component) return;
+    this.show(component, false, viewIndex);
+  }
+
+  /** Architect-only shortcut: open Adopt / Freeze directly on the Frozen tab. */
+  openFrozenView(): void {
+    if (this.state.role === 'developer') return;
+    this.openCommand('freeze', { filter: 'frozen' }, '');
+  }
+
   /** A check code: its row in the project doc (.archvow/doc/project.md, once archvow doc wrote it), else archvow's own explanation. */
-  private async openRule(candidate: string): Promise<void> {
+  async openRule(candidate: string): Promise<void> {
     const fr = this.state.fr;
     const code = candidate.trim().toUpperCase();
     if (!/^[A-Z]{2,12}[0-9]{3}$/.test(code)) return;

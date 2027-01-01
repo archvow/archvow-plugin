@@ -215,6 +215,7 @@ final class ArchvowPanel extends JPanel {
     /** 0108: Unified 3-scope example add helper (scope switcher, auto EX<n>, file manager, optional scenario). */
     private ArchvowExampleAddPanel exampleAddPanel;
     private ArchvowFreezePanel freezePanel;
+    private final ArchvowFreezePanel.ViewState freezeViewState = new ArchvowFreezePanel.ViewState();
     private ArchvowFreezeTriage.AiFixPrompt freezeAiPrompt;
     private int freezePlanSeq;
     /** 0111: field signature (title|ticket|source) captured when example add succeeded, to detect post-save edits. */
@@ -692,8 +693,10 @@ final class ArchvowPanel extends JPanel {
         diagnostics.onInspect(this::openDiagnosticDetails);
         diagnostics.onOpenCode(this::openDiagnosticCode);
         diagnostics.onOpenAll(this::openChecksDocument);
+        diagnostics.onOpenFrozen(this::openFrozenView);
         detailDiagnostics.onOpenCode(this::openDiagnosticCode);
         detailDiagnostics.onOpenAll(this::openChecksDocument);
+        detailDiagnostics.onOpenFrozen(this::openFrozenView);
         detailDiagnostics.onOpenLocation(file -> openViolationFile(file.path(), file.line()));
         detailDiagnostics.onPrepareFix((name, values) -> openCommand(name, values));
         diagnostics.showData(null, "", ArchvowI18n.isFrench(project));
@@ -2388,6 +2391,7 @@ final class ArchvowPanel extends JPanel {
             panel.languageChanged();
             panel.roleChanged();
         }
+        ArchvowEditorGuide.refreshProject(project);
     }
 
     /**
@@ -4484,6 +4488,7 @@ final class ArchvowPanel extends JPanel {
         formAttachments = null;
         planBox = null;
         exampleAddPanel = null;
+        if (freezePanel != null) freezePanel.captureState(freezeViewState, formScroller);
         freezePanel = null;
         freezeAiPrompt = null;
         exampleSavedFields = "";
@@ -4572,7 +4577,13 @@ final class ArchvowPanel extends JPanel {
             if (formNavigation != null) formNavigation.setVisible(false);
             if (formBack != null) formBack.setVisible(false);
             if (formNext != null) formNext.setVisible(false);
+            String reqFilter = defaults == null ? "" : defaults.getOrDefault("filter", "");
+            if (!reqFilter.isBlank()) {
+                freezeViewState.filter = reqFilter;
+                freezeViewState.scrollY = 0;
+            }
             freezePanel = new ArchvowFreezePanel(freezeHost(), french);
+            freezePanel.restoreState(freezeViewState);
             GridBagConstraints fc = wide(0, 4);
             fc.anchor = GridBagConstraints.NORTHWEST;
             form.add(freezePanel, fc);
@@ -4586,7 +4597,8 @@ final class ArchvowPanel extends JPanel {
             form.add(filler, spacer);
             form.revalidate();
             form.repaint();
-            if (formScroller != null) SwingUtilities.invokeLater(() -> formScroller.getVerticalScrollBar().setValue(0));
+            final int keepY = freezeViewState.scrollY;
+            if (formScroller != null) SwingUtilities.invokeLater(() -> formScroller.getVerticalScrollBar().setValue(keepY));
             loadFreezePlan();
             return;
         }
@@ -6469,6 +6481,10 @@ final class ArchvowPanel extends JPanel {
         }
     }
 
+    private void openFrozenView() {
+        openCommand("freeze", Map.of("filter", "frozen"));
+    }
+
     private void openCommand(String name, Map<String, String> initial) {
         openCommand(name, initial, true);
     }
@@ -6496,6 +6512,9 @@ final class ArchvowPanel extends JPanel {
         JsonObject snapshot = componentSnapshots.get(target);
         Map<String, String> known = new java.util.LinkedHashMap<>(
             ArchvowCommandPrefill.prepare(name, initial, knownComponent, snapshot, componentEntry(target)));
+        if ("freeze".equals(name) && initial != null && !initial.getOrDefault("filter", "").isBlank()) {
+            known.put("filter", initial.get("filter"));
+        }
         selectCommand(name);
         if (commandList.getSelectedValue() == null || !commandList.getSelectedValue().label.equals(name)) {
             message(ArchvowI18n.text(project, "Unknown command: ", "Commande inconnue : ") + name); return;
@@ -6808,6 +6827,7 @@ final class ArchvowPanel extends JPanel {
                     () -> executeDirect(title, args, null, true), false, null);
             }
             @Override public void openFile(String path, int line) { openViolationFile(path, line); }
+            @Override public void openRule(String code) { openDiagnosticCode(code); }
             @Override public void adoptFile(String path) {
                 ArchvowInitScan.UnadoptedHint hint = ArchvowInitScan.findHint(unadoptedJson, path);
                 Map<String, String> pre = hint != null ? ArchvowInitScan.prefillMap(hint) : Map.of("file", path);
@@ -6815,6 +6835,15 @@ final class ArchvowPanel extends JPanel {
             }
             @Override public void openCommand(String cmdName, Map<String, String> values) {
                 ArchvowPanel.this.openCommand(cmdName, values);
+            }
+            @Override public void openComponent(String id, int view) {
+                if (freezePanel != null) freezePanel.captureState(freezeViewState, formScroller);
+                ArchvowPanel.this.openComponentTarget(id, view);
+            }
+            @Override public boolean hasComponent(String id) {
+                if (id == null || id.isBlank()) return false;
+                if (componentSnapshots.isEmpty()) return true;
+                return componentSnapshots.containsKey(id);
             }
             @Override public void copyAiFix(String title, String markdown) {
                 freezeAiPrompt = new ArchvowFreezeTriage.AiFixPrompt(title, markdown);
@@ -7095,8 +7124,15 @@ final class ArchvowPanel extends JPanel {
             if (role == Role.DETAIL && selectedComponent != null) loadComponent(selectedComponent);
             if (role == Role.DETAIL && isFreezePage()) loadFreezePlan();
             pushToDetail();
+            ArchvowEditorGuide.refreshProject(project);
         });
     }
+
+    /** Current loaded manifest, check, and component snapshots for the per-file editor guide overlay. */
+    JsonObject currentManifest() { return manifest; }
+    JsonObject currentCheck() { return check; }
+    Map<String, JsonObject> currentSnapshots() { return componentSnapshots; }
+    void openRuleCode(String code) { openDiagnosticCode(code); }
 
     /** 0056: mode-oriented 2nd sidebar tab label (Components in strict, Features in guided, Package in free). */
     private String secondTabTitle() {
@@ -9892,7 +9928,9 @@ final class ArchvowPanel extends JPanel {
         ArchvowOverviewCards.Actions actions = overviewActions();
         // 0018: the last local test run (workspace --json tests) and how to try it locally (runs)
         ArchvowOverview.TestRun tests = ArchvowOverview.testRun(workspaceJson == null ? null : workspaceJson.get("tests"));
-        JPanel first = ArchvowOverviewCards.firstSteps(steps, tests, testsRunning, currentProjectMode(), fr, actions);
+        int frozenCount = ArchvowGrammar.number(check, "frozen");
+        boolean canFreeze = ArchvowRole.offered(project, "freeze");
+        JPanel first = ArchvowOverviewCards.firstSteps(steps, tests, testsRunning, currentProjectMode(), frozenCount, canFreeze, fr, actions);
         firstStepsHolder.removeAll();
         JPanel ask = ArchvowRole.get(project).isEmpty() ? ArchvowOverviewCards.roleAsk(fr, this::chooseRole) : null;  // 1.6.0: asked once
         if (ask != null) firstStepsHolder.add(ask, BorderLayout.NORTH);
@@ -9932,7 +9970,7 @@ final class ArchvowPanel extends JPanel {
                 v0 == null ? "" : ArchvowGrammar.str(v0, "message"),
                 new java.util.LinkedHashSet<>(componentIdsOf(manifest)));
         }
-        if (!quiet) checksHolder.add(ArchvowOverviewCards.checks(errors, warnings, finding, firstComp, fr, actions), BorderLayout.CENTER);
+        if (!quiet) checksHolder.add(ArchvowOverviewCards.checks(errors, warnings, frozenCount, canFreeze, finding, firstComp, fr, actions), BorderLayout.CENTER);
         // 0019: the Architecture card's links, moved into one line (✓ Nothing to fix first when check found nothing)
         int open = 0;
         for (int i = 0; i < pendingModel.size(); i++) if (ownItem(pendingModel.get(i))) open++;
@@ -9944,7 +9982,7 @@ final class ArchvowPanel extends JPanel {
             if (item.componentId.isBlank() && ownItem(item)) projectItems++;
         }
         List<String> ready = workspaceJson == null ? List.of() : ArchvowWalks.readyToBuild(workspaceJson);
-        checksHolder.add(ArchvowOverviewCards.itemsLine(quiet, ready.size(), open, done, projectItems, fr, actions), BorderLayout.SOUTH);
+        checksHolder.add(ArchvowOverviewCards.itemsLine(quiet, frozenCount, canFreeze, ready.size(), open, done, projectItems, fr, actions), BorderLayout.SOUTH);
         for (JPanel holder : List.of(firstStepsHolder, checksHolder)) {
             holder.revalidate();
             holder.repaint();
@@ -10000,6 +10038,7 @@ final class ArchvowPanel extends JPanel {
             @Override public void openItems(int list) { openQuickList(list); }
             @Override public void openProjectItems() { openProjectWork(); }
             @Override public void openChecks() { runFullCheck(); }
+            @Override public void openFrozen() { openFrozenView(); }
             @Override public void openFile(String path, int line) { openViolationFile(path, line); }
             @Override public void openComponent(String component, int view) { openComponentTarget(component, view); }
             @Override public void step(ArchvowOverview.FirstStep step) {

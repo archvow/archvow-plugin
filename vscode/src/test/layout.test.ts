@@ -85,9 +85,12 @@ test('a component shows what it uses and what uses it (show --json `uses`, `used
 test('"Show archvow for this file" on an editor tab and in the editor: archvow show <file>:<line>', () => {
   const commands = manifest.contributes.commands.map((c: { command: string }) => c.command);
   assert.ok(commands.includes('archvow.showFile'));
-  assert.deepEqual(manifest.contributes.menus['editor/title/context'].map((m: { command: string }) => m.command), ['archvow.showFile']);
-  // 0.18.0: in the editor, "Find in archvow project" (archvow show <name>) under it
-  assert.deepEqual(manifest.contributes.menus['editor/context'].map((m: { command: string }) => m.command), ['archvow.showFile', 'archvow.findName']);
+  assert.deepEqual(manifest.contributes.menus['editor/title/context'].map((m: { submenu: string }) => m.submenu), ['archvow.editorMenu']);
+  assert.deepEqual(manifest.contributes.menus['editor/context'].map((m: { submenu: string }) => m.submenu), ['archvow.editorMenu']);
+  const submenuCommands = manifest.contributes.menus['archvow.editorMenu'].map((m: { command: string }) => m.command);
+  assert.ok(submenuCommands.includes('archvow.showFile'));
+  assert.ok(submenuCommands.includes('archvow.findName'));
+  assert.ok(submenuCommands.includes('archvow.fileGuide'));
   const extension = fs.readFileSync(path.join(ROOT, 'src', 'extension.ts'), 'utf8');
   assert.match(extension, /registerCommand\('archvow\.showFile'/);
   assert.match(host, /\['show', line > 0 \? `\$\{relative\}:\$\{line\}` : relative, '--json'\]/);

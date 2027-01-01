@@ -353,6 +353,433 @@ public final class AdoptFlowRegression {
         check(panel.contains("if (refreshed && isFreezePage()) loadFreezePlan();"),
             "ArchvowPanel reloads freezePanel whenever workspace refresh pushes to detail tab");
         check(panel.contains("saveOpenDocuments();"), "ArchvowPanel flushes open editor documents on manual refresh");
+        check(panel.contains("ArchvowPanel.this.openComponentTarget(id, view);"),
+            "ArchvowPanel wires freezePanel openComponent directly to existing openComponentTarget (zero duplication)");
+
+        // 10. 1.7.10: SPK001 solutions, ARCH016 test-target picker + AI fix, and ARCH033 -> existing Component Specify + missing fallback
+        String solJson = """
+            {"dry_run":true,"file":".archvow/frozen.json","template":"pyspark-pipeline@3.7.7",
+             "layers":["p0_common","p1_domain","p2_io","p3_jobs","p4_entrypoints"],
+             "io_layers":[{"layer":"p2_io","canonical_dir":"src/bpc/p2_io/","mapped_paths":[],"component_types":["reader","writer"]}],
+             "free_test_dirs":["tests/integration"],
+             "components":[
+               {"id":"spark_helper","layer":"p0_common","feature":"scripts","type":"utility","source":"scripts/spark_helper.py","test":"tests/p0_common/test_spark_helper.py"},
+               {"id":"process_bmc_bpc","layer":"p1_domain","feature":"scripts","type":"transformation","source":"scripts/process_bmc_bpc.py","test":"tests/p1_domain/test_process_bmc_bpc.py"},
+               {"id":"spark_io_reader","layer":"p2_io","feature":"scripts","type":"reader","source":"src/bpc/p2_io/spark_io_reader.py","test":"tests/p2_io/test_spark_io_reader.py"}],
+             "counts":{"active_freezable":6,"frozen":0,"stale_frozen":0,"floor":0,"warnings":0,"unmapped":0,"mapped":0,"unadopted":0,"ai_fixable":0},
+             "unmapped":[],"mapped":[],
+             "legacy":[
+               {"code":"ARCH016","file":"tests/spark_helper.py","line":0,"message":"legacy test","fix":"","component":"","ai_fixable":false,"command":null,"frozen":false,
+                "solution":{"kind":"test_move","classification":"matched","matched_component":"spark_helper","default_target":"comp:spark_helper","target_path":"tests/p0_common/test_spark_helper.py","free_test_dirs":["tests/integration"]}},
+               {"code":"ARCH016","file":"tests/common_functions.py","line":0,"message":"helper","fix":"","component":"","ai_fixable":false,"command":null,"frozen":false,
+                "solution":{"kind":"test_move","classification":"helper","matched_component":"","default_target":"","target_path":"","helper_test_dir":"tests/helpers","free_test_dirs":["tests/integration"]}},
+               {"code":"ARCH016","file":"tests/test_bmc_bpc_enat.py","line":0,"message":"unmatched","fix":"","component":"","ai_fixable":false,"command":null,"frozen":false,
+                "solution":{"kind":"test_move","classification":"unmatched_test","matched_component":"","default_target":"","target_path":"","inferred_name":"bmc_bpc_enat","free_test_dirs":["tests/integration"],
+                            "prefill":{"name":"bmc_bpc_enat","feature":"scripts","description":"Component tested by tests/test_bmc_bpc_enat.py"}}}],
+             "families":[
+               {"family":"SPARK","title":"PySpark rules","items":[
+                 {"code":"SPK001","file":"scripts/spark_helper.py","line":91,"message":"'.read' performs I/O; move it to an I/O layer (layer 'p0_common' is I/O-free)","fix":"","component":"spark_helper","ai_fixable":false,"frozen":false,"command":null,
+                  "occurrences":2,"files":["scripts/spark_helper.py"],"lines":[91,228],
+                  "details":[{"line":91,"message":"'.read' performs I/O","frozen":false},{"line":228,"message":"'.write' performs I/O","frozen":false}],
+                  "solution":{"kind":"io_move","current_layer":"p0_common","is_declared":true,"has_session_builder":true,
+                              "remap_blocked_reason":"File builds SparkSession (SPK003 requires 'p0_common')",
+                              "target_layers":[{"layer":"p2_io","canonical_path":"src/bpc/p2_io/spark_helper.py","canonical_dir":"src/bpc/p2_io/","mapped_paths":[],"component_types":["reader","writer"]}],
+                              "existing_io_components":[{"id":"spark_io_reader","layer":"p2_io","feature":"scripts","type":"reader","source":"src/bpc/p2_io/spark_io_reader.py","test":"tests/p2_io/test_spark_io_reader.py"}],
+                              "prefill":{"type":"reader","name":"spark_helper_io","feature":"scripts","description":"I/O helpers extracted from spark_helper"}}}]},
+               {"family":"ARCH","title":"Architecture","items":[
+                 {"code":"ARCH033","file":".archvow/features/scripts/components/process_bmc_bpc.vow","line":0,"message":"'process_bmc_bpc' is implemented but 9 decision(s) are still to make","fix":"","component":"process_bmc_bpc","ai_fixable":false,"frozen":false,
+                  "command":{"name":"decision make","values":{"component":"process_bmc_bpc"},"text":"archvow decision make process_bmc_bpc","missing":["number"],"readOnly":false},
+                  "solution":{"kind":"open_specify","component":"process_bmc_bpc","component_exists":true,"view":0,"open_count":9,"prefill":{"name":"process_bmc_bpc","feature":"scripts","description":"Component process_bmc_bpc"}}},
+                 {"code":"ARCH033","file":".archvow/features/scripts/components/ghost_job.vow","line":0,"message":"'ghost_job' is implemented but 2 decision(s) are still to make","fix":"","component":"ghost_job","ai_fixable":false,"frozen":false,
+                  "command":{"name":"decision make","values":{"component":"ghost_job"},"text":"archvow decision make ghost_job","missing":["number"],"readOnly":false},
+                  "solution":{"kind":"open_specify","component":"ghost_job","component_exists":false,"view":0,"open_count":2,"prefill":{"name":"ghost_job","feature":"scripts","description":"Component ghost_job"}}}]}],
+             "floor":[]}""";
+        ArchvowFreezeTriage.Plan solPlan = ArchvowFreezeTriage.parse(solJson);
+        check(solPlan != null && solPlan.ioLayers().size() == 1 && solPlan.components().size() == 3, "solution metadata parsed");
+        List<String> solEvents = new java.util.ArrayList<>();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            ArchvowFreezePanel fp3 = new ArchvowFreezePanel(new ArchvowFreezePanel.Host() {
+                @Override public void refreshPlan() { }
+                @Override public void confirmCli(String title, List<String> cmdArgs) { solEvents.add("cli:" + String.join(" ", cmdArgs)); }
+                @Override public void openFile(String path, int line) { solEvents.add("open:" + path + ":" + line); }
+                @Override public void adoptFile(String path) { }
+                @Override public void openCommand(String name, Map<String, String> values) { solEvents.add("cmd:" + name + ":" + values); }
+                @Override public void openComponent(String id, int view) { solEvents.add("comp:" + id + ":" + view); }
+                @Override public void copyAiFix(String title, String md) { solEvents.add("ai:" + title + "\n" + md); }
+                @Override public String projectName() { return "bpc"; }
+            }, false);
+            fp3.showPlan(solPlan, "");
+
+            // SPK001: blocked remap is hidden (no disabled noise), create p2_io opens component add, split prompt copies grounded markdown
+            javax.swing.JButton remapBtn = findByName(fp3, "archvow.freeze.spk.remap.scripts/spark_helper.py", javax.swing.JButton.class);
+            javax.swing.JButton createIoBtn = findByName(fp3, "archvow.freeze.spk.create.scripts/spark_helper.py", javax.swing.JButton.class);
+            javax.swing.JButton splitBtn = findByName(fp3, "archvow.freeze.spk.split.scripts/spark_helper.py", javax.swing.JButton.class);
+            check(remapBtn == null, "SPK001 hides Remap button when remap is blocked by SPK003");
+            check(createIoBtn != null && splitBtn != null && splitBtn.isEnabled(), "SPK001 offers create p2_io + AI split");
+
+            // Layout geometry check at 920px: solBox text stays flush-left (alignmentX=0) and row buttons never clip past 920px
+            fp3.setSize(920, 900);
+            layoutTree(fp3);
+            javax.swing.JTextArea spkPath = findByName(fp3, "archvow.freeze.spk.path.scripts/spark_helper.py", javax.swing.JTextArea.class);
+            check(spkPath != null, "SPK001 path text area present");
+            java.awt.Point pathPt = javax.swing.SwingUtilities.convertPoint(spkPath, 0, 0, fp3);
+            java.awt.Point createPt = javax.swing.SwingUtilities.convertPoint(createIoBtn, 0, 0, fp3);
+            check(Math.abs(pathPt.x - createPt.x) <= 8 && pathPt.x <= 40,
+                "SPK001 solBox text aligns flush-left with its action buttons (no BoxLayout center-shift): pathX=" + pathPt.x + " btnX=" + createPt.x);
+            javax.swing.JButton spkOpenBtn = findByName(fp3, "archvow.freeze.open.SPK001", javax.swing.JButton.class);
+            java.awt.Point openPt = javax.swing.SwingUtilities.convertPoint(spkOpenBtn, 0, 0, fp3);
+            check(openPt.x + spkOpenBtn.getWidth() <= 920,
+                "SPK001 row buttons fit within 920px viewport without right-edge clipping: right=" + (openPt.x + spkOpenBtn.getWidth()));
+
+            createIoBtn.doClick();
+            check(solEvents.stream().anyMatch(e -> e.startsWith("cmd:component add:") && e.contains("reader")), "Create p2_io prefills reader");
+            splitBtn.doClick();
+            check(solEvents.stream().anyMatch(e -> e.startsWith("ai:") && e.contains("src/bpc/p2_io/spark_io_reader.py") && e.contains("Never edit `.archvow/`")),
+                "SPK001 AI split prompt targets declared p2_io component");
+
+            // ARCH016: helper starts unselected (no blind conftest auto-pick), selecting tests/helpers/ enables AI fix & batch (2)
+            check(!collectTexts(fp3).contains("Proposed target:"), "ARCH016 removes duplicate Proposed target subtitle");
+            javax.swing.JButton helperAi = findByName(fp3, "archvow.freeze.aifix.ARCH016.tests/common_functions.py", javax.swing.JButton.class);
+            check(helperAi != null && !helperAi.isEnabled(), "Helper AI fix disabled until target chosen");
+            javax.swing.JComboBox<?> helperBox = findByName(fp3, "archvow.freeze.testTarget.tests/common_functions.py", javax.swing.JComboBox.class);
+            check(helperBox != null && helperBox.getSelectedIndex() == 0, "Helper target dropdown starts unselected");
+            helperBox.setSelectedIndex(1); // Move helper -> tests/helpers/common_functions.py
+            javax.swing.JButton legacyBatch = findByName(fp3, "archvow.freeze.aifix.legacy", javax.swing.JButton.class);
+            javax.swing.JButton createUnmatched = findByName(fp3, "archvow.freeze.arch016.create.tests/test_bmc_bpc_enat.py", javax.swing.JButton.class);
+            check(legacyBatch != null && legacyBatch.getText().contains("(2)"), "ARCH016 batch AI fix button shows 2 ready after choosing tests/helpers/");
+            check(createUnmatched != null, "Unmatched test file offers + Create component");
+            legacyBatch.doClick();
+            check(solEvents.stream().anyMatch(e -> e.startsWith("ai:") && e.contains("tests/p0_common/test_spark_helper.py") && e.contains("tests/helpers/common_functions.py")),
+                "ARCH016 batch AI prompt lists matched component test and tests/helpers/ target");
+
+            // ARCH033: existing component opens existing Component Decisions view (tab 0), never decision make form
+            javax.swing.JButton specBtn = findByName(fp3, "archvow.freeze.specify.process_bmc_bpc", javax.swing.JButton.class);
+            check(specBtn != null && specBtn.getText().contains("Open in Specify (9)"), "ARCH033 opens existing Specify view");
+            check(findByName(fp3, "archvow.freeze.prepare.ARCH033", javax.swing.JButton.class) == null, "ARCH033 no longer shows raw Prepare fix: decision make");
+            specBtn.doClick();
+            check(solEvents.contains("comp:process_bmc_bpc:0"), "Clicking Open in Specify navigates directly to existing component tab 0");
+
+            // ARCH033 missing component: shows warning banner with prefilled + Create component button
+            javax.swing.JButton missingBtn = findByName(fp3, "archvow.freeze.missing.ghost_job", javax.swing.JButton.class);
+            check(missingBtn != null, "Missing component shows Create component first action");
+            missingBtn.doClick();
+            javax.swing.JButton bannerCreate = findByName(fp3, "archvow.freeze.missingComp.create", javax.swing.JButton.class);
+            check(bannerCreate != null, "Inline warning banner renders prefilled + Create component button");
+            bannerCreate.doClick();
+            check(solEvents.stream().anyMatch(e -> e.startsWith("cmd:component add:") && e.contains("ghost_job")),
+                "Warning banner Create button opens prefilled component add form");
+        });
+
+        // 11. 1.7.11: SPK001 caller layer conflicts, read/write role readiness, native component edit wiring (no alert dialogs), and dual AI split prompt
+        String spkBlockedJson = """
+            {"dry_run":true,"file":".archvow/frozen.json","template":"pyspark-pipeline@3.7.7",
+             "layers":["p0_common","p1_domain","p2_io","p3_jobs","p4_entrypoints"],
+             "io_layers":[{"layer":"p2_io","canonical_dir":"scripts/p2_io/","mapped_paths":[],"component_types":["reader","writer"]}],
+             "free_test_dirs":[],"components":[],
+             "counts":{"active_freezable":1,"frozen":0,"stale_frozen":0,"floor":0,"warnings":0,"unmapped":0,"mapped":0,"unadopted":0,"ai_fixable":0},
+             "unmapped":[],"mapped":[],"legacy":[],"floor":[],
+             "families":[{"family":"SPARK","title":"PySpark style and layer purity","items":[
+               {"code":"SPK001","file":"scripts/spark_helper.py","line":91,"message":"'.read' performs I/O; move it to an I/O layer (layer 'p0_common' is I/O-free)","fix":"","component":"spark_helper","ai_fixable":false,"frozen":false,"command":null,
+                "occurrences":2,"files":["scripts/spark_helper.py"],"lines":[91,228],
+                "details":[{"line":91,"op":"read","message":"'.read' performs I/O","frozen":false},{"line":228,"op":"write","message":"'.write' performs I/O","frozen":false}],
+                "solution":{"kind":"io_move","current_layer":"p0_common","is_declared":true,"has_session_builder":true,
+                            "remap_blocked_reason":"File builds SparkSession (SPK003 requires 'p0_common')",
+                            "io_ops":{"read":1,"write":1,"other":0},"required_roles":["reader","writer"],
+                            "allowed_caller_layers":["p2_io","p3_jobs"],
+                            "callers":[
+                              {"id":"process_sic","layer":"p1_domain","file":"scripts/process_sic.py","uses":[],"compatible":false},
+                              {"id":"bpc_job","layer":"p3_jobs","file":"scripts/p3_jobs/bpc_job.py","uses":["bpc_schema"],"compatible":true}],
+                            "target_layers":[{"layer":"p2_io","canonical_path":"scripts/p2_io/spark_helper.py","canonical_dir":"scripts/p2_io/","mapped_paths":[],"component_types":["reader","writer"],"role_types":{"reader":"reader","writer":"writer"}}],
+                            "existing_io_components":[{"id":"spark_helper_io_reader","layer":"p2_io","type":"reader","role":"reader","source":"scripts/p2_io/spark_helper_io_reader.py","open_decisions":4,"missing_uses_types":["schema"],"ready":false}],
+                            "role_prefills":{"reader":{"type":"reader","name":"spark_helper_io","feature":"bmc","description":"Read I/O"},"writer":{"type":"writer","name":"spark_helper_io","feature":"bmc","description":"Write I/O"}},
+                            "prefill":{"type":"writer","name":"spark_helper_io","feature":"bmc","description":"Write I/O"}}}]}]}""";
+        ArchvowFreezeTriage.Plan spkBlockedPlan = ArchvowFreezeTriage.parse(spkBlockedJson);
+        List<String> diagEvents = new java.util.ArrayList<>();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            ArchvowFreezePanel fp4 = new ArchvowFreezePanel(new ArchvowFreezePanel.Host() {
+                @Override public void refreshPlan() { }
+                @Override public void confirmCli(String title, List<String> cmdArgs) { diagEvents.add("cli:" + String.join(" ", cmdArgs)); }
+                @Override public void openFile(String path, int line) { diagEvents.add("open:" + path + ":" + line); }
+                @Override public void adoptFile(String path) { }
+                @Override public void openCommand(String name, Map<String, String> values) { diagEvents.add("cmd:" + name + ":" + values); }
+                @Override public void openComponent(String id, int view) { diagEvents.add("comp:" + id + ":" + view); }
+                @Override public void copyAiFix(String title, String md) { diagEvents.add("ai:" + title + "\n" + md); }
+                @Override public String projectName() { return "bmc_bpc"; }
+            }, false);
+            fp4.showPlan(spkBlockedPlan, "");
+            javax.swing.JButton splitBtn = findByName(fp4, "archvow.freeze.spk.split.scripts/spark_helper.py", javax.swing.JButton.class);
+            javax.swing.JButton freezeNow = findByName(fp4, "archvow.freeze.spk.freezeNow.scripts/spark_helper.py", javax.swing.JButton.class);
+            javax.swing.JButton createWriter = findByName(fp4, "archvow.freeze.spk.create.scripts/spark_helper.py.writer", javax.swing.JButton.class);
+            javax.swing.JButton wireBtn = findByName(fp4, "archvow.freeze.spk.wire.bpc_job", javax.swing.JButton.class);
+            javax.swing.JButton specReader = findByName(fp4, "archvow.freeze.spk.specify.spark_helper_io_reader", javax.swing.JButton.class);
+            check(splitBtn != null && !splitBtn.isEnabled(), "SPK001 disables AI split when caller layer conflict / missing writer / unready reader exist");
+            check(freezeNow != null && freezeNow.isEnabled(), "SPK001 surfaces primary Freeze SPK001 for now on layer conflict");
+            check(createWriter != null, "SPK001 offers + Create p2_io writer when .write lines exist");
+            check(wireBtn != null, "SPK001 offers native Wire uses button for compatible p3_jobs caller");
+            check(specReader != null, "SPK001 offers Open in Specify for unready reader");
+            wireBtn.doClick();
+            check(diagEvents.stream().anyMatch(e -> e.startsWith("cmd:component edit:") && e.contains("bpc_job") && e.contains("bpc_schema,spark_helper_io_reader")),
+                "Wire uses opens native component edit form with merged uses (no alert dialog)");
+            createWriter.doClick();
+            check(diagEvents.stream().anyMatch(e -> e.startsWith("cmd:component add:") && e.contains("writer")),
+                "Create writer opens native component add form prefilled with writer");
+            specReader.doClick();
+            check(diagEvents.contains("comp:spark_helper_io_reader:0"), "Open in Specify navigates directly to reader tab 0");
+            freezeNow.doClick();
+            check(diagEvents.contains("cli:freeze --file scripts/spark_helper.py --rule SPK001 --json"),
+                "Freeze SPK001 for now invokes scoped freeze CLI");
+        });
+
+        // Ready state: wired p3_jobs caller + ready reader & writer -> AI split enabled and emits dual Reads/Writes prompt
+        String spkReadyJson = """
+            {"dry_run":true,"file":".archvow/frozen.json","template":"pyspark-pipeline@3.7.7",
+             "layers":["p0_common","p1_domain","p2_io","p3_jobs","p4_entrypoints"],
+             "io_layers":[{"layer":"p2_io","canonical_dir":"scripts/p2_io/","mapped_paths":[],"component_types":["reader","writer"]}],
+             "free_test_dirs":[],"components":[],
+             "counts":{"active_freezable":1,"frozen":0,"stale_frozen":0,"floor":0,"warnings":0,"unmapped":0,"mapped":0,"unadopted":0,"ai_fixable":0},
+             "unmapped":[],"mapped":[],"legacy":[],"floor":[],
+             "families":[{"family":"SPARK","title":"PySpark style and layer purity","items":[
+               {"code":"SPK001","file":"scripts/spark_helper.py","line":91,"message":"'.read' performs I/O","fix":"","component":"spark_helper","ai_fixable":false,"frozen":false,"command":null,
+                "occurrences":2,"files":["scripts/spark_helper.py"],"lines":[91,228],
+                "details":[{"line":91,"op":"read","message":"'.read' performs I/O","frozen":false},{"line":228,"op":"write","message":"'.write' performs I/O","frozen":false}],
+                "solution":{"kind":"io_move","current_layer":"p0_common","is_declared":true,"has_session_builder":true,
+                            "remap_blocked_reason":"File builds SparkSession (SPK003 requires 'p0_common')",
+                            "io_ops":{"read":1,"write":1,"other":0},"required_roles":["reader","writer"],
+                            "allowed_caller_layers":["p2_io","p3_jobs"],
+                            "callers":[{"id":"bpc_job","layer":"p3_jobs","file":"scripts/p3_jobs/bpc_job.py","uses":["bpc_schema","spark_helper_io_reader","spark_helper_io_writer"],"compatible":true}],
+                            "target_layers":[{"layer":"p2_io","canonical_path":"scripts/p2_io/spark_helper.py","canonical_dir":"scripts/p2_io/","mapped_paths":[],"component_types":["reader","writer"],"role_types":{"reader":"reader","writer":"writer"}}],
+                            "existing_io_components":[
+                              {"id":"spark_helper_io_reader","layer":"p2_io","type":"reader","role":"reader","source":"scripts/p2_io/spark_helper_io_reader.py","open_decisions":0,"missing_uses_types":[],"ready":true},
+                              {"id":"spark_helper_io_writer","layer":"p2_io","type":"writer","role":"writer","source":"scripts/p2_io/spark_helper_io_writer.py","open_decisions":0,"missing_uses_types":[],"ready":true}],
+                            "role_prefills":{},"prefill":{}}}]}]}""";
+        ArchvowFreezeTriage.Plan spkReadyPlan = ArchvowFreezeTriage.parse(spkReadyJson);
+        List<String> readyEvents = new java.util.ArrayList<>();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            ArchvowFreezePanel fp5 = new ArchvowFreezePanel(new ArchvowFreezePanel.Host() {
+                @Override public void refreshPlan() { }
+                @Override public void confirmCli(String title, List<String> cmdArgs) { }
+                @Override public void openFile(String path, int line) { }
+                @Override public void adoptFile(String path) { }
+                @Override public void openCommand(String name, Map<String, String> values) { }
+                @Override public void copyAiFix(String title, String md) { readyEvents.add(title + "\n" + md); }
+                @Override public String projectName() { return "bmc_bpc"; }
+            }, false);
+            fp5.showPlan(spkReadyPlan, "");
+            javax.swing.JButton splitBtn = findByName(fp5, "archvow.freeze.spk.split.scripts/spark_helper.py", javax.swing.JButton.class);
+            check(splitBtn != null && splitBtn.isEnabled() && splitBtn.getText().contains("spark_helper_io_reader + spark_helper_io_writer"),
+                "Ready dual reader+writer unlocks AI split button");
+            splitBtn.doClick();
+            check(readyEvents.size() == 1
+                && readyEvents.get(0).contains("Reads → `spark_helper_io_reader`")
+                && readyEvents.get(0).contains("Writes → `spark_helper_io_writer`")
+                && readyEvents.get(0).contains("Verified Callers")
+                && !readyEvents.get(0).contains("archvow component edit <caller>"),
+                "Dual AI split prompt splits reads/writes and lists verified callers");
+        });
+
+        // 12. 1.7.12: Universal red rule pill with upright i inside, AST hints, SPK002/SPK003 cards, and ViewState filter/scroll preservation
+        String hintJson = """
+            {"dry_run":true,"file":".archvow/frozen.json","template":"pyspark-pipeline@3.7.7",
+             "layers":["p0_common","p1_domain","p2_io","p3_jobs","p4_entrypoints"],
+             "io_layers":[],"free_test_dirs":[],"components":[],
+             "counts":{"active_freezable":3,"frozen":0,"stale_frozen":0,"floor":1,"warnings":0,"unmapped":1,"mapped":0,"unadopted":1,"ai_fixable":0},
+             "unmapped":[{"file":"scripts/process_bpc_transco.py","folder":"scripts/","code":"ARCH001","line":0,"message":"unmapped","frozen":false,
+                          "hint":{"suggested_layer":"p3_jobs","signals":["Spark actions (.head)"],"reason":"Mixed legacy job","warn_layers":{"p1_domain":"p1_domain is lazy-only; prefer p3_jobs."}}}],
+             "mapped":[],"legacy":[],
+             "floor":[{"code":"SEC001","rule_title":"Hardcoded secret","file":"scripts/cfg.py","line":4,"message":"secret","fix":"Use env var","command":null}],
+             "families":[{"family":"SPARK","title":"PySpark style and layer purity","items":[
+               {"code":"SPK002","rule_title":"Spark action in a lazy layer","file":"scripts/process_bpc_transco.py","line":52,"occurrences":2,"message":"'.head()' triggers execution","fix":"Move to p3_jobs","frozen":false,"command":null,
+                "solution":{"kind":"lazy_violation","current_layer":"p1_domain","is_declared":false,"suggested_layer":"p3_jobs","can_remap":true}},
+               {"code":"SPK003","rule_title":"SparkSession built outside the session layer","file":"scripts/process_bpc_transco.py","line":83,"occurrences":1,"message":"build the SparkSession only in 'p0_common'","fix":"Use p0_common","frozen":false,"command":null,
+                "solution":{"kind":"session_violation","current_layer":"p3_jobs","session_layer":"p0_common","in_main_guard":true,"is_declared":true,"can_remap":false}}]}]}""";
+        ArchvowFreezeTriage.Plan hintPlan = ArchvowFreezeTriage.parse(hintJson);
+        List<String> hintEvents = new java.util.ArrayList<>();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            ArchvowFreezePanel fp6 = new ArchvowFreezePanel(new ArchvowFreezePanel.Host() {
+                @Override public void refreshPlan() { }
+                @Override public void confirmCli(String title, List<String> cmdArgs) { hintEvents.add("cli:" + String.join(" ", cmdArgs)); }
+                @Override public void openFile(String path, int line) { }
+                @Override public void adoptFile(String path) { }
+                @Override public void openCommand(String name, Map<String, String> values) { }
+                @Override public void openRule(String code) { hintEvents.add("rule:" + code); }
+            }, false);
+            fp6.showPlan(hintPlan, "");
+
+            // Universal red rule pill with upright (non-italic) round i inside the pill on SPK003 & FLOOR SEC001
+            javax.swing.JPanel spk003Pill = findByName(fp6, "archvow.rulePill.SPK003", javax.swing.JPanel.class);
+            javax.swing.JButton spk003Code = findByName(fp6, "archvow.rulePill.code.SPK003", javax.swing.JButton.class);
+            javax.swing.JButton spk003Info = findByName(fp6, "archvow.rulePill.info.SPK003", javax.swing.JButton.class);
+            javax.swing.JButton sec001Info = findByName(fp6, "archvow.rulePill.info.SEC001", javax.swing.JButton.class);
+            check(spk003Pill != null && spk003Code != null && spk003Info != null && sec001Info != null,
+                "Universal rule pill renders code + round i inside pill for SPARK and FLOOR rules");
+            check(spk003Info.getParent() == spk003Pill && spk003Code.getParent() == spk003Pill,
+                "Round i icon sits INSIDE the red rule pill alongside the code");
+            check(!spk003Info.getFont().isItalic() && "i".equals(spk003Info.getText()),
+                "Round i icon is upright (non-italic)");
+            spk003Code.doClick();
+            check(hintEvents.contains("rule:SPK003"), "Clicking rule code inside pill redirects to openRule");
+
+            // Popover includes View rule button redirecting to openRule (no alert dialog)
+            javax.swing.JPopupMenu pop = ArchvowRuleBadge.buildPopover("SPK003", "SparkSession built outside the session layer",
+                "SparkSession.builder outside p0_common", "Use p0_common", false, c -> hintEvents.add("popRule:" + c));
+            javax.swing.JButton viewRuleBtn = findByName(pop, "archvow.rulePill.viewRule.SPK003", javax.swing.JButton.class);
+            check(viewRuleBtn != null, "Info popover offers View rule in ArchVow redirect button");
+            viewRuleBtn.doClick();
+            check(hintEvents.contains("popRule:SPK003"), "View rule button redirects to rule docs");
+
+            // AST hint quick-map & SPK002 Remap + SPK003 plain Freeze for now tooltip
+            javax.swing.JButton quickMap = findByName(fp6, "archvow.freeze.quickMap.scripts/process_bpc_transco.py", javax.swing.JButton.class);
+            javax.swing.JButton spk002Remap = findByName(fp6, "archvow.freeze.spk002.remap.scripts/process_bpc_transco.py", javax.swing.JButton.class);
+            javax.swing.JButton spk003Freeze = findByName(fp6, "archvow.freeze.spk003.freezeNow.scripts/process_bpc_transco.py", javax.swing.JButton.class);
+            check(quickMap != null && "→ p3_jobs".equals(quickMap.getText()), "AST hint offers quick → p3_jobs map button");
+            check(spk002Remap != null && spk003Freeze != null && "❄ Freeze for now".equals(spk003Freeze.getText()),
+                "SPK002 offers Remap and SPK003 offers plain Freeze for now");
+            check(spk003Freeze.getToolTipText() != null && spk003Freeze.getToolTipText().contains("SparkSession built outside the session layer"),
+                "Freeze button tooltip explains plain rule title");
+
+            // Filter + scroll ViewState survives Back navigation
+            javax.swing.JButton sparkFilter = findByName(fp6, "archvow.freeze.filter.fam:SPARK", javax.swing.JButton.class);
+            check(sparkFilter != null, "SPARK filter pill present");
+            sparkFilter.doClick();
+            check("fam:SPARK".equals(fp6.activeFilter()), "Clicking SPARK filter activates fam:SPARK");
+            ArchvowFreezePanel.ViewState saved = new ArchvowFreezePanel.ViewState();
+            saved.scrollY = 240;
+            fp6.captureState(saved, null);
+            ArchvowFreezePanel fp7 = new ArchvowFreezePanel(new ArchvowFreezePanel.Host() {
+                @Override public void refreshPlan() { }
+                @Override public void confirmCli(String title, List<String> cmdArgs) { }
+                @Override public void openFile(String path, int line) { }
+                @Override public void adoptFile(String path) { }
+                @Override public void openCommand(String name, Map<String, String> values) { }
+            }, false);
+            fp7.restoreState(saved);
+            check("fam:SPARK".equals(fp7.activeFilter()) && saved.scrollY == 240,
+                "Returning to Adopt / Freeze restores active filter and scroll position");
+
+            // Wrapped JTextArea uses DefaultCaret.NEVER_UPDATE so rebuild never self-scrolls JScrollPane
+            javax.swing.JTextArea sample = ArchvowOverviewCards.wrapped("sample", ArchvowOverviewCards.text(), 12f);
+            check(sample.getCaret() instanceof javax.swing.text.DefaultCaret dc
+                && dc.getUpdatePolicy() == javax.swing.text.DefaultCaret.NEVER_UPDATE,
+                "ArchvowOverviewCards.wrapped sets DefaultCaret.NEVER_UPDATE to prevent self-scrolling");
+        });
+        check(panel.contains("freezePanel.restoreState(freezeViewState);"),
+            "ArchvowPanel preserves freeze filter/query/scroll across Back navigation");
+
+        // 13. 1.7.13: Frozen items disappear from active tabs, Freeze all shows clean banner + 1-click View frozen, Frozen tab lists all frozen items
+        String mixedFrozenJson = """
+            {"dry_run":true,"file":".archvow/frozen.json","template":"pyspark-pipeline@3.7.7",
+             "layers":["p0_common","p1_domain","p2_io","p3_jobs","p4_entrypoints"],
+             "io_layers":[],"free_test_dirs":[],"components":[],
+             "counts":{"active_freezable":1,"frozen":1,"stale_frozen":0,"floor":0,"warnings":0,"unmapped":0,"mapped":0,"unadopted":0,"ai_fixable":0},
+             "unmapped":[],"mapped":[],"legacy":[],"floor":[],
+             "families":[{"family":"SPARK","title":"PySpark style and layer purity","items":[
+               {"code":"SPK002","rule_title":"Spark action","file":"scripts/a.py","line":10,"message":"head()","fix":"","frozen":false,"command":null},
+               {"code":"SPK003","rule_title":"SparkSession","file":"scripts/b.py","line":80,"message":"builder","fix":"","frozen":true,"command":null}]}]}""";
+        String allFrozenJson = """
+            {"dry_run":true,"file":".archvow/frozen.json","template":"pyspark-pipeline@3.7.7",
+             "layers":["p0_common","p1_domain","p2_io","p3_jobs","p4_entrypoints"],
+             "io_layers":[],"free_test_dirs":[],"components":[],
+             "counts":{"active_freezable":0,"frozen":2,"stale_frozen":0,"floor":0,"warnings":0,"unmapped":0,"mapped":0,"unadopted":0,"ai_fixable":0},
+             "unmapped":[],"mapped":[],"legacy":[],"floor":[],
+             "families":[{"family":"SPARK","title":"PySpark style and layer purity","items":[
+               {"code":"SPK002","rule_title":"Spark action","file":"scripts/a.py","line":10,"message":"head()","fix":"","frozen":true,"command":null},
+               {"code":"SPK003","rule_title":"SparkSession","file":"scripts/b.py","line":80,"message":"builder","fix":"","frozen":true,"command":null}]}]}""";
+        ArchvowFreezeTriage.Plan mixedFrozenPlan = ArchvowFreezeTriage.parse(mixedFrozenJson);
+        ArchvowFreezeTriage.Plan allFrozenPlan = ArchvowFreezeTriage.parse(allFrozenJson);
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            ArchvowFreezePanel fp8 = new ArchvowFreezePanel(new ArchvowFreezePanel.Host() {
+                @Override public void refreshPlan() { }
+                @Override public void confirmCli(String title, List<String> cmdArgs) { }
+                @Override public void openFile(String path, int line) { }
+                @Override public void adoptFile(String path) { }
+                @Override public void openCommand(String name, Map<String, String> values) { }
+            }, false);
+            fp8.showPlan(mixedFrozenPlan, "");
+            String allTxt = collectTexts(fp8);
+            check(allTxt.contains("scripts/a.py") && !allTxt.contains("scripts/b.py"),
+                "All tab hides frozen SPK003 and shows only active SPK002");
+            javax.swing.JButton frozenPill = findByName(fp8, "archvow.freeze.filter.frozen", javax.swing.JButton.class);
+            check(frozenPill != null && frozenPill.getText().contains("(1)"), "Frozen (1) pill visible");
+            frozenPill.doClick();
+            String fzTxt = collectTexts(fp8);
+            check(!fzTxt.contains("scripts/a.py") && fzTxt.contains("scripts/b.py"),
+                "Frozen tab shows frozen SPK003 and hides active SPK002");
+
+            // All frozen: reset to All -> shows allFrozen card + View frozen (2), clicking switches to Frozen tab showing both
+            javax.swing.JButton allPill = findByName(fp8, "archvow.freeze.filter.all", javax.swing.JButton.class);
+            allPill.doClick();
+            fp8.showPlan(allFrozenPlan, "");
+            javax.swing.JPanel allFrozenCard = findByName(fp8, "archvow.freeze.allFrozen", javax.swing.JPanel.class);
+            javax.swing.JButton viewFrozenBtn = findByName(fp8, "archvow.freeze.viewFrozen", javax.swing.JButton.class);
+            check(allFrozenCard != null && viewFrozenBtn != null && viewFrozenBtn.getText().contains("(2)"),
+                "Freeze all shows All active findings are frozen card + View frozen (2) button");
+            check(!collectTexts(fp8).contains("scripts/a.py") && !collectTexts(fp8).contains("scripts/b.py"),
+                "Freeze all hides all active rows from All tab");
+            viewFrozenBtn.doClick();
+            check("frozen".equals(fp8.activeFilter())
+                && collectTexts(fp8).contains("scripts/a.py") && collectTexts(fp8).contains("scripts/b.py"),
+                "Clicking View frozen (2) switches to Frozen tab showing all frozen items");
+
+            // 14. Overview Step 1 done, Checks card, quiet itemsLine, and Checks view expose clickable Frozen links (Architect only)
+            int[] frozenClicks = {0};
+            ArchvowOverviewCards.Actions ovActions = new ArchvowOverviewCards.Actions() {
+                @Override public void openComponents() { }
+                @Override public void openItems(int list) { }
+                @Override public void openProjectItems() { }
+                @Override public void openChecks() { }
+                @Override public void openFile(String path, int line) { }
+                @Override public void step(ArchvowOverview.FirstStep step) { }
+                @Override public void tryExample() { }
+                @Override public void openFrozen() { frozenClicks[0]++; }
+            };
+            ArchvowOverview.FirstSteps fs = new ArchvowOverview.FirstSteps(
+                List.of(
+                    new ArchvowOverview.FirstStep("freeze", "Adopt or freeze existing code", "28 frozen in .archvow/frozen.json — only new issues block", "archvow freeze", true),
+                    new ArchvowOverview.FirstStep("foundations", "Answer the foundations", "4 decisions", "archvow specify config", false)),
+                1, 1, "first", "bmc_bpc");
+            javax.swing.JPanel fsCard = ArchvowOverviewCards.firstSteps(fs, null, false, "strict", 28, true, false, ovActions);
+            ArchvowOverviewCards.Link stepFrozen = findByName(fsCard, "archvow.firstSteps.viewFrozen", ArchvowOverviewCards.Link.class);
+            check(stepFrozen != null && stepFrozen.getAccessibleContext().getAccessibleName().contains("View frozen (28)"),
+                "Done Step 1 exposes View frozen (28) link for Architect");
+            stepFrozen.click();
+            check(frozenClicks[0] == 1, "Clicking Step 1 View frozen opens frozen view");
+
+            javax.swing.JPanel fsCardDev = ArchvowOverviewCards.firstSteps(fs, null, false, "strict", 28, false, false, ovActions);
+            check(findByName(fsCardDev, "archvow.firstSteps.viewFrozen", ArchvowOverviewCards.Link.class) == null,
+                "Developer role hides Step 1 View frozen link");
+
+            ArchvowOverview.Finding f0 = new ArchvowOverview.Finding("Safety question", "ARCH035", "warning", "main.py", 1, "ARCH035 · main.py:1");
+            javax.swing.JPanel chkCard = ArchvowOverviewCards.checks(0, 29, 28, true, f0, "main_bmc_bpc_job", false, ovActions);
+            ArchvowOverviewCards.Link chkFrozen = findByName(chkCard, "archvow.checks.frozen", ArchvowOverviewCards.Link.class);
+            check(chkFrozen != null && chkFrozen.getAccessibleContext().getAccessibleName().contains("28 frozen"),
+                "Checks card exposes ❄ 28 frozen link for Architect");
+            chkFrozen.click();
+            check(frozenClicks[0] == 2, "Clicking Checks card frozen link opens frozen view");
+
+            javax.swing.JPanel itemsQuiet = ArchvowOverviewCards.itemsLine(true, 28, true, 0, 10, 0, 0, false, ovActions);
+            ArchvowOverviewCards.Link quietFrozen = findByName(itemsQuiet, "archvow.items.frozen", ArchvowOverviewCards.Link.class);
+            check(quietFrozen != null && quietFrozen.getAccessibleContext().getAccessibleName().contains("28 frozen"),
+                "Quiet itemsLine exposes ❄ 28 frozen when 0 errors & 0 warnings");
+            quietFrozen.click();
+            check(frozenClicks[0] == 3, "Clicking quiet itemsLine frozen link opens frozen view");
+
+            ArchvowChecksView cv = new ArchvowChecksView(true);
+            cv.role = "architect";
+            cv.onOpenFrozen(() -> frozenClicks[0]++);
+            com.google.gson.JsonObject chkJson = com.google.gson.JsonParser.parseString(
+                "{\"ok\":true,\"errors\":0,\"warnings\":1,\"frozen\":28,\"violations\":[{\"code\":\"ARCH035\",\"severity\":\"warning\",\"message\":\"msg\"}]}").getAsJsonObject();
+            cv.showData(chkJson, "", false);
+            ArchvowOverviewCards.Link cvFrozen = findByName(cv, "archvow.checks.viewFrozen", ArchvowOverviewCards.Link.class);
+            check(cvFrozen != null && cvFrozen.getAccessibleContext().getAccessibleName().contains("28 frozen"),
+                "Checks editor view exposes ❄ 28 frozen → View frozen for Architect");
+            cvFrozen.click();
+            check(frozenClicks[0] == 4, "Clicking Checks editor view frozen link opens frozen view");
+
+            cv.role = "developer";
+            cv.showData(chkJson, "", false);
+            check(findByName(cv, "archvow.checks.viewFrozen", ArchvowOverviewCards.Link.class) == null,
+                "Developer role hides Checks editor view frozen link");
+        });
         System.out.println("AdoptFlowRegression OK");
     }
 

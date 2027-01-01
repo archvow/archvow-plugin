@@ -117,6 +117,31 @@ export function activate(context: vscode.ExtensionContext): void {
       const same = editor !== undefined && editor.document.uri.toString() === target.toString();
       return p.showFile(target.fsPath, same ? editor.selection.active.line + 1 : 0);
     })),
+    vscode.commands.registerCommand('archvow.fileGuide', (uri?: unknown, line?: unknown) => withProject((p) => {
+      const targetUri = uri instanceof vscode.Uri ? uri
+        : (uri && typeof uri === 'object' && 'fsPath' in uri ? vscode.Uri.file(String((uri as { fsPath: string }).fsPath)) : undefined);
+      p.editorGuide.toggleGuide(targetUri, typeof line === 'number' ? line : undefined);
+    })),
+    vscode.commands.registerCommand('archvow.copyFilePrompt', (uri?: unknown) => withProject((p) => {
+      const targetUri = uri instanceof vscode.Uri ? uri
+        : (uri && typeof uri === 'object' && 'fsPath' in uri ? vscode.Uri.file(String((uri as { fsPath: string }).fsPath)) : undefined);
+      return p.editorGuide.copyPrompt(targetUri);
+    })),
+    vscode.commands.registerCommand('archvow.openFrozenView', () => withProject((p) => {
+      p.openFrozenView();
+    })),
+    vscode.commands.registerCommand('archvow.guideJumpLine', (line?: unknown) => withProject((p) => {
+      p.editorGuide.jumpToLine(Number(line) || 0);
+    })),
+    vscode.commands.registerCommand('archvow.guideOpenRule', (code?: unknown) => withProject((p) => {
+      return typeof code === 'string' && code ? p.openRule(code) : undefined;
+    })),
+    vscode.commands.registerCommand('archvow.guideOpenSpecify', (component?: unknown, viewIndex?: unknown) => withProject((p) => {
+      if (typeof component === 'string' && component) p.showComponentView(component, Number(viewIndex) || 0);
+    })),
+    vscode.commands.registerCommand('archvow.guideCloseThread', () => withProject((p) => {
+      p.editorGuide.closeThread();
+    })),
     // 0.18.0: the word under the caret (or the selection), searched where archvow keeps things
     vscode.commands.registerCommand('archvow.findName', (name?: unknown) => withProject((p) => {
       const editor = vscode.window.activeTextEditor;
