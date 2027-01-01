@@ -117,6 +117,7 @@
     <!-- the archvow workspace (org.archvow.idea) -->
     <notificationGroup id="Archvow" displayType="BALLOON"/>
     <fileEditorProvider implementation="org.archvow.idea.ArchvowEditorProvider"/>
+    <editorFactoryListener implementation="org.archvow.idea.ArchvowEditorGuide"/>
     <postStartupActivity implementation="org.archvow.idea.ArchvowOpenOnStartup"/>
     <!-- the navigation (Overview, Components, Commands) on the left; what is chosen opens in ONE editor tab -->
     <toolWindow id="Archvow" anchor="left" icon="/icons/archvowToolWindow.svg"
@@ -143,15 +144,25 @@
             text="Show Archvow" description="Show the Archvow tool window: Overview, Components, Commands">
       <add-to-group group-id="ToolsMenu" anchor="last"/>
     </action>
-    <action id="Archvow.ShowFile" class="org.archvow.idea.ShowFileArchvowAction" text="Show Archvow for This File"
-            description="The component that owns this file: what it uses, what uses it, the test behind each decision (archvow show &lt;file&gt;:&lt;line&gt;)">
+    <group id="Archvow.EditorMenu" text="Archvow" popup="true" icon="/icons/archvowToolWindow.svg">
+      <add-to-group group-id="EditorPopupMenu" anchor="last"/>
       <add-to-group group-id="EditorTabPopupMenu" anchor="last"/>
-      <add-to-group group-id="EditorPopupMenu" anchor="last"/>
-    </action>
-    <action id="Archvow.FindName" class="org.archvow.idea.FindNameArchvowAction" text="Find in Archvow Project"
-            description="Where this name is in the archvow project - spec, code, tests, examples, briefs - and the problems naming it (archvow show &lt;name&gt;)">
-      <add-to-group group-id="EditorPopupMenu" anchor="last"/>
-    </action>
+      <action id="Archvow.FileGuide" class="org.archvow.idea.ArchvowFileGuideAction"
+              text="File Guide"
+              description="Show ArchVow drifts, open decisions, and frozen findings for this file"/>
+      <action id="Archvow.CopyFilePrompt" class="org.archvow.idea.ArchvowCopyFilePromptAction"
+              text="Copy AI Fix Prompt for This File"
+              description="Copy a ready-to-paste AI fix prompt for this file's ArchVow drifts and frozen findings"/>
+      <separator/>
+      <action id="Archvow.ShowFile" class="org.archvow.idea.ShowFileArchvowAction" text="Show Archvow for This File"
+              description="The component that owns this file: what it uses, what uses it, the test behind each decision (archvow show &lt;file&gt;:&lt;line&gt;)"/>
+      <action id="Archvow.FindName" class="org.archvow.idea.FindNameArchvowAction" text="Find in Archvow Project"
+              description="Where this name is in the archvow project - spec, code, tests, examples, briefs - and the problems naming it (archvow show &lt;name&gt;)"/>
+      <separator/>
+      <action id="Archvow.OpenFrozen" class="org.archvow.idea.ArchvowOpenFrozenAction"
+              text="View All Frozen Findings"
+              description="Open Adopt / Freeze directly on the Frozen tab"/>
+    </group>
     <action id="Archvow.Refresh" class="org.archvow.idea.RefreshArchvowAction" text="Refresh Archvow"
             description="Reload the archvow specs and checks"/>
   </actions>

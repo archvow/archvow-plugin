@@ -131,7 +131,8 @@ test('the find field, the host and the editor action', () => {
   assert.match(host, /this\.cli\.run\(\['show', wanted, '--json'\]\)/);
   const command = manifest.contributes.commands.find((c: Json) => c.command === 'archvow.findName');
   assert.equal(command.title, 'Find in archvow project');
-  assert.ok(manifest.contributes.menus['editor/context'].some((m: Json) => m.command === 'archvow.findName'));
+  assert.ok(manifest.contributes.menus['editor/context'].some((m: Json) => m.submenu === 'archvow.editorMenu'));
+  assert.ok(manifest.contributes.menus['archvow.editorMenu'].some((m: Json) => m.command === 'archvow.findName'));
 });
 
 test('IntelliJ shows the same states (contract/forms/examples.expected.json)', () => {

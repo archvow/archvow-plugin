@@ -18,10 +18,12 @@ final class ArchvowChecksView extends JPanel {
     record Diagnostic(String code, String severity, String message, JsonObject source) {}
     private final JLabel heading = new JLabel();
     private final JLabel totals = new JLabel();
+    private final JPanel frozenSlot = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
     private final JLabel byRule = new JLabel();
     private final JLabel hint = new JLabel();
     private final DefaultListModel<Diagnostic> model = new DefaultListModel<>();
     private final JList<Diagnostic> list = new JList<>(model);
+    private final JPanel ruleBadgeSlot = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
     private final JTextArea details = new JTextArea();
     private final JButton inspect = new JButton();
     private final JButton reference = new JButton();
@@ -33,6 +35,7 @@ final class ArchvowChecksView extends JPanel {
     private Runnable onAll = () -> {};
     private Consumer<ArchvowGuidance.FileRef> onLocation = file -> {};
     private BiConsumer<String, Map<String, String>> onFix = (command, values) -> {};
+    private Runnable onOpenFrozen = () -> {};
     private boolean french;
     private final boolean inlineDetails;
 
@@ -60,7 +63,13 @@ final class ArchvowChecksView extends JPanel {
         headingRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         top.add(headingRow);
         top.add(Box.createVerticalStrut(7));
-        top.add(totals);
+        JPanel totalsRow = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 0, 0));
+        totalsRow.setOpaque(false);
+        totalsRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        totalsRow.add(totals);
+        frozenSlot.setOpaque(false);
+        totalsRow.add(frozenSlot);
+        top.add(totalsRow);
         top.add(Box.createVerticalStrut(3));
         top.add(byRule);
         top.add(Box.createVerticalStrut(5));
@@ -95,9 +104,14 @@ final class ArchvowChecksView extends JPanel {
             JPanel answer = new JPanel(new BorderLayout(0, 8));
             listScroll.setPreferredSize(new Dimension(0, 216));
             answer.add(listScroll, BorderLayout.NORTH);
+            JPanel detailWrap = new JPanel(new BorderLayout(0, 4));
+            detailWrap.setOpaque(false);
+            ruleBadgeSlot.setOpaque(false);
+            detailWrap.add(ruleBadgeSlot, BorderLayout.NORTH);
             JScrollPane info = new JScrollPane(details);
             info.setBorder(BorderFactory.createEmptyBorder());
-            answer.add(info, BorderLayout.CENTER);
+            detailWrap.add(info, BorderLayout.CENTER);
+            answer.add(detailWrap, BorderLayout.CENTER);
             JPanel actions = new JPanel(new ArchvowWrapLayout(FlowLayout.LEFT, 5, 0));
             actions.add(prepareFix);
             actions.add(openLocation);
@@ -118,6 +132,7 @@ final class ArchvowChecksView extends JPanel {
     void onOpenAll(Runnable handler) { onAll = handler == null ? () -> {} : handler; }
     void onOpenLocation(Consumer<ArchvowGuidance.FileRef> handler) { onLocation = handler == null ? file -> {} : handler; }
     void onPrepareFix(BiConsumer<String, Map<String, String>> handler) { onFix = handler == null ? (name, values) -> {} : handler; }
+    void onOpenFrozen(Runnable handler) { onOpenFrozen = handler == null ? () -> {} : handler; }
 
     void showData(JsonObject check, String failure, boolean fr) {
         french = fr;
@@ -128,6 +143,7 @@ final class ArchvowChecksView extends JPanel {
         int previousSelection = list.getSelectedIndex();
         allReferences.setText(fr ? "Référence des contrôles" : "Check reference");
         model.clear();
+        frozenSlot.removeAll();
         if (check == null) {
             totals.setText(fr ? "Résultat indisponible" : "No check result available");
             totals.setForeground(errorColor());
@@ -140,10 +156,21 @@ final class ArchvowChecksView extends JPanel {
             boolean ok = ArchvowGrammar.flag(check, "ok");
             int errors = count(check, "errors");
             int warnings = count(check, "warnings");
+            int frozen = ArchvowGrammar.number(check, "frozen");
             totals.setText((ok ? (fr ? "VALIDÉ" : "PASSED") : (fr ? "NON VALIDÉ" : "FAILED"))
                 + "  ·  " + errors + (fr ? " erreurs" : " errors") + "  ·  "
                 + warnings + (fr ? " avertissements" : " warnings"));
             totals.setForeground(ok ? successColor() : errorColor());
+            if (frozen > 0 && ArchvowRole.offered(role, "freeze")) {
+                JLabel sep = new JLabel("  ·  ");
+                sep.setForeground(ArchvowOverviewCards.muted());
+                frozenSlot.add(sep);
+                ArchvowOverviewCards.Link fl = new ArchvowOverviewCards.Link(
+                    fr ? "❄ " + frozen + " gelés → Voir les gelés" : "❄ " + frozen + " frozen → View frozen",
+                    () -> onOpenFrozen.run());
+                fl.setName("archvow.checks.viewFrozen");
+                frozenSlot.add(fl);
+            }
             byRule.setText(byRule(check, fr));
             byRule.setVisible(!byRule.getText().isEmpty());
             hint.setText(inlineDetails ? "" : fr ? "Sélectionne un diagnostic pour ouvrir son détail dans l’éditeur."
@@ -200,6 +227,16 @@ final class ArchvowChecksView extends JPanel {
         Diagnostic selected = list.getSelectedValue();
         inspect.setEnabled(selected != null && !selected.code().isBlank());
         reference.setEnabled(selected != null && !selected.code().isBlank());
+        ruleBadgeSlot.removeAll();
+        if (selected != null && !selected.code().isBlank()) {
+            String title = ArchvowGrammar.str(selected.source(), "title");
+            ruleBadgeSlot.add(ArchvowRuleBadge.pill(selected.code(), title, "", french, onCode));
+            if (!title.isBlank()) {
+                ruleBadgeSlot.add(ArchvowOverviewCards.label(title, ArchvowOverviewCards.muted(), Font.PLAIN, 11.5f));
+            }
+        }
+        ruleBadgeSlot.revalidate();
+        ruleBadgeSlot.repaint();
         if (selected == null) {
             openLocation.setVisible(false);
             prepareFix.setVisible(false);
