@@ -391,7 +391,7 @@ Quand vous modifiez un fichier qu'un autre a écrit, gardez son `@author` et ajo
 
 ## Jamais
 11. Ne modifiez jamais `.archvow/` à la main (seulement par les commandes archvow ci-dessus qui vous
-    reviennent - `question add`, `assumption add`, `hazard question`, `invariant question`, `decision question`{% if mode != 'strict' %}, `component add`, `hazard add`, `invariant add`, `rule add`{% endif %} - en commitant ce qu'elles changent), ni ce fichier, `CLAUDE.md`,
+    reviennent - `question add`, `assumption add`, `hazard question`, `invariant question`, `decision question`{% if mode != 'strict' %}, `decision propose`, `feature add`, `component add`, `hazard add`, `invariant add`, `rule add`{% endif %} - en commitant ce qu'elles changent), ni ce fichier, `CLAUDE.md`,
     `ruff.toml`, `.githooks/` ou
     {% if ci_tool == 'gitlab' %}`.gitlab-ci.yml`{% elif ci_tool == 'github' %}`.github/workflows/`{% elif ci_tool == 'jenkins' %}`Jenkinsfile`{% else %}la configuration de la CI{% endif %}{% if platform == 'gitlab' %}, `.gitlab/`{% elif platform == 'github' %}, `.github/`{% endif %} ; n'ajoutez jamais de `# noqa`,
     de `# type: ignore` ni d'exemption ; ne supprimez, ne sautez (skip) et n'affaiblissez jamais un
