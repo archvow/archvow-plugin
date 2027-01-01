@@ -1,5 +1,5 @@
 name: python-app
-version: 3.7.7                  # archvow's templates carry its version
+version: 3.7.8                  # archvow's templates carry its version
 archvow: ">=3.7,<4"
 languages: [en, fr]
 default: true                   # the template `archvow init` uses without -t
@@ -179,16 +179,19 @@ layers:
     may_import: [p0_common, p1_domain]
     io_allowed: true
     forbidden_imports: [subprocess]
+    adopt_names: [crud, repository, repositories, db, database, io, readers, reader, writers, writer, storage, clients, client, adapters, migrations, sources, sinks, gateways]
     must_never: ["hold business rules beyond mapping data", "parse command-line arguments"]
   - name: p3_services
     description: Services - one operation each, calling repositories and clients and applying the domain's rules
     may_import: [p0_common, p1_domain, p2_io]
     io_allowed: false
+    adopt_names: [services, service, jobs, job, pipelines, pipeline, usecases, use_cases, workflows]
     must_never: ["parse command-line arguments", "print to the terminal"]
   - name: p4_entrypoints
     description: Entry points - the command line, which parses arguments, calls a service and sets the exit code
     may_import: [p0_common, p1_domain, p3_services]
     io_allowed: false
+    adopt_names: [cli, commands, main, app, entrypoints, entrypoint, __main__, server]
     must_never: ["call a repository or a client directly (use a service)", "hold business rules"]
 
 component_types:

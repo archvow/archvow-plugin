@@ -1,5 +1,5 @@
 name: pyspark-pipeline
-version: 3.7.7                  # archvow's templates carry its version
+version: 3.7.8                  # archvow's templates carry its version
 archvow: ">=3.7,<4"
 languages: [en, fr]
 extends: python-base
@@ -66,6 +66,8 @@ file_conditions:
 # Third-party packages the code may import without approval (ARCH023); the `dependencies` answer
 # adds a project's own. Names as imported (import yaml -> yaml). Standard library: always allowed.
 dependencies: [pyspark, py4j, pytest, hypothesis]
+detect:
+  imports: [pyspark]
 # Packages approved only in one folder: the Airflow DAG may import Airflow, the pipeline code may not.
 dependencies_by_path:
   dags: [airflow, pendulum]
@@ -321,12 +323,14 @@ layers:
     description: Shared foundations - SparkSession factory, configuration, constants
     may_import: []
     io_allowed: false
+    adopt_names: [spark, session]
     must_never: ["perform I/O", "hold business logic"]
   - name: p1_domain
     description: Schemas and pure, lazy DataFrame -> DataFrame transformations
     may_import: [p0_common]
     io_allowed: false
     lazy_only: true
+    adopt_names: [transformations, transforms, transformation]
     forbidden_imports: [os, pathlib, shutil, subprocess, io, requests, boto3, pandas]
     must_never:
       - "read or write data (no spark.read, .write, open())"
@@ -337,16 +341,19 @@ layers:
     may_import: [p0_common, p1_domain]
     io_allowed: true
     forbidden_imports: [subprocess]
+    adopt_names: [io, readers, reader, writers, writer, storage, sources, sinks, connectors, clients, adapters]
     must_never: ["transform business data beyond enforcing the schema"]
   - name: p3_jobs
     description: Jobs wiring readers, transformations and writers together
     may_import: [p0_common, p1_domain, p2_io]
     io_allowed: false
+    adopt_names: [jobs, job, pipelines, pipeline, workflows, services, service]
     must_never: ["read or write directly (use p2_io components)"]
   - name: p4_entrypoints
     description: Process entry points (CLI, scheduler, Databricks/EMR job)
     may_import: [p0_common, p3_jobs]
     io_allowed: false
+    adopt_names: [cli, commands, main, app, entrypoints, entrypoint, __main__]
     must_never: ["contain pipeline logic"]
 
 component_types:

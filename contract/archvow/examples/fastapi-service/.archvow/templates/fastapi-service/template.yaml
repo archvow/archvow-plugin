@@ -1,5 +1,5 @@
 name: fastapi-service
-version: 3.7.7                  # archvow's templates carry its version
+version: 3.7.8                  # archvow's templates carry its version
 archvow: ">=3.7,<4"
 languages: [en, fr]
 extends: python-base
@@ -43,6 +43,8 @@ context:
 # Third-party packages the code may import without approval (ARCH023); the `dependencies` answer
 # adds a project's own (e.g. -a dependencies=sqlalchemy). Names as imported.
 dependencies: [fastapi, starlette, pydantic, pydantic_settings, uvicorn, httpx, pytest, hypothesis]
+detect:
+  imports: [fastapi]
 # Database migrations (Alembic) live in migrations/ and may import their own tools.
 dependencies_by_path:
   migrations: [alembic, sqlalchemy]
@@ -247,6 +249,7 @@ layers:
     description: Shared foundations - settings, database session, the dependencies routes ask for
     may_import: []
     io_allowed: true
+    adopt_names: [dependencies, security, exceptions, middleware]
     must_never: ["hold business rules"]
   - name: p1_domain
     description: Business rules - Pydantic models and pure functions, no HTTP, no database
@@ -261,17 +264,20 @@ layers:
     may_import: [p0_common, p1_domain]
     io_allowed: true
     forbidden_imports: [fastapi, starlette, subprocess]
+    adopt_names: [crud, repository, repositories, db, database, io, storage, clients, client, adapters, migrations, gateways]
     must_never: ["hold business rules beyond mapping data", "know about HTTP routes"]
   - name: p3_services
     description: Services - one business operation each, calling repositories and clients and owning the transaction
     may_import: [p0_common, p1_domain, p2_io]
     io_allowed: false
     forbidden_imports: [fastapi, starlette]
+    adopt_names: [services, service, usecases, use_cases, workflows]
     must_never: ["know about HTTP (requests, status codes, HTTPException)"]
   - name: p4_api
     description: HTTP - routers and the app, which validate input, check who may call, call a service, shape the response
     may_import: [p0_common, p1_domain, p3_services]
     io_allowed: false
+    adopt_names: [api, routes, routers, router, endpoints, views, main, app, entrypoints, entrypoint, __main__, server]
     must_never: ["call the database or another service directly (use a service)", "hold business rules"]
 
 component_types:

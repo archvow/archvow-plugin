@@ -2,6 +2,14 @@
 
 The plugin joins two former plugins in 0.5.0; their own histories follow.
 
+## 1.7.8 - 2027-01-01
+
+Works with archvow >=3.7.8,<4. Built on archvow 3.7.8 (contract 3.6): unified Adopt / Freeze triage workbench, universal `[ CODE ⓘ ]` red rule pills, direct `View frozen` navigation, and in-editor per-file ArchVow guide & context submenu.
+
+- **Adopt / Freeze workbench**: template-agnostic `SPK001` read/write split gating (caller layer-order checks, target readiness, native `component edit --uses`), AST layer hints with clean `⇄ Remap` & `SPK002`/`SPK003` cards, filter & scroll preservation across Back/actions, active-tab hiding for frozen items with a dedicated `Frozen (N)` view, and direct Architect-only `View frozen` links on Overview Step 1, Checks card, quiet `itemsLine`, and Checks view.
+- **Universal red rule pill `[ CODE ⓘ ]` (`ArchvowRuleBadge`)**: compact pill with upright non-italic round `i` inside across Adopt / Freeze, Checks, Drift, and the File Guide popup, opening a non-modal inline rule info popover with `↗ View rule in ArchVow`.
+- **In-editor per-file ArchVow guide & `Archvow ▸` right-click submenu**: clickable left-gutter ArchVow `Y` icons (`isNavigateAction()` hand cursor) opening a line-anchored, strictly inside-editor non-modal `JBPopup` (Drifts, Specify open decisions/safety, Frozen findings) with pinned tabs, responsive `ArchvowWrapLayout` footer, inline `✓ Copied` AI fix prompt, and `.archvow/frozen.json` watcher.
+
 ## 1.7.7 - 2026-12-25
 
 Works with archvow >=3.7.7,<4. Built on archvow 3.7.7 (contract 3.6): static Code → Check → Tests → Review Build strips, per-component local test freshness, compact Sidebar Overview review row, and actionable local AI Review view.
