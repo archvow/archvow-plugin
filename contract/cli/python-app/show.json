@@ -391,14 +391,14 @@
   },
   "templates": {
     "python-app": {
-      "version": "3.7.7",
+      "version": "3.7.8",
       "source": "archvow",
-      "digest": "6903d9cafe10"
+      "digest": "3f565edd4894"
     },
     "python-base": {
-      "version": "3.7.7",
+      "version": "3.7.8",
       "source": "archvow",
-      "digest": "a99218dc7bb1"
+      "digest": "89d511bf7e40"
     }
   },
   "features": [

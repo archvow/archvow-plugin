@@ -144,9 +144,9 @@ Show the archvow log, Copy the archvow log for support.
 ## Requirements
 
 - VS Code 1.90 or later.
-- **The ArchVow CLI: this extension works with archvow >=3.7.7,<4** (tested with 3.7.7, contract 3.6), in a Python
-  3.11+ environment. The header of the workspace says it (`archvow 3.7.7 ✓ · this plugin works with archvow
-  >=3.7.7,<4`); an archvow outside it is said, with what to do - and a project pinned to an older archvow is never
+- **The ArchVow CLI: this extension works with archvow >=3.7.8,<4** (tested with 3.7.8, contract 3.6), in a Python
+  3.11+ environment. The header of the workspace says it (`archvow 3.7.8 ✓ · this plugin works with archvow
+  >=3.7.8,<4`); an archvow outside it is said, with what to do - and a project pinned to an older archvow is never
   installed over.
 - Optional: the Python extension, to use the project's interpreter.
 
