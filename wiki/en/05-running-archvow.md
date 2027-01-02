@@ -165,21 +165,21 @@ docker -H unix:///var/run/docker.sock exec -i -w /lab/p -e NO_COLOR -e PYTHONIOE
 ## Installing archvow (0.12.0)
 
 When archvow does not start, or is not one the plugin works with (1.0.0: its range, page [The contract](/en/04-contract)), the plugins offer
-**Install archvow 3.1.0** - or the version the project pins, when it is in the range; never one over a pin outside
+**Install archvow 3.7.8** - or the version the project pins, when it is in the range; never one over a pin outside
 it; nothing is installed at startup or without a click. `ArchvowInstall`
 (IntelliJ) and `vscode/src/install.ts` (VS Code) hold the same rules:
 
 | Question | Answer |
 |---|---|
 | Into which Python? | the project's `.venv`, then `venv` (`venvPythons()`), then the IDE's interpreter, then the Python of the settings; a bare `python` is never chosen for the person (`installPython()`, `ArchvowInstall.python`): no Python found, the card says **Configure Python** |
-| Which version? | the project's pin when it is in the range, else `archvow==3.5.3` (`requirement()`): the archvow the plugins are tested with; once installed, any archvow of the range is accepted (`compatibility()`, `ArchvowCompat`) |
+| Which version? | the project's pin when it is in the range, else `archvow==3.7.8` (`requirement()`): the archvow the plugins are tested with; once installed, any archvow of the range is accepted (`compatibility()`, `ArchvowCompat`) |
 | From where? | the setting *Install archvow from* / `archvow.installFrom` (`installSource()`): empty = pip's own configuration (pip.conf, `PIP_INDEX_URL`), an http(s) URL = `--index-url`, a `.whl` file, or a folder of wheels = `--no-index --find-links` (`pipArgs()`) |
 | How? | the command is shown (`displayCommand()`), then run only after **Confirm and run**: no shell, in the project folder, 10 minutes at most, `PIP_DISABLE_PIP_VERSION_CHECK=1`; a Python in WSL through `wsl.exe`, as archvow (`installCommand()`, `ArchvowInstall.command`) |
 | Afterwards? | success: the settings keep that Python, the version is probed again, the workspace reloads; failure: pip's output, nothing saved |
 
 VS Code: the card is `installCard()` on the welcome page (and in Overview for another version); the
 host keeps the offer (`offerInstall`), asks (`askInstall`) and runs pip on the confirmed token only
-(`runInstall`). IntelliJ: the welcome card's **Install archvow 1.17** button and the version
+(`runInstall`). IntelliJ: the welcome card's **Install archvow 3.7.8** button and the version
 notification's action, `askInstall` / `runInstall` in `ArchvowPanel`, the confirmation an
 `ArchvowConfirmPanel`.
 

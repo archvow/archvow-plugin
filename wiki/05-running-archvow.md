@@ -158,7 +158,7 @@ wsl.exe -d Ubuntu --cd /home/marc/proj --exec /home/marc/.venv/bin/python3 -m ar
 ## Installer archvow (0.12.0)
 
 Quand archvow ne démarre pas, ou n'est pas un de ceux avec lesquels le plugin fonctionne (1.0.0 : son intervalle,
-page [Le contrat](/04-contract)), les plugins proposent **Installer archvow 3.1.0** - ou la version que fixe le
+page [Le contrat](/04-contract)), les plugins proposent **Installer archvow 3.7.8** - ou la version que fixe le
 projet, si elle est dans l'intervalle ; jamais par-dessus une version fixée hors de l'intervalle ; rien n'est
 installé au démarrage ni sans un clic.
 `ArchvowInstall` (IntelliJ) et `vscode/src/install.ts` (VS Code) portent les mêmes règles :
@@ -166,14 +166,14 @@ installé au démarrage ni sans un clic.
 | Question | Réponse |
 |---|---|
 | Dans quel Python ? | le `.venv` du projet, puis `venv` (`venvPythons()`), puis l'interpréteur de l'IDE, puis le Python des réglages ; jamais un `python` nu choisi à la place de la personne (`installPython()`, `ArchvowInstall.python`) : pas de Python trouvé, la carte dit **Configurer Python** |
-| Quelle version ? | la version que fixe le projet si elle est dans l'intervalle, sinon `archvow==3.5.3` (`requirement()`) : l'archvow avec lequel les plugins sont testés ; une fois installé, tout archvow de l'intervalle est accepté (`compatibility()`, `ArchvowCompat`) |
+| Quelle version ? | la version que fixe le projet si elle est dans l'intervalle, sinon `archvow==3.7.8` (`requirement()`) : l'archvow avec lequel les plugins sont testés ; une fois installé, tout archvow de l'intervalle est accepté (`compatibility()`, `ArchvowCompat`) |
 | D'où ? | le réglage *Installer archvow depuis* / `archvow.installFrom` (`installSource()`) : vide = la configuration de pip (pip.conf, `PIP_INDEX_URL`), une URL http(s) = `--index-url`, un fichier `.whl`, ou un dossier de wheels = `--no-index --find-links` (`pipArgs()`) |
 | Comment ? | la commande est affichée (`displayCommand()`), puis lancée seulement après **Confirmer et exécuter** : sans shell, dans le dossier du projet, 10 minutes au plus, `PIP_DISABLE_PIP_VERSION_CHECK=1` ; un Python dans WSL passe par `wsl.exe`, comme archvow (`installCommand()`, `ArchvowInstall.command`) |
 | Ensuite ? | réussite : les réglages gardent ce Python, la version est sondée à nouveau, l'espace de travail se recharge ; échec : la sortie de pip, rien n'est enregistré |
 
 VS Code : la carte est `installCard()` sur la page d'accueil (et dans la Vue d'ensemble pour une autre
 version) ; l'hôte garde l'offre (`offerInstall`), demande (`askInstall`) et lance pip sur le jeton
-confirmé seulement (`runInstall`). IntelliJ : le bouton **Installer archvow 1.17** de la carte d'accueil
+confirmé seulement (`runInstall`). IntelliJ : le bouton **Installer archvow 3.7.8** de la carte d'accueil
 et l'action de la notification de version, `askInstall` / `runInstall` dans `ArchvowPanel`, la
 confirmation un `ArchvowConfirmPanel`.
 

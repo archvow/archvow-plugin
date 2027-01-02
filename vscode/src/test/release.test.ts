@@ -61,11 +61,28 @@ test('one version: package.json, gradle.properties, the README and both changelo
 test('one archvow: the contract\'s version is the one both plugins install, name and build on', () => {
   assert.match(ARCHVOW, /^\d+\.\d+\.\d+$/);
   assert.equal(requirement(ARCHVOW), `archvow==${ARCHVOW}`);
-  assert.match(read('contract', 'cli', 'contract.txt').trim(), /^\d+\.\d+$/, 'contract/cli/contract.txt');
+  const contract = read('contract', 'cli', 'contract.txt').trim();
+  assert.match(contract, /^\d+\.\d+$/, 'contract/cli/contract.txt');
   assert.ok(prose('README.md').includes(`install, the archvow CLI ${ARCHVOW}`), 'README');
-  assert.ok(prose('README.md').includes(`archvow's contract ${read('contract', 'cli', 'contract.txt').trim()}`), 'README: the contract');
+  assert.ok(prose('README.md').includes(`archvow's contract ${contract}`), 'README: the contract');
+  assert.ok(prose('vscode', 'README.md').includes(`Install the ArchVow CLI ${ARCHVOW}`), 'vscode/README.md: install heading');
+  assert.ok(prose('vscode', 'README.md').includes(`archvow==${ARCHVOW}`), 'vscode/README.md: pip pin');
+  assert.ok(prose('intellij', 'README.md').includes(`archvow==${ARCHVOW}`), 'intellij/README.md: pip pin');
+  assert.ok(prose('intellij', 'README.md').includes(`the archvow CLI ${ARCHVOW}`), 'intellij/README.md: CLI version');
+  assert.ok(prose('intellij', 'README.md').includes(`own version (${VERSION})`), 'intellij/README.md: plugin version');
+  const xml = read('intellij', 'src', 'main', 'resources', 'META-INF', 'plugin.xml');
+  assert.ok(xml.includes(`Install the ArchVow CLI ${ARCHVOW}`), 'plugin.xml: install heading');
+  assert.ok(xml.includes(`archvow==${ARCHVOW}`), 'plugin.xml: pip pin');
   assert.ok(prose('contract', 'README.md').includes(`Recorded from ${read('contract', 'cli', 'version.txt').trim()}.`),
     'contract/README.md');
+  assert.ok(prose('wiki', 'home.md').includes(`archvow-plugin ${VERSION}`), 'wiki/home.md: plugin version');
+  assert.ok(prose('wiki', 'home.md').includes(`archvow ${ARCHVOW}`), 'wiki/home.md: archvow version');
+  assert.ok(prose('wiki', 'home.md').includes(`contrat ${contract}`), 'wiki/home.md: contract');
+  assert.ok(prose('wiki', 'en', 'home.md').includes(`archvow-plugin ${VERSION}`), 'wiki/en/home.md: plugin version');
+  assert.ok(prose('wiki', 'en', 'home.md').includes(`archvow ${ARCHVOW}`), 'wiki/en/home.md: archvow version');
+  assert.ok(prose('wiki', 'en', 'home.md').includes(`contract ${contract}`), 'wiki/en/home.md: contract');
+  assert.ok(read('wiki', '01-reading-guide.md').includes(`archvow==${ARCHVOW}`), 'wiki/01-reading-guide.md');
+  assert.ok(read('wiki', 'en', '01-reading-guide.md').includes(`archvow==${ARCHVOW}`), 'wiki/en/01-reading-guide.md');
   assert.ok(read('intellij', 'gradle.properties').includes(`(${ARCHVOW})`), 'gradle.properties comment');
   for (const ide of ['vscode', 'intellij']) {
     const newest = read(ide, 'CHANGELOG.md').split(/^## /m)[1].replace(/\s+/g, ' ');
@@ -81,6 +98,9 @@ test('one range: the archvow versions the plugins work with, said everywhere a p
   assert.equal(range.low[0], Number(read('contract', 'cli', 'contract.txt').trim().split('.')[0]), 'the range is the contract\'s MAJOR');
   assert.ok(prose('README.md').includes(`They work with archvow ${text}`), 'README: Versions');
   assert.ok(prose('vscode', 'README.md').includes(`this extension works with archvow ${text}`), 'vscode/README.md (Marketplace)');
+  assert.ok(prose('intellij', 'README.md').includes(`this plugin ${VERSION} works with archvow ${text}`), 'intellij/README.md');
+  assert.ok(read('wiki', '01-reading-guide.md').includes(`archvow ${text}`), 'wiki/01-reading-guide.md');
+  assert.ok(read('wiki', 'en', '01-reading-guide.md').includes(`archvow ${text}`), 'wiki/en/01-reading-guide.md');
   const xml = read('intellij', 'src', 'main', 'resources', 'META-INF', 'plugin.xml').replace(/&gt;/g, '>').replace(/&lt;/g, '<');
   assert.ok(xml.includes(`this plugin works with archvow ${text}`), 'plugin.xml <description> (Marketplace)');
   for (const ide of ['vscode', 'intellij']) {
