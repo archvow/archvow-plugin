@@ -14,8 +14,8 @@ every flow, and why. The user documentation is in the READMEs (`README.md`, `int
 (`wiki/` of the archvow repository) explains the CLI itself: read it to learn what a decision, a hazard
 or `archvow check` is.
 
-Version described: **archvow-plugin 0.24.1**, speaking **archvow's contract 2.0** (`contract/cli/contract.txt`),
-tested with **archvow 2.0.1** (`contract/cli/version.txt`).
+Version described: **archvow-plugin 1.7.8**, speaking **archvow's contract 3.6** (`contract/cli/contract.txt`),
+tested with **archvow 3.7.8** (`contract/cli/version.txt`).
 About 21,800 lines of Java (`intellij/src/main/java`), 10,000 lines of TypeScript, JavaScript and CSS
 (`vscode/src`, `vscode/media`), 63 IntelliJ test classes and 162 VS Code tests.
 
@@ -53,7 +53,7 @@ classes it explains: open them alongside.
 ```mermaid
 flowchart LR
   subgraph archvow["archvow (another repository)"]
-    CLI[archvow CLI 1.19]
+    CLI[archvow CLI 3.7.8]
   end
   subgraph contract["contract/"]
     REC[cli/: recorded JSON<br/>commands.json, catalog.json, rules.md]
